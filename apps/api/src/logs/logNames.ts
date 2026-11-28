@@ -106,6 +106,7 @@ export const logNames = {
     proxy: {
       failed: "Failed to proxy a request to the Israel Railways API",
       timedOut: "Israel Railways API request timed out",
+      notJson: "Israel Railways API answered with a non-JSON body",
     },
     paateModiinShortcutFailed: "Failed to add the Pa'ate Modi'in change to a Jerusalem search",
   },
