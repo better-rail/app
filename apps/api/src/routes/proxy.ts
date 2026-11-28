@@ -25,6 +25,20 @@ export type ProxyRequest = {
 
 type Reply = { status: number; body: unknown }
 
+/**
+ * rail.co.il's WAF answers a request from outside Israel with an HTML 403 page, and a Worker's fetch leaves from the
+ * caller's nearest colo, so a caller abroad gets HTML. That is the upstream refusing, not a bug of ours: warn, don't throw.
+ */
+const upstreamReply = async (response: Response, path: string): Promise<Reply> => {
+  const text = await response.text()
+  try {
+    return { status: response.status, body: JSON.parse(text) }
+  } catch {
+    logger.warn(logNames.railApi.proxy.notJson, { status: response.status, path })
+    return { status: 502, body: { error: "Failed to fetch rail data", message: `Upstream answered ${response.status}` } }
+  }
+}
+
 const failed = (error: any, path: string): Reply => {
   // A timed-out upstream is expected now and then, so keep it out of Sentry.
   if (error?.name === "TimeoutError") {
@@ -82,9 +96,9 @@ export const proxySearchTrainRequest = async (req: ProxyRequest): Promise<Reply>
       }),
     })
 
-    const body = await response.json()
-    if (response.status !== 200) return { status: response.status, body }
-    return { status: 200, body: await shortcuts.addTo(body as RailApiGetRoutesResult) }
+    const reply = await upstreamReply(response, req.path)
+    if (reply.status !== 200) return reply
+    return { status: 200, body: await shortcuts.addTo(reply.body as RailApiGetRoutesResult) }
   } catch (error: any) {
     return failed(error, req.path)
   }
@@ -108,7 +122,7 @@ export const railProxy = async (req: ProxyRequest): Promise<Reply> => {
       body: req.method !== "GET" ? JSON.stringify(withoutServerOnlyParams(req.body)) : undefined,
     })
 
-    return { status: response.status, body: await response.json() }
+    return await upstreamReply(response, req.path)
   } catch (error: any) {
     return failed(error, req.path)
   }
