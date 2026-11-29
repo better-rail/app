@@ -5,6 +5,7 @@ import { accessibilityLabel, pickerStyle, tag, tint } from "@expo/ui/swift-ui/mo
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Text } from "@/components"
 import type { MenuPickerProps } from "./menu-picker.types"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 export function MenuPicker<T extends string>({ label, value, options, onChange, testID }: MenuPickerProps<T>) {
   const { theme } = useUnistyles()
@@ -42,7 +43,7 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
   },
   label: {
-    fontSize: 16.5,
+    ...labelFontStyle(theme, 16.5),
     flexShrink: 1,
     marginEnd: theme.spacing[2],
   },
