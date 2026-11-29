@@ -18,6 +18,7 @@ import { WidgetPreviewModal } from "./components/widget-preview-modal"
 import { SocialLinks } from "./components/social-links"
 import { scheduleTestArrivalAlarm } from "@/models/ride/arrival-alarm"
 import { isArrivalAlarmSupported } from "@/utils/arrival-alarm-native"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 export function SettingsScreen() {
   const router = useRouter()
@@ -168,6 +169,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
   },
   versionText: {
+    ...labelFontStyle(theme, 16),
     textAlign: "center",
     color: theme.colors.dim,
   },

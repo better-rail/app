@@ -5,6 +5,7 @@ import { Text } from "@/components"
 import { translate, type TxKeyPath } from "@/i18n"
 import { getAccentPalette, type AccentThemeId } from "@/theme/accent-themes"
 import { darkTheme, lightTheme } from "@/theme/themes"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 // Illustrated swatches; themes without one fall back to their two accent colors
 const swatchImages: Partial<Record<AccentThemeId, number>> = {
@@ -118,11 +119,11 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: theme.colors.separator,
   },
   label: {
-    fontSize: 13,
+    ...labelFontStyle(theme, 13),
     color: theme.colors.label,
   },
   selectedLabel: {
     color: theme.colors.text,
-    fontWeight: "600",
+    ...labelFontStyle(theme, 13, "600"),
   },
 }))

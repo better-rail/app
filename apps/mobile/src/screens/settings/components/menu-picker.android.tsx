@@ -5,6 +5,7 @@ import { StyleSheet } from "react-native-unistyles"
 import { Text } from "@/components"
 import { FillWidth } from "@/components/context-menu/fill-width"
 import type { MenuPickerProps } from "./menu-picker.types"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 export function MenuPicker<T extends string>({ label, value, options, onChange, testID }: MenuPickerProps<T>) {
   const [expanded, setExpanded] = useState(false)
@@ -69,7 +70,7 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
   },
   label: {
-    fontSize: 16.5,
+    ...labelFontStyle(theme, 16.5),
     flexShrink: 1,
     marginEnd: theme.spacing[2],
   },
@@ -79,6 +80,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[2],
   },
   selectedValue: {
+    ...labelFontStyle(theme, 16),
     color: theme.colors.accentText,
   },
   chevron: {

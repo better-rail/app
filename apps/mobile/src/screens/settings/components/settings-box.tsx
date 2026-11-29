@@ -6,6 +6,7 @@ import { isRTL } from "@/i18n"
 import { color, spacing } from "@/theme"
 import { isLiquidGlassSupported } from "@/utils/liquid-glass"
 import { settingsBorderRadius } from "@/screens/settings/settings-styles"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 const chevronIcon = require("../../../../assets/chevron.png")
 const checkmarkIcon = require("../../../../assets/checkmark.png")
@@ -117,7 +118,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     flexShrink: 1,
     marginEnd: theme.spacing[2],
   },
-  settingsBoxTitle: { marginStart: theme.spacing[2], fontSize: 16.5, fontWeight: "400" },
+  settingsBoxTitle: { marginStart: theme.spacing[2], ...labelFontStyle(theme, 16.5, "400") },
   icon: { fontSize: 18 },
   checkmarkIcon: {
     width: 19.5,

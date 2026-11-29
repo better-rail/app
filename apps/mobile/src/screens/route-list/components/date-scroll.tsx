@@ -5,6 +5,7 @@ import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Text } from "@/components"
 import { useTrainRoutesStore } from "@/models"
 import { localizedDate } from "@/i18n"
+import { headingFontStyle } from "@/theme/theme-fonts"
 
 const ARROW_URL = "../../../../assets/chevron.png"
 
@@ -88,6 +89,7 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-evenly",
   },
   text: {
+    ...headingFontStyle(theme, 16, "normal"),
     textAlign: "center",
     color: theme.colors.accentText,
   },
