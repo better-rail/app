@@ -227,7 +227,13 @@ export function RouteCard(props: RouteCardProps) {
 
         <View style={styles.middleColumn}>
           <View style={{ alignItems: "center", gap: spacing[0] }}>
-            <Text style={styles.durationText} maxFontSizeMultiplier={1}>
+            <Text
+              style={styles.durationText}
+              maxFontSizeMultiplier={1}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
               {duration}
             </Text>
 
@@ -349,7 +355,8 @@ const styles = StyleSheet.create((theme, rt) => ({
   // In the stylesheet so it switches with the theme fonts, not a render later
   dashedLine: {
     width: theme.skin.timeFont?.compact ? 20 : 35,
-    flexShrink: 1,
+    // Far above the middle column's 1, so the dashes give way before the duration or "no changes" text wraps
+    flexShrink: 100,
   },
   headerText: {
     ...labelFontStyle(theme, 11, "600"),
