@@ -376,7 +376,7 @@
     "alarmTurnOff": "Turn Off Alarm",
     "alarmSetFor": "Alarm at %{time}",
     "alarmTitle": "Approaching %{station}",
-    "alarmTitleTransfer": "Approaching %{station}, change trains",
+    "alarmTitleTransfer": "Approaching your transfer at %{station}",
     "alarmStopsTitle": "Ring before",
     "alarmStop": "Stop",
     "alarmTooLateTitle": "Arriving too soon",

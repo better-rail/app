@@ -315,7 +315,7 @@
     "alarmTurnOff": "إيقاف المنبّه",
     "alarmSetFor": "المنبّه في %{time}",
     "alarmTitle": "اقتربت من %{station}",
-    "alarmTitleTransfer": "اقتربت من %{station}، بدّل القطار",
+    "alarmTitleTransfer": "اقتربت من محطة التبديل في %{station}",
     "alarmStopsTitle": "المنبّه قبل",
     "alarmStop": "إيقاف",
     "alarmTooLateTitle": "الوصول قريب جدًا",
