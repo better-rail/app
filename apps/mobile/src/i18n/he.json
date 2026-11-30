@@ -401,7 +401,7 @@
     "alarmTurnOff": "ביטול התראת ההגעה",
     "alarmSetFor": "צלצול ב־%{time}",
     "alarmTitle": "מתקרבים ל%{station}",
-    "alarmTitleTransfer": "מתקרבים ל%{station}, יורדים להחלפה",
+    "alarmTitleTransfer": "מתקרבים להחלפה ב%{station}",
     "alarmStopsTitle": "לצלצל לפני",
     "alarmStop": "עצירה",
     "alarmTooLateTitle": "ההגעה קרובה מדי",
