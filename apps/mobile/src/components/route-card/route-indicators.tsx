@@ -31,7 +31,7 @@ export const RouteIndicators = ({
 
   if (!routeBadge && !(delay > 0)) {
     return (
-      <Text style={styles.stopsText} maxFontSizeMultiplier={1}>
+      <Text style={styles.stopsText} maxFontSizeMultiplier={1} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
         {stopsText}
       </Text>
     )
