@@ -141,6 +141,15 @@ object ArrivalAlarmScheduler {
         ArrivalAlarmService.stopRinging()
     }
 
+    // The service reads the sound from the store when the alarm fires.
+    @Synchronized
+    fun updateSound(context: Context, rideId: String, alarmId: String, sound: ArrivalAlarmSound): Boolean {
+        val state = ArrivalAlarmStore.load(context) ?: return false
+        if (state.rideId != rideId || !state.alarmId.equals(alarmId, ignoreCase = true)) return false
+        ArrivalAlarmStore.save(context, state.copy(sound = sound))
+        return true
+    }
+
     /** Moves the stops that didn't ring yet to the dates a push asked for (by train, in ms). Returns false when it couldn't. */
     @Synchronized
     fun move(context: Context, rideId: String, alarmId: String, fireDates: Map<Int, Long>): Boolean {

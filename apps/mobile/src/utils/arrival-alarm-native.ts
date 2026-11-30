@@ -37,6 +37,10 @@ export async function scheduleArrivalAlarm(alarm: {
   return native.scheduleArrivalAlarm(alarm)
 }
 
+export async function updateArrivalAlarmSound(rideId: string, alarmId: string, sound: ArrivalAlarmSound): Promise<boolean> {
+  return native.updateArrivalAlarmSound(rideId, alarmId, sound)
+}
+
 export type ArrivalAlarmPush = { rideId: string; alarmId: string; stops: { train: number; fireDate: number }[] }
 
 /**
@@ -64,6 +68,7 @@ export type ArrivalAlarmStopStatus = "scheduled" | "rang" | "missed" | "unknown"
 export async function getArrivalAlarm(): Promise<{
   rideId: string
   alarmId: string
+  sound?: ArrivalAlarmSound
   stops: { train: number; fireDate: number; status: ArrivalAlarmStopStatus }[]
 } | null> {
   return native.getArrivalAlarm()

@@ -17,27 +17,16 @@ import { settingsStyles } from "./settings-styles"
 export function AlarmSoundScreen() {
   const selected = useSettingsStore((state) => state.arrivalAlarmSound)
 
-  // Leaving stops the preview, and moves an alarm that's set to the sound picked last, once rather than on every tap.
-  useFocusEffect(
-    useCallback(() => {
-      const initial = useSettingsStore.getState().arrivalAlarmSound
-      return () => {
-        stopArrivalAlarmSoundPreview()
-        const sound = useSettingsStore.getState().arrivalAlarmSound
-        if (sound === initial) return
-        trackEvent("arrival_alarm_sound_changed", { sound })
-        // The other results keep the alarm as it was, which the ride sheet already explains.
-        applyArrivalAlarmSound().then((result) => {
-          if (result === "failed") Alert.alert(translate("ride.alarmFailed"))
-        })
-      }
-    }, []),
-  )
+  useFocusEffect(useCallback(() => stopArrivalAlarmSoundPreview, []))
 
   const choose = (sound: ArrivalAlarmSound) => {
     HapticFeedback.trigger("selection")
     useSettingsStore.getState().setArrivalAlarmSound(sound)
     previewArrivalAlarmSound(sound).catch(() => {})
+    if (sound !== selected) trackEvent("arrival_alarm_sound_changed", { sound })
+    applyArrivalAlarmSound().then((result) => {
+      if (result === "failed") Alert.alert(translate("ride.alarmFailed"))
+    })
   }
 
   return (

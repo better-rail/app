@@ -267,6 +267,14 @@ class RNBetterRail: NSObject {
     }
   }
 
+  @objc func updateArrivalAlarmSound(_ rideId: String, alarmId: String, sound: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard #available(iOS 26.0, *), let id = UUID(uuidString: alarmId) else {
+      resolve(false)
+      return
+    }
+    Task { resolve(await ArrivalAlarmScheduler.update(rideId: rideId, alarmId: id, sound: sound)) }
+  }
+
   /// Applies the `alarm` object of an arrival-alarm push, for when the notification service extension couldn't.
   @objc func moveArrivalAlarm(_ push: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) -> Void {
     guard #available(iOS 26.0, *), let push = ArrivalAlarmPush(userInfo: ["alarm": push]) else {
@@ -302,6 +310,7 @@ class RNBetterRail: NSObject {
 
     resolve([
       "rideId": alarm.state.rideId,
+      "sound": alarm.state.sound ?? "default",
       "alarmId": alarm.state.alarmId.uuidString.lowercased(),
       "stops": alarm.state.stops.map {
         [

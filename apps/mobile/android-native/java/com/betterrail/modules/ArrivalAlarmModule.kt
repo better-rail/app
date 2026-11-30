@@ -69,6 +69,15 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         }
     }
 
+    @ReactMethod
+    fun updateArrivalAlarmSound(rideId: String, alarmId: String, sound: String, promise: Promise) {
+        try {
+            promise.resolve(ArrivalAlarmScheduler.updateSound(reactApplicationContext, rideId, alarmId, ArrivalAlarmSound.fromId(sound)))
+        } catch (e: Exception) {
+            promise.reject("arrival_alarm_sound", e)
+        }
+    }
+
     /** Applies an arrival-alarm push (fire dates in seconds, as the server sends them). False when it couldn't move the alarm. */
     @ReactMethod
     fun moveArrivalAlarm(push: ReadableMap, promise: Promise) {
@@ -103,6 +112,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
             Arguments.createMap().apply {
                 putString("rideId", state.rideId)
                 putString("alarmId", state.alarmId)
+                putString("sound", state.sound.id)
                 putArray("stops", stopsArray(state.stops, withState = true))
             },
         )
