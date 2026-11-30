@@ -33,7 +33,7 @@ mock.module("@/services/analytics", () => ({
   setAnalyticsUserProperties: mock(),
 }))
 
-const { applyArrivalAlarmSound, initializeArrivalAlarm } = await import("./arrival-alarm")
+const { applyArrivalAlarmSound, initializeArrivalAlarm } = require("./arrival-alarm") as typeof import("./arrival-alarm")
 
 afterEach(() => {
   store.setState({ arrivalAlarm: original })
