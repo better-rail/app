@@ -28,5 +28,7 @@ RCT_EXTERN_METHOD(scheduleArrivalAlarm:(NSDictionary *)alarm resolver:(RCTPromis
 RCT_EXTERN_METHOD(moveArrivalAlarm:(NSDictionary *)push resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(cancelArrivalAlarm)
 RCT_EXTERN_METHOD(getArrivalAlarm:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(previewArrivalAlarmSound:(NSString *)sound resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(stopArrivalAlarmSoundPreview)
 
 @end

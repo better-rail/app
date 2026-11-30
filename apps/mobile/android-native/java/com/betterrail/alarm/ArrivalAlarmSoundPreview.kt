@@ -1,0 +1,98 @@
+package com.betterrail.alarm
+
+import android.content.Context
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+
+/** Plays an arrival alarm sound once from the sound picker, on the alarm stream so it's as loud as the alarm. */
+object ArrivalAlarmSoundPreview {
+    private const val TAG = "ArrivalAlarmPreview"
+
+    // The system's alarm sound can be long or loop forever, so a preview of it stops by itself.
+    private const val MAX_PREVIEW_MS = 30_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val stopRunnable = Runnable { stopNow() }
+    private var player: MediaPlayer? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var audio: AudioManager? = null
+
+    /** Calls `done` with false when no sound could play */
+    fun play(context: Context, sound: ArrivalAlarmSound, done: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        handler.post {
+            stopNow()
+            // A ringing alarm isn't interrupted by a preview.
+            done(!ArrivalAlarmService.isRinging && start(app, sound))
+        }
+    }
+
+    fun stop() {
+        handler.post { stopNow() }
+    }
+
+    private fun start(context: Context, sound: ArrivalAlarmSound): Boolean {
+        for (uri in sound.uris(context)) {
+            val mediaPlayer = MediaPlayer()
+            try {
+                mediaPlayer.setAudioAttributes(ArrivalAlarmService.ALARM_AUDIO)
+                mediaPlayer.setDataSource(context, uri)
+                mediaPlayer.isLooping = false
+                mediaPlayer.setOnCompletionListener { if (player === it) stopNow() }
+                mediaPlayer.prepare()
+            } catch (e: Exception) {
+                mediaPlayer.release()
+                continue
+            }
+
+            requestFocus(context)
+            mediaPlayer.start()
+            player = mediaPlayer
+            handler.postDelayed(stopRunnable, MAX_PREVIEW_MS)
+            return true
+        }
+        Log.w(TAG, "No playable sound for ${sound.id}")
+        return false
+    }
+
+    private fun requestFocus(context: Context) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        this.audio = audio
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(ArrivalAlarmService.ALARM_AUDIO)
+                .build()
+                .also(audio::requestAudioFocus)
+        } else {
+            @Suppress("DEPRECATION")
+            audio.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        }
+    }
+
+    private fun stopNow() {
+        handler.removeCallbacks(stopRunnable)
+        player?.run {
+            try {
+                stop()
+            } catch (e: IllegalStateException) {
+            }
+            release()
+        }
+        player = null
+
+        val audio = audio ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let(audio::abandonAudioFocusRequest)
+        } else {
+            @Suppress("DEPRECATION")
+            audio.abandonAudioFocus(null)
+        }
+        focusRequest = null
+        this.audio = null
+    }
+}

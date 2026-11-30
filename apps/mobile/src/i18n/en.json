@@ -524,5 +524,19 @@
     "emptyBody": "Open a route and choose “Auto Start Ride” from the ⋯ menu at the top of the screen. Set the time and days, and the ride will start automatically before the train leaves.",
     "dayUnavailableTitle": "No train on %{day}",
     "dayUnavailableMessage": "This route has no train around %{time} on that day, so the ride can’t start by itself then."
+  },
+  "alarmSound": {
+    "title": "Alarm Sound",
+    "settingsRow": "Arrival alarm sound",
+    "names": {
+      "default": "Default",
+      "road": "Achinu HaNahag",
+      "wedding": "Hava Nagila",
+      "sleepy": "Yonatan HaKatan",
+      "snooze": "Runaway Train",
+      "morning": "Good Morning",
+      "cancan": "Piano",
+      "squeaky": "Farts"
+    }
   }
 }

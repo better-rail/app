@@ -15,6 +15,7 @@
 
 import Foundation
 import SwiftUI
+import ActivityKit
 import AlarmKit
 
 struct ArrivalAlarmStop: Codable, Equatable {
@@ -34,6 +35,27 @@ struct ArrivalAlarmState: Codable, Equatable {
   let stopText: String
   /// One alarm for each stop the rider gets off: a transfer, the destination, or both
   var stops: [ArrivalAlarmStop]
+  /// An ArrivalAlarmSound id, kept so a move rings with the same sound. Nil (alarms set before) is the system's.
+  var sound: String? = nil
+}
+
+/// The app's ringtones, bundled with the app as alarm_<id>.caf (see scripts/build-alarm-sounds.sh).
+/// AlarmKit plays a custom sound once and only takes one under 30 seconds, so the looping ones are repeated
+/// into their file.
+enum ArrivalAlarmSound {
+  static let ringtones: Set<String> = ["road", "wedding", "sleepy", "snooze", "morning", "cancan", "squeaky"]
+
+  /// The file of a ringtone, or nil for the system's sound (and ids this build doesn't know)
+  static func fileName(for id: String?) -> String? {
+    guard let id, ringtones.contains(id) else { return nil }
+    return "alarm_\(id).caf"
+  }
+
+  /// AlarmKit looks the file up in the app's bundle, whichever process schedules the alarm.
+  @available(iOS 26.0, *)
+  static func alertSound(for id: String?) -> AlertConfiguration.AlertSound {
+    fileName(for: id).map { .named($0) } ?? .default
+  }
 }
 
 /// An AlarmKit alarm that a schedule or a move claimed and hasn't saved yet.
@@ -432,7 +454,12 @@ enum ArrivalAlarmScheduler {
           tintColor: Color(red: 251 / 255, green: 169 / 255, blue: 40 / 255)
         )
 
-        _ = try await AlarmManager.shared.schedule(id: systemAlarmId, configuration: .alarm(schedule: .fixed(stop.fireDate), attributes: attributes))
+        let configuration = AlarmManager.AlarmConfiguration.alarm(
+          schedule: .fixed(stop.fireDate),
+          attributes: attributes,
+          sound: ArrivalAlarmSound.alertSound(for: state.sound)
+        )
+        _ = try await AlarmManager.shared.schedule(id: systemAlarmId, configuration: configuration)
         scheduledIds.append(systemAlarmId)
         state.stops[index] = stop
       }
