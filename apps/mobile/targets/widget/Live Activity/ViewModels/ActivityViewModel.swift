@@ -51,6 +51,11 @@ class ActivityViewModel {
     return progress
   }
   var stopsLeft: Int { progress.1 - progress.0 }
+  /// When the arrival alarm rings next, while the rider isn't getting off already.
+  var alarmFireDate: Date? {
+    guard status != .getOff, status != .arrived else { return nil }
+    return SavedArrivalAlarm.nextFireDate()
+  }
   
   /// the train departure date - without added delays
   var departureDate: Date { isoDateStringToDate(train.departureTime) }

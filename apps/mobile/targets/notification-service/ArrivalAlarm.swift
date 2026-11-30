@@ -56,6 +56,7 @@ struct PendingSystemAlarm: Codable, Equatable {
 }
 
 /// What's stored: the alarm, and what the app and the extension need to not undo each other's changes.
+/// The Live Activity reads the stops' fire dates too (SavedArrivalAlarm in the widget), so keep their format.
 struct ArrivalAlarmRecord: Codable, Equatable {
   var state: ArrivalAlarmState?
   /// Goes up whenever the rider sets or turns off the alarm.

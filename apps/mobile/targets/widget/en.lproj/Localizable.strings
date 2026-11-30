@@ -47,6 +47,7 @@
 "time left depart" = "Time left to departure";
 "time left arrival" = "Time left to arrival";
 "connection issues" = "CONNECTION ISSUES";
+"alarm set for %@" = "Arrival alarm set for %@";
 "%@ min delay" = "%@ min delay";
 
 // apple watch live activity

@@ -259,6 +259,7 @@ class RNBetterRail: NSObject {
       do {
         let scheduled = try await ArrivalAlarmScheduler.schedule(state)
         resolve(scheduled.stops.map { ["train": $0.train, "fireDate": $0.fireDate.timeIntervalSince1970 * 1000] as [String: Any] })
+        await LiveActivitiesController.shared.redrawForArrivalAlarm(rideId: scheduled.rideId)
       } catch {
         reject("error", "Couldn't schedule the arrival alarm", error)
       }
@@ -273,13 +274,21 @@ class RNBetterRail: NSObject {
     }
 
     Task {
-      resolve(await ArrivalAlarmScheduler.move(push))
+      let moved = await ArrivalAlarmScheduler.move(push)
+      resolve(moved)
+      if moved {
+        await LiveActivitiesController.shared.redrawForArrivalAlarm(rideId: push.rideId)
+      }
     }
   }
 
   @objc func cancelArrivalAlarm() {
     guard #available(iOS 26.0, *) else { return }
+    let rideId = ArrivalAlarmStore.load()?.rideId
     ArrivalAlarmScheduler.cancel()
+    Task {
+      await LiveActivitiesController.shared.redrawForArrivalAlarm(rideId: rideId)
+    }
   }
 
   /// Resolves with { rideId, alarmId, stops: [{ train, fireDate (ms), status }] }, or nil when there's no alarm.
