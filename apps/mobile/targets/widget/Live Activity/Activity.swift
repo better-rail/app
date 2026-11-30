@@ -266,6 +266,26 @@ class LiveActivitiesController {
     }
   }
 
+  /// Redraws the ride's activity after its arrival alarm was set, moved or turned off, so it shows the saved alarm
+  /// right away rather than on the next push. A stale activity is redrawn too: the rider may change the alarm while
+  /// pushes don't arrive.
+  /// - Parameter rideId: The alarm's ride. When the registry doesn't know its activity, as after a relaunch, the
+  ///   only ongoing activity is the ride's.
+  func redrawForArrivalAlarm(rideId: String?) async {
+    let ongoing = Activity<BetterRailActivityAttributes>.activities.filter {
+      $0.activityState == .active || $0.activityState == .stale
+    }
+    let rideActivityId: String?
+    if let rideId {
+      rideActivityId = await LiveActivitiesController.tokenRegistry.activityId(rideId: rideId)
+    } else {
+      rideActivityId = nil
+    }
+    guard let activity = ongoing.first(where: { $0.id == rideActivityId }) ?? (ongoing.count == 1 ? ongoing.first : nil) else { return }
+
+    await activity.update(ActivityContent(state: activity.content.state, staleDate: activity.content.staleDate))
+  }
+
   /// Ends an activity whose ride never started.
   func endLiveActivity(activityId: String) async {
     let activity = Activity<BetterRailActivityAttributes>.activities.first(where: { $0.id == activityId })

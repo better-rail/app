@@ -231,6 +231,8 @@ async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension
 
   const rang = [...useRideStore.getState().arrivalAlarmRangStops]
   let moved = false
+  let missed = false
+  let newlyRang = false
   const stops = alarm.stops.flatMap((stop) => {
     const native = device.stops.find(({ train }) => train === stop.train)
     if (rang.includes(stop.train) || !native) return [stop]
@@ -239,10 +241,12 @@ async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension
       case "rang":
         trackEvent("arrival_alarm_rang", { lead_minutes: alarm.leadMinutes })
         rang.push(stop.train)
+        newlyRang = true
         return [{ ...stop, fireDate: native.fireDate }]
       case "missed":
         // It didn't ring, so it isn't counted as rang, but the alarm no longer has it.
         trackEvent("arrival_alarm_missed", { lead_minutes: alarm.leadMinutes })
+        missed = true
         return []
       case "unknown":
         return [stop]
@@ -263,6 +267,10 @@ async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension
 
   // Off once no stop is left to ring.
   const done = stops.every((stop) => rang.includes(stop.train))
+  // A stop gone without ringing, like after alarms were turned off in Settings, stays in the device's saved alarm,
+  // which the Live Activity reads to show the alarm is set. Clear it, unless a stop just rang: "rang" includes
+  // ringing right now, and clearing the saved alarm stops it.
+  if (done && missed && !newlyRang) cancelArrivalAlarm()
   useRideStore.setState({ arrivalAlarm: done ? undefined : { ...alarm, stops }, arrivalAlarmRangStops: rang })
   return true
 }

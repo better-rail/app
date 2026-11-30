@@ -19,6 +19,7 @@ private struct HostView: View {
   @State private var status: ActivityStatus = .waitForTrain
   @State private var delay = 0
   @State private var minutesRemaining = 6
+  @State private var alarmSet = true
 
   var body: some View {
     NavigationStack {
@@ -40,6 +41,13 @@ private struct HostView: View {
           }
           .pickerStyle(.segmented)
           .disabled(activity != nil)
+          Toggle("Arrival alarm set", isOn: $alarmSet)
+            .onChange(of: alarmSet) {
+              Task {
+                saveAlarm()
+                await LiveActivitiesController.shared.redrawForArrivalAlarm(rideId: nil)
+              }
+            }
         }
 
         Section {
@@ -79,11 +87,25 @@ private struct HostView: View {
     )
   }
 
+  /// Saves an alarm the Live Activity reads, ringing 3 minutes before the time remaining runs out, without AlarmKit.
+  /// The "Arrival alarm" section below schedules a real one.
+  private func saveAlarm() {
+    let fireDate = Date().addMinutes(max(1, minutesRemaining - 3))
+    _ = try? ArrivalAlarmStore.update(replacingUnreadable: true) { record in
+      record.state = alarmSet
+        ? ArrivalAlarmState(rideId: "preview", alarmId: UUID(), stopText: "Stop",
+                            stops: [ArrivalAlarmStop(train: 0, title: "Preview", fireDate: fireDate)])
+        : nil
+      record.revision += 1
+    }
+  }
+
   private func startOrUpdate() async {
     if let activity {
       await activity.update(ActivityContent(state: contentState, staleDate: Date().addMinutes(30)))
       return
     }
+    saveAlarm()
 
     guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
 
