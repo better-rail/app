@@ -352,7 +352,7 @@
     "alarmTurnOff": "Выключить сигнал",
     "alarmSetFor": "Сигнал в %{time}",
     "alarmTitle": "Подъезжаем к станции %{station}",
-    "alarmTitleTransfer": "Подъезжаем к станции %{station}, пересадка",
+    "alarmTitleTransfer": "Подъезжаем к пересадке на станции %{station}",
     "alarmStopsTitle": "Сигнал перед",
     "alarmStop": "Стоп",
     "alarmTooLateTitle": "Поезд скоро прибывает",
