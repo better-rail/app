@@ -527,7 +527,7 @@
   },
   "alarmSound": {
     "title": "Alarm Sound",
-    "settingsRow": "Arrival alarm sound",
+    "settingsRow": "Alarm Sound",
     "playing": "Playing",
     "names": {
       "default": "Default",

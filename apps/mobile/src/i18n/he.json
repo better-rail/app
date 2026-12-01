@@ -528,8 +528,8 @@
     "dayUnavailableMessage": "במסלול הזה אין רכבת בסביבות %{time} ביום הזה, ולכן הנסיעה לא יכולה להתחיל בו לבד."
   },
   "alarmSound": {
-    "title": "צליל הצלצול",
-    "settingsRow": "צליל התראת ההגעה",
+    "title": "צליל שעון מעורר",
+    "settingsRow": "צליל שעון מעורר",
     "playing": "מתנגן",
     "names": {
       "default": "ברירת מחדל",
