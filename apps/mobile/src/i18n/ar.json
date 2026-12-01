@@ -451,7 +451,7 @@
   },
   "alarmSound": {
     "title": "صوت المنبّه",
-    "settingsRow": "صوت منبّه الوصول",
+    "settingsRow": "صوت المنبّه",
     "playing": "قيد التشغيل",
     "names": {
       "default": "الافتراضي",
