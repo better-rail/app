@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import type { LayoutChangeEvent, ViewStyle } from "react-native"
-import { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated"
+import { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated"
 
 type Card = "upper" | "lower"
 
@@ -16,7 +16,7 @@ function glide(p: number, distance: number, direction: 1 | -1, midScale: number)
  * the glide runs on the UI thread, so the re-render and route prefetch that follow a swap can't stall it.
  * `type` says which station a card holds after a swap.
  */
-export function useStationSwap() {
+export function useStationSwap({ motion = "spring" }: { motion?: "spring" | "glide" } = {}) {
   // 0 = the upper card holds the origin, 1 = the cards have traded places.
   const progress = useSharedValue(0)
   const distance = useSharedValue(0)
@@ -30,8 +30,14 @@ export function useStationSwap() {
 
   const swap = () => {
     setFlipped(!flipped)
+    const target = flipped ? 0 : 1
+    if (motion === "glide") {
+      // Full-screen panels travel twice as far as the cards; one eased move reads better than a spring's long settle
+      progress.set(withTiming(target, { duration: 480, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.System }))
+      return
+    }
     // A spring lands softly and keeps its speed when a second tap reverses it mid-glide.
-    progress.set(withSpring(flipped ? 0 : 1, { stiffness: 210, damping: 26, mass: 1, reduceMotion: ReduceMotion.System }))
+    progress.set(withSpring(target, { stiffness: 210, damping: 26, mass: 1, reduceMotion: ReduceMotion.System }))
   }
 
   const card = (name: Card, style: typeof upperStyle) => ({
@@ -43,5 +49,5 @@ export function useStationSwap() {
     style,
   })
 
-  return { swap, upper: card("upper", upperStyle), lower: card("lower", lowerStyle) }
+  return { swap, progress, upper: card("upper", upperStyle), lower: card("lower", lowerStyle) }
 }

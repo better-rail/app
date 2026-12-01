@@ -5,6 +5,10 @@ import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSoun
 
 export type MaxChanges = 0 | 1 | null
 export type ColorSchemePreference = "automatic" | "light" | "dark"
+/** The planner's layout: the station cards, or full-bleed station photos split on a diagonal */
+export const plannerStyles = ["classic", "photos"] as const
+export type PlannerStyle = (typeof plannerStyles)[number]
+export const isPlannerStyle = (value: unknown): value is PlannerStyle => plannerStyles.includes(value as PlannerStyle)
 export const TRAIN_INFO_PROMPT_SEARCH_THRESHOLD = 2
 
 export interface SettingsState {
@@ -17,6 +21,7 @@ export interface SettingsState {
   showHourIndex: boolean
   colorScheme: ColorSchemePreference
   accentTheme: AccentThemeId
+  plannerStyle: PlannerStyle
   showThemeBackground: boolean
   useAlternateTimeFont: boolean
   hideSlowTrains: boolean
@@ -34,6 +39,7 @@ export interface SettingsActions {
   setShowHourIndex: (show: boolean) => void
   setColorScheme: (colorScheme: ColorSchemePreference) => void
   setAccentTheme: (accentTheme: AccentThemeId) => void
+  setPlannerStyle: (plannerStyle: PlannerStyle) => void
   setShowThemeBackground: (show: boolean) => void
   setUseAlternateTimeFont: (use: boolean) => void
   setHideSlowTrains: (hide: boolean) => void
@@ -60,6 +66,7 @@ const initialSettingsState: SettingsState = {
   showHourIndex: false,
   colorScheme: "automatic",
   accentTheme: "default",
+  plannerStyle: "classic",
   showThemeBackground: false,
   useAlternateTimeFont: false,
   hideSlowTrains: false,
@@ -100,6 +107,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 
   setAccentTheme(accentTheme) {
     set({ accentTheme })
+  },
+
+  setPlannerStyle(plannerStyle) {
+    set({ plannerStyle })
   },
 
   setShowThemeBackground(show) {
@@ -180,6 +191,7 @@ export function getSettingsSnapshot(state: SettingsState) {
     showHourIndex: state.showHourIndex,
     colorScheme: state.colorScheme,
     accentTheme: state.accentTheme,
+    plannerStyle: state.plannerStyle,
     showThemeBackground: state.showThemeBackground,
     useAlternateTimeFont: state.useAlternateTimeFont,
     hideSlowTrains: state.hideSlowTrains,
@@ -215,6 +227,7 @@ export function hydrateSettingsStore(data: any) {
     showHourIndex: processedData.showHourIndex ?? false,
     colorScheme: ["automatic", "light", "dark"].includes(processedData.colorScheme) ? processedData.colorScheme : "automatic",
     accentTheme: isAccentThemeId(processedData.accentTheme) ? processedData.accentTheme : "default",
+    plannerStyle: isPlannerStyle(processedData.plannerStyle) ? processedData.plannerStyle : "classic",
     showThemeBackground: processedData.showThemeBackground ?? false,
     useAlternateTimeFont: processedData.useAlternateTimeFont ?? false,
     hideSlowTrains: processedData.hideSlowTrains ?? false,

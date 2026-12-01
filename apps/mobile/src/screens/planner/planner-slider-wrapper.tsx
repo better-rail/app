@@ -13,13 +13,15 @@ import { trackEvent } from "@/services/analytics"
 interface FlingGestureWrapperProps {
   children: React.ReactNode
   onFling: () => void
+  /** Scroll the content (the classic form); a full-screen layout sits still and skips the nudge */
+  scrollable?: boolean
 }
 
 /**
  * A wrapper that allows the user to fling the screen to trigger an action
  */
 export function FlingGestureWrapper(props: FlingGestureWrapperProps) {
-  const { children, onFling } = props
+  const { children, onFling, scrollable = true } = props
   const slideOffset = useSharedValue(0)
 
   const animatedStyle = useAnimatedStyle(() => {
@@ -33,10 +35,12 @@ export function FlingGestureWrapper(props: FlingGestureWrapperProps) {
 
     // Only trigger if the velocity is high enough and in the correct direction
     if (Math.abs(e.velocityX) > 800 && Math.sign(e.velocityX) === direction) {
-      slideOffset.value = withSequence(
-        withTiming(direction * 12, { duration: 100 }),
-        withSpring(0, { damping: 10, stiffness: 100 }),
-      )
+      if (scrollable) {
+        slideOffset.value = withSequence(
+          withTiming(direction * 12, { duration: 100 }),
+          withSpring(0, { damping: 10, stiffness: 100 }),
+        )
+      }
       runOnJS(onFling)()
       runOnJS(trackEvent)("switch_stations_fling")
     }
@@ -44,7 +48,11 @@ export function FlingGestureWrapper(props: FlingGestureWrapperProps) {
 
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.ScrollView style={animatedStyle}>{children}</Animated.ScrollView>
+      {scrollable ? (
+        <Animated.ScrollView style={animatedStyle}>{children}</Animated.ScrollView>
+      ) : (
+        <Animated.View style={{ flex: 1 }}>{children}</Animated.View>
+      )}
     </GestureDetector>
   )
 }

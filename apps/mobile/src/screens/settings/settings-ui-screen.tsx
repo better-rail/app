@@ -7,13 +7,14 @@ import { SettingBox } from "./components/settings-box"
 import { ColorSchemePicker } from "./components/color-scheme-picker"
 import { AccentThemePicker } from "./components/accent-theme-picker"
 import { TimeFontPicker } from "./components/time-font-picker"
+import { PlannerStylePicker } from "./components/planner-style-picker"
 import { ThemeBackground } from "@/components/theme-background/theme-background"
 import { spacing } from "@/theme"
 import { translate } from "@/i18n"
 import { settingsStyles } from "./settings-styles"
 import { useShallow } from "zustand/react/shallow"
 import { useSettingsStore } from "@/models"
-import type { ColorSchemePreference } from "@/models/settings/settings"
+import type { ColorSchemePreference, PlannerStyle } from "@/models/settings/settings"
 import { getAlternateTimeFont, type AccentThemeId } from "@/theme/accent-themes"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { setAnalyticsUserProperty, trackEvent } from "@/services/analytics"
@@ -31,6 +32,8 @@ export function UISettingsScreen() {
     setColorScheme,
     accentTheme,
     setAccentTheme,
+    plannerStyle,
+    setPlannerStyle,
     showThemeBackground,
     setShowThemeBackground,
     useAlternateTimeFont,
@@ -45,6 +48,8 @@ export function UISettingsScreen() {
       setColorScheme: s.setColorScheme,
       accentTheme: s.accentTheme,
       setAccentTheme: s.setAccentTheme,
+      plannerStyle: s.plannerStyle,
+      setPlannerStyle: s.setPlannerStyle,
       showThemeBackground: s.showThemeBackground,
       setShowThemeBackground: s.setShowThemeBackground,
       useAlternateTimeFont: s.useAlternateTimeFont,
@@ -103,6 +108,13 @@ export function UISettingsScreen() {
     setAnalyticsUserProperty("accent_theme", theme)
   }
 
+  const onPlannerStyleChange = (style: PlannerStyle) => {
+    if (style === plannerStyle) return
+    setPlannerStyle(style)
+    trackEvent("planner_style_changed", { source: "settings", previous_style: plannerStyle, planner_style: style })
+    setAnalyticsUserProperty("planner_style", style)
+  }
+
   const onThemeBackgroundToggle = (value: boolean) => {
     trackEvent(value ? "theme_background_enabled" : "theme_background_disabled", {
       source: "settings",
@@ -143,6 +155,11 @@ export function UISettingsScreen() {
           toggleValue={showRouteCardHeader}
           onToggle={onRouteCardHeaderToggle}
         />
+      </View>
+
+      <Text style={styles.groupTitle} tx="settings.plannerStyle" />
+      <View style={settingsStyles.group}>
+        <PlannerStylePicker value={plannerStyle} onChange={onPlannerStyleChange} />
       </View>
 
       {isAccentThemeSupported() && <Text style={styles.groupTitle} tx="settings.accentTheme" />}
