@@ -528,6 +528,7 @@
   "alarmSound": {
     "title": "Alarm Sound",
     "settingsRow": "Arrival alarm sound",
+    "playing": "Playing",
     "names": {
       "default": "Default",
       "road": "Achinu HaNahag",

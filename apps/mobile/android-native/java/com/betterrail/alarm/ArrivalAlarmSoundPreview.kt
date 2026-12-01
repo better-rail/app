@@ -19,16 +19,22 @@ object ArrivalAlarmSoundPreview {
     private val handler = Handler(Looper.getMainLooper())
     private val stopRunnable = Runnable { stopNow() }
     private var player: MediaPlayer? = null
+    private var onEnded: (() -> Unit)? = null
     private var focusRequest: AudioFocusRequest? = null
     private var audio: AudioManager? = null
 
-    /** Calls `done` with false when no sound could play */
-    fun play(context: Context, sound: ArrivalAlarmSound, done: (Boolean) -> Unit) {
+    /**
+     * Calls `done` with false when no sound could play. Otherwise calls `onEnded` once the sound stops playing,
+     * for any reason: it finished, hit the time limit, was stopped, or another preview or the alarm replaced it.
+     */
+    fun play(context: Context, sound: ArrivalAlarmSound, onEnded: () -> Unit, done: (Boolean) -> Unit) {
         val app = context.applicationContext
         handler.post {
             stopNow()
             // A ringing alarm isn't interrupted by a preview.
-            done(!ArrivalAlarmService.isRinging && start(app, sound))
+            val isPlaying = !ArrivalAlarmService.isRinging && start(app, sound)
+            if (isPlaying) this.onEnded = onEnded
+            done(isPlaying)
         }
     }
 
@@ -51,8 +57,13 @@ object ArrivalAlarmSoundPreview {
             }
 
             requestFocus(context)
-            mediaPlayer.start()
             player = mediaPlayer
+            try {
+                mediaPlayer.start()
+            } catch (e: IllegalStateException) {
+                stopNow()
+                continue
+            }
             handler.postDelayed(stopRunnable, MAX_PREVIEW_MS)
             return true
         }
@@ -84,6 +95,9 @@ object ArrivalAlarmSoundPreview {
             release()
         }
         player = null
+        val ended = onEnded
+        onEnded = null
+        ended?.invoke()
 
         val audio = audio ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

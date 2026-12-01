@@ -8,11 +8,39 @@ import AVFoundation
 
 /// A set of common functions to be called from the RN app
 @objc(RNBetterRail)
-class RNBetterRail: NSObject {
-  
-  
-  @objc static func requiresMainQueueSetup() -> Bool {
+class RNBetterRail: RCTEventEmitter {
+  /// Only touched on the main queue, where the preview lives. React calls the observing hooks on its own queue.
+  private var hasListeners = false
+  private var isInvalidated = false
+
+  @objc override static func requiresMainQueueSetup() -> Bool {
     return true
+  }
+
+  override func supportedEvents() -> [String]! {
+    return [Self.soundPreviewEndedEvent]
+  }
+
+  override func startObserving() {
+    DispatchQueue.main.async { [self] in hasListeners = true }
+  }
+
+  override func stopObserving() {
+    DispatchQueue.main.async { [self] in hasListeners = false }
+  }
+
+  /// A reload can drop the module mid-preview, without the screen's cleanup running.
+  override func invalidate() {
+    super.invalidate()
+    DispatchQueue.main.async { [self] in
+      isInvalidated = true
+      hasListeners = false
+      stopSoundPreview()
+      if let observer = soundPreviewInterruptionObserver {
+        NotificationCenter.default.removeObserver(observer)
+        soundPreviewInterruptionObserver = nil
+      }
+    }
   }
   
   // MARK - Widget methods
@@ -322,14 +350,21 @@ class RNBetterRail: NSObject {
     ])
   }
 
+  /// Sent with { previewId } when a preview stops playing, for any reason.
+  private static let soundPreviewEndedEvent = "ArrivalAlarmSoundPreviewEnded"
+
   private var soundPreview: AVAudioPlayer?
+  /// The id JS gave the preview playing. The ended event carries it, so JS can tell it from a preview that replaced it.
+  private var soundPreviewId: Double?
+  private var soundPreviewInterruptionObserver: NSObjectProtocol?
 
   /// Plays a ringtone once, out loud even on silent like the alarm. Resolves false for the system's sound, which
   /// AlarmKit doesn't let an app play.
-  @objc func previewArrivalAlarmSound(_ sound: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) -> Void {
+  @objc func previewArrivalAlarmSound(_ sound: String, previewId: Double, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) -> Void {
     DispatchQueue.main.async { [self] in
       stopSoundPreview()
-      guard let fileName = ArrivalAlarmSound.fileName(for: sound),
+      guard !isInvalidated,
+            let fileName = ArrivalAlarmSound.fileName(for: sound),
             let url = Bundle.main.url(forResource: fileName, withExtension: nil)
       else {
         resolve(false)
@@ -337,14 +372,21 @@ class RNBetterRail: NSObject {
       }
 
       do {
-        try AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
-        try AVAudioSession.sharedInstance().setActive(true)
         let player = try AVAudioPlayer(contentsOf: url)
         player.delegate = soundPreviewDelegate
+        try AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
+        try AVAudioSession.sharedInstance().setActive(true)
+        guard player.play() else {
+          deactivateSoundPreviewSession()
+          resolve(false)
+          return
+        }
+        observeSoundPreviewInterruptions()
         soundPreview = player
-        resolve(player.play())
+        soundPreviewId = previewId
+        resolve(true)
       } catch {
-        stopSoundPreview()
+        deactivateSoundPreviewSession()
         resolve(false)
       }
     }
@@ -354,13 +396,37 @@ class RNBetterRail: NSObject {
     DispatchQueue.main.async { [self] in stopSoundPreview() }
   }
 
-  private lazy var soundPreviewDelegate = SoundPreviewDelegate { [weak self] in self?.stopSoundPreview() }
+  private lazy var soundPreviewDelegate = SoundPreviewDelegate { [weak self] player in
+    // A preview that was replaced while its callback was on its way doesn't end the new one.
+    guard let self, player === self.soundPreview else { return }
+    self.stopSoundPreview()
+  }
+
+  /// A call or an alarm pauses the preview without finishing it, so it ends there instead of staying marked as playing.
+  private func observeSoundPreviewInterruptions() {
+    guard soundPreviewInterruptionObserver == nil else { return }
+    soundPreviewInterruptionObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+    ) { [weak self] notification in
+      let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+      if type == AVAudioSession.InterruptionType.began.rawValue { self?.stopSoundPreview() }
+    }
+  }
 
   private func stopSoundPreview() {
     guard let player = soundPreview else { return }
     player.stop()
     soundPreview = nil
-    // Lets the music the preview ducked come back.
+    deactivateSoundPreviewSession()
+
+    if let previewId = soundPreviewId, hasListeners {
+      sendEvent(withName: Self.soundPreviewEndedEvent, body: ["previewId": previewId])
+    }
+    soundPreviewId = nil
+  }
+
+  /// Lets the music the preview ducked come back.
+  private func deactivateSoundPreviewSession() {
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 
@@ -455,13 +521,17 @@ private final class BackgroundTask: @unchecked Sendable {
 
 /// Ends the preview once the sound played through.
 private final class SoundPreviewDelegate: NSObject, AVAudioPlayerDelegate {
-  private let finished: () -> Void
+  private let finished: (AVAudioPlayer) -> Void
 
-  init(finished: @escaping () -> Void) {
+  init(finished: @escaping (AVAudioPlayer) -> Void) {
     self.finished = finished
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-    finished()
+    finished(player)
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    finished(player)
   }
 }

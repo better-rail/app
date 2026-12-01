@@ -530,6 +530,7 @@
   "alarmSound": {
     "title": "צליל הצלצול",
     "settingsRow": "צליל התראת ההגעה",
+    "playing": "מתנגן",
     "names": {
       "default": "ברירת מחדל",
       "road": "אחינו הנהג",

@@ -118,10 +118,17 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         )
     }
 
-    /** Plays a sound once, on the alarm stream like the alarm, replacing any preview playing. */
+    /**
+     * Plays a sound once, on the alarm stream like the alarm, replacing any preview playing.
+     * Sends [PREVIEW_ENDED_EVENT] with `previewId` once it stops playing.
+     */
     @ReactMethod
-    fun previewArrivalAlarmSound(sound: String, promise: Promise) {
-        ArrivalAlarmSoundPreview.play(reactApplicationContext, ArrivalAlarmSound.fromId(sound)) { promise.resolve(it) }
+    fun previewArrivalAlarmSound(sound: String, previewId: Double, promise: Promise) {
+        ArrivalAlarmSoundPreview.play(
+            reactApplicationContext,
+            ArrivalAlarmSound.fromId(sound),
+            onEnded = { emitPreviewEnded(previewId) },
+        ) { promise.resolve(it) }
     }
 
     @ReactMethod
@@ -132,6 +139,21 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
     override fun invalidate() {
         ArrivalAlarmSoundPreview.stop()
         super.invalidate()
+    }
+
+    // NativeEventEmitter calls these. The ended event is rare enough to send without counting listeners.
+    @ReactMethod
+    fun addListener(eventName: String) {}
+
+    @ReactMethod
+    fun removeListeners(count: Int) {}
+
+    private fun emitPreviewEnded(previewId: Double) {
+        if (!reactApplicationContext.hasActiveReactInstance()) return
+        reactApplicationContext.emitDeviceEvent(
+            PREVIEW_ENDED_EVENT,
+            Arguments.createMap().apply { putDouble("previewId", previewId) },
+        )
     }
 
     /** Whether the alarm can take over the lock screen. Without it, it rings as a heads-up notification. */
@@ -198,5 +220,6 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
 
     companion object {
         const val NAME = "ArrivalAlarm"
+        const val PREVIEW_ENDED_EVENT = "ArrivalAlarmSoundPreviewEnded"
     }
 }

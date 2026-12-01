@@ -1,4 +1,4 @@
-import { NativeModules, Platform } from "react-native"
+import { NativeEventEmitter, NativeModules, Platform } from "react-native"
 import { getVersion } from "react-native-device-info"
 import type { ArrivalAlarmSound } from "./arrival-alarm-sounds"
 
@@ -76,15 +76,29 @@ export async function getArrivalAlarm(): Promise<{
 
 /**
  * Plays a sound as the alarm would, once, replacing any preview playing. False when it can't be previewed:
- * iOS can't play the system alarm sound outside an alarm.
+ * iOS can't play the system alarm sound outside an alarm, and Android won't while the alarm rings.
+ * When it plays, `onArrivalAlarmSoundPreviewEnded` gets `previewId` once it stops.
  */
-export async function previewArrivalAlarmSound(sound: ArrivalAlarmSound): Promise<boolean> {
+export async function previewArrivalAlarmSound(sound: ArrivalAlarmSound, previewId: number): Promise<boolean> {
   if (typeof native?.previewArrivalAlarmSound !== "function") return false
-  return native.previewArrivalAlarmSound(sound)
+  return native.previewArrivalAlarmSound(sound, previewId)
 }
 
 export function stopArrivalAlarmSoundPreview() {
   native?.stopArrivalAlarmSoundPreview?.()
+}
+
+let emitter: NativeEventEmitter<{ ArrivalAlarmSoundPreviewEnded: [{ previewId: number }] }> | undefined
+
+/**
+ * Calls `onEnded` with a preview's id once it stops playing, for any reason: it played through, was stopped,
+ * or something replaced it (another preview, or the alarm). Returns the unsubscribe.
+ */
+export function onArrivalAlarmSoundPreviewEnded(onEnded: (previewId: number) => void) {
+  if (typeof native?.previewArrivalAlarmSound !== "function") return () => {}
+  emitter ??= new NativeEventEmitter(native)
+  const subscription = emitter.addListener("ArrivalAlarmSoundPreviewEnded", (event) => onEnded(event.previewId))
+  return () => subscription.remove()
 }
 
 /** Android: whether the alarm can take over the lock screen. Without it, it rings as a heads-up notification. */
