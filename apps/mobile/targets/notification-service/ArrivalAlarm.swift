@@ -15,6 +15,7 @@
 
 import Foundation
 import SwiftUI
+import ActivityKit
 import AlarmKit
 
 struct ArrivalAlarmStop: Codable, Equatable {
@@ -34,6 +35,27 @@ struct ArrivalAlarmState: Codable, Equatable {
   let stopText: String
   /// One alarm for each stop the rider gets off: a transfer, the destination, or both
   var stops: [ArrivalAlarmStop]
+  /// An ArrivalAlarmSound id, kept so a move rings with the same sound. Nil (alarms set before) is the system's.
+  var sound: String? = nil
+}
+
+/// The app's ringtones, bundled with the app as alarm_<id>.caf (see scripts/build-alarm-sounds.sh).
+/// AlarmKit plays a custom sound once and only takes one under 30 seconds, so the looping ones are repeated
+/// into their file.
+enum ArrivalAlarmSound {
+  static let ringtones: Set<String> = ["road", "wedding", "sleepy", "snooze", "morning", "cancan", "squeaky"]
+
+  /// The file of a ringtone, or nil for the system's sound (and ids this build doesn't know)
+  static func fileName(for id: String?) -> String? {
+    guard let id, ringtones.contains(id) else { return nil }
+    return "alarm_\(id).caf"
+  }
+
+  /// AlarmKit looks the file up in the app's bundle, whichever process schedules the alarm.
+  @available(iOS 26.0, *)
+  static func alertSound(for id: String?) -> AlertConfiguration.AlertSound {
+    fileName(for: id).map { .named($0) } ?? .default
+  }
 }
 
 /// An AlarmKit alarm that a schedule or a move claimed and hasn't saved yet.
@@ -267,6 +289,11 @@ enum ArrivalAlarmScheduler {
 
   /// Moves the stops that didn't ring yet to the dates a push asked for. Returns false when it couldn't.
   static func move(_ push: ArrivalAlarmPush) async -> Bool {
+    await update(rideId: push.rideId, alarmId: push.alarmId, fireDates: push.fireDates)
+  }
+
+  /// Applies changes to the current native schedule, including dates received while this update was in flight.
+  static func update(rideId: String, alarmId: UUID, fireDates: [Int: Date] = [:], sound: String? = nil) async -> Bool {
     // The app and the extension both get the push, so a move that lost tries again on top of the one that won.
     for _ in 0..<3 {
       guard let read = try? ArrivalAlarmStore.update({ $0 }) else { return false }
@@ -275,7 +302,7 @@ enum ArrivalAlarmScheduler {
       let step: MoveStep
       do {
         step = try change(seeing: snapshot) { record in
-          record.revision == read.revision ? plan(push, in: &record, snapshot: snapshot) : .retry
+          record.revision == read.revision ? plan(rideId: rideId, alarmId: alarmId, fireDates: fireDates, sound: sound, in: &record, snapshot: snapshot) : .retry
         }
       } catch {
         return false
@@ -327,20 +354,23 @@ enum ArrivalAlarmScheduler {
     case move(ArrivalAlarmState, trains: Set<Int>, ids: [UUID])
   }
 
-  private static func plan(_ push: ArrivalAlarmPush, in record: inout ArrivalAlarmRecord, snapshot: Snapshot) -> MoveStep {
+  private static func plan(rideId: String, alarmId: UUID, fireDates: [Int: Date], sound: String?, in record: inout ArrivalAlarmRecord, snapshot: Snapshot) -> MoveStep {
     // The rider turned the alarm off or changed it, so the push is stale.
-    guard let state = record.state, state.rideId == push.rideId, state.alarmId == push.alarmId else { return .done }
+    guard let state = record.state, state.rideId == rideId, state.alarmId == alarmId else { return sound == nil ? .done : .failed }
     guard snapshot.isAuthorized else { return .failed }
 
     let statuses = statuses(of: state, in: snapshot)
     guard !statuses.values.contains(.unknown) else { return .failed }
 
+    let changeSound = sound.map { $0 != (state.sound ?? "default") } ?? false
     var moved = state
+    if let sound { moved.sound = sound }
     var trains = Set<Int>()
     for index in moved.stops.indices {
       let stop = moved.stops[index]
       // A stop that already rang stays put, since moving it would ring it again.
-      guard statuses[stop.train] == .scheduled, let fireDate = push.fireDates[stop.train], fireDate != stop.fireDate else { continue }
+      let fireDate = fireDates[stop.train] ?? stop.fireDate
+      guard statuses[stop.train] == .scheduled, changeSound || fireDate != stop.fireDate else { continue }
       moved.stops[index].fireDate = fireDate
       moved.stops[index].systemAlarmId = UUID()
       trains.insert(stop.train)
@@ -432,7 +462,12 @@ enum ArrivalAlarmScheduler {
           tintColor: Color(red: 251 / 255, green: 169 / 255, blue: 40 / 255)
         )
 
-        _ = try await AlarmManager.shared.schedule(id: systemAlarmId, configuration: .alarm(schedule: .fixed(stop.fireDate), attributes: attributes))
+        let configuration = AlarmManager.AlarmConfiguration.alarm(
+          schedule: .fixed(stop.fireDate),
+          attributes: attributes,
+          sound: ArrivalAlarmSound.alertSound(for: state.sound)
+        )
+        _ = try await AlarmManager.shared.schedule(id: systemAlarmId, configuration: configuration)
         scheduledIds.append(systemAlarmId)
         state.stops[index] = stop
       }

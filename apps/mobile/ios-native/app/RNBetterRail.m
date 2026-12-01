@@ -25,8 +25,11 @@ RCT_EXTERN_METHOD(getInstalledWidgets:(RCTPromiseResolveBlock)resolve rejecter:(
 RCT_EXTERN_METHOD(arrivalAlarmAuthorization:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(requestArrivalAlarmAuthorization:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(scheduleArrivalAlarm:(NSDictionary *)alarm resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(updateArrivalAlarmSound:(NSString *)rideId alarmId:(NSString *)alarmId sound:(NSString *)sound resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(moveArrivalAlarm:(NSDictionary *)push resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(cancelArrivalAlarm)
 RCT_EXTERN_METHOD(getArrivalAlarm:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(previewArrivalAlarmSound:(NSString *)sound resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(stopArrivalAlarmSoundPreview)
 
 @end

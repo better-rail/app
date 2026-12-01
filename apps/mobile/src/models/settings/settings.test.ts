@@ -117,3 +117,16 @@ test("filterRouteData counts a route a later train beats as slow", () => {
   expect(filterRouteData(data, { hideSlowTrains: true, maxChanges: null })).toEqual(["Mon", fast])
   expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: null })).toBe(data)
 })
+
+test("persists the arrival alarm sound, falling back to the system default", () => {
+  expect(useSettingsStore.getState().arrivalAlarmSound).toBe("default")
+
+  useSettingsStore.getState().setArrivalAlarmSound("cancan")
+  const snapshot = getSettingsSnapshot(useSettingsStore.getState())
+  resetSettingsStore()
+  hydrateSettingsStore(snapshot)
+  expect(useSettingsStore.getState().arrivalAlarmSound).toBe("cancan")
+
+  hydrateSettingsStore({ arrivalAlarmSound: "unknown" })
+  expect(useSettingsStore.getState().arrivalAlarmSound).toBe("default")
+})

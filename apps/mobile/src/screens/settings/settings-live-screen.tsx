@@ -16,6 +16,9 @@ import {
 } from "@/screens/recurring-ride/recurring-ride-format"
 import { formatClockTime } from "@/utils/helpers/date-helpers"
 import { subheadingFontStyle } from "@/theme/theme-fonts"
+import { isArrivalAlarmSupported } from "@/utils/arrival-alarm-native"
+import { SettingBox } from "./components/settings-box"
+import { settingsStyles } from "./settings-styles"
 
 const arrowIcon = require("../../../assets/arrow-left.png")
 
@@ -45,6 +48,20 @@ export function LiveSettingsScreen() {
           ))}
           <Text style={styles.description}>{translate("recurringRides.settingsDescription")}</Text>
         </>
+      )}
+
+      {isArrivalAlarmSupported() && (
+        <View style={[settingsStyles.group, styles.alarmSound]}>
+          <SettingBox
+            testID="settings-alarm-sound"
+            first
+            last
+            title={translate("alarmSound.settingsRow") ?? ""}
+            icon="⏰"
+            chevron
+            onPress={() => router.push("/settings/alarm-sound")}
+          />
+        </View>
       )}
     </Screen>
   )
@@ -149,6 +166,9 @@ const styles = StyleSheet.create((theme) => ({
   root: {
     paddingHorizontal: theme.spacing[4],
     paddingTop: theme.spacing[4],
+  },
+  alarmSound: {
+    marginTop: theme.spacing[4],
   },
   groupTitle: {
     marginStart: theme.spacing[3],

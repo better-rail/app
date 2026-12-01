@@ -1,5 +1,6 @@
 import { NativeModules, Platform } from "react-native"
 import { getVersion } from "react-native-device-info"
+import type { ArrivalAlarmSound } from "./arrival-alarm-sounds"
 
 // iOS: AlarmKit, in the RNBetterRail module. Android: an exact AlarmManager alarm that rings from a foreground service.
 const native = Platform.OS === "ios" ? NativeModules.RNBetterRail : NativeModules.ArrivalAlarm
@@ -22,14 +23,22 @@ export async function requestArrivalAlarmAuthorization(): Promise<ArrivalAlarmAu
   return native.requestArrivalAlarmAuthorization()
 }
 
-/** Schedules an alarm for each stop, replacing the current alarm. Resolves with when each will ring, in ms. */
+/**
+ * Schedules an alarm for each stop, replacing the current alarm. Resolves with when each will ring, in ms.
+ * The device keeps the sound with the alarm, so a push that moves it rings with the same one.
+ */
 export async function scheduleArrivalAlarm(alarm: {
   rideId: string
   alarmId: string
   stopText: string
+  sound: ArrivalAlarmSound
   stops: { train: number; title: string; fireDate: number }[]
 }): Promise<{ train: number; fireDate: number }[]> {
   return native.scheduleArrivalAlarm(alarm)
+}
+
+export async function updateArrivalAlarmSound(rideId: string, alarmId: string, sound: ArrivalAlarmSound): Promise<boolean> {
+  return native.updateArrivalAlarmSound(rideId, alarmId, sound)
 }
 
 export type ArrivalAlarmPush = { rideId: string; alarmId: string; stops: { train: number; fireDate: number }[] }
@@ -59,9 +68,23 @@ export type ArrivalAlarmStopStatus = "scheduled" | "rang" | "missed" | "unknown"
 export async function getArrivalAlarm(): Promise<{
   rideId: string
   alarmId: string
+  sound?: ArrivalAlarmSound
   stops: { train: number; fireDate: number; status: ArrivalAlarmStopStatus }[]
 } | null> {
   return native.getArrivalAlarm()
+}
+
+/**
+ * Plays a sound as the alarm would, once, replacing any preview playing. False when it can't be previewed:
+ * iOS can't play the system alarm sound outside an alarm.
+ */
+export async function previewArrivalAlarmSound(sound: ArrivalAlarmSound): Promise<boolean> {
+  if (typeof native?.previewArrivalAlarmSound !== "function") return false
+  return native.previewArrivalAlarmSound(sound)
+}
+
+export function stopArrivalAlarmSoundPreview() {
+  native?.stopArrivalAlarmSoundPreview?.()
 }
 
 /** Android: whether the alarm can take over the lock screen. Without it, it rings as a heads-up notification. */

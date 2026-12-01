@@ -19,6 +19,7 @@ import { rideStartErrorLevel, rideStartErrorTags } from "@/utils/helpers/ride-er
 import { isSameRoute } from "@/utils/helpers/ride-helpers"
 import { refetchRideRoute } from "@/hooks/use-ride-progress/refetch-ride-route"
 import type { ArrivalAlarmStop } from "@/utils/helpers/arrival-alarm-helpers"
+import type { ArrivalAlarmSound } from "@/utils/arrival-alarm-sounds"
 
 const routeApi = new RouteApi()
 
@@ -59,6 +60,8 @@ export type ArrivalAlarm = {
   leadMinutes: number
   /** One alarm for each stop the rider gets off: a transfer, the destination, or both */
   stops: ArrivalAlarmStop[]
+  /** What it rings with. Missing on alarms set before the rider could choose, which ring with the system's. */
+  sound?: ArrivalAlarmSound
 }
 
 export interface RideState {

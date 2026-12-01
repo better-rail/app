@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.alarm.ArrivalAlarmService
+import com.betterrail.alarm.ArrivalAlarmSound
+import com.betterrail.alarm.ArrivalAlarmSoundPreview
 import com.betterrail.alarm.ArrivalAlarmState
 import com.betterrail.alarm.ArrivalAlarmStop
 import com.facebook.react.bridge.Arguments
@@ -37,7 +39,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         promise.resolve(authorization())
     }
 
-    /** alarm - { rideId, alarmId, stopText, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring. */
+    /** alarm - { rideId, alarmId, stopText, sound, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring. */
     @ReactMethod
     fun scheduleArrivalAlarm(alarm: ReadableMap, promise: Promise) {
         try {
@@ -56,6 +58,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
                 alarmId = alarm.getString("alarmId") ?: throw IllegalArgumentException("alarmId"),
                 stopText = alarm.getString("stopText") ?: throw IllegalArgumentException("stopText"),
                 stops = stops,
+                sound = ArrivalAlarmSound.fromId(if (alarm.hasKey("sound")) alarm.getString("sound") else null),
             )
             // A new alarm replaces one that's ringing, like the dev test alarm.
             ArrivalAlarmService.stopRinging()
@@ -63,6 +66,15 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
             promise.resolve(stopsArray(scheduled.stops, withState = false))
         } catch (e: Exception) {
             promise.reject("error", "Couldn't schedule the arrival alarm", e)
+        }
+    }
+
+    @ReactMethod
+    fun updateArrivalAlarmSound(rideId: String, alarmId: String, sound: String, promise: Promise) {
+        try {
+            promise.resolve(ArrivalAlarmScheduler.updateSound(reactApplicationContext, rideId, alarmId, ArrivalAlarmSound.fromId(sound)))
+        } catch (e: Exception) {
+            promise.reject("arrival_alarm_sound", e)
         }
     }
 
@@ -100,9 +112,26 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
             Arguments.createMap().apply {
                 putString("rideId", state.rideId)
                 putString("alarmId", state.alarmId)
+                putString("sound", state.sound.id)
                 putArray("stops", stopsArray(state.stops, withState = true))
             },
         )
+    }
+
+    /** Plays a sound once, on the alarm stream like the alarm, replacing any preview playing. */
+    @ReactMethod
+    fun previewArrivalAlarmSound(sound: String, promise: Promise) {
+        ArrivalAlarmSoundPreview.play(reactApplicationContext, ArrivalAlarmSound.fromId(sound)) { promise.resolve(it) }
+    }
+
+    @ReactMethod
+    fun stopArrivalAlarmSoundPreview() {
+        ArrivalAlarmSoundPreview.stop()
+    }
+
+    override fun invalidate() {
+        ArrivalAlarmSoundPreview.stop()
+        super.invalidate()
     }
 
     /** Whether the alarm can take over the lock screen. Without it, it rings as a heads-up notification. */

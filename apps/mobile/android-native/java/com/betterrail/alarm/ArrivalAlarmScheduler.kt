@@ -55,12 +55,15 @@ data class ArrivalAlarmState(
     val stopText: String,
     /** One alarm for each stop the rider gets off: a transfer, the destination, or both */
     val stops: List<ArrivalAlarmStop>,
+    /** Kept with the alarm, so a move rings with the sound it was set with */
+    val sound: ArrivalAlarmSound = ArrivalAlarmSound.DEFAULT,
 ) {
     fun toJson(): String = JSONObject()
         .put("rideId", rideId)
         .put("alarmId", alarmId)
         .put("stopText", stopText)
         .put("stops", JSONArray(stops.map { it.toJson() }))
+        .put("sound", sound.id)
         .toString()
 
     companion object {
@@ -72,6 +75,7 @@ data class ArrivalAlarmState(
                 alarmId = obj.getString("alarmId"),
                 stopText = obj.getString("stopText"),
                 stops = (0 until stops.length()).map { ArrivalAlarmStop.fromJson(stops.getJSONObject(it)) },
+                sound = ArrivalAlarmSound.fromId(obj.optString("sound", "")),
             )
         } catch (e: Exception) {
             null
@@ -135,6 +139,15 @@ object ArrivalAlarmScheduler {
         }
         ArrivalAlarmStore.save(context, null)
         ArrivalAlarmService.stopRinging()
+    }
+
+    // The service reads the sound from the store when the alarm fires.
+    @Synchronized
+    fun updateSound(context: Context, rideId: String, alarmId: String, sound: ArrivalAlarmSound): Boolean {
+        val state = ArrivalAlarmStore.load(context) ?: return false
+        if (state.rideId != rideId || !state.alarmId.equals(alarmId, ignoreCase = true)) return false
+        ArrivalAlarmStore.save(context, state.copy(sound = sound))
+        return true
     }
 
     /** Moves the stops that didn't ring yet to the dates a push asked for (by train, in ms). Returns false when it couldn't. */

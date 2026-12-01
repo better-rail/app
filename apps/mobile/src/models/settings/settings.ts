@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import type { PopUpMessage } from "@/services/api"
 import { isAccentThemeId, type AccentThemeId } from "@/theme/accent-themes"
+import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSound } from "@/utils/arrival-alarm-sounds"
 
 export type MaxChanges = 0 | 1 | null
 export type ColorSchemePreference = "automatic" | "light" | "dark"
@@ -22,6 +23,8 @@ export interface SettingsState {
   maxChanges: MaxChanges
   trainSearchCount: number
   seenTrainInfoPrompt: boolean
+  /** What the arrival alarm rings with */
+  arrivalAlarmSound: ArrivalAlarmSound
 }
 
 export interface SettingsActions {
@@ -38,6 +41,7 @@ export interface SettingsActions {
   recordTrainSearch: () => void
   setSeenUrgentMessagesIds: (messagesIds: number[]) => void
   setSeenTrainInfoPrompt: (seen: boolean) => void
+  setArrivalAlarmSound: (sound: ArrivalAlarmSound) => void
 }
 
 export type SettingsStore = SettingsState & SettingsActions
@@ -62,6 +66,7 @@ const initialSettingsState: SettingsState = {
   maxChanges: null,
   trainSearchCount: 0,
   seenTrainInfoPrompt: false,
+  arrivalAlarmSound: DEFAULT_ARRIVAL_ALARM_SOUND,
 }
 
 export const resetSettingsStore = () => useSettingsStore.setState(initialSettingsState)
@@ -125,6 +130,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setSeenTrainInfoPrompt(seen) {
     set({ seenTrainInfoPrompt: seen })
   },
+
+  setArrivalAlarmSound(sound) {
+    set({ arrivalAlarmSound: sound })
+  },
 }))
 
 /** How many route filters the user has turned on — the toolbar shows the number, not just that one is on. */
@@ -177,6 +186,7 @@ export function getSettingsSnapshot(state: SettingsState) {
     maxChanges: state.maxChanges,
     trainSearchCount: state.trainSearchCount,
     seenTrainInfoPrompt: state.seenTrainInfoPrompt,
+    arrivalAlarmSound: state.arrivalAlarmSound,
   }
 }
 
@@ -211,5 +221,8 @@ export function hydrateSettingsStore(data: any) {
     maxChanges: processedData.maxChanges ?? null,
     trainSearchCount,
     seenTrainInfoPrompt: processedData.seenTrainInfoPrompt ?? false,
+    arrivalAlarmSound: isArrivalAlarmSound(processedData.arrivalAlarmSound)
+      ? processedData.arrivalAlarmSound
+      : DEFAULT_ARRIVAL_ALARM_SOUND,
   })
 }

@@ -13,6 +13,7 @@ import {
   moveArrivalAlarm,
   requestArrivalAlarmAuthorization,
   scheduleArrivalAlarm,
+  updateArrivalAlarmSound,
 } from "@/utils/arrival-alarm-native"
 import {
   ArrivalAlarmStop,
@@ -21,6 +22,7 @@ import {
   toggleArrivalAlarmStop,
 } from "@/utils/helpers/arrival-alarm-helpers"
 import { getStationById } from "@/data/stations"
+import { useSettingsStore } from "@/models/settings/settings"
 import { ArrivalAlarm, useRideStore } from "./ride"
 
 export const ARRIVAL_ALARM_LEAD_MINUTES = [3, 5, 7, 10, 15]
@@ -49,6 +51,7 @@ const schedule = async (alarm: ArrivalAlarm, route: RouteItem): Promise<ArrivalA
     rideId: alarm.rideId,
     alarmId: alarm.alarmId,
     stopText: translate("ride.alarmStop") ?? "",
+    sound: alarm.sound ?? "default",
     stops: alarm.stops.map(({ train, fireDate }) => ({ train, fireDate, title: stopTitle(route, train) })),
   })
 
@@ -91,7 +94,8 @@ export async function enableArrivalAlarm(leadMinutes: number, chosen?: number[])
   if (authorization !== "authorized") return "denied"
 
   // A new id even when only the lead time or the stops change, so a push for the old setting can't move it.
-  const alarm: ArrivalAlarm = { rideId, alarmId: createAlarmId(), leadMinutes, stops }
+  const sound = useSettingsStore.getState().arrivalAlarmSound
+  const alarm: ArrivalAlarm = { rideId, alarmId: createAlarmId(), leadMinutes, stops, sound }
 
   try {
     alarm.stops = await schedule(alarm, route)
@@ -107,6 +111,7 @@ export async function enableArrivalAlarm(leadMinutes: number, chosen?: number[])
   trackEvent("arrival_alarm_enabled", {
     lead_minutes: leadMinutes,
     stop_count: stops.length,
+    sound,
     has_transfer_stop: stops.some(({ train }) => train < route.trains.length - 1),
   })
 
@@ -154,6 +159,27 @@ export async function toggleArrivalAlarmStopChoice(train: number): Promise<Enabl
   }
 
   return enableArrivalAlarm(arrivalAlarm.leadMinutes, chosen)
+}
+
+// Serialize rapid taps and recovery after the app returns to the foreground.
+let soundUpdates = Promise.resolve()
+
+export function applyArrivalAlarmSound(): Promise<EnableArrivalAlarmResult | undefined> {
+  const update = soundUpdates
+    .then(async () => {
+      const { arrivalAlarm } = useRideStore.getState()
+      const sound = useSettingsStore.getState().arrivalAlarmSound
+      if (!arrivalAlarm || (arrivalAlarm.sound ?? "default") === sound) return
+      const updated = await updateArrivalAlarmSound(arrivalAlarm.rideId, arrivalAlarm.alarmId, sound)
+      const current = useRideStore.getState().arrivalAlarm
+      if (current?.alarmId !== arrivalAlarm.alarmId) return
+      if (!updated) return "failed" as const
+      useRideStore.setState({ arrivalAlarm: { ...current, sound } })
+      return "enabled" as const
+    })
+    .catch(() => "failed" as const)
+  soundUpdates = update.then(() => {})
+  return update
 }
 
 export async function disableArrivalAlarm() {
@@ -271,7 +297,10 @@ async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension
   // which the Live Activity reads to show the alarm is set. Clear it, unless a stop just rang: "rang" includes
   // ringing right now, and clearing the saved alarm stops it.
   if (done && missed && !newlyRang) cancelArrivalAlarm()
-  useRideStore.setState({ arrivalAlarm: done ? undefined : { ...alarm, stops }, arrivalAlarmRangStops: rang })
+  useRideStore.setState({
+    arrivalAlarm: done ? undefined : { ...alarm, stops, sound: device.sound ?? alarm.sound },
+    arrivalAlarmRangStops: rang,
+  })
   return true
 }
 
@@ -300,6 +329,8 @@ async function refreshArrivalAlarm() {
     return
   }
 
+  await applyArrivalAlarmSound()
+
   // Covers any push the extension missed.
   syncArrivalAlarmWithServer()
 }
@@ -319,6 +350,7 @@ export async function scheduleTestArrivalAlarm(seconds: number) {
     rideId: "dev-test",
     alarmId: createAlarmId(),
     stopText: translate("ride.alarmStop") ?? "",
+    sound: useSettingsStore.getState().arrivalAlarmSound,
     stops: [
       {
         train: 0,
@@ -337,9 +369,9 @@ export async function scheduleTestArrivalAlarm(seconds: number) {
 export function initializeArrivalAlarm() {
   if (!isArrivalAlarmSupported()) return
 
-  refreshArrivalAlarm()
   appStateSubscription?.remove()
   appStateSubscription = AppState.addEventListener("change", (state) => {
     if (state === "active") refreshArrivalAlarm()
   })
+  return refreshArrivalAlarm()
 }

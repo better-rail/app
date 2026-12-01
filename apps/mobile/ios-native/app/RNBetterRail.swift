@@ -4,6 +4,7 @@ import Intents
 import WidgetKit
 import ActivityKit
 import AlarmKit
+import AVFoundation
 
 /// A set of common functions to be called from the RN app
 @objc(RNBetterRail)
@@ -230,7 +231,7 @@ class RNBetterRail: NSObject {
     }
   }
 
-  /// alarm - { rideId, alarmId, stopText, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring.
+  /// alarm - { rideId, alarmId, stopText, sound, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring.
   @objc func scheduleArrivalAlarm(_ alarm: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) -> Void {
     guard #available(iOS 26.0, *) else {
       reject("unsupported", "Alarms need iOS 26", nil)
@@ -254,7 +255,7 @@ class RNBetterRail: NSObject {
       return
     }
 
-    let state = ArrivalAlarmState(rideId: rideId, alarmId: alarmId, stopText: stopText, stops: stops)
+    let state = ArrivalAlarmState(rideId: rideId, alarmId: alarmId, stopText: stopText, stops: stops, sound: alarm["sound"] as? String)
     Task {
       do {
         let scheduled = try await ArrivalAlarmScheduler.schedule(state)
@@ -264,6 +265,14 @@ class RNBetterRail: NSObject {
         reject("error", "Couldn't schedule the arrival alarm", error)
       }
     }
+  }
+
+  @objc func updateArrivalAlarmSound(_ rideId: String, alarmId: String, sound: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard #available(iOS 26.0, *), let id = UUID(uuidString: alarmId) else {
+      resolve(false)
+      return
+    }
+    Task { resolve(await ArrivalAlarmScheduler.update(rideId: rideId, alarmId: id, sound: sound)) }
   }
 
   /// Applies the `alarm` object of an arrival-alarm push, for when the notification service extension couldn't.
@@ -301,6 +310,7 @@ class RNBetterRail: NSObject {
 
     resolve([
       "rideId": alarm.state.rideId,
+      "sound": alarm.state.sound ?? "default",
       "alarmId": alarm.state.alarmId.uuidString.lowercased(),
       "stops": alarm.state.stops.map {
         [
@@ -310,6 +320,48 @@ class RNBetterRail: NSObject {
         ] as [String: Any]
       },
     ])
+  }
+
+  private var soundPreview: AVAudioPlayer?
+
+  /// Plays a ringtone once, out loud even on silent like the alarm. Resolves false for the system's sound, which
+  /// AlarmKit doesn't let an app play.
+  @objc func previewArrivalAlarmSound(_ sound: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) -> Void {
+    DispatchQueue.main.async { [self] in
+      stopSoundPreview()
+      guard let fileName = ArrivalAlarmSound.fileName(for: sound),
+            let url = Bundle.main.url(forResource: fileName, withExtension: nil)
+      else {
+        resolve(false)
+        return
+      }
+
+      do {
+        try AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
+        try AVAudioSession.sharedInstance().setActive(true)
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.delegate = soundPreviewDelegate
+        soundPreview = player
+        resolve(player.play())
+      } catch {
+        stopSoundPreview()
+        resolve(false)
+      }
+    }
+  }
+
+  @objc func stopArrivalAlarmSoundPreview() {
+    DispatchQueue.main.async { [self] in stopSoundPreview() }
+  }
+
+  private lazy var soundPreviewDelegate = SoundPreviewDelegate { [weak self] in self?.stopSoundPreview() }
+
+  private func stopSoundPreview() {
+    guard let player = soundPreview else { return }
+    player.stop()
+    soundPreview = nil
+    // Lets the music the preview ducked come back.
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 
   @available(iOS 26.0, *)
@@ -398,5 +450,18 @@ private final class BackgroundTask: @unchecked Sendable {
     if id != .invalid {
       UIApplication.shared.endBackgroundTask(id)
     }
+  }
+}
+
+/// Ends the preview once the sound played through.
+private final class SoundPreviewDelegate: NSObject, AVAudioPlayerDelegate {
+  private let finished: () -> Void
+
+  init(finished: @escaping () -> Void) {
+    self.finished = finished
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    finished()
   }
 }
