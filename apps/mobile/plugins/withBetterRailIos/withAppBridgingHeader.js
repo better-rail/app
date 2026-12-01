@@ -12,6 +12,7 @@ const path = require("path")
 const BRIDGING_HEADER_REL = "BetterRail/BetterRail-Bridging-Header.h"
 const BRIDGING_HEADER_CONTENTS = `// Better Rail bridging header (CNG-managed).
 #import <React/RCTBridgeModule.h>
+#import <React/RCTEventEmitter.h>
 #import "RNShortcuts.h"
 `
 

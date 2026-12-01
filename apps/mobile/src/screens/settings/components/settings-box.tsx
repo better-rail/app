@@ -33,6 +33,8 @@ type SettingBoxSharedProps = Omit<TouchableHighlightProps, "onPress"> & {
   checkmark?: boolean
   chevron?: boolean
   externalLink?: boolean
+  /** Shown at the row's end, before the checkmark */
+  accessory?: React.ReactNode
 }
 
 type ToggleSettingBoxProps = SettingBoxSharedProps & {
@@ -53,7 +55,7 @@ export type SettingBoxProps = ToggleSettingBoxProps | ActionSettingBoxProps
 
 export const SettingBox = function SettingBox(props: SettingBoxProps) {
   const { theme, rt } = useUnistyles()
-  const { title, icon, first, last, externalLink, chevron, checkmark, onPress, toggle, style, testID } = props
+  const { title, icon, first, last, externalLink, chevron, checkmark, accessory, onPress, toggle, style, testID } = props
   const handlePress = toggle ? () => props.onToggle(!props.toggleValue) : onPress
   const statefulTestID = testID
     ? `${testID}${toggle ? (props.toggleValue ? "-on" : "-off") : checkmark ? "-selected" : ""}`
@@ -83,6 +85,7 @@ export const SettingBox = function SettingBox(props: SettingBoxProps) {
       style={[styles.settingsBoxBase, boxStyle, style]}
       accessibilityRole={toggle ? "switch" : "button"}
       accessibilityState={toggle ? { checked: !!props.toggleValue } : checkmark ? { selected: true } : undefined}
+      accessibilityValue={props.accessibilityValue}
     >
       <View style={styles.settingsBoxWrapper}>
         <View style={styles.settingsBoxDetails}>
@@ -90,6 +93,7 @@ export const SettingBox = function SettingBox(props: SettingBoxProps) {
           <Text style={styles.settingsBoxTitle}>{title}</Text>
         </View>
 
+        {accessory && <View style={styles.accessory}>{accessory}</View>}
         {externalLink && <Image style={styles.externalLinkIcon} source={externalLinkIcon} />}
         {chevron && <Image style={CHEVRON_ICON} source={chevronIcon} />}
         {checkmark && <Image style={styles.checkmarkIcon} source={checkmarkIcon} />}
@@ -120,6 +124,8 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   settingsBoxTitle: { marginStart: theme.spacing[2], ...labelFontStyle(theme, 16.5, "400") },
   icon: { fontSize: 18 },
+  // Keeps it next to the checkmark rather than centered in the row
+  accessory: { marginStart: "auto" },
   checkmarkIcon: {
     width: 19.5,
     height: 19.5,

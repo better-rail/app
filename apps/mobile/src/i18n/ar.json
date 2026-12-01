@@ -452,6 +452,7 @@
   "alarmSound": {
     "title": "صوت المنبّه",
     "settingsRow": "صوت منبّه الوصول",
+    "playing": "قيد التشغيل",
     "names": {
       "default": "الافتراضي",
       "road": "أخونا السائق",

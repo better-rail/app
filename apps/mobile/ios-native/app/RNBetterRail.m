@@ -6,8 +6,9 @@
 //
 
 #import <React/RCTBridgeModule.h>
+#import <React/RCTEventEmitter.h>
 
-@interface RCT_EXTERN_MODULE(RNBetterRail, NSObject)
+@interface RCT_EXTERN_MODULE(RNBetterRail, RCTEventEmitter)
 
 RCT_EXTERN_METHOD(saveCurrentRoute:(NSString *)originId destinationId:(NSString)destinationId)
 RCT_EXTERN_METHOD(donateRouteIntent:(NSString *)originId destinationId:(NSString)destinationId)
@@ -29,7 +30,7 @@ RCT_EXTERN_METHOD(updateArrivalAlarmSound:(NSString *)rideId alarmId:(NSString *
 RCT_EXTERN_METHOD(moveArrivalAlarm:(NSDictionary *)push resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(cancelArrivalAlarm)
 RCT_EXTERN_METHOD(getArrivalAlarm:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
-RCT_EXTERN_METHOD(previewArrivalAlarmSound:(NSString *)sound resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(previewArrivalAlarmSound:(NSString *)sound previewId:(double)previewId resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(stopArrivalAlarmSoundPreview)
 
 @end
