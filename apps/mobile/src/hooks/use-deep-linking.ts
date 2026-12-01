@@ -6,6 +6,9 @@ import { extractURLParams } from "@/utils/helpers/url"
 import { donateRouteIntent, reloadAllTimelines } from "@/utils/ios-helpers"
 import { useRoutePlanStore } from "@/models/route-plan/route-plan"
 import { openActiveRide } from "@/utils/helpers/open-active-ride"
+import { useRideStore } from "@/models/ride/ride"
+import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
+import { isSameRoute } from "@/utils/helpers/ride-helpers"
 import { trackEvent } from "@/services/analytics"
 import { getWidgetFamilyFromURL } from "@/utils/widget-helpers"
 import { getStationById } from "@/data/stations"
@@ -76,9 +79,24 @@ export function useDeepLinking(storeReady: boolean) {
     donateRouteIntent(originId, destinationId)
   }
 
+  /** Whether the focused screen is the route details of the ride in progress, which already shows it live. */
+  function isViewingRideRoute() {
+    let state = navigationRef.isReady() ? (navigationRef.getRootState() as NavigationState | undefined) : undefined
+    let focused: NavigationState["routes"][number] | undefined
+    while (state) {
+      focused = state.routes[state.index ?? state.routes.length - 1]
+      state = focused?.state as NavigationState | undefined
+    }
+    if (focused?.name !== "route-details") return false
+    // The route details screen shows the route in the params store.
+    const { routeItem } = useNavigationParamsStore.getState()
+    return !!routeItem && isSameRoute(useRideStore.getState().route, routeItem)
+  }
+
   function deepLinkLiveActivity() {
     if (!storeReady) return
     trackEvent("deep_link_live_activity")
+    if (isViewingRideRoute()) return
     openActiveRide()
   }
 
