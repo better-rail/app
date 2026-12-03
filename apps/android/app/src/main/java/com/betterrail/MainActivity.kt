@@ -1,6 +1,12 @@
 package com.betterrail
 
 import android.content.Context
+import android.content.Intent
+import com.betterrail.data.links.WebLinks
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.data.telemetry.FeatureFlags
+import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.settings.ForceUpdateScreen
 import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
 import com.betterrail.data.push.RecurringRideReminder
@@ -77,13 +83,51 @@ class MainActivity : AppCompatActivity() {
             ) {
                 val haptics = if (Feedback.quiet) Feedback.silentHaptics else LocalHapticFeedback.current
                 CompositionLocalProvider(LocalShowThemeBackground provides current.showThemeBackground, LocalHapticFeedback provides haptics) {
+                    val flags by FeatureFlags.state.collectAsStateWithLifecycle()
                     Box(Modifier.fillMaxSize().background(BetterRailTheme.colors.background)) {
-                        BetterRailApp(stations, openRouteList)
+                        if (FeatureFlags.isUpdateRequired(flags, BuildConfig.VERSION_NAME)) ForceUpdateScreen() else BetterRailApp(stations, openRouteList)
                     }
                 }
             }
         }
         if (BuildConfig.DEBUG) window.decorView.post { DebugAccessibility.forceSemanticsEvents(window.decorView) }
+        if (savedInstanceState == null) handleLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    /** A better-rail.co.il routes link opens its route list, and its trip's details when it names one (RN deepLinkWebsiteURL). */
+    private fun handleLink(intent: Intent?) {
+        // Recents relaunches with the original intent; the link was handled back then
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val url = intent.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
+        if (!WebLinks.isWebsiteUrl(url)) return
+        // Consumed once: a recreated activity sees a plain launch
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null))
+        lifecycleScope.launch {
+            (application as BetterRailApplication).awaitReady()
+            val route = WebLinks.parseRouteUrl(url, IsraelTime.now())
+            Analytics.track("deep_link_website", mapOf("page" to if (route != null) "routes" else "other"))
+            if (route == null) return@launch
+            if (stations[route.originId] == null || stations[route.destinationId] == null || route.originId == route.destinationId) return@launch
+            userData.setRoute(route.originId, route.destinationId)
+            // The website searches by departure time only
+            openRouteList.value = RouteListKey(
+                route.originId,
+                route.destinationId,
+                route.time.toString(),
+                DateType.Departure.value,
+                trip = route.trip,
+                viaStationId = route.viaStationId?.takeIf { stations[it] != null },
+                deepLink = true,
+                linkId = System.nanoTime(),
+            )
+            // RN sets the planner's date and departure mode from the link too
+            userData.planTime.value = route.time to DateType.Departure
+        }
     }
 
     override fun onResume() {
@@ -97,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         val origin = reminder.originId.toString()
         val destination = reminder.destinationId.toString()
         if (stations[origin] == null || stations[destination] == null) return
+        Analytics.track("recurring_ride_reminder_opened")
         userData.setRoute(origin, destination)
         openRouteList.value = RouteListKey(origin, destination, reminder.departureTime().toString(), DateType.Departure.value)
     }

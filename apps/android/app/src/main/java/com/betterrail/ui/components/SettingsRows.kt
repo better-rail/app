@@ -70,6 +70,7 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     icon: String? = null,
     chevron: Boolean = false,
+    externalLink: Boolean = false,
     checkmark: Boolean = false,
     toggle: Boolean? = null,
     onToggle: ((Boolean) -> Unit)? = null,
@@ -94,6 +95,10 @@ fun SettingRow(
             modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
         )
         accessory?.invoke()
+        if (externalLink) {
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            TintedIcon(R.drawable.ic_external_link, colors.dim.copy(alpha = 0.45f), 19.5.dp, Modifier.padding(end = 4.dp).rotate(if (rtl) 0f else 90f))
+        }
         if (chevron) {
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             TintedIcon(R.drawable.ic_chevron, colors.dim.copy(alpha = 0.6f), 8.dp, Modifier.rotate(if (rtl) 0f else 180f).padding(end = 0.dp), height = 16.dp)

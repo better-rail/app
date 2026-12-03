@@ -61,6 +61,57 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.betterrail.data.telemetry.Telemetry
+import com.betterrail.ui.navigation.AboutKey
+import com.betterrail.ui.navigation.PrivacyKey
+import com.betterrail.ui.navigation.VoucherCodeKey
+import com.betterrail.ui.navigation.VoucherOrderKey
+import com.betterrail.ui.navigation.VoucherPassengersKey
+import com.betterrail.ui.navigation.VoucherTicketKey
+import com.betterrail.ui.settings.AboutScreen
+import com.betterrail.ui.settings.PrivacyScreen
+import com.betterrail.ui.voucher.VoucherCodeScreen
+import com.betterrail.ui.voucher.VoucherOrderScreen
+import com.betterrail.ui.voucher.VoucherPassengersScreen
+import com.betterrail.ui.voucher.VoucherTicketScreen
+
+/** A stable name for crash-report breadcrumbs: class names don't survive R8, and the keys hold stations and numbers. */
+private fun NavKey.screenName(): String = when (this) {
+    is PlannerKey -> "planner"
+    is SelectStationKey -> "select-station"
+    is RouteListKey -> "route-list"
+    is RouteDetailsKey -> "route-details"
+    is ActiveRideKey -> "active-ride"
+    is SettingsKey -> "settings"
+    is LanguageKey -> "settings/language"
+    is AppearanceKey -> "settings/ui-settings"
+    is LiveSettingsKey -> "settings/live"
+    is AlarmSoundKey -> "settings/alarm-sound"
+    is AboutKey -> "settings/about"
+    is PrivacyKey -> "settings/privacy"
+    is VoucherOrderKey -> "voucher"
+    is VoucherCodeKey -> "voucher/code"
+    is VoucherPassengersKey -> "voucher/passengers"
+    is VoucherTicketKey -> "voucher/ticket"
+    else -> "other"
+}
+
+/** Screens RN presents as modals over the main stack (settings, the active ride, the voucher sheet). */
+private fun NavKey.isModalKey() = isVoucherKey() || this is ActiveRideKey || this is SettingsKey || this is LanguageKey ||
+    this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey
+
+private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
+
+// The voucher sheet slides up like the RN modal
+private val slideUp = NavDisplay.transitionSpec {
+    slideInVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it } togetherWith
+        ExitTransition.KeepUntilTransitionsFinished
+} + NavDisplay.popTransitionSpec {
+    EnterTransition.None togetherWith slideOutVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it }
+}
 
 private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
     val index = lastIndexOf(old)
@@ -76,12 +127,31 @@ fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<Rout
     val popFrom: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() == key && backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     SystemBarIcons(backStack.lastOrNull())
+    // Closes the whole voucher sheet: after ordering, the phone step is still under the ticket
+    val closeVoucherFlow: () -> Unit = {
+        while (backStack.size > 1 && backStack.last().isVoucherKey()) backStack.removeAt(backStack.lastIndex)
+    }
+    // Crash reports get the screen changes, by destination type only (keys hold stations and phone numbers)
+    var lastScreen by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(backStack.lastOrNull()) {
+        val screen = backStack.lastOrNull()?.screenName() ?: return@LaunchedEffect
+        if (screen != lastScreen) Telemetry.navigation(lastScreen, screen)
+        lastScreen = screen
+    }
 
     // A tapped recurring ride reminder opens its route list over the planner
     LaunchedEffect(openRouteList.value) {
         val key = openRouteList.value ?: return@LaunchedEffect
         openRouteList.value = null
-        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        if (key.deepLink) {
+            // As RN: what the previous link opened goes, and so do sheets over the planner's stack; the rider's own
+            // screens stay under the new list
+            val previous = backStack.indexOfFirst { it is RouteListKey && it.deepLink }
+            if (previous > 0) while (backStack.size > previous) backStack.removeAt(backStack.lastIndex)
+            while (backStack.size > 1 && backStack.last().isModalKey()) backStack.removeAt(backStack.lastIndex)
+        } else {
+            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
         backStack.add(key)
     }
 
@@ -122,6 +192,7 @@ fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<Rout
                                 onFindRoutes = { o, d, time, type -> push(RouteListKey(o, d, time.toString(), type.value)) },
                                 onOpenSettings = { push(SettingsKey) },
                                 onOpenActiveRide = { push(ActiveRideKey(it)) },
+                                onOpenVoucher = { push(VoucherTicketKey(it)) },
                             )
                         }
                         entry<SelectStationKey> { key ->
@@ -159,6 +230,7 @@ fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<Rout
                                 onBack = { popFrom(key) },
                                 onChangeStation = { push(it) },
                                 onReplace = { backStack.replace(key, it) },
+                                onOpen = push,
                             )
                         }
                         // Slides up like the RN modal, as a full-screen dialog destination does
@@ -176,6 +248,7 @@ fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<Rout
                                 onBack = { popFrom(key) },
                                 onChangeStation = { push(it) },
                                 onReplace = { },
+                                onOpen = push,
                                 activeRide = true,
                             )
                         }
@@ -185,7 +258,45 @@ fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<Rout
                                 onLanguage = { push(LanguageKey) },
                                 onAppearance = { push(AppearanceKey) },
                                 onLive = { push(LiveSettingsKey) },
+                                onAbout = { push(AboutKey) },
                             )
+                        }
+                        entry<AboutKey> { AboutScreen(onBack = { popFrom(AboutKey) }, onPrivacy = { push(PrivacyKey) }) }
+                        entry<PrivacyKey> {
+                            PrivacyScreen(
+                                onBack = { popFrom(PrivacyKey) },
+                                // Everything starts over on the planner, as the RN app's restart did
+                                onDataDeleted = { while (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                            )
+                        }
+                        entry<VoucherOrderKey>(metadata = slideUp) { key ->
+                            VoucherOrderScreen(
+                                train = key.train,
+                                stations = stations,
+                                onClose = closeVoucherFlow,
+                                onCodeSent = { phone -> push(VoucherCodeKey(key.train, phone)) },
+                            )
+                        }
+                        entry<VoucherCodeKey> { key ->
+                            VoucherCodeScreen(
+                                phone = key.phone,
+                                onBack = { popFrom(key) },
+                                // The code is spent, so going back from the next step returns to the phone number
+                                onVerified = { backStack.replace(key, VoucherPassengersKey(key.train, key.phone)) },
+                            )
+                        }
+                        entry<VoucherPassengersKey> { key ->
+                            VoucherPassengersScreen(
+                                train = key.train,
+                                phone = key.phone,
+                                stations = stations,
+                                onBack = { popFrom(key) },
+                                onOrdered = { code -> backStack.replace(key, VoucherTicketKey(code)) },
+                                onSignInExpired = { popFrom(key) },
+                            )
+                        }
+                        entry<VoucherTicketKey>(metadata = slideUp) { key ->
+                            VoucherTicketScreen(code = key.code, stations = stations, onClose = closeVoucherFlow)
                         }
                         entry<LiveSettingsKey> { LiveSettingsScreen(onBack = { popFrom(LiveSettingsKey) }, onAlarmSound = { push(AlarmSoundKey) }) }
                         entry<AlarmSoundKey> { AlarmSoundScreen(onBack = { popFrom(AlarmSoundKey) }) }

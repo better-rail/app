@@ -52,7 +52,13 @@ data class Train(
     val position: TrainPosition?,
     /** The first wagon's type code (DD, EMU, SIM), when the API knows it */
     val carType: String?,
+    val composition: TrainComposition? = null,
 )
+
+data class Wagon(val id: Long, val position: Int, val accessible: Boolean, val bicycle: Boolean)
+
+/** The train's cars (Israel Rail's `visaWagonData`), for the train info sheet. */
+data class TrainComposition(val wagons: List<Wagon>, val cars: Int?, val seats: Int?)
 
 data class OvertakingRoute(
     val departureTime: LocalDateTime,

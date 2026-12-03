@@ -172,7 +172,10 @@ fun SelectStationScreen(
             // An unmatched search falls back to recents and favorites, as RN's empty list does
             if (!via && (query.isEmpty() || results.isEmpty())) {
                 item(key = "recents") {
-                    RecentSearches(recents.map { it.station }, language, onPick = pickStation, onHide = viewModel::removeRecent)
+                    RecentSearches(recents.map { it.station }, language, onPick = { id ->
+                        com.betterrail.data.telemetry.Analytics.track("recent_station_selected")
+                        pickStation(id)
+                    }, onHide = viewModel::removeRecent)
                 }
                 if (recentCount > 1) {
                     item(key = "favorites") {

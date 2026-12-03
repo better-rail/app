@@ -50,6 +50,16 @@ class PlannerViewModel @Inject constructor(
         PlannerState(stations[plan.origin?.id], stations[plan.destination?.id], date, type, loaded = true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlannerState())
 
+    init {
+        viewModelScope.launch {
+            userData.planTime.collect { linked ->
+                val (time, type) = linked ?: return@collect
+                userData.planTime.value = null
+                setDate(time, type)
+            }
+        }
+    }
+
     fun switchDirection() = viewModelScope.launch { userData.switchDirection() }
 
     /** A past time is taken as "now", as the RN picker's minimum date */

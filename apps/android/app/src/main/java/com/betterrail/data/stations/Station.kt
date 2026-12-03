@@ -43,6 +43,7 @@ data class Station(
     /** Photo file name under assets/stations, if the station has one */
     val image: String? = null,
     val alias: List<String> = emptyList(),
+    val lat: Double? = null,
 ) {
     fun name(language: AppLanguage) = when (language) {
         AppLanguage.Hebrew -> hebrew

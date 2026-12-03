@@ -22,3 +22,6 @@ app/src/main/res/drawable-mdpi/
 app/src/main/res/drawable-hdpi/
 app/src/main/res/drawable-xhdpi/
 app/src/main/res/drawable-xxhdpi/
+
+# PostHog key and Sentry DSN for release builds (see README)
+telemetry.properties

@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -16,6 +17,13 @@ if (hasFirebaseConfig) {
     logger.lifecycle("app/google-services.json not found: building without Firebase, push is disabled")
 }
 
+// PostHog key and Sentry DSN: Gradle properties (-P or ~/.gradle/gradle.properties) or the gitignored telemetry.properties.
+// Debug builds never get them, so nothing is sent from a development build.
+val telemetryFile = rootProject.file("telemetry.properties")
+val telemetry = Properties().apply { if (telemetryFile.exists()) telemetryFile.inputStream().use { load(it) } }
+fun telemetryValue(name: String): String = (findProperty(name) as String?) ?: telemetry.getProperty(name) ?: ""
+fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.betterrail"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -30,6 +38,8 @@ android {
         versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 100000
         versionName = "4.0.0-compose"
         buildConfigField("boolean", "PUSH_CONFIGURED", hasFirebaseConfig.toString())
+        buildConfigField("String", "POSTHOG_API_KEY", quoted(telemetryValue("betterRail.posthogApiKey")))
+        buildConfigField("String", "SENTRY_DSN", quoted(telemetryValue("betterRail.sentryDsn")))
     }
 
     androidResources {
@@ -41,6 +51,8 @@ android {
         debug {
             // Installs next to the React Native app
             applicationIdSuffix = ".compose"
+            buildConfigField("String", "POSTHOG_API_KEY", "\"\"")
+            buildConfigField("String", "SENTRY_DSN", "\"\"")
         }
         release {
             isMinifyEnabled = true
@@ -127,9 +139,16 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.androidx.browser)
+    implementation(libs.posthog.android)
+    implementation(libs.sentry.android)
+    implementation(libs.play.services.auth.api.phone)
+    implementation(libs.play.review)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // Station photos, fonts and art are copied from the RN app by the generator and aren't in git

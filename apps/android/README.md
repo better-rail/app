@@ -43,6 +43,14 @@ Firebase is optional at build time. Put the project's `google-services.json` (wi
 `com.betterrail`, `com.betterrail.compose`, `com.betterrail.composerel`) at `app/google-services.json`; it's gitignored.
 Without it the app builds and runs with push disabled and logs `Push disabled: built without app/google-services.json`.
 
+## Analytics, feature flags and crash reports
+
+PostHog (EU) and Sentry run only in release/QA builds that were given a key: set `betterRail.posthogApiKey` and
+`betterRail.sentryDsn` as Gradle properties (`-P…` or `~/.gradle/gradle.properties`) or in the gitignored
+`apps/android/telemetry.properties`. Without them, and always in debug builds, nothing is sent and the feature flags
+(`jerusalem-vouchers`, `force-app-update`, `show-train-info-prompt`) keep their defaults. The RN app's PostHog id
+(`.posthog-rn.json`, imported with the legacy data) becomes the native anonymous id, so the person carries over.
+
 ## Live ride state
 
 The active ride's id and route live in the default SharedPreferences (`<package>_preferences`: `rideId`, `rideRoute`,
@@ -56,6 +64,10 @@ the ride (ride count, chosen alarm stops, …) is the `ride` DataStore.
   previews play silently, and notifications post on silent `*-quiet` copies of their channels. Release ignores it.
 - `adb shell setprop debug.betterrail.localrides 1`: rides start and end without the ride server (ids `debug-local-…`),
   so a real search result can be ridden without a push token.
+- `adb shell setprop debug.betterrail.fakevouchers 1`: the Jerusalem voucher flow runs against an in-app fake, so no
+  SMS is sent and no seat is reserved. The code is `12345` (`99999` expires the sign-in, a phone ending in `0000` fails).
+- `adb shell setprop debug.betterrail.flags "show-train-info-prompt=true;jerusalem-vouchers=true"`: feature flags as if
+  PostHog sent them (`force-app-update=9.0.0` sets the minimum version). Once any flag is set, a missing one reads false.
 - Feed a data message to the push handler (debug only; the receiver requires the shell's DUMP permission):
 
   ```sh

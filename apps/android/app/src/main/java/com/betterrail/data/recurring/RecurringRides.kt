@@ -68,9 +68,13 @@ fun weekdayDepartures(now: LocalDateTime, departureTime: String, weeksAhead: Int
     return (0..6).map { day -> today.plusDays(((day - today.weekdayIndex() + 7) % 7 + weeksAhead * 7).toLong()).atTime(time) }
 }
 
-data class DayAvailabilityKey(val originId: String, val destinationId: String, val departureTime: String, val viaStationId: Int?) : QueryKey
+data class DayAvailabilityKey(val originId: String, val destinationId: String, val departureTime: String, val viaStationId: Int?) : QueryKey {
+    override val queryName get() = "dayAvailability"
+}
 
-data class DateHasTrainKey(val originId: String, val destinationId: String, val departureAt: LocalDateTime, val viaStationId: Int?) : QueryKey
+data class DateHasTrainKey(val originId: String, val destinationId: String, val departureAt: LocalDateTime, val viaStationId: Int?) : QueryKey {
+    override val queryName get() = "dateHasTrain"
+}
 
 /** The device's recurring rides (RN `useRecurringRidesStore`), and the timetable checks their sheet makes. */
 @Singleton

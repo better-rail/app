@@ -12,13 +12,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** RN `routeListDayQueryKey`: ["route-search", originId, destinationId, time] — the full search with its day fallback. */
-data class RouteSearchKey(val originId: String, val destinationId: String, val time: LocalDateTime) : QueryKey
+data class RouteSearchKey(val originId: String, val destinationId: String, val time: LocalDateTime) : QueryKey {
+    override val queryName get() = "routeSearch"
+}
 
 /** Route details' refresh: the service day of the route's first train, optionally through a change station. */
-data class RouteDayKey(val originId: String, val destinationId: String, val time: LocalDateTime, val viaStationId: String?) : QueryKey
+data class RouteDayKey(val originId: String, val destinationId: String, val time: LocalDateTime, val viaStationId: String?) : QueryKey {
+    override val queryName get() = "routeDay"
+}
 
 /** RN `changeStationReplacement`: the route re-planned through `viaStationId`. */
-data class ChangeStationKey(val originId: String, val destinationId: String, val departure: LocalDateTime, val viaStationId: String) : QueryKey
+data class ChangeStationKey(val originId: String, val destinationId: String, val departure: LocalDateTime, val viaStationId: String) : QueryKey {
+    override val queryName get() = "changeStation"
+}
 
 data class RouteIdentity(
     val originId: String,
@@ -42,12 +48,26 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
         items.forEach { routes[identity(it)] = it }
     }
 
+    /** "Delete all data": the routes screens showed go with the searches. */
+    @Synchronized
+    fun forget() {
+        generation++
+        routes.clear()
+        client.clear()
+    }
+
+    // A search that started before a reset doesn't put its routes back
+    @Volatile private var generation = 0
+
     @Synchronized
     fun cached(originId: String, destinationId: String, departure: LocalDateTime, trainNumbers: List<Int>, viaStationId: String?): RouteItem? =
         routes[RouteIdentity(originId, destinationId, departure, trainNumbers, viaStationId)]
 
-    private suspend fun getRoutes(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?) =
-        api.getRoutes(originId, destinationId, time, viaStationId).map { it.copy(viaStationId = viaStationId) }.also(::remember)
+    private suspend fun getRoutes(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): List<RouteItem> {
+        val started = generation
+        return api.getRoutes(originId, destinationId, time, viaStationId).map { it.copy(viaStationId = viaStationId) }
+            .also { synchronized(this) { if (generation == started) remember(it) } }
+    }
 
     private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult =
         { searchRoutes({ getRoutes(key.originId, key.destinationId, it, null) }, key.time) }
@@ -89,6 +109,15 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
                 }
             }
         }
+
+    /** The requested day's routes, through a change station when given (RN's website trip query). */
+    suspend fun dayRoutes(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): List<RouteItem> {
+        if (viaStationId == null) {
+            val key = RouteSearchKey(originId, destinationId, time)
+            return client.fetch(key, SEARCH_OPTIONS, searchFetcher(key)).routes
+        }
+        return client.fetch(RouteDayKey(originId, destinationId, time, viaStationId), DAY_OPTIONS) { getRoutes(originId, destinationId, time, viaStationId) }
+    }
 
     suspend fun routeVia(originId: String, destinationId: String, departure: LocalDateTime, viaStationId: String): RouteItem? {
         val key = ChangeStationKey(originId, destinationId, departure, viaStationId)

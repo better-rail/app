@@ -6,8 +6,14 @@ import com.betterrail.BuildConfig
 import com.betterrail.data.api.RailApiService
 import com.betterrail.data.api.RailRequestLogger
 import com.betterrail.data.cache.QueryClient
+import com.betterrail.data.telemetry.Telemetry
+import com.betterrail.data.fares.FaresService
+import com.betterrail.data.vouchers.FakeVoucherBackend
+import com.betterrail.data.vouchers.RailVoucherApi
+import com.betterrail.data.vouchers.VoucherBackend
 import com.betterrail.data.api.SERVER_BASE_URL
 import com.betterrail.data.prefs.AppStores
+import com.betterrail.data.prefs.ResetMarkers
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -61,7 +67,10 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun queryClient(): QueryClient = QueryClient(log = if (BuildConfig.DEBUG) { message -> Log.i("QueryCache", message) } else null)
+    fun queryClient(): QueryClient = QueryClient(
+        log = if (BuildConfig.DEBUG) { message -> Log.i("QueryCache", message) } else null,
+        onError = Telemetry::reportQueryError,
+    )
 
     @Provides
     @Singleton
@@ -86,12 +95,25 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun faresService(client: OkHttpClient): FaresService = retrofit(client).create(FaresService::class.java)
+
+    @Provides
+    @Singleton
     fun pushTokens(tokens: FirebasePushTokens): PushTokens = tokens
 
     @Provides
     @Singleton
     fun rideBackend(server: ServerRideBackend): RideBackend =
         if (DebugProps.localRides) LocalRideBackend.also { Log.i("BetterRail", "Local rides: the ride server isn't called") } else server
+
+    @Provides
+    @Singleton
+    fun voucherBackend(@ApplicationContext context: Context, client: OkHttpClient): VoucherBackend =
+        if (DebugProps.fakeVouchers) {
+            FakeVoucherBackend().also { Log.i("BetterRail", "Fake vouchers: Israel Railways isn't called; the code is ${FakeVoucherBackend.CODE}") }
+        } else {
+            RailVoucherApi(client, languageId = { AppLanguages.current(context).railApiName })
+        }
 
     /** Work that outlives any screen: alarm syncs and device syncs. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -118,8 +140,13 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun resetMarkers(@ApplicationContext context: Context) = ResetMarkers(context)
+
+    @Provides
+    @Singleton
     fun deviceSync(
         @ApplicationContext context: Context,
+        markers: ResetMarkers,
         client: OkHttpClient,
         stores: AppStores,
         recurring: RecurringRidesRepository,
@@ -140,6 +167,7 @@ object AppModule {
             locale = { AppLanguages.current(context).code },
             appVersion = BuildConfig.VERSION_NAME,
             scope = appScope,
+            deletion = markers,
         )
     }
 }

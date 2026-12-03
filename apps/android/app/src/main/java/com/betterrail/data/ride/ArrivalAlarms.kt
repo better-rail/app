@@ -1,5 +1,7 @@
 package com.betterrail.data.ride
 
+import com.betterrail.data.telemetry.Analytics
+
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -115,6 +117,15 @@ class ArrivalAlarms(
         }
         alarm = alarm.copy(stops = alarm.stops.map { stop -> stop.copy(fireDate = scheduled.stops.find { it.train == stop.train }?.fireDate ?: stop.fireDate) })
         rides.update { it.copy(arrivalAlarm = alarm) }
+        Analytics.track(
+            "arrival_alarm_enabled",
+            mapOf(
+                "lead_minutes" to leadMinutes,
+                "stop_count" to alarm.stops.size,
+                "sound" to alarm.sound,
+                "has_transfer_stop" to alarm.stops.any { it.train < route.trains.size - 1 },
+            ),
+        )
 
         // Moves arrive as data messages, which reach the app without the notification permission
         scope.launch { syncWithServer() }
@@ -168,8 +179,9 @@ class ArrivalAlarms(
     suspend fun disable() {
         val rideId = rides.locked {
             val state = rides.value
-            if (state.arrivalAlarm == null) return@locked null
+            val alarm = state.arrivalAlarm ?: return@locked null
             device.cancel()
+            Analytics.track("arrival_alarm_disabled", mapOf("lead_minutes" to alarm.leadMinutes))
             // Written down before the request, which is retried on the next foreground until the server lets go
             val rideId = state.id?.takeUnless(RideEvents::isLocalRide)
             rides.update { it.copy(arrivalAlarm = null, pendingArrivalAlarmRemoval = rideId) }
@@ -232,12 +244,14 @@ class ArrivalAlarms(
             if (stop.train in rang || own == null) return@flatMap listOf(stop)
             when (own.status) {
                 "rang" -> {
+                    Analytics.track("arrival_alarm_rang", mapOf("lead_minutes" to alarm.leadMinutes))
                     rang += stop.train
                     newlyRang = true
                     listOf(stop.copy(fireDate = own.fireDate))
                 }
                 // It didn't ring, so it isn't counted as rang, but the alarm no longer has it
                 "missed" -> {
+                    Analytics.track("arrival_alarm_missed", mapOf("lead_minutes" to alarm.leadMinutes))
                     missed = true
                     emptyList()
                 }
@@ -304,6 +318,7 @@ class ArrivalAlarms(
         if (!shouldApplyAlarmMove(sentAt, device.lastMoveAt(alarmId))) return@locked null
         val moved = runCatching { device.move(rideId, alarmId, fireDatesSeconds.mapValues { (it.value * 1000).toLong() }) }.getOrDefault(false)
         if (moved) {
+            Analytics.track("arrival_alarm_rescheduled", mapOf("source" to "push"))
             device.recordMove(alarmId, sentAt)
             // The screen shows the new time without waiting for the next refresh
             rides.value.arrivalAlarm?.takeIf { it.alarmId.equals(alarmId, ignoreCase = true) }?.let { updateFromDevice(it) }

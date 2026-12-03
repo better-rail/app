@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.betterrail.R
 import com.betterrail.data.ride.NotificationPermissionState
 import com.betterrail.ui.theme.BetterRailTheme
+import com.betterrail.ui.theme.formSheet
 
 /**
  * What a live ride needs before it starts: notifications, exact alarms and, on Android 16, Live Updates
@@ -91,7 +92,7 @@ fun LivePermissionsSheet(
     }
     val canStart = permissions?.granted == true && permissions.canScheduleExactAlarms
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = colors.background) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = BetterRailTheme.colors.formSheet) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

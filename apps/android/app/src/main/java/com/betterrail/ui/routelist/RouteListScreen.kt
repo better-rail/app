@@ -83,6 +83,14 @@ import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.PressPosition
 import com.betterrail.ui.components.menuOffset
 import com.betterrail.ui.components.trackPress
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.data.telemetry.FeatureFlags
+import com.betterrail.data.telemetry.FlagKeys
+import com.betterrail.data.vouchers.findRouteVoucher
+import com.betterrail.ui.ExternalActions
+import com.betterrail.ui.fares.FaresSheet
+import com.betterrail.ui.voucher.VouchersViewModel
+import com.betterrail.ui.voucher.voucherTitle
 
 private val DATE_HEADER_HEIGHT = 40.dp
 
@@ -110,9 +118,23 @@ fun RouteListScreen(
     val origin = stations[key.originId]
     val destination = stations[key.destinationId]
     var showFilter by rememberSaveable { mutableStateOf(false) }
+    var showFares by rememberSaveable { mutableStateOf(false) }
+    var showTrainInfoPrompt by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    val flags by FeatureFlags.state.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+
+    // Once, after the second search, behind the "show-train-info-prompt" flag; after the push transition settles
+    val promptDue = flags.isOn(FlagKeys.SHOW_TRAIN_INFO_PROMPT) && ui.settings.trainSearchCount >= 2 && !ui.settings.seenTrainInfoPrompt && ui.status == LoadStatus.Loaded
+    LaunchedEffect(promptDue) {
+        if (!promptDue) return@LaunchedEffect
+        delay(600)
+        viewModel.markTrainInfoPromptSeen()
+        showTrainInfoPrompt = true
+    }
+    // A website link to a trip opens its route details once the day loads
+    LaunchedEffect(Unit) { viewModel.openTrip.collect(onOpenRoute) }
 
     // A station picked from the header (or a swap) moves the list to the new pair
     LaunchedEffect(plan) {
@@ -137,6 +159,7 @@ fun RouteListScreen(
             IconButton(onClick = {
                 val added = viewModel.toggleFavorite()
                 haptics.perform(if (added) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
+                Analytics.track(if (added) "favorite_route_added" else "favorite_route_removed")
                 if (added) scope.launch { snackbar.showSnackbar(context.getString(R.string.favorites_added)) }
             }) {
                 TintedIcon(
@@ -159,6 +182,14 @@ fun RouteListScreen(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
+                        text = { Text(stringResource(R.string.fares_title)) },
+                        onClick = {
+                            menuOpen = false
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            showFares = true
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text(if (filterCount > 0) "${stringResource(R.string.routes_filter)} ($filterCount)" else stringResource(R.string.routes_filter)) },
                         onClick = {
                             menuOpen = false
@@ -172,7 +203,7 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, origin?.name(language), destination?.name(language), rideRoute, onOpenRoute)
+                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, origin?.name(language), destination?.name(language), rideRoute, stations, onOpenRoute)
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
                 ui.status == LoadStatus.NotFound -> Message(R.string.routes_noTrainsFound)
@@ -184,6 +215,14 @@ fun RouteListScreen(
         ui.warning?.let { warning -> WarningBanner(warning, language) }
     }
 
+    if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
+    if (showTrainInfoPrompt) {
+        TrainInfoPromptSheet(
+            showHeader = ui.settings.showRouteCardHeader,
+            onSelect = viewModel::setShowRouteCardHeader,
+            onDismiss = { showTrainInfoPrompt = false },
+        )
+    }
     if (showFilter) {
         FilterSheet(
             hideSlowTrains = ui.settings.hideSlowTrains,
@@ -203,9 +242,13 @@ private fun RouteList(
     originName: String?,
     destinationName: String?,
     rideRoute: RouteItem?,
+    stations: StationsRepository,
     onOpenRoute: (RouteItem) -> Unit,
+    vouchersViewModel: VouchersViewModel = hiltViewModel(),
 ) {
     val colors = BetterRailTheme.colors
+    val vouchers by vouchersViewModel.all.collectAsStateWithLifecycle()
+    val voucherLabel = voucherTitle(viewModel.key.originId.toIntOrNull() ?: 0)
     val context = LocalContext.current
     val density = LocalDensity.current
     val data = ui.data
@@ -271,8 +314,16 @@ private fun RouteList(
                                 onClick = { onOpenRoute(route) },
                                 onLongClick = { menu = true },
                                 isActiveRide = isOnRideTrains(rideRoute, route),
+                                voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },
                             )
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.routeDetails_addToCalendar)) },
+                                    onClick = {
+                                        menu = false
+                                        ExternalActions.addRouteToCalendar(context, route, stations)
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.routes_share)) },
                                     onClick = {

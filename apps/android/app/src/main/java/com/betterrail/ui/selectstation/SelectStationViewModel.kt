@@ -1,5 +1,7 @@
 package com.betterrail.ui.selectstation
 
+import com.betterrail.data.telemetry.Analytics
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.prefs.FavoriteRoute
@@ -81,12 +83,18 @@ class SelectStationViewModel @AssistedInject constructor(
         if (key.selection == SelectionType.Origin) userData.setOrigin(station.id) else userData.setDestination(station.id)
     }
 
-    suspend fun pickFavorite(route: FavoriteRoute) = userData.setRoute(route.originId, route.destinationId)
+    suspend fun pickFavorite(route: FavoriteRoute) {
+        Analytics.track("favorite_route_selected")
+        userData.setRoute(route.originId, route.destinationId)
+    }
 
     fun removeRecent(id: String) = viewModelScope.launch { userData.removeRecentSearch(id) }
     fun renameFavorite(id: String, label: String) = viewModelScope.launch { userData.renameFavorite(id, label) }
     fun deleteFavorite(id: String) = viewModelScope.launch { userData.removeFavorite(id) }
-    fun reorderFavorites(ids: List<String>) = viewModelScope.launch { userData.reorderFavorites(ids) }
+    fun reorderFavorites(ids: List<String>) = viewModelScope.launch {
+        Analytics.track("favorite_routes_reordered")
+        userData.reorderFavorites(ids)
+    }
 
     /** The route re-planned through `stationId`, as a key for route details; null when no train goes that way. */
     suspend fun routeVia(stationId: String): RouteDetailsKey? {

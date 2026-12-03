@@ -18,7 +18,9 @@ import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class QueryClientTest {
-    private data class Key(val id: String) : QueryKey
+    private data class Key(val id: String) : QueryKey {
+        override val queryName get() = "test"
+    }
 
     // A supervisor scope like the app's, so a failed fetch only reaches whoever awaits it
     private fun TestScope.client() = QueryClient(CoroutineScope(backgroundScope.coroutineContext + SupervisorJob()), clock = { testScheduler.currentTime })

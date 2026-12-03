@@ -80,10 +80,23 @@ data class ApiRouteStation(
 )
 
 @Serializable
-data class ApiWagonData(val wagons: List<ApiWagon> = emptyList())
+data class ApiWagonData(
+    /** Cars in the train */
+    val totkr: Int? = null,
+    val seatplaces: Int? = null,
+    val wagons: List<ApiWagon> = emptyList(),
+)
 
 @Serializable
-data class ApiWagon(val krsG3: String? = null, val extra: JsonElement? = null)
+data class ApiWagon(
+    val krsid: Long = 0,
+    /** The car's place in the train; 1 is the front */
+    val shurA2: Int = 0,
+    val krsG3: String? = null,
+    val handicapped: Boolean = false,
+    val bicycle: Boolean = false,
+    val extra: JsonElement? = null,
+)
 
 /** The Better Rail server's proxy for Israel Railways' timetable API. */
 interface RailApiService {

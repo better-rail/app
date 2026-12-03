@@ -17,7 +17,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Identifies a query; implement with a data class per query so keys are typed and comparable. */
-interface QueryKey
+interface QueryKey {
+    /** A stable name for logs and crash reports: class names don't survive R8, and the key's values hold stations */
+    val queryName: String
+}
 
 /** react-query's options as the RN app uses them. Times in milliseconds. */
 data class QueryOptions(
@@ -49,6 +52,8 @@ class QueryClient(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Debug trace of cache lookups and fetches; keys appear as class name and hash only */
     private val log: ((String) -> Unit)? = null,
+    /** A fetch that failed for good, by its key's type (RN QueryCache onError) */
+    private val onError: ((keyName: String, error: Throwable) -> Unit)? = null,
 ) {
     private class Entry(val label: String, var options: QueryOptions, var fetcher: suspend () -> Any?) {
         val state = MutableStateFlow(QueryState<Any?>())
@@ -137,6 +142,15 @@ class QueryClient(
         }
     }
 
+    /** Drops every entry ("delete all data"); a fetch still running lands in an entry no one holds any more. */
+    fun clear() = synchronized(lock) {
+        entries.values.forEach {
+            it.gc?.cancel()
+            it.poll?.cancel()
+        }
+        entries.clear()
+    }
+
     fun remove(key: QueryKey) = synchronized(lock) {
         entries.remove(key)?.let {
             it.gc?.cancel()
@@ -147,7 +161,7 @@ class QueryClient(
     // ---------------------------------------------------------------------
 
     private fun entryFor(key: QueryKey, options: QueryOptions, fetch: suspend () -> Any?): Entry =
-        entries.getOrPut(key) { Entry("${key::class.simpleName}#${Integer.toHexString(key.hashCode()).takeLast(6)}", options, fetch) }.also {
+        entries.getOrPut(key) { Entry("${key.queryName}#${Integer.toHexString(key.hashCode()).takeLast(6)}", options, fetch) }.also {
             it.fetcher = fetch
             // The longest cacheTime asked for wins, as in react-query
             if (options.cacheTime > it.options.cacheTime) it.options = it.options.copy(cacheTime = options.cacheTime)
@@ -255,6 +269,7 @@ class QueryClient(
                         // Errors are surfaced but never replace cached data
                         synchronized(lock) { entry.state.update { it.copy(error = e, isFetching = false) } }
                         log?.invoke("fetch end ${entry.label} ${e::class.simpleName} ${clock() - started}ms")
+                        onError?.invoke(entry.label.substringBefore('#'), e)
                         throw e
                     }
                 }

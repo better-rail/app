@@ -37,6 +37,8 @@ function generateStations() {
       shortName: station.shortName,
       image: file,
       alias: station.alias ?? [],
+      // The train info sheet tells north from south by latitude
+      lat: station.lat,
     }
   })
   writeFileSync(join(app, "assets/stations.json"), JSON.stringify(out))
@@ -270,6 +272,9 @@ function copyAssets() {
     "star-fill.png",
     "up-down-arrow.png",
     "walking.png",
+    "station-ticket.png",
+    "info.circle.png",
+    "external-link.png",
   ]
   for (const icon of icons) {
     const name = `ic_${icon.replace(/\.png$/, "").replace(/[.-]/g, "_")}.png`
@@ -278,6 +283,8 @@ function copyAssets() {
   // Icons whose RN source picks a density or platform variant
   cpSync(join(mobile, "assets/alarm@3x.png"), join(drawables, "ic_alarm.png"))
   cpSync(join(mobile, "assets/stop-rect.android.png"), join(drawables, "ic_stop_rect.png"))
+  // The About screen's icon
+  cpSync(join(mobile, "assets/app-icon.png"), join(drawables, "app_icon.png"))
   const launcher = join(mobile, "assets/icons")
   cpSync(join(launcher, "android-foreground.png"), join(drawables, "ic_launcher_foreground.png"))
   cpSync(join(launcher, "android-background.png"), join(drawables, "ic_launcher_background.png"))
@@ -305,6 +312,8 @@ function copyNativeResources() {
   mkdirSync(join(res, "drawable"), { recursive: true })
   const vectors = ["arrival_alarm_icon", "progress_end_icon", "progress_tracker_dot", "progress_tracker_dot_delayed", "progress_tracker_transfer"]
   for (const name of vectors) cpSync(join(native, `drawable/${name}.xml`), join(res, `drawable/${name}.xml`))
+  // The voucher passenger stepper's Material icons
+  for (const name of ["add", "remove"]) cpSync(join(mobile, `assets/${name}.xml`), join(res, `drawable/ic_${name}.xml`))
 
   // Only the alarm channel's strings; the widget strings come with the widget
   for (const folder of ["values", "values-iw", "values-ar", "values-ru"]) {

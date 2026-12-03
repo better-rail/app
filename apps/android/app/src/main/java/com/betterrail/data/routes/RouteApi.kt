@@ -99,6 +99,13 @@ class RouteApi @Inject constructor(
                 delay = train.trainPosition?.calcDiffMinutes ?: 0,
                 position = train.trainPosition?.let { TrainPosition(it.calcDiffMinutes, it.currentLastStation, it.nextStation) },
                 carType = train.visaWagonData?.wagons?.firstOrNull()?.krsG3,
+                composition = train.visaWagonData?.let { data ->
+                    TrainComposition(
+                        wagons = data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle) },
+                        cars = data.totkr,
+                        seats = data.seatplaces,
+                    )
+                },
             )
         }
     }

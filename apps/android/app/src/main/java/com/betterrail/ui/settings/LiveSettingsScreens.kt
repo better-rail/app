@@ -1,5 +1,7 @@
 package com.betterrail.ui.settings
 
+import com.betterrail.data.telemetry.Analytics
+
 import android.content.Context
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -283,6 +285,7 @@ class AlarmSoundViewModel @Inject constructor(
 
     /** Saves the sound, then gives a set alarm the new sound; false when the alarm couldn't take it. */
     fun choose(sound: String, onFailed: () -> Unit) = viewModelScope.launch {
+        if (sound != selected.value) Analytics.track("arrival_alarm_sound_changed", mapOf("sound" to sound))
         userData.updateSettings { it.copy(arrivalAlarmSound = sound) }
         if (alarms.applySound() == EnableAlarmResult.Failed) onFailed()
     }

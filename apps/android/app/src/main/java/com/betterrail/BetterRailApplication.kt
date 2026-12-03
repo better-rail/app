@@ -11,6 +11,12 @@ import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.ArrivalAlarms
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.prefs.AppStores
+import com.betterrail.data.prefs.DataReset
+import com.betterrail.data.vouchers.VoucherRepository
+import com.betterrail.data.ride.AppLanguages
+import com.betterrail.data.telemetry.AnalyticsProperties
+import com.betterrail.data.telemetry.Telemetry
 import com.betterrail.notifications.Channels
 import com.betterrail.ui.Feedback
 import dagger.hilt.android.HiltAndroidApp
@@ -19,6 +25,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,6 +39,8 @@ class BetterRailApplication : Application() {
     @Inject lateinit var recurring: RecurringRidesRepository
     @Inject lateinit var deviceSync: DeviceSync
     @Inject lateinit var pushTokens: PushTokens
+    @Inject lateinit var dataReset: DataReset
+    @Inject lateinit var vouchers: VoucherRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -43,15 +52,27 @@ class BetterRailApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Telemetry.startCrashReporting(this)
         Channels.ensureAppChannels(this)
         ready = scope.async {
             LegacyMigration.ensureMigrated(this@BetterRailApplication)
             stations.stations
             rides.initialize()
+            // A "delete all data" the process died in finishes before anything shows
+            dataReset.resumeIfInterrupted()
+            vouchers.prune()
             // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
             ArrivalAlarmScheduler.restore(this@BetterRailApplication)
             alarms.refresh()
             Unit
+        }
+        scope.launch {
+            ready.await()
+            val stores = AppStores.get(this@BetterRailApplication)
+            Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code)
+            // RN applyColorScheme / applyTheme: the appearance properties follow every change (only changes are sent)
+            stores.settings.data.catch { }.distinctUntilChanged { a, b -> a.colorScheme == b.colorScheme && a.accentTheme == b.accentTheme }
+                .collect { AnalyticsProperties.syncAppearance(this@BetterRailApplication, it) }
         }
         if (Feedback.quiet) Log.i("BetterRail", "Quiet mode: haptics, alarm sound and vibration off; notifications on silent channels")
         if (!pushTokens.isAvailable) Log.i("BetterRail", "Push disabled: built without app/google-services.json")
@@ -78,6 +99,7 @@ class BetterRailApplication : Application() {
             rides.reloadFromPrefs()
             rides.refreshPermissions()
             alarms.refresh()
+            vouchers.prune()
             deviceSync.sync(resetRetries = true)
         }
     }

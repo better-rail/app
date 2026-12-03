@@ -2,6 +2,7 @@ package com.betterrail.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,8 @@ fun RouteCard(
     previewBackground: Color? = null,
     /** The live ride is on this route's trains: the card turns green */
     isActiveRide: Boolean = false,
+    /** The rider holds a Jerusalem voucher for this route: a gold card with a ticket by the departure */
+    voucherLabel: String? = null,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -75,7 +78,11 @@ fun RouteCard(
     val showDashedLine = shouldShowDashedLine && !crowded && !twelveHour
 
     val shape = RoundedCornerShape(8.dp)
-    val background = previewBackground ?: if (isActiveRide) colors.greenBackground else colors.inputBackground
+    val background = previewBackground ?: when {
+        isActiveRide -> colors.greenBackground
+        voucherLabel != null -> colors.voucherBackground
+        else -> colors.inputBackground
+    }
 
     Column(
         modifier
@@ -85,13 +92,14 @@ fun RouteCard(
             .pressScale(onClick, onLongClick, activeScale = 0.97f)
             .shadow(1.dp, shape)
             .background(background, shape)
+            .then(if (voucherLabel != null) Modifier.border(1.dp, colors.voucherBorder, shape) else Modifier)
             .clip(shape)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         if (showHeader) TrainInfoHeader(route)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TimeColumn(stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour), departure = true, cancelled = route.isCancelled, twelveHour)
+            TimeColumn(stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour), departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel)
             DashedMiddle(showDashedLine, Modifier.weight(1f)) {
                 Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -110,7 +118,7 @@ fun RouteCard(
 }
 
 @Composable
-private fun TimeColumn(label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean) {
+private fun TimeColumn(label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     val timeFont = skin.timeFont
@@ -128,7 +136,10 @@ private fun TimeColumn(label: String, time: String, departure: Boolean, cancelle
         horizontalAlignment = if (departure) Alignment.Start else Alignment.End,
         modifier = Modifier.padding(start = if (departure) 0.dp else 12.dp, end = if (departure) 12.dp else 0.dp),
     ) {
-        Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
+            if (voucherLabel != null) TintedIcon(R.drawable.ic_station_ticket, colors.voucherText, 15.dp, contentDescription = voucherLabel)
+        }
         Text(time, style = style, color = colors.text.copy(alpha = if (cancelled) 0.6f else 1f), maxLines = 1)
     }
 }

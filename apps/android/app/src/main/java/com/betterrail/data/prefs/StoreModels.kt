@@ -81,6 +81,12 @@ data class Voucher(
     val passengers: Int,
     val phone: String,
     val createdAt: Long,
+    /**
+     * Native tickets also keep the Israel wall-clock times (ISO), which don't move with the device's zone; the RN
+     * records only have the millis above, read in the device's zone as the RN app read them.
+     */
+    val departureAt: String? = null,
+    val arrivalAt: String? = null,
 )
 
 @Serializable

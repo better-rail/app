@@ -51,9 +51,37 @@ class DeviceSyncTest {
         scope: kotlinx.coroutines.CoroutineScope,
         token: String? = "fcm-token",
         migrated: Boolean = true,
+        deletion: PendingDeletion = PendingDeletion.None,
     ) = DeviceSync(
-        DeviceApi(client, "https://server.test/api/v1/", identities), identities, lastSync, { rides() }, { token }, { true }, { migrated }, { "he" }, "4.0.0", scope,
+        DeviceApi(client, "https://server.test/api/v1/", identities), identities, lastSync, { rides() }, { token }, { true }, { migrated }, { "he" }, "4.0.0", scope, deletion,
     )
+
+    private class Pending(var pending: Boolean = true) : PendingDeletion {
+        override fun isPending() = pending
+        override fun done() {
+            pending = false
+        }
+    }
+
+    // "Delete all data" owes the server the old device; a ride added meanwhile waits for it, under a new identity
+    @Test
+    fun aDeletionOwedAfterAResetGoesFirstAndANewRideRegistersSeparately() = runTest {
+        val identities = MemoryIdentities(identity)
+        val pending = Pending()
+        status = 500
+        val failed = runCatching { sync(identities, { listOf(ride) }, scope = this, deletion = pending).syncNow() }.exceptionOrNull()
+        assertTrue(failed is DeviceApiError)
+        assertEquals(listOf("DELETE"), sent.map { it.first.method })
+        assertEquals(identity, identities.identity)
+        assertTrue(pending.pending)
+
+        status = 200
+        sync(identities, { listOf(ride) }, scope = this, deletion = pending).syncNow()
+        assertEquals(listOf("DELETE", "DELETE", "PUT"), sent.map { it.first.method })
+        assertEquals(identity.deviceId, sent[1].first.header("X-Device-Id"))
+        assertFalse(identity.deviceId == sent[2].first.header("X-Device-Id"))
+        assertFalse(pending.pending)
+    }
 
     @Test
     fun aDeviceWithoutRecurringRidesNeverTalksToTheServerNorGetsAnIdentity() = runTest {

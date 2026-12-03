@@ -16,6 +16,7 @@ import com.betterrail.ui.components.SettingRow
 import com.betterrail.ui.components.SettingsGroup
 import com.betterrail.ui.components.SettingsGroupTitle
 import com.betterrail.ui.theme.BetterRailTheme
+import com.betterrail.ui.theme.formSheet
 
 private val changeOptions = listOf(
     R.string.routes_changesNoLimit to null,
@@ -33,7 +34,7 @@ fun FilterSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.modalBackground) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BetterRailTheme.colors.formSheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp).navigationBarsPadding()) {
             Text(
                 stringResource(R.string.routes_filter),

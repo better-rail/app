@@ -13,6 +13,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.betterrail.BetterRailApplication
+import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.ride.epochToIsrael
 import com.betterrail.data.routes.RouteApi
@@ -34,6 +35,7 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
     interface Dependencies {
         fun rides(): RideRepository
         fun routeApi(): RouteApi
+        fun recurring(): RecurringRidesRepository
     }
 
     override suspend fun doWork(): Result {
@@ -54,6 +56,9 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val route = routes.find { it.trainNumbers == trainNumbers }?.copy(viaStationId = via) ?: return Result.success()
         // Work that waited out the ride (no network, a long backoff) has nothing left to start
         if (isRouteInThePast(route.arrivalTime, route.delay, IsraelTime.now())) return Result.success()
+        // The rider may have removed or paused the ride (or deleted all data) since the push
+        val recurringId = data["recurringRideId"]
+        if (dependencies.recurring().ridesForSync().none { it.id == recurringId && it.enabled }) return Result.success()
         val rideId = dependencies.rides().startInBackground(route)
         Log.i(TAG, if (rideId != null) "Auto-started the ride" else "A ride is already running, or the start failed")
         return Result.success()
@@ -62,11 +67,13 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
     companion object {
         private const val TAG = "AutoStart"
         private const val MAX_ATTEMPTS = 5
+        const val WORK_TAG = "auto-start"
 
         fun enqueue(context: Context, data: Map<String, String>) {
             val request = OneTimeWorkRequestBuilder<AutoStartWorker>()
                 .setInputData(Data.Builder().putAll(data.mapValues { it.value as Any }).build())
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .addTag(WORK_TAG)
                 // Below Android 12 expedited work would need a foreground notification of its own
                 .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .build()

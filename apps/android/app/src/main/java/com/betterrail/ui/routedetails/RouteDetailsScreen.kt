@@ -96,6 +96,18 @@ import com.betterrail.data.ride.EnableAlarmResult
 import com.betterrail.data.ride.epochToIsrael
 import com.betterrail.data.recurring.isPastOneTimeRide
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.Arrangement
+import androidx.navigation3.runtime.NavKey
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.data.vouchers.VoucherTrain
+import com.betterrail.data.vouchers.voucherTrainOf
+import com.betterrail.ui.ExternalActions
+import com.betterrail.ui.findActivity
+import com.betterrail.ui.fares.FaresSheet
+import com.betterrail.ui.navigation.VoucherOrderKey
+import com.betterrail.ui.navigation.VoucherTicketKey
+import com.betterrail.ui.traininfo.TrainInfoButton
+import com.betterrail.ui.voucher.VoucherButton
 import androidx.compose.ui.platform.LocalDensity
 
 @Composable
@@ -105,6 +117,7 @@ fun RouteDetailsScreen(
     onBack: () -> Unit,
     onChangeStation: (SelectStationKey) -> Unit,
     onReplace: (RouteDetailsKey) -> Unit,
+    onOpen: (NavKey) -> Unit,
     activeRide: Boolean = false,
     viewModel: RouteDetailsViewModel = hiltViewModel<RouteDetailsViewModel, RouteDetailsViewModel.Factory>(
         key = key.toString(),
@@ -121,11 +134,13 @@ fun RouteDetailsScreen(
     val context = LocalContext.current
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     var showEntireRoute by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showPermissions by rememberSaveable { mutableStateOf(false) }
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
+    var showFares by rememberSaveable { mutableStateOf(false) }
     var alarmResult by remember { mutableStateOf<Pair<EnableAlarmResult, Int>?>(null) }
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -158,7 +173,10 @@ fun RouteDetailsScreen(
     LaunchedEffect(Unit) {
         rideViewModel.events.collect {
             when (it) {
-                RideMessage.StartFailed -> snackbar.showSnackbar(context.getString(R.string.ride_error))
+                RideMessage.StartFailed -> {
+                    Analytics.track("start_live_ride_failed")
+                    snackbar.showSnackbar(context.getString(R.string.ride_error))
+                }
                 // Another ride (an auto-start, say) began while this one waited
                 RideMessage.RideExists -> showRideExists = true
             }
@@ -171,7 +189,16 @@ fun RouteDetailsScreen(
         when {
             blocked != null -> scope.launch { snackbar.showSnackbar(context.getString(blocked)) }
             ride.id != null -> showRideExists = true
-            else -> rideViewModel.startRide(target)
+            else -> {
+                rideViewModel.startRide(target)
+                Analytics.track("start_live_ride")
+                // The count goes up once the ride started, so the prompt comes with the fourth ride (RN parity)
+                if (ride.rideCount == 3) {
+                    context.findActivity()?.let { activity ->
+                        ExternalActions.requestStoreReview(activity) { Analytics.track("start_live_ride_in_app_review_prompt") }
+                    }
+                }
+            }
         }
     }
 
@@ -188,6 +215,10 @@ fun RouteDetailsScreen(
                             menuOpen = false
                             route?.let { shareRoute(context, it, origin?.name(language), destination?.name(language), language, twelveHour) }
                         })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.routeDetails_addToCalendar)) }, enabled = route != null, onClick = {
+                            menuOpen = false
+                            route?.let { ExternalActions.addRouteToCalendar(context, it, stations) }
+                        })
                         DropdownMenuItem(
                             text = { Text(stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations)) },
                             onClick = {
@@ -195,6 +226,11 @@ fun RouteDetailsScreen(
                                 showEntireRoute = !showEntireRoute
                             },
                         )
+                        DropdownMenuItem(text = { Text(stringResource(R.string.fares_title)) }, onClick = {
+                            menuOpen = false
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            showFares = true
+                        })
                         // A one-time ride whose train left is done, though not pruned yet
                         val hasRecurringRide = route != null &&
                             findRecurringRide(recurringRides.filterNot { isPastOneTimeRide(it) }, tripOf(key, route), route.departureTime.toLocalDate().toString()) != null
@@ -203,6 +239,7 @@ fun RouteDetailsScreen(
                             enabled = route != null,
                             onClick = {
                                 menuOpen = false
+                                Analytics.track("recurring_ride_sheet_opened")
                                 showRecurringRide = true
                             },
                         )
@@ -283,12 +320,24 @@ fun RouteDetailsScreen(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { rideSheetHeight = with(density) { it.height.toDp() } },
         ) {
+          Column {
+            // Train composition and vouchers matter most while riding, so their actions ride above the sheet
+            if (shown != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(end = 18.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                ) {
+                    voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
+                    TrainInfoButton(shown, stations)
+                }
+            }
             LiveRideSheet(
                 ride = ride,
                 progress = progress,
                 now = now,
                 stations = stations,
                 onStop = {
+                    Analytics.track("stop_live_ride")
                     // While the ride is still starting, Stop abandons the start
                     ride.id?.let(rideViewModel::stopRide) ?: rideViewModel.cancelStart()
                     if (activeRide) onBack()
@@ -300,6 +349,7 @@ fun RouteDetailsScreen(
                 },
                 onTurnOffAlarm = { rideViewModel.disableAlarm() },
             )
+          }
         }
 
         val isTablet = LocalConfiguration.current.screenWidthDp > 768
@@ -312,17 +362,25 @@ fun RouteDetailsScreen(
             if (shown == null) return@AnimatedVisibility
             val blocked = startBlockedReason(shown, epochToIsrael(now))
             val permitted = ride.permissions?.let { it.granted && it.canScheduleExactAlarms } == true
-            StartRideButton(
-                loading = ride.loading,
-                enabled = blocked == null && permitted,
-                onClick = { beginRide(shown) },
-                onDisabledClick = {
-                    when {
-                        !permitted -> showPermissions = true
-                        blocked != null -> scope.launch { snackbar.showSnackbar(context.getString(blocked)) }
-                    }
-                },
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
+                TrainInfoButton(shown, stations)
+                StartRideButton(
+                    loading = ride.loading,
+                    enabled = blocked == null && permitted,
+                    onClick = { beginRide(shown) },
+                    onDisabledClick = {
+                        Analytics.track(
+                            "start_live_ride_disabled_press",
+                            mapOf("reason" to if (!permitted) "Notifications disabled" else if (blocked == R.string.ride_rideInPastAlert) "Route in past" else "Route in future"),
+                        )
+                        when {
+                            !permitted -> showPermissions = true
+                            blocked != null -> scope.launch { snackbar.showSnackbar(context.getString(blocked)) }
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -347,6 +405,7 @@ fun RouteDetailsScreen(
             onDismiss = { showRideExists = false },
         )
     }
+    if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
     if (showRecurringRide && route != null) {
         RecurringRideSheet(
             onSaved = { granted -> scope.launch { showRecurringRideSaved(granted, snackbar, context) } },
@@ -498,6 +557,7 @@ private fun ExchangeDetails(
             onClick = if (alternatives.isEmpty()) null else {
                 {
                     haptics.perform(HapticFeedbackType.ContextClick)
+                    Analytics.track("change_station_btn_press")
                     val runOrder = first.routeStations.map { it.stationId.toString() }
                     val ids = (listOf(first.destinationStationId.toString()) + alternatives).sortedBy { runOrder.indexOf(it) }
                     val platformAt = { train: Train, id: String -> train.routeStations.firstOrNull { it.stationId.toString() == id }?.platform }

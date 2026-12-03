@@ -21,6 +21,9 @@ class UserDataRepository @Inject constructor(private val stores: AppStores) {
     val recentSearches: Flow<RecentSearches> = stores.recentSearches.data.catch { emit(RecentSearches()) }
     val favorites: Flow<Favorites> = stores.favorites.data.catch { emit(Favorites()) }.onEach { lastFavorites = it }
 
+    /** A time for the planner from outside it (a website link); the planner takes it and clears it. Not persisted, as RN. */
+    val planTime = kotlinx.coroutines.flow.MutableStateFlow<Pair<java.time.LocalDateTime, com.betterrail.data.routes.DateType>?>(null)
+
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         stores.settings.updateData(transform)
     }

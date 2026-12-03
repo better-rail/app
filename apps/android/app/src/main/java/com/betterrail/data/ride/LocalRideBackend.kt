@@ -25,7 +25,13 @@ object LocalRideBackend : RideBackend {
 object DebugProps {
     val localRides: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.localrides") == "1" }
 
-    private fun property(name: String): String? = runCatching {
+    /** `setprop debug.betterrail.fakevouchers 1`: vouchers are ordered from an in-app fake, never Israel Railways */
+    val fakeVouchers: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.fakevouchers") == "1" }
+
+    /** `setprop debug.betterrail.flags "key=value;…"`: feature flags as if PostHog sent them */
+    val flagOverrides: String? by lazy { if (BuildConfig.DEBUG) property("debug.betterrail.flags")?.takeIf { it.isNotBlank() } else null }
+
+    fun property(name: String): String? = runCatching {
         ProcessBuilder("getprop", name).start().inputStream.bufferedReader().use { it.readLine()?.trim() }
     }.getOrNull()
 }

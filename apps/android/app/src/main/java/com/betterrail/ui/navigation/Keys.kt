@@ -28,6 +28,13 @@ data class RouteListKey(
     val destinationId: String,
     val time: String,
     val dateType: String,
+    /** A website link's train numbers ("101-202"): its route details open once the day loads */
+    val trip: String? = null,
+    val viaStationId: String? = null,
+    /** Opened from a website link: the next link replaces this list and what was opened from it */
+    val deepLink: Boolean = false,
+    /** Each link opening is its own entry, so opening the same link again starts fresh (and opens its trip again) */
+    val linkId: Long = 0,
 ) : NavKey
 
 /** Identifies a route by its first departure and train numbers; the data comes from [com.betterrail.data.routes.RouteRepository]. */
@@ -59,3 +66,23 @@ data object LiveSettingsKey : NavKey
 
 @Serializable
 data object AlarmSoundKey : NavKey
+
+/** The voucher flow, a modal stack like the RN `voucher` sheet: phone, code, passengers, then the ticket. */
+@Serializable
+data class VoucherOrderKey(val train: com.betterrail.data.vouchers.VoucherTrain) : NavKey
+
+@Serializable
+data class VoucherCodeKey(val train: com.betterrail.data.vouchers.VoucherTrain, val phone: String) : NavKey
+
+@Serializable
+data class VoucherPassengersKey(val train: com.betterrail.data.vouchers.VoucherTrain, val phone: String) : NavKey
+
+/** An ordered voucher, by its confirmation code; going back can't undo the order, so the ticket only closes. */
+@Serializable
+data class VoucherTicketKey(val code: String) : NavKey
+
+@Serializable
+data object AboutKey : NavKey
+
+@Serializable
+data object PrivacyKey : NavKey

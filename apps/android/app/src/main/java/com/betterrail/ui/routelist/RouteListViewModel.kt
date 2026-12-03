@@ -32,6 +32,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import com.betterrail.data.routes.RouteItem
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.LocalDateTime
@@ -123,9 +128,40 @@ class RouteListViewModel @AssistedInject constructor(
     val ui: StateFlow<RouteListUi> = combine(organized, userData.settings, userData.favorites, ::uiFor)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), firstFrame)
 
+    private val tripRoutes = Channel<RouteItem>(Channel.BUFFERED)
+    /** The website link's trip, once found; opened once per list */
+    val openTrip = tripRoutes.receiveAsFlow()
+
     init {
-        viewModelScope.launch { userData.updateSettings { it.copy(trainSearchCount = minOf(it.trainSearchCount + 1, 2)) } }
+        // RN counts a search once its results first arrive, and once per list
+        if (savedState.get<Boolean>(SEARCH_COUNTED) != true) {
+            viewModelScope.launch {
+                organized.first { it.results.isNotEmpty() }
+                savedState[SEARCH_COUNTED] = true
+                userData.updateSettings { it.copy(trainSearchCount = minOf(it.trainSearchCount + 1, 2)) }
+            }
+        }
+        val trip = key.trip
+        if (trip != null && savedState.get<Boolean>(TRIP_HANDLED) != true) {
+            viewModelScope.launch {
+                // The day's first answer, however many failed tries (and retries from the list) it takes
+                val source = if (key.viaStationId == null) {
+                    routes.search(key.originId, key.destinationId, requestedTime, newest = false).map { it.data?.routes }
+                } else {
+                    routes.day(key.originId, key.destinationId, requestedTime, key.viaStationId).map { it.data }
+                }
+                val day = source.filterNotNull().first()
+                // An unavailable trip is handled once too, so a later refresh doesn't open it
+                savedState[TRIP_HANDLED] = true
+                day.firstOrNull { it.departureTime.toLocalDate() == requestedTime.toLocalDate() && it.trainNumbers.joinToString("-") == trip }
+                    ?.let { tripRoutes.send(it) }
+            }
+        }
     }
+
+    fun markTrainInfoPromptSeen() = viewModelScope.launch { userData.updateSettings { it.copy(seenTrainInfoPrompt = true) } }
+
+    fun setShowRouteCardHeader(value: Boolean) = viewModelScope.launch { userData.updateSettings { it.copy(showRouteCardHeader = value) } }
 
     private fun status(results: List<RouteSearchResult>, first: QueryState<RouteSearchResult>) = when {
         results.isNotEmpty() -> LoadStatus.Loaded
@@ -152,6 +188,8 @@ class RouteListViewModel @AssistedInject constructor(
 
     private companion object {
         const val PAGES = "pages"
+        const val TRIP_HANDLED = "tripHandled"
+        const val SEARCH_COUNTED = "searchCounted"
     }
 
     fun toggleFavorite(): Boolean {

@@ -118,6 +118,17 @@ class DeviceApi(private val client: OkHttpClient, private val baseUrl: String, p
     }
 }
 
+/** A device deletion owed to the server after "delete all data", kept until it went through (or found nothing). */
+interface PendingDeletion {
+    fun isPending(): Boolean
+    fun done()
+
+    object None : PendingDeletion {
+        override fun isPending() = false
+        override fun done() = Unit
+    }
+}
+
 /** Where the hash of the state the server last accepted is kept (the RN `device_last_sync` key). */
 interface LastSyncStore {
     suspend fun get(): String?
@@ -149,12 +160,20 @@ class DeviceSync(
     private val locale: () -> String,
     private val appVersion: String,
     private val scope: CoroutineScope,
+    /** "Delete all data" asked the server to forget this device; set until it has */
+    private val deletion: PendingDeletion = PendingDeletion.None,
 ) {
     private val queue = Mutex()
     private var retryAttempt = 0
     private var retry: Job? = null
 
     suspend fun syncNow() {
+        if (deletion.isPending()) {
+            // The identity in store is still the one to delete; nothing registers again until the server let it go
+            if (identities.peek() != null) api.delete()
+            lastSync.set(null)
+            deletion.done()
+        }
         if (!migrated()) {
             Log.i(TAG, "The legacy import isn't complete, so the device isn't synced yet")
             return

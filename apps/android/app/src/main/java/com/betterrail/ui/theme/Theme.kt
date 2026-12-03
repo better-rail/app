@@ -84,6 +84,13 @@ val LocalBetterRailColors = staticCompositionLocalOf { LightBaseColors }
 val LocalBetterRailSkin = staticCompositionLocalOf { BetterRailSkin() }
 val LocalAccentThemeId = staticCompositionLocalOf { AccentThemes.DEFAULT }
 
+/**
+ * RN's form sheets (fares, filter, train info, …) take the static `@color/background`, whatever the accent theme, so
+ * every sheet is the system grey: #f2f2f7, or #1c1c1e in dark mode.
+ */
+val BetterRailColors.formSheet: androidx.compose.ui.graphics.Color
+    get() = if (isDark) androidx.compose.ui.graphics.Color(0xFF1C1C1E) else androidx.compose.ui.graphics.Color(0xFFF2F2F7)
+
 object BetterRailTheme {
     val colors: BetterRailColors
         @Composable @ReadOnlyComposable get() = LocalBetterRailColors.current

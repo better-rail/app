@@ -68,6 +68,12 @@ import com.betterrail.ui.components.SettingsGroup
 import com.betterrail.ui.components.SettingsGroupTitle
 import com.betterrail.ui.components.ThemeBackground
 import com.betterrail.ui.components.ThemeBackgroundFade
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.data.telemetry.AnalyticsProperties
+import androidx.compose.runtime.LaunchedEffect
+import com.betterrail.ui.ExternalActions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.theme.AccentThemes
 import com.betterrail.ui.theme.BetterRailTheme
@@ -117,8 +123,10 @@ internal fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean 
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit, onLive: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit, onLive: () -> Unit, onAbout: () -> Unit) {
     val colors = BetterRailTheme.colors
+    val context = LocalContext.current
+    var supportLinkFailed by remember { mutableStateOf(false) }
     SettingsScaffold(stringResource(R.string.settings_title), onBack, close = true) {
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_language), icon = "💬", chevron = true, onClick = onLanguage)
@@ -127,12 +135,32 @@ fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () 
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_live), icon = "🚆", chevron = true, onClick = onLive)
         }
+        SettingsGroup {
+            SettingRow(stringResource(R.string.settings_supportBetterRail), icon = "💖", externalLink = true, onClick = {
+                Analytics.track("support_better_rail_press", mapOf("source" to "settings"))
+                if (!ExternalActions.openExternal(context, ExternalActions.SUPPORT_BETTER_RAIL_URL)) supportLinkFailed = true
+            })
+        }
+        SettingsGroup {
+            SettingRow(stringResource(R.string.settings_share), icon = "🕺", onClick = { ExternalActions.shareApp(context) })
+            SettingRow(stringResource(R.string.settings_rateAndroid), icon = "⭐️", onClick = { ExternalActions.openStoreReviewPage(context) })
+            SettingRow(stringResource(R.string.settings_about), icon = "ℹ️", chevron = true, onClick = onAbout)
+        }
         Text(
             "Better Rail v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
             style = BetterRailTheme.skin.label(16f),
             color = colors.dim,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
+        )
+        SocialLinks()
+    }
+    if (supportLinkFailed) {
+        AlertDialog(
+            onDismissRequest = { supportLinkFailed = false },
+            title = { Text(stringResource(R.string.common_error)) },
+            text = { Text(stringResource(R.string.settings_supportLinkError)) },
+            confirmButton = { TextButton(onClick = { supportLinkFailed = false }) { Text(stringResource(R.string.common_ok)) } },
         )
     }
 }
@@ -155,6 +183,7 @@ fun LanguageScreen(onBack: () -> Unit) {
 @Composable
 fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val colors = BetterRailTheme.colors
     SettingsScaffold(stringResource(R.string.settings_uiSettings), onBack) {
         SettingsGroupTitle(stringResource(R.string.settings_routeCard))
@@ -172,20 +201,43 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltView
             SettingRow(
                 stringResource(R.string.settings_showRouteCardHeader),
                 toggle = settings.showRouteCardHeader,
-                onToggle = { value -> viewModel.update { it.copy(showRouteCardHeader = value) } },
+                onToggle = { value ->
+                    Analytics.track(if (value) "route_card_header_enabled" else "route_card_header_disabled", mapOf("source" to "settings"))
+                    Analytics.setUserProperty("route_card_header_enabled", value.toString())
+                    viewModel.update { it.copy(showRouteCardHeader = value) }
+                },
             )
         }
 
         SettingsGroupTitle(stringResource(R.string.settings_accentTheme))
         SettingsGroup {
-            ThemePicker(AccentThemes.resolve(settings.accentTheme)) { id -> viewModel.update { it.copy(accentTheme = id) } }
+            ThemePicker(AccentThemes.resolve(settings.accentTheme)) { id ->
+                Analytics.track("accent_theme_changed", mapOf("source" to "settings", "previous_theme" to settings.accentTheme, "accent_theme" to id))
+                Analytics.setUserProperty("accent_theme", id)
+                viewModel.update { it.copy(accentTheme = id) }
+            }
             SettingRow(
                 stringResource(R.string.settings_themeBackground),
                 toggle = settings.showThemeBackground,
-                onToggle = { value -> viewModel.update { it.copy(showThemeBackground = value) } },
+                onToggle = { value ->
+                    Analytics.track(if (value) "theme_background_enabled" else "theme_background_disabled", mapOf("source" to "settings", "accent_theme" to settings.accentTheme))
+                    Analytics.setUserProperty("theme_background_enabled", value.toString())
+                    viewModel.update { it.copy(showThemeBackground = value) }
+                },
             )
             SettingsDivider()
-            ColorSchemePicker(ColorSchemePreference.from(settings.colorScheme)) { pref -> viewModel.update { it.copy(colorScheme = pref.value) } }
+            ColorSchemePicker(ColorSchemePreference.from(settings.colorScheme)) { pref ->
+                Analytics.track(
+                    "color_scheme_changed",
+                    mapOf(
+                        "source" to "settings",
+                        "previous_preference" to settings.colorScheme,
+                        "color_scheme_preference" to pref.value,
+                        "color_scheme" to AnalyticsProperties.systemScheme(context),
+                    ),
+                )
+                viewModel.update { it.copy(colorScheme = pref.value) }
+            }
         }
 
         SettingsGroupTitle(stringResource(R.string.settings_routeList))
@@ -193,7 +245,11 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltView
             SettingRow(
                 stringResource(R.string.settings_showHourIndex),
                 toggle = settings.showHourIndex,
-                onToggle = { value -> viewModel.update { it.copy(showHourIndex = value) } },
+                onToggle = { value ->
+                    Analytics.track(if (value) "hour_index_enabled" else "hour_index_disabled", mapOf("source" to "settings"))
+                    Analytics.setUserProperty("hour_index_enabled", value.toString())
+                    viewModel.update { it.copy(showHourIndex = value) }
+                },
             )
         }
     }
@@ -273,7 +329,7 @@ private fun ColorSchemePicker(value: ColorSchemePreference, onChange: (ColorSche
 }
 
 /** A sample route for the appearance preview, like RouteCardPreview. */
-private fun previewRoute(): RouteItem {
+internal fun previewRoute(): RouteItem {
     val departure = IsraelTime.now().toLocalDate().atTime(10, 0)
     val arrival = departure.plusMinutes(35)
     val train = Train(

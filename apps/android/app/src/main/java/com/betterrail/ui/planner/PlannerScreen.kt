@@ -29,6 +29,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.betterrail.ui.navigation.RouteDetailsKey
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.ui.voucher.UpcomingVoucherChip
+import com.betterrail.ui.voucher.rememberUpcomingVoucher
 import com.betterrail.ui.ride.RideViewModel
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +93,7 @@ fun PlannerScreen(
     onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenActiveRide: (RouteDetailsKey) -> Unit,
+    onOpenVoucher: (code: String) -> Unit,
     viewModel: PlannerViewModel = hiltViewModel(),
     rideViewModel: RideViewModel = hiltViewModel(),
 ) {
@@ -121,9 +125,11 @@ fun PlannerScreen(
     val canSwap = state.origin != null && state.destination != null
     val onSwap = {
         haptics.perform(HapticFeedbackType.Confirm)
+        Analytics.track("switch_stations_btn_press")
         viewModel.switchDirection()
         Unit
     }
+    val upcomingVoucher = rememberUpcomingVoucher(ride.route)
 
     val now = IsraelTime.now()
     val date = state.date
@@ -166,6 +172,7 @@ fun PlannerScreen(
             ) {
                 ride.route?.let { rideRoute ->
                     LiveChip(onClick = {
+                        Analytics.track("open_live_ride_modal_pressed")
                         onOpenActiveRide(
                             RouteDetailsKey(
                                 originId = rideRoute.trains.first().originStationId.toString(),
@@ -177,7 +184,11 @@ fun PlannerScreen(
                         )
                     })
                 }
-                IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
+                upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
+                IconButton(onClick = {
+                    onOpenSettings()
+                    Analytics.track("settings_icon_pressed")
+                }, modifier = Modifier.size(40.dp)) {
                     TintedIcon(
                         R.drawable.ic_settings,
                         colors.accentText.copy(alpha = 0.7f),
@@ -237,6 +248,7 @@ fun PlannerScreen(
                 if (!isNow) {
                     IconButton(onClick = {
                         haptics.perform(HapticFeedbackType.ContextClick)
+                        Analytics.track("reset_date_press")
                         viewModel.resetDate()
                     }, modifier = Modifier.size(24.dp)) {
                         TintedIcon(R.drawable.ic_reset_time_android, colors.text, 22.dp, contentDescription = stringResource(R.string.plan_resetTime))

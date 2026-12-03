@@ -1,6 +1,10 @@
 package com.betterrail.data.ride
 
+import com.betterrail.data.api.ApiWagon
+import com.betterrail.data.api.ApiWagonData
 import com.betterrail.data.prefs.storeJson
+import com.betterrail.data.routes.TrainComposition
+import com.betterrail.data.routes.Wagon
 import com.betterrail.data.routes.OvertakingRoute
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteStation
@@ -68,6 +72,8 @@ object StoredRoute {
         val delay: Int = 0,
         val trainPosition: PositionDto? = null,
         val carType: String? = null,
+        /** The RN shape, so the train info sheet works for a ride started either side of the upgrade */
+        val visaWagonData: ApiWagonData? = null,
     )
 
     @Serializable
@@ -142,6 +148,9 @@ object StoredRoute {
         delay = delay,
         position = trainPosition?.let { TrainPosition(it.calcDiffMinutes, it.currentLastStation, it.nextStation) },
         carType = carType,
+        composition = visaWagonData?.let { data ->
+            TrainComposition(data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle) }, data.totkr, data.seatplaces)
+        },
     )
 
     private fun RouteItem.toDto() = RouteDto(
@@ -181,6 +190,9 @@ object StoredRoute {
                 delay = train.delay,
                 trainPosition = train.position?.let { PositionDto(it.delayMinutes, it.currentLastStation, it.nextStation) },
                 carType = train.carType,
+                visaWagonData = train.composition?.let { c ->
+                    ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle) })
+                },
             )
         },
     )

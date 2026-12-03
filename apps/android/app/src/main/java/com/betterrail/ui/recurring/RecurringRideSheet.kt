@@ -1,5 +1,7 @@
 package com.betterrail.ui.recurring
 
+import com.betterrail.data.telemetry.Analytics
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +80,7 @@ import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.ride.SystemSettings
 import com.betterrail.ui.theme.BetterRailTheme
+import com.betterrail.ui.theme.formSheet
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -120,7 +123,7 @@ fun RecurringRideSheet(
     val rides by viewModel.rides.collectAsStateWithLifecycle()
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = BetterRailTheme.colors.background) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = BetterRailTheme.colors.formSheet) {
         val loaded = rides ?: return@ModalBottomSheet
         RecurringRideContent(target, loaded, viewModel.stations, viewModel, onSaved = onSaved, onDone = {
             scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
@@ -240,6 +243,10 @@ private fun RecurringRideContent(
             skipDates = if (once) emptyList() else editing?.skipDates.orEmpty(),
         )
         viewModel.save(ride)
+        Analytics.track(
+            if (editing != null) "recurring_ride_updated" else "recurring_ride_created",
+            mapOf("days" to (if (once) 0 else days.size), "leadMinutes" to startLead, "once" to once),
+        )
         haptics.perform(HapticFeedbackType.Confirm)
         onSaved(granted)
         onDone()
@@ -374,6 +381,7 @@ private fun RecurringRideContent(
                 TextButton(onClick = {
                     showRemove = false
                     viewModel.remove(editing.id)
+                    Analytics.track("recurring_ride_removed")
                     onDone()
                 }) { Text(stringResource(R.string.common_delete), color = colors.destroy) }
             },

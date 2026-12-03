@@ -37,6 +37,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shared website routes pages open in the app, as in the RN app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="better-rail.co.il" android:pathPrefix="/routes/" />
+                <data android:scheme="https" android:host="better-rail.co.il" android:pathPrefix="/en/routes/" />
+            </intent-filter>
         </activity>
 
         <!-- A tapped recurring ride reminder; not exported, so other apps can't drive the planner through it -->
@@ -96,6 +104,10 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- Sentry starts from Application.onCreate, only in release builds with a DSN -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/notification_icon" />
