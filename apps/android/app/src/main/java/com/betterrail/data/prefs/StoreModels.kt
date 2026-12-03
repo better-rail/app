@@ -1,5 +1,6 @@
 package com.betterrail.data.prefs
 
+import com.betterrail.data.ride.ArrivalAlarm
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -50,16 +51,14 @@ data class FavoriteRoute(
 @Serializable
 data class Favorites(val routes: List<FavoriteRoute> = emptyList())
 
-/** The live ride store. Nested route/alarm shapes are kept as JSON until the live ride milestone ports them. */
+/**
+ * The live ride's persisted state besides the ride itself. The ride's id and route live in the default
+ * SharedPreferences (`rideId`, `rideRoute`), which the notification's receivers read and clear without the app.
+ */
 @Serializable
 data class RideData(
-    val id: String? = null,
-    val route: JsonElement? = null,
-    val activityAuthorizationInfo: JsonElement? = null,
-    val notificationPermissionState: JsonElement? = null,
     val rideCount: Int = 0,
-    val canRunLiveActivities: Boolean = false,
-    val arrivalAlarm: JsonElement? = null,
+    val arrivalAlarm: ArrivalAlarm? = null,
     val arrivalAlarmStops: List<Int>? = null,
     val arrivalAlarmRangStops: List<Int> = emptyList(),
     val pendingArrivalAlarmRemoval: String? = null,

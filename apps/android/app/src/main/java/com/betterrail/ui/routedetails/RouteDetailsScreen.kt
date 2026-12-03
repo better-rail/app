@@ -64,6 +64,39 @@ import com.betterrail.ui.routelist.shareRoute
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.betterrail.data.recurring.Trip
+import com.betterrail.data.recurring.findRecurringRide
+import com.betterrail.data.ride.LineState
+import com.betterrail.data.ride.RideMessage
+import com.betterrail.data.ride.StopLineState
+import com.betterrail.data.ride.isSameRoute
+import com.betterrail.data.ride.rideProgressAt
+import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.routes.isRouteInThePast
+import com.betterrail.ui.recurring.RecurringRideSheet
+import com.betterrail.ui.recurring.RecurringRideTarget
+import com.betterrail.ui.recurring.showRecurringRideSaved
+import com.betterrail.ui.ride.LivePermissionsSheet
+import com.betterrail.ui.ride.LiveRideSheet
+import com.betterrail.ui.ride.RideExistsDialog
+import com.betterrail.ui.ride.RideViewModel
+import com.betterrail.ui.ride.StartRideButton
+import com.betterrail.ui.ride.AlarmResultDialog
+import com.betterrail.data.ride.EnableAlarmResult
+import com.betterrail.data.ride.epochToIsrael
+import com.betterrail.data.recurring.isPastOneTimeRide
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 
 @Composable
 fun RouteDetailsScreen(
@@ -72,119 +105,283 @@ fun RouteDetailsScreen(
     onBack: () -> Unit,
     onChangeStation: (SelectStationKey) -> Unit,
     onReplace: (RouteDetailsKey) -> Unit,
+    activeRide: Boolean = false,
     viewModel: RouteDetailsViewModel = hiltViewModel<RouteDetailsViewModel, RouteDetailsViewModel.Factory>(
         key = key.toString(),
         creationCallback = { it.create(key) },
     ),
+    rideViewModel: RideViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val isFavorite by viewModel.isFavorite.collectAsStateWithLifecycle()
+    val ride by rideViewModel.ride.collectAsStateWithLifecycle()
+    val recurringRides by viewModel.recurringRides.collectAsStateWithLifecycle()
     val colors = BetterRailTheme.colors
     val language = currentLanguage()
     val twelveHour = use12HourClock()
     val context = LocalContext.current
-    val haptics = rememberHaptics()
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
     var showEntireRoute by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var showPermissions by rememberSaveable { mutableStateOf(false) }
+    var showRideExists by remember { mutableStateOf(false) }
+    var showRecurringRide by rememberSaveable { mutableStateOf(false) }
+    var alarmResult by remember { mutableStateOf<Pair<EnableAlarmResult, Int>?>(null) }
+    var rideSheetHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     val origin = stations[key.originId]
     val destination = stations[key.destinationId]
     val name = { id: Int -> stations[id.toString()]?.name(language).orEmpty() }
 
+    // A ride on this route has the latest data, so it's what the screen shows
+    val rideRoute = ride.route?.takeIf { rideRoute -> state.route?.let { isSameRoute(rideRoute, it) } ?: activeRide }
+    val route = rideRoute ?: state.route
+    val isRideOnThisRoute = rideRoute != null
+
+    // The ride's progress is derived every minute, and whenever the route or the app's foreground changes
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(route) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000)
+        }
+    }
+    LifecycleResumeEffect(Unit) {
+        now = System.currentTimeMillis()
+        rideViewModel.refreshPermissions()
+        onPauseOrDispose { }
+    }
+    val progress = remember(route, now, isRideOnThisRoute) { if (isRideOnThisRoute && route != null) rideProgressAt(route, now) else null }
+
     // The route is gone (e.g. the timetable changed after process death): back to the list
-    LaunchedEffect(state.failed) { if (state.failed && state.route == null) onBack() }
-
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack) {
-            IconButton(onClick = {
-                val added = viewModel.toggleFavorite()
-                haptics.perform(if (added) HapticFeedbackType.Confirm else HapticFeedbackType.ContextClick)
-                if (added) scope.launch { snackbar.showSnackbar(context.getString(R.string.favorites_added)) }
-            }) {
-                TintedIcon(
-                    if (isFavorite) R.drawable.ic_star_fill else R.drawable.ic_star,
-                    if (isFavorite) colors.yellow.copy(alpha = 0.75f) else HeaderGlyph,
-                    27.dp,
-                    height = 25.dp,
-                    contentDescription = stringResource(R.string.favorites_title),
-                )
+    LaunchedEffect(state.failed) { if (state.failed && route == null) onBack() }
+    LaunchedEffect(Unit) {
+        rideViewModel.events.collect {
+            when (it) {
+                RideMessage.StartFailed -> snackbar.showSnackbar(context.getString(R.string.ride_error))
+                // Another ride (an auto-start, say) began while this one waited
+                RideMessage.RideExists -> showRideExists = true
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    TintedIcon(R.drawable.ic_ellipsis_regular, HeaderGlyph, 23.dp, contentDescription = stringResource(R.string.routes_routeActions))
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, onClick = {
-                        menuOpen = false
-                        state.route?.let { shareRoute(context, it, origin?.name(language), destination?.name(language), language, twelveHour) }
-                    })
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations)) },
-                        onClick = {
+        }
+    }
+
+    // The one way into a ride, so the departure window holds however the start was reached (e.g. after Settings)
+    val beginRide = { target: RouteItem ->
+        val blocked = startBlockedReason(target, IsraelTime.now())
+        when {
+            blocked != null -> scope.launch { snackbar.showSnackbar(context.getString(blocked)) }
+            ride.id != null -> showRideExists = true
+            else -> rideViewModel.startRide(target)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(colors.background)) {
+        Column(Modifier.fillMaxSize()) {
+            RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide) {
+                if (activeRide) return@RouteHeader
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        TintedIcon(R.drawable.ic_ellipsis_regular, HeaderGlyph, 23.dp, contentDescription = stringResource(R.string.routes_routeActions))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, onClick = {
                             menuOpen = false
-                            showEntireRoute = !showEntireRoute
-                        },
-                    )
-                }
-            }
-        }
-
-        val route = state.route
-        if (route == null) {
-            Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.TopCenter) {
-                LoadingIndicator(Modifier.size(56.dp), color = colors.dim)
-            }
-            return@Column
-        }
-
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp)) {
-            when {
-                route.overtakenBy != null -> RouteWarning(
-                    emoji = "⚠️",
-                    title = stringResource(R.string.routeDetails_overtakenWarning),
-                    text = stringResource(
-                        R.string.routeDetails_overtakenWarningText,
-                        DateFormatting.time(route.overtakenBy.departureTime, twelveHour),
-                        DateFormatting.time(route.overtakenBy.arrivalTime, twelveHour),
-                    ),
-                    link = stringResource(R.string.routeDetails_overtakenWarningLink, DateFormatting.time(route.overtakenBy.departureTime, twelveHour)),
-                    // The faster train becomes this screen's route, so picking a change station or restoring starts from it
-                    onLink = { viewModel.overtakingRouteKey()?.let(onReplace) },
-                )
-                route.isMuchLonger -> RouteWarning(
-                    emoji = "🕰",
-                    title = stringResource(R.string.routeDetails_routeWarning),
-                    text = stringResource(R.string.routeDetails_routeWarningText),
-                )
-            }
-            route.trains.forEachIndexed { index, train ->
-                TrainLeg(train, showEntireRoute, twelveHour, name)
-                val next = route.trains.getOrNull(index + 1)
-                if (next != null) {
-                    ExchangeDetails(train, next, name(train.destinationStationId), language) { ids, trainStart, same, across ->
-                        onChangeStation(
-                            SelectStationKey(
-                                selection = SelectionType.Via,
-                                stationIds = ids,
-                                currentStationId = train.destinationStationId.toString(),
-                                trainStartId = trainStart,
-                                samePlatformIds = same,
-                                acrossPlatformIds = across,
-                                replacing = key,
-                            ),
+                            route?.let { shareRoute(context, it, origin?.name(language), destination?.name(language), language, twelveHour) }
+                        })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations)) },
+                            onClick = {
+                                menuOpen = false
+                                showEntireRoute = !showEntireRoute
+                            },
+                        )
+                        // A one-time ride whose train left is done, though not pruned yet
+                        val hasRecurringRide = route != null &&
+                            findRecurringRide(recurringRides.filterNot { isPastOneTimeRide(it) }, tripOf(key, route), route.departureTime.toLocalDate().toString()) != null
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction)) },
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                showRecurringRide = true
+                            },
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(80.dp))
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+
+            if (route == null) {
+                Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.TopCenter) {
+                    LoadingIndicator(Modifier.size(56.dp), color = colors.dim)
+                }
+                return@Column
+            }
+
+            val lineStates = progress?.stations
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp)) {
+                if (!activeRide) {
+                    when {
+                        route.overtakenBy != null -> RouteWarning(
+                            emoji = "⚠️",
+                            title = stringResource(R.string.routeDetails_overtakenWarning),
+                            text = stringResource(
+                                R.string.routeDetails_overtakenWarningText,
+                                DateFormatting.time(route.overtakenBy.departureTime, twelveHour),
+                                DateFormatting.time(route.overtakenBy.arrivalTime, twelveHour),
+                            ),
+                            link = stringResource(R.string.routeDetails_overtakenWarningLink, DateFormatting.time(route.overtakenBy.departureTime, twelveHour)),
+                            // The faster train becomes this screen's route, so picking a change station or restoring starts from it
+                            onLink = { viewModel.overtakingRouteKey()?.let(onReplace) },
+                        )
+                        route.isMuchLonger -> RouteWarning(
+                            emoji = "🕰",
+                            title = stringResource(R.string.routeDetails_routeWarning),
+                            text = stringResource(R.string.routeDetails_routeWarningText),
+                        )
+                    }
+                }
+                route.trains.forEachIndexed { index, train ->
+                    TrainLeg(train, showEntireRoute, twelveHour, name, lineStates)
+                    val next = route.trains.getOrNull(index + 1)
+                    if (next != null) {
+                        ExchangeDetails(train, next, name(train.destinationStationId), language, epochToIsrael(now)) { ids, trainStart, same, across ->
+                            // The server ride and the alarm follow the change the ride started with (RN parity)
+                            if (isRideOnThisRoute) {
+                                scope.launch {
+                                    snackbar.showSnackbar("${context.getString(R.string.ride_changeStationBlockedTitle)}. ${context.getString(R.string.ride_changeStationBlockedMessage)}")
+                                }
+                                return@ExchangeDetails
+                            }
+                            onChangeStation(
+                                SelectStationKey(
+                                    selection = SelectionType.Via,
+                                    stationIds = ids,
+                                    currentStationId = train.destinationStationId.toString(),
+                                    trainStartId = trainStart,
+                                    samePlatformIds = same,
+                                    acrossPlatformIds = across,
+                                    replacing = key,
+                                ),
+                            )
+                        }
+                    }
+                }
+                if (isRideOnThisRoute) {
+                    // The live ride bar covers the bottom, and grows with the alarm line and the font scale
+                    Spacer(Modifier.height(rideSheetHeight + 24.dp))
+                } else {
+                    Spacer(Modifier.height(80.dp))
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
+            }
         }
+
+        val shown = route
+        AnimatedVisibility(
+            visible = shown != null && isRideOnThisRoute,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { rideSheetHeight = with(density) { it.height.toDp() } },
+        ) {
+            LiveRideSheet(
+                ride = ride,
+                progress = progress,
+                now = now,
+                stations = stations,
+                onStop = {
+                    // While the ride is still starting, Stop abandons the start
+                    ride.id?.let(rideViewModel::stopRide) ?: rideViewModel.cancelStart()
+                    if (activeRide) onBack()
+                },
+                onEnableAlarm = { minutes -> rideViewModel.enableAlarm(minutes) { alarmResult = it to minutes } },
+                onToggleAlarmStop = { train ->
+                    val lead = ride.arrivalAlarm?.leadMinutes
+                    rideViewModel.toggleAlarmStop(train) { result -> if (lead != null && result != null) alarmResult = result to lead }
+                },
+                onTurnOffAlarm = { rideViewModel.disableAlarm() },
+            )
+        }
+
+        val isTablet = LocalConfiguration.current.screenWidthDp > 768
+        AnimatedVisibility(
+            visible = shown != null && !isRideOnThisRoute && !(activeRide && isTablet),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 12.dp),
+        ) {
+            if (shown == null) return@AnimatedVisibility
+            val blocked = startBlockedReason(shown, epochToIsrael(now))
+            val permitted = ride.permissions?.let { it.granted && it.canScheduleExactAlarms } == true
+            StartRideButton(
+                loading = ride.loading,
+                enabled = blocked == null && permitted,
+                onClick = { beginRide(shown) },
+                onDisabledClick = {
+                    when {
+                        !permitted -> showPermissions = true
+                        blocked != null -> scope.launch { snackbar.showSnackbar(context.getString(blocked)) }
+                    }
+                },
+            )
+        }
+    }
+
+    if (showPermissions && route != null) {
+        LivePermissionsSheet(
+            permissions = ride.permissions,
+            onRefresh = rideViewModel::refreshPermissions,
+            onStartRide = {
+                showPermissions = false
+                beginRide(route)
+            },
+            onDismiss = { showPermissions = false },
+        )
+    }
+    alarmResult?.let { (result, lead) -> AlarmResultDialog(result, lead) { alarmResult = null } }
+    if (showRideExists && route != null) {
+        RideExistsDialog(
+            onStartNew = {
+                showRideExists = false
+                ride.id?.let { rideViewModel.replaceRide(it, route) }
+            },
+            onDismiss = { showRideExists = false },
+        )
+    }
+    if (showRecurringRide && route != null) {
+        RecurringRideSheet(
+            onSaved = { granted -> scope.launch { showRecurringRideSaved(granted, snackbar, context) } },
+            target = RecurringRideTarget.FromRoute(
+                originId = key.originId.toInt(),
+                destinationId = key.destinationId.toInt(),
+                viaStationId = route.viaStationId?.toIntOrNull(),
+                departure = route.departureTime,
+            ),
+            onDismiss = { showRecurringRide = false },
+        )
     }
 }
 
+/** Why a ride on this route can't start now: it already arrived, or leaves more than an hour from now. */
+private fun startBlockedReason(route: RouteItem, now: java.time.LocalDateTime): Int? {
+    return when {
+        isRouteInThePast(route.arrivalTime, route.delay, now) -> R.string.ride_rideInPastAlert
+        // RN `differenceInMinutes(...) > 60`
+        IsraelTime.between(now, route.departureTime.plusMinutes(route.delay.toLong())).toMinutes() > 60 -> R.string.ride_rideInFutureAlert
+        else -> null
+    }
+}
+
+private fun tripOf(key: RouteDetailsKey, route: RouteItem) = Trip(
+    originId = key.originId.toInt(),
+    destinationId = key.destinationId.toInt(),
+    viaStationId = route.viaStationId?.toIntOrNull(),
+    departureTime = route.departureTime.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+)
+
 @Composable
-private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean, name: (Int) -> String) {
+private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean, name: (Int) -> String, lineStates: Map<Int, StopLineState>?) {
+    val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
+    val bottom = { id: Int -> lineStates?.get(id)?.bottom ?: LineState.Idle }
     val colors = BetterRailTheme.colors
     Column(Modifier.background(colors.background)) {
         RouteChangeWarnings(train, name)
@@ -214,20 +411,22 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
         )
         if (entire) {
             val between = routeStations.subList(originIndex + 1, destinationIndex.coerceAtLeast(originIndex + 1))
-            if (between.isEmpty()) RouteLine()
+            if (between.isEmpty()) RouteLine(bottom(train.destinationStationId))
             between.forEach { station ->
                 RouteStopRow(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
                     DateFormatting.delayedClockTime(station.arrivalTime, train.delay, twelveHour), cancelled = station.cancelled,
+                    top = top(station.stationId), bottom = bottom(station.stationId),
                 )
             }
         } else if (train.stopStations.isEmpty()) {
-            RouteLine()
+            RouteLine(bottom(train.destinationStationId))
         } else {
             train.stopStations.forEach { stop ->
                 RouteStopRow(
                     name(stop.stationId), DateFormatting.time(stop.departureTime, twelveHour),
                     DateFormatting.delayedTime(stop.departureTime, train.delay, twelveHour), cancelled = stop.cancelled,
+                    top = top(stop.stationId), bottom = bottom(stop.stationId),
                 )
             }
         }
@@ -274,6 +473,7 @@ private fun ExchangeDetails(
     second: Train,
     stationName: String,
     language: AppLanguage,
+    now: java.time.LocalDateTime,
     onChangeStation: (ids: List<String>, trainStart: String?, same: List<String>, across: List<String>) -> Unit,
 ) {
     val colors = BetterRailTheme.colors
@@ -286,7 +486,7 @@ private fun ExchangeDetails(
     val missed = !arrival.isBefore(departure)
     val waitMinutes = if (missed) 0L else IsraelTime.between(arrival, departure).toMinutes()
     val safe = waitMinutes >= SAFE_DURATION_MINUTES
-    val live = if (safe) ConnectionStatus.Unknown else connectionStatus(first, second, IsraelTime.now())
+    val live = if (safe) ConnectionStatus.Unknown else connectionStatus(first, second, now)
     val across = acrossTheIsland(first.destinationStationId.toString(), first.destinationPlatform, second.originPlatform)
     val warningAmber = if (colors.isDark) Color(0xFFFFD60A) else Color(0xFF9A5800)
     val formatted = DateFormatting.plainDuration(waitMinutes, language)

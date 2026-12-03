@@ -145,8 +145,14 @@ val DarkBaseColors = BetterRailColors(
     voucherBorder = Color(0xFF8A6526),
 )
 
-/** Route timeline colors from `use-route-colors.tsx`. */
+/** Route timeline colors from `use-route-colors.tsx` and `use-ride-progress-animation.tsx`. */
 object RouteLineColors {
     fun idleLine(dark: Boolean) = if (dark) Color(0x99545458) else Color(0x4A3C3C43)
     fun idleCircle(dark: Boolean) = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    fun passedLine(dark: Boolean) = if (dark) Color(0xFF475A42) else Color(0xFF5CAB61)
+    fun passedCircle(dark: Boolean) = if (dark) Color(0xFF698661) else Color(0xFFB0E1A5)
+    fun inProgressLine(dark: Boolean) = if (dark) Color(0xFFE08A00) else Color(0xFFFF9500)
+    val inProgressCircle = Color(0xFFF5AF00)
+    /** The in-progress stop's flash: from its base color to the target and back, every 2 s */
+    fun flash(dark: Boolean) = if (dark) Color(0xFFA36500) to Color(0xFFB87100) else Color(0xFFFDB035) to Color(0xFFFED89A)
 }

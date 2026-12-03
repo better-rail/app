@@ -8,6 +8,14 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// Firebase is optional: without the (gitignored) config the app builds with push disabled
+val hasFirebaseConfig = file("google-services.json").exists()
+if (hasFirebaseConfig) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.lifecycle("app/google-services.json not found: building without Firebase, push is disabled")
+}
+
 android {
     namespace = "com.betterrail"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -21,6 +29,7 @@ android {
         // Must stay above the RN app's highest Play build (157 today) so the native app installs over it
         versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 100000
         versionName = "4.0.0-compose"
+        buildConfigField("boolean", "PUSH_CONFIGURED", hasFirebaseConfig.toString())
     }
 
     androidResources {
@@ -115,6 +124,9 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.coil.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

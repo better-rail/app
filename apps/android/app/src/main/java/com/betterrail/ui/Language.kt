@@ -36,6 +36,7 @@ object AppLocale {
      * so the platform LocaleManager is used there; older versions pick up AppCompat's stored request on first launch.
      */
     fun setFromApplication(context: Context, code: String) {
+        remember(context, code)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val manager = context.getSystemService(LocaleManager::class.java)
             if (manager.applicationLocales.isEmpty) manager.applicationLocales = LocaleList.forLanguageTags(code)
@@ -59,7 +60,27 @@ object AppLocale {
     }
 
     /** Applies the per-app locale; AppCompat recreates the activity, so no restart is needed. */
-    fun set(language: AppLanguage) {
+    fun set(context: Context, language: AppLanguage) {
+        remember(context, language.code)
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.code))
     }
+
+    /**
+     * The rider's language outside an activity (a push, a receiver, a worker). Android 13+ keeps it for the app;
+     * below, AppCompat only applies it to activities, so the choice is also kept here.
+     */
+    fun chosen(context: Context): AppLanguage? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeUnless { it.isEmpty }?.let { return AppLanguage.fromLocale(it[0].language) }
+        }
+        AppCompatDelegate.getApplicationLocales()[0]?.let { return AppLanguage.fromLocale(it.language) }
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let(AppLanguage::fromCode)
+    }
+
+    private fun remember(context: Context, code: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, code).apply()
+    }
+
+    private const val PREFS = "app_language"
+    private const val KEY = "language"
 }

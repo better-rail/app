@@ -12,3 +12,13 @@ app/src/main/assets/stations/
 app/src/main/res/font/
 app/src/main/res/drawable-nodpi/
 app/src/main/res/mipmap-nodpi/
+
+# Firebase config for push; never committed (see README)
+app/google-services.json
+
+# Copied from apps/mobile/android-native by the generator
+app/src/main/res/raw/
+app/src/main/res/drawable-mdpi/
+app/src/main/res/drawable-hdpi/
+app/src/main/res/drawable-xhdpi/
+app/src/main/res/drawable-xxhdpi/

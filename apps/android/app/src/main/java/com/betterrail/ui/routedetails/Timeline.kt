@@ -32,26 +32,54 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.State
+import androidx.compose.ui.draw.drawBehind
 import com.betterrail.R
+import com.betterrail.data.ride.LineState
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.Heebo
 import com.betterrail.ui.theme.RouteLineColors
 
-/** Line state of a stop's segment; live ride states arrive with the live ride milestone. */
-enum class LineState { Idle, Hidden }
-
+/** A line segment's color for its ride state (use-route-colors.tsx); color changes animate as RN's color toggler does. */
 @Composable
-private fun idleLineColor(): Color {
+private fun lineColor(state: LineState): State<Color> {
     val colors = BetterRailTheme.colors
-    // Themes with their own colors tint the idle line and match the dots to the page
-    return if (colors.hasOwnColors) colors.primary.copy(alpha = 0x73 / 255f) else RouteLineColors.idleLine(colors.isDark)
+    val target = when (state) {
+        // Themes with their own colors tint the idle line; passed and in progress keep their ride colors
+        LineState.Idle -> if (colors.hasOwnColors) colors.primary.copy(alpha = 0x73 / 255f) else RouteLineColors.idleLine(colors.isDark)
+        LineState.Passed -> RouteLineColors.passedLine(colors.isDark)
+        LineState.InProgress -> RouteLineColors.inProgressLine(colors.isDark)
+        LineState.Hidden -> Color.Transparent
+    }
+    return animateColorAsState(target, label = "line")
 }
 
+/** A State, read while drawing: the flashing stop then redraws each frame without recomposing. */
 @Composable
-private fun idleCircleColor(): Color {
+private fun circleColor(state: LineState): State<Color> {
     val colors = BetterRailTheme.colors
-    return if (colors.hasOwnColors) colors.background else RouteLineColors.idleCircle(colors.isDark)
+    val target = when (state) {
+        LineState.Idle, LineState.Hidden -> if (colors.hasOwnColors) colors.background else RouteLineColors.idleCircle(colors.isDark)
+        LineState.Passed -> RouteLineColors.passedCircle(colors.isDark)
+        LineState.InProgress -> RouteLineColors.inProgressCircle
+    }
+    val animated = animateColorAsState(target, label = "circle")
+    if (state != LineState.InProgress) return animated
+    // The stop the train is heading to flashes (use-ride-progress-animation.tsx)
+    val (base, flash) = RouteLineColors.flash(colors.isDark)
+    return rememberInfiniteTransition(label = "flash").animateColor(
+        initialValue = base,
+        targetValue = flash,
+        animationSpec = infiniteRepeatable(tween(2000), RepeatMode.Reverse),
+        label = "flashColor",
+    )
 }
 
 /** A boarding / alighting station: time, platform, train number and last stop (route-station-card.tsx). */
@@ -170,8 +198,12 @@ fun RouteStopRow(
 /** The line segments and the station circle, drawn on one canvas so the timeline joins up seamlessly. */
 @Composable
 private fun StopMarker(top: LineState, bottom: LineState, modifier: Modifier) {
-    val line = idleLineColor()
-    val fill = idleCircleColor()
+    val topLine = lineColor(top)
+    val bottomLine = lineColor(bottom)
+    // The circle takes the top segment's state: the leg that reaches it
+    val circleState = if (top == LineState.Hidden) LineState.Idle else top
+    val ring = lineColor(circleState)
+    val fill = circleColor(circleState)
     val scale = LocalDensity.current.fontScale
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.width(30.dp).height((18 * scale * 2 + 30).dp)) {
@@ -179,21 +211,21 @@ private fun StopMarker(top: LineState, bottom: LineState, modifier: Modifier) {
             val segment = 18.dp.toPx() * scale
             val radius = 15.dp.toPx()
             val cx = size.width / 2
-            if (top != LineState.Hidden) drawLine(line, Offset(cx, 0f), Offset(cx, segment), lineWidth)
-            if (bottom != LineState.Hidden) drawLine(line, Offset(cx, segment + radius * 2), Offset(cx, size.height), lineWidth)
+            if (top != LineState.Hidden) drawLine(topLine.value, Offset(cx, 0f), Offset(cx, segment), lineWidth)
+            if (bottom != LineState.Hidden) drawLine(bottomLine.value, Offset(cx, segment + radius * 2), Offset(cx, size.height), lineWidth)
             val center = Offset(cx, segment + radius)
             val stroke = 3.5.dp.toPx()
-            drawCircle(fill, radius - stroke / 2, center)
-            drawCircle(line, radius - stroke / 2, center, style = Stroke(stroke))
+            drawCircle(fill.value, radius - stroke / 2, center)
+            drawCircle(ring.value, radius - stroke / 2, center, style = Stroke(stroke))
         }
     }
 }
 
 /** The plain line joining two station cards when a leg has no stops between them. */
 @Composable
-fun RouteLine() {
-    val color = idleLineColor()
-    Layout(content = { Box(Modifier.size(4.dp, 30.dp).background(color)) }, modifier = Modifier.fillMaxWidth().background(BetterRailTheme.colors.background)) { measurables, constraints ->
+fun RouteLine(state: LineState = LineState.Idle) {
+    val color = lineColor(state)
+    Layout(content = { Box(Modifier.size(4.dp, 30.dp).drawBehind { drawRect(color.value) }) }, modifier = Modifier.fillMaxWidth().background(BetterRailTheme.colors.background)) { measurables, constraints ->
         val p = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
         layout(constraints.maxWidth, p.height) {
             // RN: `start: "35.44%"`

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +90,7 @@ class SettingsViewModel @Inject constructor(private val userData: UserDataReposi
 
 /** Settings screens share one scaffold: a title bar with back or close, on the page color. */
 @Composable
-private fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean = false, content: @Composable () -> Unit) {
+internal fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean = false, content: @Composable () -> Unit) {
     val colors = BetterRailTheme.colors
     Scaffold(
         containerColor = colors.background,
@@ -116,12 +117,15 @@ private fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean =
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit, onLive: () -> Unit) {
     val colors = BetterRailTheme.colors
     SettingsScaffold(stringResource(R.string.settings_title), onBack, close = true) {
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_language), icon = "💬", chevron = true, onClick = onLanguage)
             SettingRow(stringResource(R.string.settings_uiSettings), icon = "🎨", chevron = true, onClick = onAppearance)
+        }
+        SettingsGroup {
+            SettingRow(stringResource(R.string.settings_live), icon = "🚆", chevron = true, onClick = onLive)
         }
         Text(
             "Better Rail v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
@@ -137,11 +141,12 @@ fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () 
 @Composable
 fun LanguageScreen(onBack: () -> Unit) {
     val current = currentLanguage()
+    val context = LocalContext.current
     val options = listOf(AppLanguage.Hebrew to "עברית", AppLanguage.Arabic to "العربية", AppLanguage.English to "English", AppLanguage.Russian to "Русский")
     SettingsScaffold(stringResource(R.string.settings_language), onBack) {
         SettingsGroup {
             options.forEach { (language, label) ->
-                SettingRow(label, checkmark = language == current, onClick = { if (language != current) AppLocale.set(language) })
+                SettingRow(label, checkmark = language == current, onClick = { if (language != current) AppLocale.set(context, language) })
             }
         }
     }

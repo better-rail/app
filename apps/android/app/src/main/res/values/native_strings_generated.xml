@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/android-native/res/values/betterrail_strings.xml -->
+<resources>
+    <string name="arrival_alarm_channel_name">Arrival alarm</string>
+    <string name="arrival_alarm_channel_description">Rings before your stop during a live ride</string>
+</resources>

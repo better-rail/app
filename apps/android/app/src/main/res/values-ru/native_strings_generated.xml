@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/android-native/res/values-ru/betterrail_strings.xml -->
+<resources>
+    <string name="arrival_alarm_channel_name">Сигнал о прибытии</string>
+    <string name="arrival_alarm_channel_description">Звучит перед вашей станцией во время поездки в реальном времени</string>
+</resources>

@@ -20,6 +20,9 @@ retrofit = "3.0.0"
 coil = "3.6.3"
 desugar = "2.1.5"
 junit = "4.13.2"
+firebase-bom = "34.18.0"
+google-services = "4.4.4"
+work = "2.12.0"
 compileSdk = "37"
 minSdk = "24"
 targetSdk = "36"
@@ -57,6 +60,9 @@ retrofit-kotlinx-serialization = { module = "com.squareup.retrofit2:converter-ko
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 junit = { module = "junit:junit", version.ref = "junit" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -64,3 +70,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }

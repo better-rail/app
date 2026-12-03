@@ -58,6 +58,8 @@ fun RouteCard(
     onLongClick: (() -> Unit)? = null,
     shouldShowDashedLine: Boolean = true,
     previewBackground: Color? = null,
+    /** The live ride is on this route's trains: the card turns green */
+    isActiveRide: Boolean = false,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -73,7 +75,7 @@ fun RouteCard(
     val showDashedLine = shouldShowDashedLine && !crowded && !twelveHour
 
     val shape = RoundedCornerShape(8.dp)
-    val background = previewBackground ?: colors.inputBackground
+    val background = previewBackground ?: if (isActiveRide) colors.greenBackground else colors.inputBackground
 
     Column(
         modifier
@@ -99,7 +101,7 @@ fun RouteCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    RouteIndicators(route, stops, hideSlowTrains)
+                    RouteIndicators(route, stops, hideSlowTrains, isActiveRide)
                 }
             }
             TimeColumn(stringResource(R.string.routes_arrival), DateFormatting.time(arrival, twelveHour), departure = false, cancelled = route.isCancelled, twelveHour)
@@ -205,7 +207,7 @@ private fun TrainInfoHeader(route: RouteItem) {
 
 /** Stops count, delay, cancellation and the short-route / better-to-wait badge (route-indicators.tsx). */
 @Composable
-private fun RouteIndicators(route: RouteItem, stops: Int, hideShortRouteBadge: Boolean) {
+private fun RouteIndicators(route: RouteItem, stops: Int, hideShortRouteBadge: Boolean, isActiveRide: Boolean) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     val textColor = colors.text
@@ -237,7 +239,9 @@ private fun RouteIndicators(route: RouteItem, stops: Int, hideShortRouteBadge: B
                     style = skin.label(14f),
                     color = colors.greenText,
                     maxLines = 1,
-                    modifier = Modifier.background(colors.greenBackground, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
+                    modifier = Modifier
+                        .background(if (isActiveRide) colors.contrastedGreenBackground else colors.greenBackground, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 1.dp),
                 )
             }
             if (badge == "wait") {

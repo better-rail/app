@@ -2,6 +2,13 @@ package com.betterrail
 
 import android.content.Context
 import android.os.Bundle
+import androidx.compose.runtime.mutableStateOf
+import com.betterrail.data.push.RecurringRideReminder
+import com.betterrail.data.push.departureTime
+import com.betterrail.data.routes.DateType
+import com.betterrail.ui.navigation.RouteListKey
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.betterrail.ui.DebugAccessibility
 import com.betterrail.ui.AppLocale
 import com.betterrail.ui.Feedback
@@ -36,6 +43,9 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var userData: UserDataRepository
     @Inject lateinit var stations: StationsRepository
 
+    /** The route list a tapped recurring ride reminder opens */
+    private val openRouteList = mutableStateOf<RouteListKey?>(null)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.withAppLocale(newBase))
     }
@@ -46,6 +56,14 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen().setKeepOnScreenCondition { !startup.isCompleted || !settingsLoaded }
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            ReminderActivity.pending.collect { reminder ->
+                if (reminder != null) {
+                    ReminderActivity.pending.value = null
+                    openReminder(reminder)
+                }
+            }
+        }
         // View-level haptics (system widgets) follow the debug quiet switch too
         if (Feedback.quiet) window.decorView.isHapticFeedbackEnabled = false
         setContent {
@@ -60,11 +78,26 @@ class MainActivity : AppCompatActivity() {
                 val haptics = if (Feedback.quiet) Feedback.silentHaptics else LocalHapticFeedback.current
                 CompositionLocalProvider(LocalShowThemeBackground provides current.showThemeBackground, LocalHapticFeedback provides haptics) {
                     Box(Modifier.fillMaxSize().background(BetterRailTheme.colors.background)) {
-                        BetterRailApp(stations)
+                        BetterRailApp(stations, openRouteList)
                     }
                 }
             }
         }
         if (BuildConfig.DEBUG) window.decorView.post { DebugAccessibility.forceSemanticsEvents(window.decorView) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as BetterRailApplication).onAppResumed()
+    }
+
+    /** The route list at the reminder's departure, with its stations planned (RN openRecurringRideReminder). */
+    private suspend fun openReminder(reminder: RecurringRideReminder) {
+        (application as BetterRailApplication).awaitReady()
+        val origin = reminder.originId.toString()
+        val destination = reminder.destinationId.toString()
+        if (stations[origin] == null || stations[destination] == null) return
+        userData.setRoute(origin, destination)
+        openRouteList.value = RouteListKey(origin, destination, reminder.departureTime().toString(), DateType.Departure.value)
     }
 }

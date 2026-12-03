@@ -275,6 +275,9 @@ function copyAssets() {
     const name = `ic_${icon.replace(/\.png$/, "").replace(/[.-]/g, "_")}.png`
     cpSync(join(mobile, "assets", icon), join(drawables, name))
   }
+  // Icons whose RN source picks a density or platform variant
+  cpSync(join(mobile, "assets/alarm@3x.png"), join(drawables, "ic_alarm.png"))
+  cpSync(join(mobile, "assets/stop-rect.android.png"), join(drawables, "ic_stop_rect.png"))
   const launcher = join(mobile, "assets/icons")
   cpSync(join(launcher, "android-foreground.png"), join(drawables, "ic_launcher_foreground.png"))
   cpSync(join(launcher, "android-background.png"), join(drawables, "ic_launcher_background.png"))
@@ -284,8 +287,37 @@ function copyAssets() {
   cpSync(join(mobile, "assets/app-icon.png"), join(res, "mipmap-nodpi/ic_launcher.png"))
 }
 
+// ---------------------------------------------------------------------------
+// The RN app's native Android resources the reused alarm and live ride code needs
+// ---------------------------------------------------------------------------
+function copyNativeResources() {
+  const native = join(mobile, "android-native/res")
+  const raw = join(res, "raw")
+  resetDir(raw)
+  for (const file of readdirSync(join(native, "raw")).filter((f) => f.startsWith("alarm_"))) cpSync(join(native, "raw", file), join(raw, file))
+
+  for (const dpi of ["mdpi", "hdpi", "xhdpi", "xxhdpi"]) {
+    resetDir(join(res, `drawable-${dpi}`))
+    cpSync(join(native, `drawable-${dpi}/notification_icon.png`), join(res, `drawable-${dpi}/notification_icon.png`))
+  }
+  mkdirSync(join(res, "drawable-anydpi-v24"), { recursive: true })
+  cpSync(join(native, "drawable-anydpi-v24/notification_icon.xml"), join(res, "drawable-anydpi-v24/notification_icon.xml"))
+  mkdirSync(join(res, "drawable"), { recursive: true })
+  const vectors = ["arrival_alarm_icon", "progress_end_icon", "progress_tracker_dot", "progress_tracker_dot_delayed", "progress_tracker_transfer"]
+  for (const name of vectors) cpSync(join(native, `drawable/${name}.xml`), join(res, `drawable/${name}.xml`))
+
+  // Only the alarm channel's strings; the widget strings come with the widget
+  for (const folder of ["values", "values-iw", "values-ar", "values-ru"]) {
+    const source = readFileSync(join(native, folder, "betterrail_strings.xml"), "utf8")
+    const strings = [...source.matchAll(/<string name="arrival_alarm_[^"]+">[^<]*<\/string>/g)].map((m) => `    ${m[0]}`)
+    const out = [`<?xml version="1.0" encoding="utf-8"?>`, `<!-- GENERATED from apps/mobile/android-native/res/${folder}/betterrail_strings.xml -->`, "<resources>", ...strings, "</resources>", ""]
+    writeFileSync(join(res, folder, "native_strings_generated.xml"), out.join("\n"))
+  }
+}
+
 generateStations()
 generateStrings()
 generateThemes()
 generateIslandPlatforms()
 copyAssets()
+copyNativeResources()

@@ -22,6 +22,7 @@ import androidx.core.view.WindowCompat
 import com.betterrail.ui.theme.BetterRailTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -51,6 +52,15 @@ import com.betterrail.ui.selectstation.SelectStationScreen
 import com.betterrail.ui.settings.AppearanceScreen
 import com.betterrail.ui.settings.LanguageScreen
 import com.betterrail.ui.settings.SettingsScreen
+import com.betterrail.ui.settings.AlarmSoundScreen
+import com.betterrail.ui.settings.LiveSettingsScreen
+import com.betterrail.ui.navigation.ActiveRideKey
+import com.betterrail.ui.navigation.AlarmSoundKey
+import com.betterrail.ui.navigation.LiveSettingsKey
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 
 private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
     val index = lastIndexOf(old)
@@ -58,7 +68,7 @@ private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
 }
 
 @Composable
-fun BetterRailApp(stations: StationsRepository) {
+fun BetterRailApp(stations: StationsRepository, openRouteList: MutableState<RouteListKey?>) {
     val backStack = rememberNavBackStack(PlannerKey)
     val snackbar = remember { SnackbarHostState() }
     // Guarded so a double tap can't push the same screen twice or pop two screens
@@ -66,6 +76,14 @@ fun BetterRailApp(stations: StationsRepository) {
     val popFrom: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() == key && backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     SystemBarIcons(backStack.lastOrNull())
+
+    // A tapped recurring ride reminder opens its route list over the planner
+    LaunchedEffect(openRouteList.value) {
+        val key = openRouteList.value ?: return@LaunchedEffect
+        openRouteList.value = null
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        backStack.add(key)
+    }
 
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this, LocalSnackbarHostState provides snackbar) {
@@ -103,6 +121,7 @@ fun BetterRailApp(stations: StationsRepository) {
                                 onSelectStation = { push(SelectStationKey(it)) },
                                 onFindRoutes = { o, d, time, type -> push(RouteListKey(o, d, time.toString(), type.value)) },
                                 onOpenSettings = { push(SettingsKey) },
+                                onOpenActiveRide = { push(ActiveRideKey(it)) },
                             )
                         }
                         entry<SelectStationKey> { key ->
@@ -111,7 +130,11 @@ fun BetterRailApp(stations: StationsRepository) {
                                 onClose = { popFrom(key) },
                                 onRouteReplaced = { newRoute ->
                                     backStack.remove(key)
-                                    key.replacing?.let { backStack.replace(it, newRoute) }
+                                    key.replacing?.let { replaced ->
+                                        // The active ride screen holds its route inside its key; once the ride ended it's plain route details
+                                        val index = backStack.indexOfLast { it == replaced || (it is ActiveRideKey && it.details == replaced) }
+                                        if (index >= 0) backStack[index] = newRoute
+                                    }
                                 },
                             )
                         }
@@ -138,9 +161,34 @@ fun BetterRailApp(stations: StationsRepository) {
                                 onReplace = { backStack.replace(key, it) },
                             )
                         }
-                        entry<SettingsKey> {
-                            SettingsScreen(onBack = { popFrom(SettingsKey) }, onLanguage = { push(LanguageKey) }, onAppearance = { push(AppearanceKey) })
+                        // Slides up like the RN modal, as a full-screen dialog destination does
+                        entry<ActiveRideKey>(
+                            metadata = NavDisplay.transitionSpec {
+                                slideInVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it } togetherWith
+                                    ExitTransition.KeepUntilTransitionsFinished
+                            } + NavDisplay.popTransitionSpec {
+                                EnterTransition.None togetherWith slideOutVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it }
+                            },
+                        ) { key ->
+                            RouteDetailsScreen(
+                                key = key.details,
+                                stations = stations,
+                                onBack = { popFrom(key) },
+                                onChangeStation = { push(it) },
+                                onReplace = { },
+                                activeRide = true,
+                            )
                         }
+                        entry<SettingsKey> {
+                            SettingsScreen(
+                                onBack = { popFrom(SettingsKey) },
+                                onLanguage = { push(LanguageKey) },
+                                onAppearance = { push(AppearanceKey) },
+                                onLive = { push(LiveSettingsKey) },
+                            )
+                        }
+                        entry<LiveSettingsKey> { LiveSettingsScreen(onBack = { popFrom(LiveSettingsKey) }, onAlarmSound = { push(AlarmSoundKey) }) }
+                        entry<AlarmSoundKey> { AlarmSoundScreen(onBack = { popFrom(AlarmSoundKey) }) }
                         entry<LanguageKey> { LanguageScreen(onBack = { popFrom(LanguageKey) }) }
                         entry<AppearanceKey> { AppearanceScreen(onBack = { popFrom(AppearanceKey) }) }
                     },
@@ -156,7 +204,7 @@ fun BetterRailApp(stations: StationsRepository) {
 private fun SystemBarIcons(top: NavKey?) {
     val view = LocalView.current
     val dark = BetterRailTheme.colors.isDark
-    val lightStatusIcons = dark || top is RouteListKey || top is RouteDetailsKey
+    val lightStatusIcons = dark || top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey
     LaunchedEffect(view, lightStatusIcons, dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).apply {
@@ -165,3 +213,4 @@ private fun SystemBarIcons(top: NavKey?) {
         }
     }
 }
+

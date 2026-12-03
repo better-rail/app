@@ -23,6 +23,7 @@ JDK 21 and the Android SDK (platform 37.2) are required; `local.properties` poin
 | `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `java/com/betterrail/generated/AccentThemes.kt` |
 | `apps/mobile/src/data/island-platforms.ts` | `java/com/betterrail/generated/IslandPlatforms.kt` |
 | fonts, theme art, swatches, icons | `res/font`, `res/drawable-nodpi`, launcher icon |
+| `apps/mobile/android-native/res` (alarm sounds, notification icon, progress icons, alarm channel strings) | `res/raw`, `res/drawable*`, `res/values*/native_strings_generated.xml` |
 
 Run from the repo root after changing any of them:
 
@@ -36,6 +37,32 @@ Fontef's Tel Aviv fonts are licensed to the app only and are not in git. Copy th
 `app/licensed-fonts/licensed/` (`TelAviv-BrutalistBold.ttf`, `TelAviv-BrutalistRegular.ttf`, `TelAviv-ModernistRegular.ttf`);
 without them the Tel Aviv theme falls back to Heebo Bold.
 
-## Debug quiet mode
+## Push (Firebase)
 
-`adb shell setprop debug.betterrail.quiet 1` silences all haptics (and future sound) in debug builds; release ignores it.
+Firebase is optional at build time. Put the project's `google-services.json` (with clients for the package names you build:
+`com.betterrail`, `com.betterrail.compose`, `com.betterrail.composerel`) at `app/google-services.json`; it's gitignored.
+Without it the app builds and runs with push disabled and logs `Push disabled: built without app/google-services.json`.
+
+## Live ride state
+
+The active ride's id and route live in the default SharedPreferences (`<package>_preferences`: `rideId`, `rideRoute`,
+`apiBaseUrl`, `nativelyStoppedRideId`), the same keys the RN app and the notification's receivers use, so a ride started
+before the upgrade keeps working. The arrival alarm's device state is the `arrival_alarm` SharedPreferences; the rest of
+the ride (ride count, chosen alarm stops, …) is the `ride` DataStore.
+
+## Debug builds
+
+- `adb shell setprop debug.betterrail.quiet 1`: no haptics, the arrival alarm shows without sound or vibration, sound
+  previews play silently, and notifications post on silent `*-quiet` copies of their channels. Release ignores it.
+- `adb shell setprop debug.betterrail.localrides 1`: rides start and end without the ride server (ids `debug-local-…`),
+  so a real search result can be ridden without a push token.
+- Feed a data message to the push handler (debug only; the receiver requires the shell's DUMP permission):
+
+  ```sh
+  adb shell "am broadcast -a com.betterrail.debug.PUSH -n com.betterrail.compose/com.betterrail.debug.DebugPushReceiver \
+    --es json '{\"type\":\"live-ride\",\"status\":\"inTransit\",\"delay\":\"3\",\"nextStationId\":\"3700\"}'"
+  ```
+
+  Values are strings, as FCM sends them; nested objects (`alert`, `stops`) are JSON text.
+
+Restart the app after changing a property.

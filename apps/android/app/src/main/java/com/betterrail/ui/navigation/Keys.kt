@@ -49,3 +49,13 @@ data object LanguageKey : NavKey
 @Serializable
 data object AppearanceKey : NavKey
 
+
+/** The ride in progress, as a full-screen route details opened from the planner's Live chip. */
+@Serializable
+data class ActiveRideKey(val details: RouteDetailsKey) : NavKey
+
+@Serializable
+data object LiveSettingsKey : NavKey
+
+@Serializable
+data object AlarmSoundKey : NavKey

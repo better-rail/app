@@ -1,0 +1,359 @@
+package com.betterrail.data.ride
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import com.betterrail.alarm.ArrivalAlarmScheduler
+import com.betterrail.liveride.EndRideWorker
+import com.betterrail.liveride.LiveRideNotifier
+import androidx.work.await
+import com.betterrail.data.prefs.AppStores
+import com.betterrail.data.prefs.RideData
+import com.betterrail.data.push.PushTokens
+import com.betterrail.data.routes.RouteApi
+import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.stations.StationsRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Reads and changes the ride state; [ArrivalAlarms] works through it. */
+interface RideStateHolder {
+    val value: RideState
+    fun update(transform: (RideState) -> RideState)
+    /** Waits until the persisted part of the state is on disk */
+    suspend fun persist()
+    /** Runs `block` holding the ride lifecycle lock that starting, stopping and the alarm's changes share */
+    suspend fun <T> locked(block: suspend () -> T): T
+    /** The active ride's id as the notification's receivers see it, which can change outside the lock */
+    fun persistedRideId(): String?
+}
+
+/** Something the UI should tell the rider about. */
+enum class RideMessage { StartFailed, RideExists }
+
+/**
+ * The single owner of the live ride (RN `useRideStore` plus notification-helpers' ride start and end). The ride's id
+ * and route live in [RidePrefs], which the notification's receivers share; the rest persists in the `ride` store.
+ * Starting, stopping and the alarm's changes run one at a time under [locked], re-checking the ride inside it.
+ * Usable from a push or a receiver: nothing here needs an activity.
+ */
+@Singleton
+class RideRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val stores: AppStores,
+    private val backend: RideBackend,
+    private val pushTokens: PushTokens,
+    private val routeApi: RouteApi,
+    stations: StationsRepository,
+) : RideStateHolder {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs = RidePrefs(context)
+    private val state = MutableStateFlow(RideState())
+    private val initLock = Mutex()
+    private val lifecycle = Mutex()
+    private var initialized = false
+    private var arrivalTimer: Job? = null
+    private var startJob: Job? = null
+    private val messages = MutableSharedFlow<RideMessage>(extraBufferCapacity = 2)
+
+    val rides: StateFlow<RideState> = state.asStateFlow()
+    val events: SharedFlow<RideMessage> = messages.asSharedFlow()
+
+    val controller = LiveRideController(NotifierBridge(context), prefs, AndroidLiveRideTexts(context, stations))
+
+    override val value: RideState get() = state.value
+
+    init {
+        // One writer, in order: each change to the persisted part is written after the one before it
+        scope.launch { state.map { it.persisted() }.distinctUntilChanged().drop(1).collect { data -> stores.ride.updateData { data } } }
+    }
+
+    override fun update(transform: (RideState) -> RideState) {
+        val before = state.value
+        state.update(transform)
+        val after = state.value
+        if (before.id != after.id || before.route != after.route) armArrivalTimer(after)
+    }
+
+    override suspend fun persist() {
+        stores.ride.updateData { state.value.persisted() }
+    }
+
+    override suspend fun <T> locked(block: suspend () -> T): T = lifecycle.withLock { block() }
+
+    override fun persistedRideId(): String? = prefs.rideId
+
+    private fun RideState.persisted() = RideData(rideCount, arrivalAlarm, arrivalAlarmStops, arrivalAlarmRangStops, pendingArrivalAlarmRemoval, arrivalAlarmFullScreenPrompted)
+
+    /** Loads the ride once per process, after the legacy import. Safe to call from any entry point. */
+    suspend fun initialize() = initLock.withLock {
+        if (initialized) return@withLock
+        // Listening before the prefs are read, so a Stop from the notification during startup isn't missed
+        RideEvents.addStopListener { state.value.id?.let { id -> stopRideAsync(id) } }
+        // Server ends a killed process wrote down but never handed to WorkManager
+        EndRideWorker.recoverPending(context)
+        val data = runCatching { stores.ride.data.first() }.getOrDefault(RideData())
+        val id = prefs.rideId
+        val route = id?.let { prefs.route() }
+        if (id != null && route == null) {
+            // An id without its route can be neither shown nor stopped, so its server ride ends here
+            prefs.clear()
+            if (!RideEvents.isLocalRide(id)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, id)
+        }
+        update {
+            it.copy(
+                id = id.takeIf { route != null },
+                route = route,
+                rideCount = data.rideCount,
+                arrivalAlarm = data.arrivalAlarm,
+                arrivalAlarmStops = data.arrivalAlarmStops,
+                arrivalAlarmRangStops = data.arrivalAlarmRangStops,
+                pendingArrivalAlarmRemoval = data.pendingArrivalAlarmRemoval,
+                arrivalAlarmFullScreenPrompted = data.arrivalAlarmFullScreenPrompted,
+            )
+        }
+        refreshPermissions()
+        scope.launch { pushTokens.refreshed.collect { reconcileToken() } }
+        initialized = true
+        scope.launch { reconcileToken() }
+    }
+
+    /** Hands a rotated push token to the active ride's server record; kept until the server has it. */
+    private suspend fun reconcileToken() {
+        prefs.pendingToken ?: return
+        val id = state.value.id
+        // Without a ride, the next ride starts with the current token anyway
+        if (id == null || RideEvents.isLocalRide(id)) {
+            prefs.pendingToken = null
+            return
+        }
+        val token = prefs.pendingToken ?: return
+        if (backend.updateToken(id, token) && prefs.pendingToken == token) prefs.pendingToken = null
+    }
+
+    /** The ride as the notification's receivers left it, e.g. after a push started one while the app was closed. */
+    fun reloadFromPrefs() {
+        scope.launch {
+            locked {
+                val id = prefs.rideId
+                val route = id?.let { prefs.route() }
+                val current = state.value
+                if (id == null && current.id != null) stopLocked(current.id)
+                else if (id != null && route != null && id != current.id) update { it.copy(id = id, route = route) }
+            }
+        }
+    }
+
+    fun refreshPermissions() {
+        val notifications = NotificationManagerCompat.from(context)
+        val promoted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            runCatching { context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications() }.getOrDefault(false)
+        } else {
+            null
+        }
+        update {
+            it.copy(
+                permissions = NotificationPermissionState(
+                    // The live ride's own channel can be off while the app's other notifications are on
+                    granted = notifications.areNotificationsEnabled() && !isLiveRideChannelBlocked(context),
+                    canPromoteOngoing = promoted,
+                    canScheduleExactAlarms = ArrivalAlarmScheduler.canScheduleExactAlarms(context),
+                ),
+            )
+        }
+    }
+
+    /** A manual start; a ride that's already running (another tap, or an auto-start) makes it ask first. */
+    fun startRide(route: RouteItem) {
+        startJob = scope.launch {
+            locked {
+                if (state.value.id != null) messages.tryEmit(RideMessage.RideExists)
+                else if (startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)
+            }
+        }
+    }
+
+    /** Stop while the ride is still starting: the start is abandoned, and a ride the server already made is ended. */
+    fun cancelStart() {
+        startJob?.cancel()
+    }
+
+    /** Stops the current ride, then starts this one (the "start a new ride" choice). */
+    fun replaceRide(rideId: String, route: RouteItem) {
+        scope.launch {
+            locked {
+                stopLocked(rideId)
+                if (state.value.id == null && startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)
+            }
+        }
+    }
+
+    /** A ride a recurring ride's push started in the background (RN `startAutoStartedRide`). */
+    suspend fun startInBackground(route: RouteItem): String? {
+        initialize()
+        return locked {
+            // The notification's Stop may have ended it while nothing listened
+            state.value.id?.takeIf { prefs.rideId == null }?.let { stopLocked(it) }
+            val current = state.value
+            // One ride at a time; one that's over is stopped, as an arrival while the app stays closed keeps its id
+            if (current.id != null) {
+                val over = current.route == null || isRideOver(current.route, System.currentTimeMillis())
+                if (!over) return@locked null
+                stopLocked(current.id)
+            }
+            startLocked(route, countRide = false).also { persist() }
+        }
+    }
+
+    // Called holding the lifecycle lock
+    private suspend fun startLocked(route: RouteItem, countRide: Boolean = true): String? {
+        update { it.copy(loading = true, route = route, arrivalAlarmStops = null, arrivalAlarmRangStops = emptyList()) }
+        return try {
+            val rideId = begin(route)
+            update { it.copy(id = rideId, loading = false, rideCount = it.rideCount + if (countRide) 1 else 0) }
+            rideId
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { update { it.copy(route = null, id = null, loading = false) } }
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't start the ride: ${(e as? RideStartError)?.stage ?: e.javaClass.simpleName} ${e.message}")
+            update { it.copy(route = null, id = null, loading = false) }
+            controller.stop()
+            null
+        }
+    }
+
+    /** Starts the ride on the server and shows its notification (RN `startRideNotifications`). */
+    private suspend fun begin(route: RouteItem): String {
+        val token = if (backend.needsPushToken) pushTokens.token() else null
+        val requestedAt = System.currentTimeMillis()
+        val rideId = backend.startRide(route, token, AppLanguages.current(context).code)
+        // Stopped while the request was out: the server's ride ends instead of being shown
+        if (!currentCoroutineContext().isActive) {
+            if (!RideEvents.isLocalRide(rideId)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, rideId)
+            throw CancellationException("The start was cancelled")
+        }
+        try {
+            prefs.saveRide(rideId, route, requestedAt)
+            controller.start(route)
+        } catch (e: Exception) {
+            // The server already created the ride, so end it and drop what was kept for it
+            controller.stop()
+            if (!RideEvents.isLocalRide(rideId)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, rideId)
+            throw RideStartError("notification", "Couldn't display the live ride notification", cause = e)
+        }
+        return rideId
+    }
+
+    suspend fun stopRide(rideId: String) = locked { stopLocked(rideId) }
+
+    fun stopRideAsync(rideId: String) {
+        scope.launch { stopRide(rideId) }
+    }
+
+    // Called holding the lifecycle lock
+    private suspend fun stopLocked(rideId: String) {
+        // Several signals can end the same ride; only the first one ends it
+        if (state.value.id != rideId) return
+        // The ride's alarm goes with it, whatever the state says: its write can lag the device's
+        ArrivalAlarmScheduler.cancel(context)
+        // The server's end is handed to WorkManager before anything local is cleared, and retries on its own
+        if (!prefs.consumeNativeStop(rideId) && !RideEvents.isLocalRide(rideId)) {
+            EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, rideId).await()
+        }
+        controller.stop()
+        update {
+            it.copy(
+                loading = false, id = null, route = null, arrivalAlarm = null, arrivalAlarmStops = null,
+                arrivalAlarmRangStops = emptyList(), pendingArrivalAlarmRemoval = null,
+            )
+        }
+        persist()
+    }
+
+    /** Fresher data for the ride's route, unless it's a different ride or transfer selection by now. */
+    fun setRoute(route: RouteItem) {
+        val current = state.value.route ?: return
+        if (state.value.id == null || !isSameRoute(current, route) || current.viaStationId != route.viaStationId || current.trainNumbers != route.trainNumbers) return
+        if (current == route) return
+        prefs.saveRoute(route)
+        update { it.copy(route = route) }
+    }
+
+    /** Checks for arrival while the process lives. Each route refresh re-arms it with the new delay. */
+    private fun armArrivalTimer(ride: RideState) {
+        arrivalTimer?.cancel()
+        val id = ride.id ?: return
+        val route = ride.route ?: return
+        arrivalTimer = scope.launch {
+            delay((arrivalOf(route) - System.currentTimeMillis()).coerceAtLeast(0))
+            confirmArrival(id, route)
+        }
+    }
+
+    private fun arrivalOf(route: RouteItem) = route.arrivalTime.epochMs() + (route.trains.last().delay) * MINUTE_MS
+
+    /** The stored route goes stale away from route details, so the ride ends only once fresh delays agree it arrived. */
+    private suspend fun confirmArrival(id: String, route: RouteItem) {
+        while (true) {
+            val fresh = runCatching { refetch(route) }.getOrNull()
+            val current = state.value
+            if (current.id != id || current.route != route) return
+            val now = System.currentTimeMillis()
+            when {
+                fresh != null && arrivalOf(fresh) > now -> return setRoute(fresh)
+                // Its own job: stopping re-arms this timer, which would cancel the stop halfway
+                fresh != null || now > arrivalOf(route) + ARRIVAL_OVERDUE_MS -> return stopRideAsync(id)
+                else -> delay(ARRIVAL_RECHECK_MS)
+            }
+        }
+    }
+
+    /** RN `refetchRideRoute`: the ride's trains in a fresh search, with the rider's transfer selection. */
+    suspend fun refetch(route: RouteItem): RouteItem? {
+        val routes = routeApi.getRoutes(
+            route.trains.first().originStationId.toString(),
+            route.trains.last().destinationStationId.toString(),
+            route.departureTime,
+            route.viaStationId,
+        )
+        return getSelectedRide(routes, route.trainNumbers)?.copy(viaStationId = route.viaStationId)
+    }
+
+    private companion object {
+        const val TAG = "Ride"
+        const val ARRIVAL_RECHECK_MS = 60_000L
+        // Without fresh data the ride still ends this long after arrival, like the server's overdue backstop
+        const val ARRIVAL_OVERDUE_MS = 30 * MINUTE_MS
+    }
+}
+
+/** The live ride's channel, turned off on its own in the system settings */
+fun isLiveRideChannelBlocked(context: Context): Boolean =
+    NotificationManagerCompat.from(context).getNotificationChannelCompat(LiveRideNotifier.CHANNEL_ID)?.importance == NotificationManagerCompat.IMPORTANCE_NONE

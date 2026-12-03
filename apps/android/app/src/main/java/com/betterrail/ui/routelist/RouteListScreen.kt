@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.betterrail.data.ride.isOnRideTrains
+import com.betterrail.ui.ride.RideViewModel
 import com.betterrail.R
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteListItem
@@ -96,8 +98,10 @@ fun RouteListScreen(
         key = key.toString(),
         creationCallback = { it.create(key) },
     ),
+    rideViewModel: RideViewModel = hiltViewModel(),
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val rideRoute = rideViewModel.ride.collectAsStateWithLifecycle().value.route
     val plan by viewModel.plannedRoute.collectAsStateWithLifecycle(initialValue = key.originId to key.destinationId)
     val colors = BetterRailTheme.colors
     val language = currentLanguage()
@@ -168,7 +172,7 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, origin?.name(language), destination?.name(language), onOpenRoute)
+                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, origin?.name(language), destination?.name(language), rideRoute, onOpenRoute)
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
                 ui.status == LoadStatus.NotFound -> Message(R.string.routes_noTrainsFound)
@@ -198,6 +202,7 @@ private fun RouteList(
     language: AppLanguage,
     originName: String?,
     destinationName: String?,
+    rideRoute: RouteItem?,
     onOpenRoute: (RouteItem) -> Unit,
 ) {
     val colors = BetterRailTheme.colors
@@ -265,6 +270,7 @@ private fun RouteList(
                                 isPast = isRouteInThePast(route.trains.last().arrivalTime, route.trains.last().delay, now),
                                 onClick = { onOpenRoute(route) },
                                 onLongClick = { menu = true },
+                                isActiveRide = isOnRideTrains(rideRoute, route),
                             )
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
                                 DropdownMenuItem(

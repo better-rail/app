@@ -26,6 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.betterrail.ui.navigation.RouteDetailsKey
+import com.betterrail.ui.ride.RideViewModel
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +50,8 @@ import androidx.compose.ui.layout.positionInParent
 import com.betterrail.ui.rememberHaptics
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -83,9 +89,12 @@ fun PlannerScreen(
     onSelectStation: (SelectionType) -> Unit,
     onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenActiveRide: (RouteDetailsKey) -> Unit,
     viewModel: PlannerViewModel = hiltViewModel(),
+    rideViewModel: RideViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val ride by rideViewModel.ride.collectAsStateWithLifecycle()
     val colors = BetterRailTheme.colors
     val language = currentLanguage()
     val twelveHour = use12HourClock()
@@ -155,6 +164,19 @@ fun PlannerScreen(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                ride.route?.let { rideRoute ->
+                    LiveChip(onClick = {
+                        onOpenActiveRide(
+                            RouteDetailsKey(
+                                originId = rideRoute.trains.first().originStationId.toString(),
+                                destinationId = rideRoute.trains.last().destinationStationId.toString(),
+                                departureTime = rideRoute.departureTime.toString(),
+                                trainNumbers = rideRoute.trainNumbers,
+                                viaStationId = rideRoute.viaStationId,
+                            ),
+                        )
+                    })
+                }
                 IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
                     TintedIcon(
                         R.drawable.ic_settings,
@@ -315,5 +337,24 @@ private fun SwappingCard(
             .zIndex(if (upper) 1f else 0f),
     ) {
         StationCard(name = station?.name(language), imageUri = station?.imageUri, onClick = onClick)
+    }
+}
+
+/** The green "Live" chip that opens the ride in progress (planner-screen-header.tsx). */
+@Composable
+private fun LiveChip(onClick: () -> Unit) {
+    val colors = BetterRailTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(30.dp),
+        color = colors.success,
+        modifier = Modifier.padding(start = 8.dp),
+    ) {
+        Text(
+            stringResource(R.string.ride_live),
+            style = BetterRailTheme.skin.label(15f, FontWeight.Medium),
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }

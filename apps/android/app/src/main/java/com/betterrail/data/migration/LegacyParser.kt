@@ -1,6 +1,8 @@
 package com.betterrail.data.migration
 
 import com.betterrail.data.prefs.AppFlags
+import com.betterrail.data.ride.AlarmStop
+import com.betterrail.data.ride.ArrivalAlarm
 import com.betterrail.data.prefs.AppSettings
 import com.betterrail.data.prefs.FavoriteRoute
 import com.betterrail.data.prefs.Favorites
@@ -163,20 +165,30 @@ object LegacyParser {
         )
     }
 
+    /** The ride's id and route aren't imported: the native prefs the RN app kept alongside are the live copy. */
     fun parseRide(node: JsonObject) = RideData(
-        id = node["id"].str(),
-        route = node["route"].orNull(),
-        activityAuthorizationInfo = node["activityAuthorizationInfo"].orNull(),
-        notificationPermissionState = node["notificationPermissionState"].orNull(),
         rideCount = node["rideCount"].int() ?: 0,
-        // Android re-checks live ride support at runtime; the persisted flag is iOS-only
-        canRunLiveActivities = false,
-        arrivalAlarm = node["arrivalAlarm"].orNull(),
+        arrivalAlarm = node["arrivalAlarm"].obj()?.let { parseArrivalAlarm(it) },
         arrivalAlarmStops = node["arrivalAlarmStops"].array()?.mapNotNull { it.int() },
         arrivalAlarmRangStops = node["arrivalAlarmRangStops"].array().orEmpty().mapNotNull { it.int() },
         pendingArrivalAlarmRemoval = node["pendingArrivalAlarmRemoval"].str(),
         arrivalAlarmFullScreenPrompted = node["arrivalAlarmFullScreenPrompted"].bool() ?: false,
     )
+
+    /** An alarm missing its ids or stops can't be matched to the device's, so it's dropped. */
+    private fun parseArrivalAlarm(node: JsonObject): ArrivalAlarm? {
+        val stops = node["stops"].array().orEmpty().mapNotNull { stop ->
+            val o = stop.obj() ?: return@mapNotNull null
+            AlarmStop(o["train"].int() ?: return@mapNotNull null, o["fireDate"].long() ?: return@mapNotNull null)
+        }
+        return ArrivalAlarm(
+            rideId = node["rideId"].str() ?: return null,
+            alarmId = node["alarmId"].str() ?: return null,
+            leadMinutes = node["leadMinutes"].int() ?: return null,
+            stops = stops.ifEmpty { return null },
+            sound = node["sound"].str()?.takeIf { it in alarmSounds },
+        )
+    }
 
     fun parseUser(node: JsonObject) = UserData(disableTelemetry = node["disableTelemetry"].bool())
 

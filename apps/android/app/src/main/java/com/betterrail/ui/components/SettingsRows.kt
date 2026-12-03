@@ -73,6 +73,7 @@ fun SettingRow(
     checkmark: Boolean = false,
     toggle: Boolean? = null,
     onToggle: ((Boolean) -> Unit)? = null,
+    accessory: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = BetterRailTheme.colors
@@ -92,6 +93,7 @@ fun SettingRow(
             color = colors.text,
             modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
         )
+        accessory?.invoke()
         if (chevron) {
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             TintedIcon(R.drawable.ic_chevron, colors.dim.copy(alpha = 0.6f), 8.dp, Modifier.rotate(if (rtl) 0f else 180f).padding(end = 0.dp), height = 16.dp)

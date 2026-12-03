@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -89,6 +90,7 @@ fun Modifier.headerOverlay(): Modifier {
 }
 
 private const val PHOTO_HEIGHT = 200
+private const val ACTIVE_RIDE_PHOTO_HEIGHT = 155
 private const val PILLS_OVERLAP = 20
 private const val PILLS_PULL_UP = 30
 private const val PILLS_MARGIN_BOTTOM = 12
@@ -108,14 +110,17 @@ fun RouteHeader(
     onOriginClick: () -> Unit = {},
     onDestinationClick: () -> Unit = {},
     onSwap: () -> Unit = {},
+    /** The active ride: a shorter photo and a close button instead of back */
+    activeRide: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val sharedKey = "route-header-${origin?.id}-${destination?.id}"
     val density = LocalDensity.current
+    val photoHeight = if (activeRide) ACTIVE_RIDE_PHOTO_HEIGHT else PHOTO_HEIGHT
     Layout(
         modifier = modifier.fillMaxWidth(),
         content = {
-            Box(Modifier.fillMaxWidth().height(PHOTO_HEIGHT.dp).sharedHeaderPart("$sharedKey-photo")) {
+            Box(Modifier.fillMaxWidth().height(photoHeight.dp).sharedHeaderPart("$sharedKey-photo")) {
                 AsyncImage(
                     model = origin?.imageUri,
                     contentDescription = null,
@@ -129,7 +134,8 @@ fun RouteHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = HeaderGlyph)
+                    if (activeRide) Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
+                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = HeaderGlyph)
                 }
                 Box(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
@@ -150,7 +156,7 @@ fun RouteHeader(
         val photo = measurables[0].measure(loose)
         val bar = measurables[1].measure(loose)
         val pills = measurables[2].measure(loose)
-        val pillsTop = with(density) { (PHOTO_HEIGHT - PILLS_OVERLAP).dp.roundToPx() }
+        val pillsTop = with(density) { (photoHeight - PILLS_OVERLAP).dp.roundToPx() }
         // RN: `top: -20, marginBottom: -30` plus the screens' 12dp bottom margin
         val height = photo.height + pills.height + with(density) { (PILLS_MARGIN_BOTTOM - PILLS_PULL_UP).dp.roundToPx() }
         layout(constraints.maxWidth, height) {

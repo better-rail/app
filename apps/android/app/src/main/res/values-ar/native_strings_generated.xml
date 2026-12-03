@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/android-native/res/values-ar/betterrail_strings.xml -->
+<resources>
+    <string name="arrival_alarm_channel_name">منبّه الوصول</string>
+    <string name="arrival_alarm_channel_description">يرنّ قبل محطتك أثناء الرحلة المباشرة</string>
+</resources>

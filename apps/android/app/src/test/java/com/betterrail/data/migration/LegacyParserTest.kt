@@ -42,10 +42,28 @@ class LegacyParserTest {
         assertEquals("haifa", s.settings?.accentTheme)
         assertEquals("dark", s.settings?.colorScheme)
         assertEquals(1, s.settings?.maxChanges)
-        assertEquals("ride-1", s.ride?.id)
         assertEquals(3, s.ride?.rideCount)
         assertEquals(true, s.user?.disableTelemetry)
         assertTrue(s.failures.isEmpty())
+    }
+
+    @Test
+    fun importsTheArrivalAlarmTheDeviceStillHas() {
+        val ride = parse(
+            """{"ride": {"rideCount": 1, "arrivalAlarmStops": [1], "arrivalAlarmRangStops": [0], "arrivalAlarmFullScreenPrompted": true,
+              "arrivalAlarm": {"rideId": "r", "alarmId": "a", "leadMinutes": 5, "sound": "road",
+                "stops": [{"train": 0, "fireDate": 1764770000000}, {"train": 1, "fireDate": 1.7647712E12}, {"fireDate": 1}]}}}""",
+        ).ride!!
+        val alarm = ride.arrivalAlarm!!
+        assertEquals(listOf(0, 1), alarm.stops.map { it.train })
+        assertEquals(1764771200000L, alarm.stops[1].fireDate)
+        assertEquals("road", alarm.sound)
+        assertEquals(listOf(1), ride.arrivalAlarmStops)
+        assertEquals(listOf(0), ride.arrivalAlarmRangStops)
+        assertTrue(ride.arrivalAlarmFullScreenPrompted)
+
+        // Without its ids the device's alarm can't be matched, so it isn't kept
+        assertEquals(null, parse("""{"ride": {"arrivalAlarm": {"leadMinutes": 5, "stops": [{"train": 0, "fireDate": 1}]}}}""").ride?.arrivalAlarm)
     }
 
     @Test
