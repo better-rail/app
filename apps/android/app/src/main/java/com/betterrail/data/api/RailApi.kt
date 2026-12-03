@@ -1,0 +1,92 @@
+package com.betterrail.data.api
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import retrofit2.http.Body
+import retrofit2.http.POST
+
+const val SERVER_BASE_URL = "https://api.better-rail.co.il/api/v1/"
+
+@Serializable
+data class SearchTrainsRequest(
+    val fromStation: Int,
+    val toStation: Int,
+    val date: String,
+    val hour: String,
+    val viaStation: Int? = null,
+    val methodName: String = "searchTrainLuzForDateTime",
+    val systemType: String = "1",
+    val scheduleType: String = "ByDeparture",
+    val languageId: String = "Hebrew",
+)
+
+@Serializable
+data class SearchTrainsResponse(val result: SearchTrainsResult? = null)
+
+@Serializable
+data class SearchTrainsResult(val travels: List<ApiTravel> = emptyList())
+
+@Serializable
+data class ApiTravel(
+    val departureTime: String,
+    val arrivalTime: String,
+    val trains: List<ApiTrain> = emptyList(),
+)
+
+@Serializable
+data class ApiTrain(
+    val trainNumber: Int,
+    val orignStation: Int,
+    val destinationStation: Int,
+    val originPlatform: Int = 0,
+    val destPlatform: Int = 0,
+    val arrivalTime: String,
+    val departureTime: String,
+    val stopStations: List<ApiStopStation> = emptyList(),
+    val routeStations: List<ApiRouteStation> = emptyList(),
+    val trainPosition: ApiTrainPosition? = null,
+    val visaWagonData: ApiWagonData? = null,
+    // Realtime (SIRI) fields, absent when there's no live data
+    val isCancelled: Boolean? = null,
+    val actualLastStationId: Int? = null,
+    val originPlatformChanged: Boolean? = null,
+    val destPlatformChanged: Boolean? = null,
+)
+
+@Serializable
+data class ApiTrainPosition(
+    val calcDiffMinutes: Int = 0,
+    val currentLastStation: Int? = null,
+    val nextStation: Int? = null,
+)
+
+@Serializable
+data class ApiStopStation(
+    val stationId: Int,
+    val arrivalTime: String,
+    val departureTime: String,
+    val platform: Int = 0,
+    val platformChanged: Boolean? = null,
+    val cancelled: Boolean? = null,
+)
+
+@Serializable
+data class ApiRouteStation(
+    val stationId: Int,
+    val arrivalTime: String,
+    val platform: Int = 0,
+    val platformChanged: Boolean? = null,
+    val cancelled: Boolean? = null,
+)
+
+@Serializable
+data class ApiWagonData(val wagons: List<ApiWagon> = emptyList())
+
+@Serializable
+data class ApiWagon(val krsG3: String? = null, val extra: JsonElement? = null)
+
+/** The Better Rail server's proxy for Israel Railways' timetable API. */
+interface RailApiService {
+    @POST("rail-api/rjpa/api/v1/timetable/searchTrainForMobile")
+    suspend fun searchTrains(@Body request: SearchTrainsRequest): SearchTrainsResponse
+}

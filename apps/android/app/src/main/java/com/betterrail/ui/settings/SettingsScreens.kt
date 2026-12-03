@@ -1,0 +1,282 @@
+package com.betterrail.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import coil3.compose.AsyncImage
+import com.betterrail.BuildConfig
+import com.betterrail.R
+import com.betterrail.data.prefs.AppSettings
+import com.betterrail.data.prefs.UserDataRepository
+import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.routes.Train
+import com.betterrail.data.stations.AppLanguage
+import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.AppLocale
+import com.betterrail.ui.components.RouteCard
+import com.betterrail.ui.components.SettingRow
+import com.betterrail.ui.components.SettingsDivider
+import com.betterrail.ui.components.SettingsGroup
+import com.betterrail.ui.components.SettingsGroupTitle
+import com.betterrail.ui.components.ThemeBackground
+import com.betterrail.ui.components.ThemeBackgroundFade
+import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.theme.AccentThemes
+import com.betterrail.ui.theme.BetterRailTheme
+import com.betterrail.ui.theme.ColorSchemePreference
+import com.betterrail.ui.theme.DarkBaseColors
+import com.betterrail.ui.theme.LightBaseColors
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(private val userData: UserDataRepository) : ViewModel() {
+    val settings: StateFlow<AppSettings> = userData.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    fun update(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { userData.updateSettings(transform) }
+}
+
+/** Settings screens share one scaffold: a title bar with back or close, on the page color. */
+@Composable
+private fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean = false, content: @Composable () -> Unit) {
+    val colors = BetterRailTheme.colors
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(title, style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = colors.accentText)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
+                )
+                HorizontalDivider(color = colors.separator)
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            ThemeBackground(fade = ThemeBackgroundFade.Uniform)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding()) { content() }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit) {
+    val colors = BetterRailTheme.colors
+    SettingsScaffold(stringResource(R.string.settings_title), onBack, close = true) {
+        SettingsGroup {
+            SettingRow(stringResource(R.string.settings_language), icon = "💬", chevron = true, onClick = onLanguage)
+            SettingRow(stringResource(R.string.settings_uiSettings), icon = "🎨", chevron = true, onClick = onAppearance)
+        }
+        Text(
+            "Better Rail v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            style = BetterRailTheme.skin.label(16f),
+            color = colors.dim,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Per-app language: AppCompat recreates the screen in place, so unlike the RN app there's no restart to confirm. */
+@Composable
+fun LanguageScreen(onBack: () -> Unit) {
+    val current = currentLanguage()
+    val options = listOf(AppLanguage.Hebrew to "עברית", AppLanguage.Arabic to "العربية", AppLanguage.English to "English", AppLanguage.Russian to "Русский")
+    SettingsScaffold(stringResource(R.string.settings_language), onBack) {
+        SettingsGroup {
+            options.forEach { (language, label) ->
+                SettingRow(label, checkmark = language == current, onClick = { if (language != current) AppLocale.set(language) })
+            }
+        }
+    }
+}
+
+@Composable
+fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val colors = BetterRailTheme.colors
+    SettingsScaffold(stringResource(R.string.settings_uiSettings), onBack) {
+        SettingsGroupTitle(stringResource(R.string.settings_routeCard))
+        SettingsGroup {
+            Box(Modifier.padding(12.dp)) {
+                RouteCard(
+                    route = previewRoute(),
+                    showHeader = settings.showRouteCardHeader,
+                    hideSlowTrains = false,
+                    isPast = false,
+                    onClick = null,
+                    previewBackground = colors.background,
+                )
+            }
+            SettingRow(
+                stringResource(R.string.settings_showRouteCardHeader),
+                toggle = settings.showRouteCardHeader,
+                onToggle = { value -> viewModel.update { it.copy(showRouteCardHeader = value) } },
+            )
+        }
+
+        SettingsGroupTitle(stringResource(R.string.settings_accentTheme))
+        SettingsGroup {
+            ThemePicker(AccentThemes.resolve(settings.accentTheme)) { id -> viewModel.update { it.copy(accentTheme = id) } }
+            SettingRow(
+                stringResource(R.string.settings_themeBackground),
+                toggle = settings.showThemeBackground,
+                onToggle = { value -> viewModel.update { it.copy(showThemeBackground = value) } },
+            )
+            SettingsDivider()
+            ColorSchemePicker(ColorSchemePreference.from(settings.colorScheme)) { pref -> viewModel.update { it.copy(colorScheme = pref.value) } }
+        }
+
+        SettingsGroupTitle(stringResource(R.string.settings_routeList))
+        SettingsGroup {
+            SettingRow(
+                stringResource(R.string.settings_showHourIndex),
+                toggle = settings.showHourIndex,
+                onToggle = { value -> viewModel.update { it.copy(showHourIndex = value) } },
+            )
+        }
+    }
+}
+
+private val themes = listOf(
+    Triple("default", R.string.settings_accentThemeDefault, R.drawable.theme_swatch_classic),
+    Triple("telAviv", R.string.settings_accentThemeTelAviv, R.drawable.theme_swatch_tel_aviv),
+    Triple("jerusalem", R.string.settings_accentThemeJerusalem, R.drawable.theme_swatch_jerusalem),
+    Triple("haifa", R.string.settings_accentThemeHaifa, R.drawable.theme_swatch_haifa),
+)
+
+/** The four themes as illustrated swatches, ringed in the theme's own primary when picked (accent-theme-picker.tsx). */
+@Composable
+private fun ThemePicker(selected: String, onSelect: (String) -> Unit) {
+    val colors = BetterRailTheme.colors
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)) {
+        themes.forEach { (id, label, swatch) ->
+            val isSelected = id == selected
+            val def = AccentThemes.definition(id)
+            val ring = def?.let { (if (colors.isDark) it.dark else it.light).colors.primary }
+                ?: (if (colors.isDark) DarkBaseColors else LightBaseColors).primary
+            Column(
+                Modifier.weight(1f).selectable(isSelected, role = Role.RadioButton, onClick = { onSelect(id) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.border(2.5.dp, if (isSelected) ring else Color.Transparent, CircleShape).padding(5.dp)) {
+                    AsyncImage(swatch, null, Modifier.size(44.dp).clip(CircleShape).border(0.5.dp, colors.separator, CircleShape), contentScale = ContentScale.Crop)
+                }
+                Text(
+                    stringResource(label),
+                    style = BetterRailTheme.skin.label(13f, if (isSelected) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (isSelected) colors.text else colors.label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSchemePicker(value: ColorSchemePreference, onChange: (ColorSchemePreference) -> Unit) {
+    val colors = BetterRailTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val labels = mapOf(
+        ColorSchemePreference.Automatic to R.string.settings_colorSchemeAutomatic,
+        ColorSchemePreference.Light to R.string.settings_colorSchemeLight,
+        ColorSchemePreference.Dark to R.string.settings_colorSchemeDark,
+    )
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { expanded = true }.padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.settings_colorScheme), style = BetterRailTheme.skin.label(16.5f), color = colors.text, modifier = Modifier.weight(1f))
+        // The menu hangs from the value, at the row's end, as the RN picker
+        Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(labels.getValue(value)), style = BetterRailTheme.skin.label(16f), color = colors.accentText)
+                Text(" ▾", color = colors.dim)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(200.dp)) {
+            ColorSchemePreference.entries.forEach { pref ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(labels.getValue(pref))) },
+                        trailingIcon = if (pref == value) ({ Text("✓") }) else null,
+                        onClick = {
+                            expanded = false
+                            onChange(pref)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A sample route for the appearance preview, like RouteCardPreview. */
+private fun previewRoute(): RouteItem {
+    val departure = IsraelTime.now().toLocalDate().atTime(10, 0)
+    val arrival = departure.plusMinutes(35)
+    val train = Train(
+        trainNumber = 130, originStationId = 3700, destinationStationId = 2300, departureTime = departure, arrivalTime = arrival,
+        originPlatform = 3, destinationPlatform = 2, stopStations = emptyList(), routeStations = emptyList(), lastStopStationId = 2300,
+        isLastStopChanged = false, isCancelled = false, originCancelled = false, destinationCancelled = false,
+        originPlatformChanged = false, destinationPlatformChanged = false, delay = 0, position = null, carType = null,
+    )
+    return RouteItem(departure, arrival, listOf(train), delay = 0, isCancelled = false)
+}
+

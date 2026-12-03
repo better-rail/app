@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/src/i18n/he.json -->
+<resources>
+    <string name="common_cancel" formatted="false">ביטול</string>
+    <string name="common_add" formatted="false">הוספה</string>
+    <string name="common_select" formatted="false">בחירה</string>
+    <string name="common_ok" formatted="false">אישור</string>
+    <string name="common_done" formatted="false">סיום</string>
+    <string name="common_set" formatted="false">שמירה</string>
+    <string name="common_delete" formatted="false">הסרה</string>
+    <string name="common_close" formatted="false">סגירה</string>
+    <string name="common_new" formatted="false">חדש</string>
+    <string name="common_relax" formatted="false">לא לשכוח לנשום</string>
+    <string name="common_save" formatted="false">שמירה</string>
+    <string name="common_next" formatted="false">המשך</string>
+    <string name="common_dismiss" formatted="false">ביטול</string>
+    <string name="common_areYouSure" formatted="false">האם את/ה בטוח/ה?</string>
+    <string name="common_tryAgain" formatted="false">נסו שנית</string>
+    <string name="common_error" formatted="false">שגיאה</string>
+    <string name="common_allow" formatted="false">אפשר</string>
+    <string name="common_toStationName">ל%1$s</string>
+    <string name="plan_title" formatted="false">תכנון מסלול</string>
+    <string name="plan_origin" formatted="false">תחנת מוצא</string>
+    <string name="plan_destination" formatted="false">תחנת יעד</string>
+    <string name="plan_selectStation" formatted="false">בחירת תחנה</string>
+    <string name="plan_leaveAt" formatted="false">שעת יציאה</string>
+    <string name="plan_arriveAt" formatted="false">שעת הגעה</string>
+    <string name="plan_now" formatted="false">עכשיו</string>
+    <string name="plan_find" formatted="false">חישוב מסלול</string>
+    <string name="plan_resetTime" formatted="false">איפוס זמן</string>
+    <string name="plan_switchStations" formatted="false">החלפת תחנות</string>
+    <string name="plan_switchStationsHint" formatted="false">קיצור דרך להחלפת תחנת המוצא עם תחנת היעד</string>
+    <string name="plan_trainFromToStation">רכבת מס\' %1$s מ%2$s אל %3$s</string>
+    <string name="plan_rideTo">נסיעה ל%1$s</string>
+    <string name="plan_trainStation">תחנת רכבת %1$s</string>
+    <string name="selectStation_placeholder" formatted="false">חיפוש תחנה</string>
+    <string name="selectStation_instructions" formatted="false">חפשו תחנות רכבת באמצעות שורת החיפוש</string>
+    <string name="selectStation_recentSearches" formatted="false">חיפושים אחרונים</string>
+    <string name="selectStation_hide" formatted="false">הסרה</string>
+    <string name="trainTypes_train" formatted="false">רכבת</string>
+    <string name="trainTypes_doubleDecker" formatted="false">דו-קומתית</string>
+    <string name="trainTypes_electric" formatted="false">חשמלית</string>
+    <string name="trainTypes_singleDecker" formatted="false">חד-קומתית</string>
+    <string name="trainTypes_tbd" formatted="false">לא ידוע</string>
+    <string name="routes_departure" formatted="false">יציאה</string>
+    <string name="routes_arrival" formatted="false">הגעה</string>
+    <string name="routes_noChange" formatted="false">ללא החלפות</string>
+    <string name="routes_oneChange" formatted="false">החלפה אחת</string>
+    <string name="routes_changes" formatted="false">החלפות</string>
+    <string name="routes_delayTime" formatted="false">דק\' עיכוב</string>
+    <string name="routes_cancelled" formatted="false">מבוטלת</string>
+    <string name="routes_departsAt" formatted="false">יוצאת ב</string>
+    <string name="routes_arrivesAt" formatted="false">מגיעה ב</string>
+    <string name="routes_noTrainsFound" formatted="false">לא נמצאו רכבות למסלול זה בימים הקרובים</string>
+    <string name="routes_sameStationsMessage" formatted="false">יש לבחור תחנות מוצא ויעד שונות</string>
+    <string name="routes_noInternetConnection" formatted="false">"נראה שהמכשיר אינו מחובר לאינטרנט.\n אנא בדקו את חיבור הרשת ונסו שוב."</string>
+    <string name="routes_routesError" formatted="false">אירעה שגיאה בעת טעינת מסלולים מרכבת ישראל</string>
+    <string name="routes_updates" formatted="false">עדכונים מרכבת ישראל</string>
+    <string name="routes_updatesError" formatted="false">אירעה שגיאה בעת טעינת עדכונים מרכבת ישראל</string>
+    <string name="routes_shortRoute" formatted="false">מסלול קצר</string>
+    <string name="routes_shortRouteCompact" formatted="false">מהיר</string>
+    <string name="routes_betterToWait" formatted="false">עדיף לחכות</string>
+    <string name="routes_maxBackwardsDate" formatted="false">לא ניתן לחזור יותר מ-3 ימים</string>
+    <string name="routes_routeDetails" formatted="false">פרטי מסלול</string>
+    <string name="routes_routeActions" formatted="false">פעולות</string>
+    <string name="routes_hourIndex" formatted="false">קפיצה לשעה</string>
+    <string name="routes_copyRoute" formatted="false">העתקה</string>
+    <string name="routes_share" formatted="false">שיתוף פרטי נסיעה</string>
+    <string name="routes_routeCopied" formatted="false">המסלול הועתק</string>
+    <string name="routes_addedToCalendar" formatted="false">נוסף ליומן</string>
+    <string name="routes_slowTrainsFilterTitle" formatted="false">רכבות מאספות</string>
+    <string name="routes_filter" formatted="false">סינון</string>
+    <string name="routes_filtersActive">סינון, %1$s פעילים</string>
+    <string name="routes_stationHours" formatted="false">שעות פעילות</string>
+    <string name="routes_hideSlowTrains" formatted="false">הסתרת רכבות מאספות</string>
+    <string name="routes_slowTrainsDescription" formatted="false">רכבות מאספות הן רכבות שמסלול וזמן הנסיעה שלהן ארוכים משמעותית מרכבות אחרות.</string>
+    <string name="routes_changesFilterTitle" formatted="false">החלפות</string>
+    <string name="routes_changesNoLimit" formatted="false">ללא הגבלה</string>
+    <string name="routes_changesDirectOnly" formatted="false">רכבות ישירות בלבד</string>
+    <string name="routes_changesUpToOne" formatted="false">עד החלפה אחת</string>
+    <string name="routes_noDirectTrainsFound" formatted="false">לא נמצאו רכבות ישירות, אבל יש רכבות עם החלפות.</string>
+    <string name="routes_noOneChangeTrainsFound" formatted="false">לא נמצאו רכבות עם עד החלפה אחת, אבל יש רכבות עם יותר החלפות.</string>
+    <string name="routes_showAllTrains" formatted="false">הצגת כל הרכבות</string>
+    <string name="routes_onlySlowTrainsFound" formatted="false">רק רכבות מאספות מתאימות לסינון שבחרת.</string>
+    <string name="routes_showSlowTrains" formatted="false">הצגת רכבות מאספות</string>
+    <string name="routes_trainInfoPromptTitle" formatted="false">מידע על הנסיעה</string>
+    <string name="routes_trainInfoPromptDescription" formatted="false">הוספת מספר הרציף ומספר הרכבת לכרטיס הנסיעה.</string>
+    <string name="routes_trainInfoPromptShow" formatted="false">מתקדם</string>
+    <string name="routes_trainInfoPromptDefault" formatted="false">ברירת מחדל</string>
+    <string name="routes_trainInfoPromptFootnote" formatted="false">אפשר לשנות מאוחר יותר בהגדרות האפליקציה</string>
+    <string name="routeDetails_platform" formatted="false">רציף</string>
+    <string name="routeDetails_unknown" formatted="false">לא ידוע</string>
+    <string name="routeDetails_trainNo" formatted="false">רכבת מס\'</string>
+    <string name="routeDetails_changeAt" formatted="false">החלפה ב</string>
+    <string name="routeDetails_noRouteViaStation" formatted="false">לא נמצא מסלול עם החלפה בתחנה זו</string>
+    <string name="routeDetails_changeStation" formatted="false">החלפה בתחנה אחרת</string>
+    <string name="routeDetails_changeStationHint" formatted="false">בחירת תחנה אחרת להחלפת רכבת</string>
+    <string name="routeDetails_trainStartsHere" formatted="false">הרכבת יוצאת מכאן</string>
+    <string name="routeDetails_trainStartsHereInfoTitle" formatted="false">החלפה בתחנת המוצא</string>
+    <string name="routeDetails_trainStartsHereInfo" formatted="false">באופן כללי, מומלץ להחליף רכבת בתחנה שבה הרכבת הבאה מתחילה את נסיעתה (מסומנת ״הרכבת יוצאת מכאן״).\nבדרך כלל היא ממתינה ברציף לפני היציאה — אפשר לעלות מוקדם, למצוא מקום ישיבה ולחכות בתוך הרכבת.</string>
+    <string name="routeDetails_samePlatform" formatted="false">באותו הרציף</string>
+    <string name="routeDetails_acrossPlatform" formatted="false">בצד השני של הרציף</string>
+    <string name="routeDetails_platformStay" formatted="false">יש להשאר ברציף</string>
+    <string name="routeDetails_platformChange" formatted="false">יש לעבור לרציף</string>
+    <string name="routeDetails_waitingTime">זמן המתנה כ%1$s</string>
+    <string name="routeDetails_minutes" formatted="false">דק\'</string>
+    <string name="routeDetails_unsafeChange" formatted="false">החלפה זו אינה בטוחה</string>
+    <string name="routeDetails_missedChange" formatted="false">בעקבות העיכוב, ייתכן שלא תספיקו את רכבת ההמשך. לעיתים היא ממתינה לרכבת המאחרת</string>
+    <string name="routeDetails_connectionStillAtStation" formatted="false">רכבת ההמשך עדיין בתחנה</string>
+    <string name="routeDetails_connectionLeft" formatted="false">רכבת ההמשך יצאה מהתחנה</string>
+    <string name="routeDetails_lastStop" formatted="false">יעד סופי</string>
+    <string name="routeDetails_trainCancelled" formatted="false">הרכבת בוטלה</string>
+    <string name="routeDetails_trainCancelledText" formatted="false">על פי עדכון רכבת ישראל, רכבת זו בוטלה. מומלץ לבחור מסלול אחר.</string>
+    <string name="routeDetails_routeChanged" formatted="false">שינוי במסלול</string>
+    <string name="routeDetails_skippedStationText">הרכבת לא תעצור בתחנת %1$s.</string>
+    <string name="routeDetails_lastStopChangedText">היעד הסופי של הרכבת שונה ל-%1$s.</string>
+    <string name="routeDetails_routeWarning" formatted="false">רכבת מאספת</string>
+    <string name="routeDetails_routeWarningText" formatted="false">קיימים מסלולי נסיעה קצרים יותר סביב שעת היציאה הנבחרת</string>
+    <string name="routeDetails_overtakenWarning" formatted="false">עדיף לחכות לרכבת הבאה</string>
+    <string name="routeDetails_overtakenWarningText">הרכבת של %1$s מגיעה ליעד ב-%2$s, לפני הרכבת הזו.</string>
+    <string name="routeDetails_overtakenWarningLink">מעבר לרכבת של %1$s</string>
+    <string name="routeDetails_addToCalendar" formatted="false">הוספה ליומן</string>
+    <string name="routeDetails_showAllStations" formatted="false">הצגת המסלול המלא</string>
+    <string name="routeDetails_hideAllStations" formatted="false">הסתרת המסלול המלא</string>
+    <string name="routeDetails_noCalendarAccessTitle" formatted="false">גישה ללוח שנה כבויה</string>
+    <string name="routeDetails_noCalendarAccessMessage" formatted="false">יש לאפשר גישה ללוח שנה בהגדרות המכשיר על מנת להוסיף נסיעה ליומן</string>
+    <string name="routeDetails_noPlatformSet" formatted="false">לא נקבע רציף</string>
+    <string name="routeDetails_wheelchairAccessible" formatted="false">נגיש לכיסאות גלגלים</string>
+    <string name="routeDetails_bicyclesAllowed" formatted="false">מותר להעלות אופניים</string>
+    <string name="routeDetails_carsCount">%1$s קרונות</string>
+    <string name="routeDetails_seatsCount">%1$s מושבים</string>
+    <string name="routeDetails_trainInformation" formatted="false">פרטי רכבת</string>
+    <string name="routeDetails_noTrainDetails" formatted="false">פרטי הרכבת עדיין לא זמינים לנסיעה זו.</string>
+    <string name="routeDetails_noWagonInformationAvailable" formatted="false">לא נמצא מידע על הרכבת</string>
+    <string name="settings_title" formatted="false">הגדרות</string>
+    <string name="settings_language" formatted="false">שפה</string>
+    <string name="settings_uiSettings" formatted="false">תצוגה</string>
+    <string name="settings_live" formatted="false">בטר רייל לייב</string>
+    <string name="settings_colorScheme" formatted="false">ערכת צבעים</string>
+    <string name="settings_colorSchemeAutomatic" formatted="false">אוטומטי</string>
+    <string name="settings_colorSchemeLight" formatted="false">בהיר</string>
+    <string name="settings_colorSchemeDark" formatted="false">כהה</string>
+    <string name="settings_accentTheme" formatted="false">ערכת נושא</string>
+    <string name="settings_accentThemeDefault" formatted="false">קלאסי</string>
+    <string name="settings_accentThemeNeon" formatted="false">ניאון</string>
+    <string name="settings_accentThemeTelAviv" formatted="false">תל אביב</string>
+    <string name="settings_accentThemeJerusalem" formatted="false">ירושלים</string>
+    <string name="settings_accentThemeHaifa" formatted="false">חיפה</string>
+    <string name="settings_accentThemeBeerSheva" formatted="false">באר שבע</string>
+    <string name="settings_accentThemePixel" formatted="false">16 ביט</string>
+    <string name="settings_accentThemeNewspaper" formatted="false">עיתון</string>
+    <string name="settings_accentThemeRetro" formatted="false">רטרו</string>
+    <string name="settings_timeFontPixel" formatted="false">פיקסלים</string>
+    <string name="settings_timeFontPrint" formatted="false">דפוס</string>
+    <string name="settings_timeFontBoard" formatted="false">לוח</string>
+    <string name="settings_themeBackground" formatted="false">רקע מאויר</string>
+    <string name="settings_timeFont" formatted="false">גופן שעות</string>
+    <string name="settings_timeFontStandard" formatted="false">רגיל</string>
+    <string name="settings_timeFontLed" formatted="false">LED</string>
+    <string name="settings_routeCard" formatted="false">כרטיסיית נסיעה</string>
+    <string name="settings_showRouteCardHeader" formatted="false">מידע על הרכבת</string>
+    <string name="settings_routeList" formatted="false">רשימת המסלולים</string>
+    <string name="settings_showHourIndex" formatted="false">גלילת שעות</string>
+    <string name="settings_about" formatted="false">אודות</string>
+    <string name="settings_share" formatted="false">שתפו את Better Rail</string>
+    <string name="settings_widget" formatted="false">מדריך הוספת ווידג׳ט</string>
+    <string name="settings_addWidget" formatted="false">הוספת ווידג׳ט למסך הבית</string>
+    <string name="settings_addWidgetManualTitle" formatted="false">הוספת הווידג׳ט באופן ידני</string>
+    <string name="settings_addWidgetManualMessage" formatted="false">לחצו לחיצה ארוכה על אזור ריק במסך הבית, בחרו ״ווידג׳טים״, חפשו את Better Rail וגררו את הווידג׳ט למסך הבית.</string>
+    <string name="settings_chooseWidgetSize" formatted="false">בחירת גודל ווידג׳ט</string>
+    <string name="settings_widgetSizeWide" formatted="false">רחב (4×2)</string>
+    <string name="settings_widgetSizeLarge" formatted="false">גדול (4×3)</string>
+    <string name="settings_widgetSizeCompact" formatted="false">קומפקטי (2×2)</string>
+    <string name="settings_widgetWideDesc" formatted="false">לוח רכבות</string>
+    <string name="settings_widgetLargeDesc" formatted="false">לוח רכבות מורחב</string>
+    <string name="settings_widgetCompactDesc" formatted="false">מועד רכבת קרובה</string>
+    <string name="settings_widgetPreviewNextTrain" formatted="false">הרכבת הבאה</string>
+    <string name="settings_widgetPreviewArrival" formatted="false">הגעה</string>
+    <string name="settings_widgetPreviewUpcoming" formatted="false">רכבות קרובות</string>
+    <string name="settings_widgetPreviewPlatform">רציף %1$s</string>
+    <string name="settings_widgetPreviewTrain">רכבת מס׳ %1$s</string>
+    <string name="settings_widgetPreviewDepart" formatted="false">יציאה</string>
+    <string name="settings_widgetPreviewArrive" formatted="false">הגעה</string>
+    <string name="settings_widgetPreviewDuration" formatted="false">משך</string>
+    <string name="settings_widgetPreviewPlatformHeader" formatted="false">רציף</string>
+    <string name="settings_widgetPreviewTrainHeader" formatted="false">רכבת</string>
+    <string name="settings_widgetPreviewDurationMin">%1$s דק׳</string>
+    <string name="settings_shareMessage" formatted="false">האלטרנטיבה לאפליקציית רכבת ישראל</string>
+    <string name="settings_rateIOS" formatted="false">דרגו ב- App Store</string>
+    <string name="settings_rateAndroid" formatted="false">דרגו ב- Play Store</string>
+    <string name="settings_languageChangeAlertTitle" formatted="false">שינוי שפה</string>
+    <string name="settings_languageChangeAlertMessage" formatted="false">האפליקצייה תאותחל מחדש</string>
+    <string name="settings_tipJar" formatted="false">צנצנת טיפים</string>
+    <string name="settings_tipJarTitle" formatted="false">" פיתוח האפליקצייה ממומן על ידיכם, המשתמשים!"</string>
+    <string name="settings_tipJarSubtitle" formatted="false">אם אתם אוהבים להשתמש ב- Better Rail, אנא שיקלו לשלוח טיפ לתמיכה בהמשך פיתוח האפליקצייה :-)</string>
+    <string name="settings_generousTip" formatted="false">"🙂  טיפ נדיב"</string>
+    <string name="settings_amazingTip" formatted="false">"😃  טיפ מדהים"</string>
+    <string name="settings_massiveTip" formatted="false">"😍  טיפ לחיים"</string>
+    <string name="settings_hugeTip" formatted="false">🤯 טיפ טיפה הגזמתם</string>
+    <string name="settings_totalTips" formatted="false">עד כה תרמתם</string>
+    <string name="settings_thankYou" formatted="false">תודה רבה!</string>
+    <string name="settings_testflightMessage" formatted="false">"שימו לב: האפליקצייה הותקנה דרך TestFlight.\n על מנת לשלוח טיפ, יש להוריד את האפליקצייה דרך האפ סטור"</string>
+    <string name="settings_thankYouText" formatted="false">"המון תודה על התרומה. זה מרגש וממלא במוטיבציה.‪\n\n שתהיה נסיעה טובה :-)\nגיא, מתן ודני"</string>
+    <string name="settings_purchaseCancelled" formatted="false">הפעולה בוטלה</string>
+    <string name="settings_purchaseFailed" formatted="false">הפעולה נכשלה</string>
+    <string name="settings_purchasesUnavailable" formatted="false">לא ניתן לשלוח טיפ כרגע - נראה שרכישות באפליקציות כבויות במכשיר</string>
+    <string name="settings_supportBetterRail" formatted="false">תמיכה ב-Better Rail</string>
+    <string name="settings_supportLinkError" formatted="false">לא ניתן לפתוח את עמוד התמיכה.</string>
+    <string name="settings_aboutText" formatted="false">בטר רייל היא אפליקציית קוד פתוח שנוצרה במטרה להנגיש את זמני רכבת ישראל לציבור</string>
+    <string name="settings_facebook" formatted="false">פייסבוק</string>
+    <string name="settings_feedback" formatted="false">שליחת פידבק</string>
+    <string name="settings_feedbackMailError" formatted="false">לא ניתן לפתוח את אפליקציית המייל. אפשר לכתוב לנו לכתובת feedback@better-rail.co.il</string>
+    <string name="settings_imageAttribution" formatted="false">קרדיט תמונות</string>
+    <string name="settings_privacy" formatted="false">פרטיות</string>
+    <string name="settings_privacyPolicy" formatted="false">מדיניות פרטיות</string>
+    <string name="settings_privacyPolicyLink" formatted="false">https://better-rail.co.il/privacy-policy/</string>
+    <string name="settings_disableTelemetry" formatted="false">ביטול טלמטריה</string>
+    <string name="settings_sourceCode" formatted="false">קוד מקור</string>
+    <string name="settings_deleteAllData" formatted="false">מחיקת נתונים מקומית</string>
+    <string name="settings_deleteAllDataConfirm" formatted="false">האם למחוק את נתוני האפליקציה המקומיים? לא ניתן לבטל פעולה זו.</string>
+    <string name="favorites_title" formatted="false">מסלולים מועדפים</string>
+    <string name="favorites_reorderHandle" formatted="false">גרירה לשינוי הסדר</string>
+    <string name="favorites_reorder" formatted="false">שינוי סדר</string>
+    <string name="favorites_empty" formatted="false">אין מועדפים</string>
+    <string name="favorites_emptyDescription" formatted="false">ניתן להוסיף מסלול מועדף ממסך לוח הזמנים</string>
+    <string name="favorites_added" formatted="false">נוסף לרשימת המועדפים</string>
+    <string name="favorites_favoriteMenuTitle" formatted="false">אפשרויות מסלול</string>
+    <string name="favorites_addLabel" formatted="false">הוספת כינוי</string>
+    <string name="favorites_changeLabel" formatted="false">שינוי כינוי מסלול</string>
+    <string name="favorites_renamePromptTitle" formatted="false">כינוי מסלול</string>
+    <string name="favorites_renamePromptPlaceholder" formatted="false">הזינו כינוי למסלול</string>
+    <string name="favorites_delete" formatted="false">הסרה ממועדפים</string>
+    <string name="favorites_fromStation">מ%1$s</string>
+    <string name="favorites_toStation">ל%1$s</string>
+    <string name="profileCodes_passengerProfile" formatted="false">פרופיל נוסע/ת</string>
+    <string name="profileCodes_dataSource" formatted="false">המידע המוצג מגיע מרכבת ישראל</string>
+    <string name="profileCodes_general" formatted="false">כללי</string>
+    <string name="profileCodes_studentRegular" formatted="false">סטודנט רגיל</string>
+    <string name="profileCodes_studentExtended" formatted="false">סטודנט מורחב</string>
+    <string name="profileCodes_seniorCitizen" formatted="false">אזרחית ותיקה (62–66)</string>
+    <string name="profileCodes_disabled" formatted="false">נכה</string>
+    <string name="profileCodes_youth" formatted="false">נוער</string>
+    <string name="profileCodes_socialSecurity" formatted="false">זכאי ביטוח לאומי</string>
+    <string name="profileCodes_visuallyImpaired" formatted="false">לקוי ראיה</string>
+    <string name="profileCodes_nationalService" formatted="false">שירות לאומי</string>
+    <string name="profileCodes_police" formatted="false">משטרה</string>
+    <string name="profileCodes_prisonService" formatted="false">שירות בתי הסוהר</string>
+    <string name="profileCodes_terrorVictims" formatted="false">נפגעי פעולות איבה</string>
+    <string name="profileCodes_visuallyImpairedEscort" formatted="false">מלווה לקוי ראיה</string>
+    <string name="profileCodes_zahavKav" formatted="false">זהב קו 67+</string>
+    <string name="profileCodes_young" formatted="false">צעיר (18–26)</string>
+    <string name="profileCodes_peripheryResident" formatted="false">תושב פריפריה</string>
+    <string name="profileCodes_dischargedSoldier" formatted="false">חייל משוחרר</string>
+    <string name="fares_title" formatted="false">מחירי נסיעה</string>
+    <string name="fares_singleRide" formatted="false">נסיעה בודדת</string>
+    <string name="fares_dailyPass" formatted="false">חופשי יומי</string>
+    <string name="fares_monthlyPass" formatted="false">חופשי חודשי</string>
+    <string name="fares_free" formatted="false">חינם</string>
+    <string name="fares_monthlyOnlyDiscount" formatted="false">ההנחה לפרופיל זה חלה על חופשי חודשי בלבד.</string>
+    <string name="fares_topUpDiscount" formatted="false">ההנחה ניתנת בטעינת ערך צבור לרב-קו, לא בקניית כרטיס.</string>
+    <string name="fares_unavailable" formatted="false">המחירים אינם זמינים כרגע.</string>
+    <string name="fares_connectionError" formatted="false">לא הצלחנו להתחבר לשרת. בדקו את החיבור לאינטרנט ונסו שוב.</string>
+    <string name="fares_noFareForRoute" formatted="false">לא נמצא מחיר למסלול זה.</string>
+    <string name="modals_noTrainsFoundForRequestedDate">לא נמצאו רכבות ל%1$s</string>
+    <string name="modals_showingTrainsForDate">מוצגות רכבות ל%1$s</string>
+    <string name="modals_noTrainsFoundForDate" formatted="false">לא נמצאו רכבות לתאריך המבוקש</string>
+    <string name="modals_foundTrainsAtDate" formatted="false">קיימות רכבות החל מ</string>
+    <string name="modals_noTrainsFoundForHour" formatted="false">לא נמצאו רכבות עבור השעה המבוקשת</string>
+    <string name="modals_foundTrainsAtHour" formatted="false">קיימות רכבות בשעות אחרות</string>
+    <string name="widgetOnboarding_homeWidgets" formatted="false">ווידג׳טים למסך הבית</string>
+    <string name="widgetOnboarding_widgetDescription" formatted="false">ווידג׳טים לצפייה בזמני הרכבות הקרובות היישר מדף הבית</string>
+    <string name="widgetOnboarding_widgetGuide" formatted="false">הכנו מדריך קצר עם טיפים לשימוש בווידג׳טים החדשים</string>
+    <string name="widgetOnboarding_howToAdd" formatted="false">איך להוסיף ווידג׳ט</string>
+    <string name="widgetOnboarding_addStep1" formatted="false">1. ממסך הבית, לחצו לחיצה ארוכה באזור ריק עד שהאפליקציות יתחילו להתנועע</string>
+    <string name="widgetOnboarding_addStep2" formatted="false">2. הקישו על לחצן ההוספה (+) בפינה הימנית העליונה</string>
+    <string name="widgetOnboarding_addStep3" formatted="false">3. בחרו את Better Rail מרשימת האפליקציות, בחרו את גודל הווידג׳ט הרצוי ולחצו ״הוסף ווידג׳ט״</string>
+    <string name="widgetOnboarding_configuring" formatted="false">הגדרת ווידג׳ט</string>
+    <string name="widgetOnboarding_configStep1" formatted="false">1. לחצו לחיצה ארוכה על הווידג\'ט כדי לפתוח את תפריט הפעולות</string>
+    <string name="widgetOnboarding_configStep2" formatted="false">2. הקישו על ״עריכת ווידג׳ט״</string>
+    <string name="widgetOnboarding_configStep3" formatted="false">3. בחרו את תחנת המוצא והיעד עבור הווידג׳ט ולחצו מחוצה לו על מנת לחזור למסך הבית</string>
+    <string name="widgetOnboarding_stacking" formatted="false">יצירת ערמה</string>
+    <string name="widgetOnboarding_stackingIntro" formatted="false">על מנת להציג 2 מסלולי נסיעה בווידג׳ט אחד (לדוגמה נסיעה לעבודה וחזרה) ניתן ליצור ערמת ווידג׳טים</string>
+    <string name="widgetOnboarding_stackingStep1" formatted="false">1. לחצו לחיצה ארוכה על אזור ריק במסך הבית</string>
+    <string name="widgetOnboarding_stackingStep2" formatted="false">2. גררו ווידג\'ט אחד מעל ווידג\'ט אחר ולחצו על סיום</string>
+    <string name="widgetOnboarding_stackingStep3" formatted="false">3. בתוך הערמה תוכלו לגלול בין שני הווידג׳טים</string>
+    <string name="widgetOnboarding_stackingStep4" formatted="false">טיפ: תוכלו לגשת ללוח הזמנים המלא על ידי לחיצה על הווידג׳ט</string>
+    <string name="ride_changeStationBlockedTitle" formatted="false">נסיעה פעילה</string>
+    <string name="ride_changeStationBlockedMessage" formatted="false">יש לסיים את הנסיעה כדי לשנות את תחנת ההחלפה.</string>
+    <string name="ride_live" formatted="false">נסיעה</string>
+    <string name="ride_chipInMinutes">%1$s דק׳</string>
+    <string name="ride_chipNow" formatted="false">עכשיו</string>
+    <string name="ride_chipDelay">+%1$s דק׳</string>
+    <string name="ride_chipOnTime" formatted="false">בזמן</string>
+    <string name="ride_chipNoSignal" formatted="false">אין קליטה</string>
+    <string name="ride_startRide" formatted="false">התחלת נסיעה</string>
+    <string name="ride_startNewRide" formatted="false">התחלת נסיעה חדשה</string>
+    <string name="ride_stopRide" formatted="false">הפסקת נסיעה</string>
+    <string name="ride_activatingRide" formatted="false">יוצאים לדרך...</string>
+    <string name="ride_rideInFutureAlert" formatted="false">ניתן להתחיל נסיעה החל משעה לפני זמן יציאת הרכבת.</string>
+    <string name="ride_rideInPastAlert" formatted="false">נסיעה זו כבר הסתיימה.</string>
+    <string name="ride_trainArriving" formatted="false">הרכבת מתקרבת ליעד</string>
+    <string name="ride_getOff" formatted="false">הרכבת מגיעה ליעד</string>
+    <string name="ride_arrivingIn">הגעה בעוד %1$s דק\'</string>
+    <string name="ride_arrivingInHours">הגעה בעוד %1$s</string>
+    <string name="ride_arrivingInHoursAndMinutes">הגעה בעוד %1$s ו-%2$s דק\'</string>
+    <string name="ride_arrivingAt">הגעה ב-%1$s</string>
+    <string name="ride_arrived" formatted="false">הגעת ליעד</string>
+    <string name="ride_departsIn">הרכבת יוצאת בעוד %1$s דק\'</string>
+    <string name="ride_departsInHours">הרכבת יוצאת בעוד %1$s</string>
+    <string name="ride_departsInHoursAndMinutes">הרכבת יוצאת בעוד %1$s ו-%2$s דק\'</string>
+    <string name="ride_departsNow" formatted="false">הרכבת יוצאת עכשיו</string>
+    <string name="ride_hoursOne" formatted="false">שעה</string>
+    <string name="ride_hoursTwo" formatted="false">שעתיים</string>
+    <string name="ride_hoursCount">%1$s שע\'</string>
+    <string name="ride_chipInHours">%1$s ש׳</string>
+    <string name="ride_chipInHoursAndMinutes">%1$s ש׳ %2$s דק׳</string>
+    <string name="ride_trainInfo">רכבת %1$s ל%2$s · רציף %3$s</string>
+    <string name="ride_getOffNextStop" formatted="false">הגעה ליעד בתחנה הבאה</string>
+    <string name="ride_getOffInStops">הגעה ליעד בעוד %1$s תחנות</string>
+    <string name="ride_greeting" formatted="false">תודה שנסעתם עם בטר רייל!</string>
+    <string name="ride_error" formatted="false">שגיאה התרחשה בעת הפעלת נסיעה, אנא נסו שנית.</string>
+    <string name="ride_rideExistsTitle" formatted="false">קיימת נסיעה פעילה</string>
+    <string name="ride_rideExistsMessage" formatted="false">התחלת נסיעה חדשה תבטל את הנוכחית</string>
+    <string name="ride_liveActivitiesDisabledTitle" formatted="false">פעילויות בזמן אמת כבויות</string>
+    <string name="ride_liveActivitiesDisabledMessage" formatted="false">יש לאפשר פעילויות בזמן אמת בהגדרות המכשיר על מנת להתחיל נסיעה</string>
+    <string name="ride_notificationsDisabledTitle" formatted="false">התראות כבויות</string>
+    <string name="ride_notificationsDisabledMessage" formatted="false">יש לאפשר התראות בהגדרות המכשיר על מנת להתחיל נסיעה</string>
+    <string name="ride_alarmDisabledTitle" formatted="false">התראות מדוייקות כבויות</string>
+    <string name="ride_alarmDisabledMessage" formatted="false">יש לאפשר התראות מדוייקות על מנת שנוכל להודיע לכם בדיוק מירבי מתי לרדת מהרכבת</string>
+    <string name="ride_connectionIssues" formatted="false">בעיות תקשורת</string>
+    <string name="ride_notificationPermission1" formatted="false">על מנת שנוכל לעדכן אתכם בזמן אמת על התקדמות הרכבת, יש לאפשר לנו לשלוח נוטיפקציות למכשירכם.</string>
+    <string name="ride_notificationPermission2" formatted="false">אנחנו משתמשים במנגנון נוטיפיקציות חסכוני, ולא שולחים נוטיפקציות מיותרות.</string>
+    <string name="ride_notificationPermission3" formatted="false">התראות</string>
+    <string name="ride_notificationPermission4" formatted="false">התראות מתוזמנות</string>
+    <string name="ride_notificationPermissionLiveUpdates" formatted="false">עדכונים בזמן אמת</string>
+    <string name="ride_alarmButton" formatted="false">התראת הגעה</string>
+    <string name="ride_alarmMenuTitle" formatted="false">שעת הצלצול מתעדכנת אוטומטית בהתאם לעיכובים. על כל שינוי תקבלו התראה שקטה.</string>
+    <string name="ride_alarmLeadOption">%1$s דקות לפני ההגעה</string>
+    <string name="ride_alarmTurnOff" formatted="false">ביטול התראת ההגעה</string>
+    <string name="ride_alarmSetFor">צלצול ב־%1$s</string>
+    <string name="ride_alarmTitle">מתקרבים ל%1$s</string>
+    <string name="ride_alarmTitleTransfer">מתקרבים להחלפה ב%1$s</string>
+    <string name="ride_alarmStopsTitle" formatted="false">לצלצל לפני</string>
+    <string name="ride_alarmStop" formatted="false">עצירה</string>
+    <string name="ride_alarmTooLateTitle" formatted="false">ההגעה קרובה מדי</string>
+    <string name="ride_alarmTooLateMessage">הרכבת מגיעה בעוד פחות מ־%1$s דקות. בחרו זמן קצר יותר.</string>
+    <string name="ride_alarmDeniedTitle" formatted="false">התראת ההגעה כבויה</string>
+    <string name="ride_alarmDeniedMessage" formatted="false">כדי שנצלצל לפני התחנה, אפשרו לבטר רייל לתזמן שעונים מעוררים בהגדרות.</string>
+    <string name="ride_alarmDeniedMessageAndroid" formatted="false">כדי שנצלצל לפני התחנה, אפשרו לבטר רייל להגדיר שעונים מעוררים ולשלוח התראות בהגדרות.</string>
+    <string name="ride_alarmNoUpdatesTitle" formatted="false">הצלצול לא יזוז לפי העיכובים</string>
+    <string name="ride_alarmNoUpdatesMessage" formatted="false">אפשרו התראות בהגדרות כדי שהצלצול יזוז כשהרכבת מתעכבת, גם כשבטר רייל סגורה.</string>
+    <string name="ride_alarmFullScreenTitle" formatted="false">להציג את הצלצול במסך הנעילה?</string>
+    <string name="ride_alarmFullScreenMessage" formatted="false">הצלצול יישמע בכל מקרה. אפשרו התראות במסך מלא כדי שיתפוס את כל המסך גם כשהטלפון נעול.</string>
+    <string name="ride_alarmFailed" formatted="false">לא הצלחנו להגדיר את התראת ההגעה. נסו שוב.</string>
+    <string name="paywall_betterCommute" formatted="false">לא תאמינו איך נסיעה ברכבת יכולה להראות 😎</string>
+    <string name="paywall_intro" formatted="false">פיצ׳רים אקסלוסיביים לאייפון שישדרגו את חווית הנסיעה שלכם ברכבת.</string>
+    <string name="paywall_tryFree" formatted="false">נסו בחינם ל- 14 יום</string>
+    <string name="paywall_afterTrial" formatted="false">אחר כך זה יותר זול מנסיעה באוטובוס!</string>
+    <string name="paywall_annual" formatted="false">שנתי</string>
+    <string name="paywall_year" formatted="false">שנה</string>
+    <string name="paywall_monthly" formatted="false">חודשי</string>
+    <string name="paywall_month" formatted="false">חודש</string>
+    <string name="paywall_monthlyPrice">%1$s/חודש</string>
+    <string name="paywall_yearlyPrice">%1$s/שנה</string>
+    <string name="paywall_liveActivity" formatted="false">בטר רייל לייב</string>
+    <string name="paywall_liveActivityDetail" formatted="false">עדכוני נסיעה בזמן אמת על גבי מסך הנעילה.</string>
+    <string name="paywall_widgets" formatted="false">ווידג׳טים</string>
+    <string name="paywall_widgetsDetail" formatted="false">צפו בזמני הרכבות היישר ממסך הבית.</string>
+    <string name="paywall_appleWatchApp" formatted="false">אפליקציית אפל ווטצ׳</string>
+    <string name="paywall_appleWatchAppDetail" formatted="false">גישה ללוח הזמנים מהשעון החכם שלכם.</string>
+    <string name="paywall_appIcons" formatted="false">אייקונים</string>
+    <string name="paywall_appIconsDetail" formatted="false">אייקונים ייחודיים שעוצבו במיוחד לאפליקצייה.</string>
+    <string name="paywall_supportProject" formatted="false">תמכו בפרוייקט</string>
+    <string name="paywall_supportProjectDetail" formatted="false">התמיכה שלכם עוזרת לנו להוסיף פיצ׳רים לאפליקצייה.</string>
+    <string name="paywall_startFreeTrial" formatted="false">הצטרפו ל-14 ימים בחינם</string>
+    <string name="paywall_afterTrialPrice">ואז %1$s ל%2$s</string>
+    <string name="paywall_cancelAnytime" formatted="false">ניתן לבטל בכל עת</string>
+    <string name="forceUpdate_title" formatted="false">נדרש עדכון</string>
+    <string name="forceUpdate_description" formatted="false">"גרסה חדשה של Better Rail זמינה.\n אנא עדכנו כדי להמשיך להשתמש באפליקציה."</string>
+    <string name="forceUpdate_button" formatted="false">עדכנו עכשיו</string>
+    <string name="voucher_titleTo" formatted="false">שובר נסיעה לירושלים</string>
+    <string name="voucher_titleFrom" formatted="false">שובר נסיעה מירושלים</string>
+    <string name="voucher_orderTitle" formatted="false">הזמנת שובר</string>
+    <string name="voucher_book" formatted="false">להזמנת שובר נסיעה</string>
+    <string name="voucher_seatsAvailable">%1$s מקומות פנויים</string>
+    <string name="voucher_almostSoldOut">המלאי כמעט אזל · %1$s מקומות פנויים</string>
+    <string name="voucher_soldOut" formatted="false">אזלו השוברים לרכבת זו</string>
+    <plurals name="voucher_booked">
+        <item quantity="one">הוזמן שובר · נוסע אחד</item>
+        <item quantity="other">הוזמן שובר · %1$s נוסעים</item>
+    </plurals>
+    <string name="voucher_show" formatted="false">הצגת השובר</string>
+    <string name="voucher_passengers" formatted="false">כמה נוסעים?</string>
+    <string name="voucher_addPassenger" formatted="false">הוספת נוסע</string>
+    <string name="voucher_removePassenger" formatted="false">הסרת נוסע</string>
+    <string name="voucher_phoneHint" formatted="false">רכבת ישראל תשלח קוד אימות בSMS</string>
+    <string name="voucher_invalidPhone" formatted="false">יש להזין מספר טלפון תקין</string>
+    <string name="voucher_sendCode" formatted="false">שליחת קוד</string>
+    <string name="voucher_codeTitle" formatted="false">הזנת קוד אימות</string>
+    <string name="voucher_codeSentTo">רכבת ישראל שלחה קוד בן 5 ספרות למספר %1$s</string>
+    <string name="voucher_changeNumber" formatted="false">שינוי מספר</string>
+    <string name="voucher_resend" formatted="false">לא קיבלתי, שלחו שוב</string>
+    <string name="voucher_resendIn">שליחה חוזרת בעוד %1$s שניות</string>
+    <string name="voucher_codeResent" formatted="false">קוד אימות נשלח שוב</string>
+    <string name="voucher_noneLeftForPhone" formatted="false">הגעת למגבלת השוברים לרכבת זו עבור המספר שהזנת.</string>
+    <string name="voucher_orderVouchers" formatted="false">הזמנת השוברים</string>
+    <string name="voucher_codeExpired" formatted="false">תוקף הקוד פג. יש לשלוח קוד חדש ולנסות שוב.</string>
+    <string name="voucher_genericError" formatted="false">משהו השתבש. כדאי לנסות שוב.</string>
+    <string name="voucher_connectionError" formatted="false">אין חיבור לרכבת ישראל. כדאי לבדוק את החיבור ולנסות שוב.</string>
+    <string name="voucher_errors_INVALID_OTP" formatted="false">קוד האימות אינו נכון.</string>
+    <string name="voucher_errors_OTP_NOT_FOUND" formatted="false">לא ניתן להשתמש בקוד הזה. יש לשלוח קוד חדש ולנסות שוב.</string>
+    <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">הגעת למגבלת כמות השוברים שאפשר להזמין במספר הנייד שהזנת.</string>
+    <plurals name="voucher_forPassengers">
+        <item quantity="one">עבור נוסע אחד</item>
+        <item quantity="other">עבור %1$s נוסעים</item>
+    </plurals>
+    <string name="voucher_phoneTitle" formatted="false">מה מספר הנייד?</string>
+    <string name="voucher_upTo">ניתן להזמין עד %1$s שוברים לרכבת זו</string>
+    <string name="voucher_cancelHint" formatted="false">לביטול, יש להשתמש בקישור שב-SMS מרכבת ישראל</string>
+    <string name="voucher_trainOnDate">רכבת %1$s · %2$s</string>
+    <string name="voucher_privacyNote" formatted="false">הפרטים נשלחים ישירות לרכבת ישראל</string>
+    <string name="voucher_removeCancelled" formatted="false">כבר ביטלת? להסרה מהאפליקציה</string>
+    <string name="voucher_removeTitle" formatted="false">להסיר את השובר?</string>
+    <string name="voucher_removeMessage" formatted="false">יש להסיר רק אם השובר בוטל דרך הקישור ב-SMS מרכבת ישראל. השובר יוסר מהמכשיר הזה בלבד.</string>
+    <string name="voucher_remove" formatted="false">הסרה</string>
+    <string name="recurringRides_menuAction" formatted="false">התחלה אוטומטית</string>
+    <string name="recurringRides_title" formatted="false">התחלה אוטומטית</string>
+    <string name="recurringRides_routeSummary">%1$s · %2$s ← %3$s</string>
+    <string name="recurringRides_days" formatted="false">ימים</string>
+    <string name="recurringRides_once" formatted="false">פעם אחת</string>
+    <string name="recurringRides_weekly" formatted="false">כל שבוע</string>
+    <string name="recurringRides_date" formatted="false">תאריך</string>
+    <string name="recurringRides_onceNote" formatted="false">הנסיעה תתחיל פעם אחת, ואחר כך ההתחלה האוטומטית תימחק.</string>
+    <string name="recurringRides_noTrainOnDate">אין רכבת בתאריך הזה בסביבות %1$s</string>
+    <string name="recurringRides_tooLate" formatted="false">הרכבת יוצאת בקרוב מדי, ואין זמן להתחלה אוטומטית. בחרו תאריך אחר.</string>
+    <string name="recurringRides_remindMe" formatted="false">התחלת נסיעה</string>
+    <string name="recurringRides_minutesBefore">%1$s דקות לפני</string>
+    <string name="recurringRides_save" formatted="false">הפעלת התחלה אוטומטית</string>
+    <string name="recurringRides_update" formatted="false">שמירה</string>
+    <string name="recurringRides_remove" formatted="false">מחיקת התחלה אוטומטית</string>
+    <string name="recurringRides_saved" formatted="false">ההתחלה האוטומטית פועלת</string>
+    <string name="recurringRides_limitReached">אפשר להפעיל התחלה אוטומטית לעד %1$s נסיעות.</string>
+    <string name="recurringRides_notificationsOff" formatted="false">ההתראות כבויות</string>
+    <string name="recurringRides_notificationsOffMessage" formatted="false">ההתחלה האוטומטית נשמרה, אבל היא צריכה התראות. אפשרו התראות לבטר רייל בהגדרות.</string>
+    <string name="recurringRides_settingsTitle" formatted="false">התחלה אוטומטית</string>
+    <string name="recurringRides_settingsDescription" formatted="false">כדי להוסיף נסיעה, פתחו מסלול ובחרו ״התחלה אוטומטית״ מהתפריט.</string>
+    <string name="recurringRides_hourBefore" formatted="false">שעה לפני</string>
+    <string name="recurringRides_menuEdit" formatted="false">עריכת התחלה אוטומטית</string>
+    <string name="recurringRides_removeConfirm" formatted="false">למחוק את ההתחלה האוטומטית?</string>
+    <string name="recurringRides_chooseDay" formatted="false">בחרו לפחות יום אחד</string>
+    <string name="recurringRides_skipNote" formatted="false">בימים בלי רכבת בשעה הזו, הנסיעה לא תתחיל.</string>
+    <string name="recurringRides_editHint" formatted="false">עריכת הימים וזמן ההתחלה</string>
+    <string name="recurringRides_emptyTitle" formatted="false">הוסיפו נסיעה קבועה</string>
+    <string name="recurringRides_emptyBody" formatted="false">פתחו מסלול ובחרו ״התחלה אוטומטית״ בתפריט ⋯ בראש המסך. הגדירו שעה וימים, והנסיעה תתחיל אוטומטית לפני יציאת הרכבת.</string>
+    <string name="recurringRides_dayUnavailableTitle">אין רכבת ב%1$s</string>
+    <string name="recurringRides_dayUnavailableMessage">במסלול הזה אין רכבת בסביבות %1$s ביום הזה, ולכן הנסיעה לא יכולה להתחיל בו לבד.</string>
+    <string name="alarmSound_title" formatted="false">צליל שעון מעורר</string>
+    <string name="alarmSound_settingsRow" formatted="false">צליל שעון מעורר</string>
+    <string name="alarmSound_playing" formatted="false">מתנגן</string>
+    <string name="alarmSound_names_default" formatted="false">ברירת מחדל</string>
+    <string name="alarmSound_names_road" formatted="false">אחינו הנהג</string>
+    <string name="alarmSound_names_wedding" formatted="false">הבה נגילה</string>
+    <string name="alarmSound_names_sleepy" formatted="false">יונתן הקטן</string>
+    <string name="alarmSound_names_snooze" formatted="false">רכבת בורחת</string>
+    <string name="alarmSound_names_morning" formatted="false">בוקר טוב</string>
+    <string name="alarmSound_names_cancan" formatted="false">פסנתר</string>
+    <string name="alarmSound_names_squeaky" formatted="false">פלוצים</string>
+</resources>

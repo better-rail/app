@@ -1,0 +1,319 @@
+package com.betterrail.ui.planner
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import com.betterrail.ui.rememberHaptics
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.betterrail.R
+import com.betterrail.data.routes.DateType
+import com.betterrail.data.stations.Station
+import com.betterrail.data.time.DateFormatting
+import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.ChangeDirectionButton
+import com.betterrail.ui.components.DummyInput
+import com.betterrail.ui.components.FieldLabel
+import com.betterrail.ui.components.PrimaryButton
+import com.betterrail.ui.components.StationCard
+import com.betterrail.ui.components.ThemeBackground
+import com.betterrail.ui.components.ThemeBackgroundFade
+import com.betterrail.ui.components.TintedIcon
+import com.betterrail.ui.components.screenHeightDp
+import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.navigation.SelectionType
+import com.betterrail.ui.theme.BetterRailTheme
+import com.betterrail.ui.use12HourClock
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+@Composable
+fun PlannerScreen(
+    onSelectStation: (SelectionType) -> Unit,
+    onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
+    onOpenSettings: () -> Unit,
+    viewModel: PlannerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val colors = BetterRailTheme.colors
+    val language = currentLanguage()
+    val twelveHour = use12HourClock()
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showSameStationAlert by remember { mutableStateOf(false) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.startPrefetch()
+        onPauseOrDispose { viewModel.stopPrefetch() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
+
+    val swap = rememberStationSwap()
+    val nudge = remember { Animatable(0f) }
+
+    // The cards trade places once the stored plan comes back swapped, so they never show the new order early
+    val flipped = swap.track(state.origin?.id, state.destination?.id)
+    LaunchedEffect(flipped) { swap.animateTo(flipped) }
+
+    val canSwap = state.origin != null && state.destination != null
+    val onSwap = {
+        haptics.perform(HapticFeedbackType.Confirm)
+        viewModel.switchDirection()
+        Unit
+    }
+
+    val now = IsraelTime.now()
+    val date = state.date
+    val isNow = date == null
+    val dateText = if (date == null) stringResource(R.string.plan_now) else DateFormatting.relative(date, now, language, twelveHour)
+
+    Box(Modifier.fillMaxSize().background(colors.background)) {
+        // Nothing to tap until the stations load, so a cold-start tap can't land on a not-yet-enabled button
+        if (!state.loaded) return@Box
+        ThemeBackground(fade = ThemeBackgroundFade.Edges)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .graphicsLayer { translationX = nudge.value }
+                // A sideways fling swaps the stations, as the RN FlingGestureWrapper does
+                .draggable(
+                    state = rememberDraggableState { },
+                    orientation = Orientation.Horizontal,
+                    onDragStopped = { velocity ->
+                        val direction = if (rtl) -1 else 1
+                        if (canSwap && abs(velocity) > 2000f && (if (velocity > 0) 1 else -1) == direction) {
+                            onSwap()
+                            scope.launch {
+                                nudge.animateTo(direction * 30f, tween(100))
+                                nudge.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 100f))
+                            }
+                        }
+                    },
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
+                    TintedIcon(
+                        R.drawable.ic_settings,
+                        colors.accentText.copy(alpha = 0.7f),
+                        25.dp,
+                        contentDescription = stringResource(R.string.settings_title),
+                        mirrorInRtl = true,
+                    )
+                }
+            }
+
+            Text(
+                stringResource(R.string.plan_title),
+                style = BetterRailTheme.skin.heading(32f),
+                color = colors.text,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+
+            FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp))
+            SwappingCard(swap, upper = true, station = swap.stationFor(upper = true, state.origin, state.destination), language, onClick = {
+                onSelectStation(swap.typeFor(upper = true))
+            })
+
+            // The RN wrapper is 65dp tall with top -30 and marginBottom -60: it takes 5dp and overlaps the card above
+            val bigScreen = screenHeightDp() > 730
+            Box(Modifier.fillMaxWidth().height(5.dp).zIndex(10f)) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = if (bigScreen) 10.dp else 5.dp)
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .offset(y = if (bigScreen) (-30).dp else (-25).dp)
+                        .size(65.dp),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    ChangeDirectionButton(
+                        onClick = if (canSwap) onSwap else null,
+                        contentDescription = stringResource(R.string.plan_switchStations),
+                    )
+                }
+            }
+
+            FieldLabel(stringResource(R.string.plan_destination), Modifier.padding(bottom = 4.dp))
+            SwappingCard(swap, upper = false, station = swap.stationFor(upper = false, state.origin, state.destination), language, onClick = {
+                onSelectStation(swap.typeFor(upper = false))
+            })
+
+            FieldLabel(
+                stringResource(if (state.dateType == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt),
+                Modifier.padding(bottom = 4.dp),
+            )
+            DummyInput(
+                value = dateText,
+                isPlaceholder = false,
+                onClick = { showDatePicker = true },
+                modifier = Modifier.padding(bottom = 24.dp),
+            ) {
+                if (!isNow) {
+                    IconButton(onClick = {
+                        haptics.perform(HapticFeedbackType.ContextClick)
+                        viewModel.resetDate()
+                    }, modifier = Modifier.size(24.dp)) {
+                        TintedIcon(R.drawable.ic_reset_time_android, colors.text, 22.dp, contentDescription = stringResource(R.string.plan_resetTime))
+                    }
+                }
+            }
+
+            val sameStation = state.origin != null && state.origin?.id == state.destination?.id
+            PrimaryButton(
+                title = stringResource(R.string.plan_find),
+                enabled = state.origin != null && state.destination != null && !sameStation,
+                onDisabledClick = { if (sameStation) showSameStationAlert = true },
+                onClick = {
+                    val origin = state.origin ?: return@PrimaryButton
+                    val destination = state.destination ?: return@PrimaryButton
+                    onFindRoutes(origin.id, destination.id, viewModel.requestTime(), state.dateType)
+                },
+            )
+        }
+    }
+
+    if (showDatePicker) {
+        DateTimeDialog(
+            initial = state.date ?: IsraelTime.now(),
+            initialType = state.dateType,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { value, type ->
+                showDatePicker = false
+                viewModel.setDate(value, type)
+            },
+        )
+    }
+    if (showSameStationAlert) {
+        AlertDialog(
+            onDismissRequest = { showSameStationAlert = false },
+            text = { Text(stringResource(R.string.routes_sameStationsMessage)) },
+            confirmButton = { TextButton(onClick = { showSameStationAlert = false }) { Text(stringResource(R.string.common_ok)) } },
+        )
+    }
+}
+
+/**
+ * The planner's two cards trading places: each card keeps its station and glides by transform
+ * on a spring (stiffness 210, damping 26), its scale following a sine arc, as `use-station-swap.ts`.
+ */
+class StationSwap internal constructor(private val progress: Animatable<Float, *>) {
+    private var flipped = false
+    private var shown: Pair<String?, String?>? = null
+    var upperY by mutableFloatStateOf(0f)
+    var lowerY by mutableFloatStateOf(0f)
+    val value get() = progress.value
+
+    /** Flips which card shows the origin when the plan arrives reversed; same input, same answer. */
+    fun track(origin: String?, destination: String?): Boolean {
+        val plan = origin to destination
+        val last = shown
+        if (last != null && plan != last && origin != null && destination != null && plan == last.second to last.first) flipped = !flipped
+        shown = plan
+        return flipped
+    }
+
+    suspend fun animateTo(flipped: Boolean) {
+        progress.animateTo(if (flipped) 1f else 0f, spring(dampingRatio = 26f / (2f * kotlin.math.sqrt(210f)), stiffness = 210f))
+    }
+
+    fun typeFor(upper: Boolean) = if (upper != flipped) SelectionType.Origin else SelectionType.Destination
+
+    fun stationFor(upper: Boolean, origin: Station?, destination: Station?) =
+        if (typeFor(upper) == SelectionType.Origin) origin else destination
+}
+
+@Composable
+fun rememberStationSwap(): StationSwap = remember { StationSwap(Animatable(0f)) }
+
+@Composable
+private fun SwappingCard(
+    swap: StationSwap,
+    upper: Boolean,
+    station: Station?,
+    language: com.betterrail.data.stations.AppLanguage,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .padding(bottom = 16.dp)
+            .onGloballyPositioned {
+                if (upper) swap.upperY = it.positionInParent().y else swap.lowerY = it.positionInParent().y
+            }
+            .graphicsLayer {
+                val p = swap.value
+                val distance = swap.lowerY - swap.upperY
+                val arc = sin(PI * p.coerceIn(0f, 1f)).toFloat()
+                val midScale = if (upper) 0.94f else 1.02f
+                translationY = p * (if (upper) 1 else -1) * distance
+                scaleX = 1 + (midScale - 1) * arc
+                scaleY = scaleX
+            }
+            .zIndex(if (upper) 1f else 0f),
+    ) {
+        StationCard(name = station?.name(language), imageUri = station?.imageUri, onClick = onClick)
+    }
+}

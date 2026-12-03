@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.kotlin/
+*.iml
+
+# Fontef Tel Aviv fonts are licensed to the app only; copy them in locally (see README)
+app/licensed-fonts/
+
+# Binary copies of RN assets, restored by `bun apps/android/scripts/generate.ts`
+app/src/main/assets/stations/
+app/src/main/res/font/
+app/src/main/res/drawable-nodpi/
+app/src/main/res/mipmap-nodpi/

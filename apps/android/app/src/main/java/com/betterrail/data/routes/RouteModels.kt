@@ -1,0 +1,95 @@
+package com.betterrail.data.routes
+
+import com.betterrail.data.time.IsraelTime
+import java.time.LocalDateTime
+
+data class TrainPosition(
+    val delayMinutes: Int,
+    /** The last station the train reached, when there's a live position */
+    val currentLastStation: Int?,
+    /** 0 while the train stands at currentLastStation; otherwise the station it's heading to */
+    val nextStation: Int?,
+)
+
+data class StopStation(
+    val stationId: Int,
+    val arrivalTime: LocalDateTime,
+    val departureTime: LocalDateTime,
+    val platform: Int,
+    val platformChanged: Boolean,
+    val cancelled: Boolean,
+)
+
+/** A station on the train's whole run; the API sends a bare "HH:mm" time here. */
+data class RouteStation(
+    val stationId: Int,
+    val arrivalTime: String,
+    val platform: Int,
+    val platformChanged: Boolean,
+    val cancelled: Boolean,
+)
+
+data class Train(
+    val trainNumber: Int,
+    val originStationId: Int,
+    val destinationStationId: Int,
+    val departureTime: LocalDateTime,
+    val arrivalTime: LocalDateTime,
+    val originPlatform: Int,
+    val destinationPlatform: Int,
+    val stopStations: List<StopStation>,
+    val routeStations: List<RouteStation>,
+    /** The train's last stop, live when the realtime feed changed it */
+    val lastStopStationId: Int?,
+    val isLastStopChanged: Boolean,
+    val isCancelled: Boolean,
+    /** The train skips this leg's boarding / alighting station */
+    val originCancelled: Boolean,
+    val destinationCancelled: Boolean,
+    val originPlatformChanged: Boolean,
+    val destinationPlatformChanged: Boolean,
+    val delay: Int,
+    val position: TrainPosition?,
+    /** The first wagon's type code (DD, EMU, SIM), when the API knows it */
+    val carType: String?,
+)
+
+data class OvertakingRoute(
+    val departureTime: LocalDateTime,
+    val arrivalTime: LocalDateTime,
+    val trainNumbers: List<Int>,
+)
+
+data class RouteItem(
+    val departureTime: LocalDateTime,
+    val arrivalTime: LocalDateTime,
+    val trains: List<Train>,
+    val delay: Int,
+    val isCancelled: Boolean,
+    val isMuchLonger: Boolean = false,
+    val isMuchShorter: Boolean = false,
+    /** A later train that arrives sooner with no more changes: the rider is better off waiting for it */
+    val overtakenBy: OvertakingRoute? = null,
+    /** Change station the rider picked */
+    val viaStationId: String? = null,
+) {
+    val isExchange: Boolean get() = trains.size > 1
+    val durationMinutes: Long get() = IsraelTime.between(departureTime, arrivalTime).toMinutes()
+    val durationMillis: Long get() = IsraelTime.between(departureTime, arrivalTime).toMillis()
+    val trainNumbers: List<Int> get() = trains.map { it.trainNumber }
+
+    /** Train numbers repeat daily, so the departure time tells days apart. */
+    val id: String get() = "$departureTime-${trainNumbers.joinToString(",")}"
+}
+
+enum class ResultType { Normal, DifferentDate, DifferentHour }
+
+data class RouteSearchResult(
+    val routes: List<RouteItem>,
+    val requestedTime: LocalDateTime,
+    /** The timetable's service day can also include departures before 02:00 the following day. */
+    val resolvedTime: LocalDateTime,
+    val resultType: ResultType,
+)
+
+enum class DateType(val value: String) { Departure("departure"), Arrival("arrival") }

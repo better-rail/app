@@ -1,0 +1,139 @@
+package com.betterrail.data.prefs
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+
+// One DataStore file per domain. Shapes follow the RN stores' snapshots (`apps/mobile/src/models/*`).
+
+@Serializable
+data class AppSettings(
+    val seenUrgentMessagesIds: List<Int> = emptyList(),
+    val profileCode: Int = 0,
+    val totalTip: Double = 0.0,
+    val recordedTipTransactionIds: List<String> = emptyList(),
+    val showRouteCardHeader: Boolean = false,
+    val showHourIndex: Boolean = false,
+    val colorScheme: String = "automatic",
+    val accentTheme: String = "default",
+    val showThemeBackground: Boolean = false,
+    val hideSlowTrains: Boolean = false,
+    /** null = no limit, 0 = direct only, 1 = up to one change */
+    val maxChanges: Int? = null,
+    val trainSearchCount: Int = 0,
+    val seenTrainInfoPrompt: Boolean = false,
+    val arrivalAlarmSound: String = "default",
+) {
+    val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
+}
+
+@Serializable
+data class PlannedStation(val id: String)
+
+/** Origin and destination persist; the date and date type always start fresh, as in the RN app. */
+@Serializable
+data class RoutePlan(val origin: PlannedStation? = null, val destination: PlannedStation? = null)
+
+@Serializable
+data class RecentSearchEntry(val id: String, val updatedAt: Long)
+
+@Serializable
+data class RecentSearches(val entries: List<RecentSearchEntry> = emptyList())
+
+@Serializable
+data class FavoriteRoute(
+    val id: String,
+    val originId: String,
+    val destinationId: String,
+    val label: String? = null,
+)
+
+@Serializable
+data class Favorites(val routes: List<FavoriteRoute> = emptyList())
+
+/** The live ride store. Nested route/alarm shapes are kept as JSON until the live ride milestone ports them. */
+@Serializable
+data class RideData(
+    val id: String? = null,
+    val route: JsonElement? = null,
+    val activityAuthorizationInfo: JsonElement? = null,
+    val notificationPermissionState: JsonElement? = null,
+    val rideCount: Int = 0,
+    val canRunLiveActivities: Boolean = false,
+    val arrivalAlarm: JsonElement? = null,
+    val arrivalAlarmStops: List<Int>? = null,
+    val arrivalAlarmRangStops: List<Int> = emptyList(),
+    val pendingArrivalAlarmRemoval: String? = null,
+    val arrivalAlarmFullScreenPrompted: Boolean = false,
+)
+
+@Serializable
+data class UserData(val disableTelemetry: Boolean? = null)
+
+@Serializable
+data class Voucher(
+    val confirmationCode: String,
+    val trainNumber: Int,
+    /** yyyy-MM-dd, as Israel Rail keys the train */
+    val departureDate: String,
+    val departureTime: Long,
+    val arrivalTime: Long,
+    val fromStationId: Int,
+    val toStationId: Int,
+    val passengers: Int,
+    val phone: String,
+    val createdAt: Long,
+)
+
+@Serializable
+data class VouchersData(val vouchers: List<Voucher> = emptyList(), val phone: String = "")
+
+@Serializable
+data class RecurringRide(
+    val id: String,
+    val originId: Int,
+    val destinationId: Int,
+    val viaStationId: Int? = null,
+    /** "HH:mm", Israel time */
+    val departureTime: String,
+    /** 0 = Sunday … 6 = Saturday; empty for a one-time ride */
+    val days: List<Int> = emptyList(),
+    /** "YYYY-MM-DD": the one date a one-time ride runs on */
+    val date: String? = null,
+    val leadMinutes: Int,
+    val mode: String,
+    val enabled: Boolean,
+    val skipDates: List<String> = emptyList(),
+)
+
+@Serializable
+data class RecurringRidesData(val rides: List<RecurringRide> = emptyList())
+
+/** Loose AsyncStorage keys and the RN native module's SharedPreferences. */
+@Serializable
+data class AppFlags(
+    val appLanguage: String? = null,
+    val telemetryDisabled: Boolean? = null,
+    val lastInAppReview: String? = null,
+    val appInstallDate: String? = null,
+    val deviceLastSync: JsonElement? = null,
+    val posthogUserProperties: JsonElement? = null,
+    val posthogState: JsonElement? = null,
+    val nativeRideRoute: String? = null,
+    val nativeRideId: String? = null,
+    val nativeApiBaseUrl: String? = null,
+    val nativelyStoppedRideId: String? = null,
+    val nativeUserLocale: String? = null,
+)
+
+/** The anonymous device identity from expo-secure-store, stored encrypted with this app's keystore key. */
+@Serializable
+data class DeviceIdentity(val deviceId: String, val secret: String)
+
+/** Which legacy stores were imported; a store is retried on the next launch until it's in `completedStores`. */
+@Serializable
+data class MigrationState(
+    val version: Int = 0,
+    val migratedAt: Long = 0,
+    val completedStores: Set<String> = emptySet(),
+    val report: Map<String, String> = emptyMap(),
+)

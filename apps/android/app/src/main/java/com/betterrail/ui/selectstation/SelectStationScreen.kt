@@ -1,0 +1,561 @@
+package com.betterrail.ui.selectstation
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.border
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import com.betterrail.ui.rememberHaptics
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.betterrail.R
+import com.betterrail.data.prefs.FavoriteRoute
+import com.betterrail.data.stations.AppLanguage
+import com.betterrail.ui.components.LocalSnackbarHostState
+import com.betterrail.ui.components.PressPosition
+import com.betterrail.ui.components.StationCard
+import com.betterrail.ui.components.TintedIcon
+import com.betterrail.ui.components.menuOffset
+import com.betterrail.ui.components.pressScale
+import com.betterrail.ui.components.trackPress
+import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.navigation.RouteDetailsKey
+import com.betterrail.ui.navigation.SelectStationKey
+import com.betterrail.ui.navigation.SelectionType
+import com.betterrail.ui.theme.BetterRailTheme
+import kotlinx.coroutines.launch
+
+@Composable
+fun SelectStationScreen(
+    key: SelectStationKey,
+    onClose: () -> Unit,
+    onRouteReplaced: (RouteDetailsKey) -> Unit,
+    viewModel: SelectStationViewModel = hiltViewModel<SelectStationViewModel, SelectStationViewModel.Factory>(
+        key = key.toString(),
+        creationCallback = { it.create(key) },
+    ),
+) {
+    val colors = BetterRailTheme.colors
+    val language = currentLanguage()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val results by viewModel.results.collectAsStateWithLifecycle()
+    val recents by viewModel.recents.collectAsStateWithLifecycle()
+    val recentCount by viewModel.recentCount.collectAsStateWithLifecycle()
+    val loadedFavorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val favorites = loadedFavorites.orEmpty()
+    val replacing by viewModel.replacing.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val snackbar = LocalSnackbarHostState.current
+    val context = LocalContext.current
+    val via = key.selection == SelectionType.Via
+    val listState = rememberLazyListState()
+    var showTrainStartInfo by remember { mutableStateOf(false) }
+
+    // Back to the top whenever the search results change
+    LaunchedEffect(query) { listState.scrollToItem(0) }
+
+    val pickStation: (String) -> Unit = { id ->
+        scope.launch {
+            if (via) {
+                if (id == key.currentStationId) {
+                    onClose(); return@launch
+                }
+                if (replacing != null) return@launch
+                val replacement = viewModel.routeVia(id)
+                if (replacement != null) onRouteReplaced(replacement)
+                else snackbar.showSnackbar(context.getString(R.string.routeDetails_noRouteViaStation))
+            } else {
+                viewModel.station(id)?.let { viewModel.pick(it) }
+                onClose()
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(colors.secondaryBackground)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.background)
+                .statusBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!via) {
+                // RN keeps the keyboard closed for riders with favorites to pick from
+                SearchField(query, { viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, modifier = Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            TextButton(onClick = onClose) {
+                Text(stringResource(R.string.common_cancel), style = BetterRailTheme.skin.button(16f, FontWeight.Normal), color = colors.link)
+            }
+            if (via && key.trainStartId != null && key.trainStartId in key.stationIds) {
+                IconButton(onClick = { showTrainStartInfo = true }) {
+                    TintedIcon(R.drawable.ic_info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(if (colors.isDark) Color(0xFF3A3A3C) else Color(0xFFD3D3D3)))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(top = 12.dp),
+        ) {
+            // An unmatched search falls back to recents and favorites, as RN's empty list does
+            if (!via && (query.isEmpty() || results.isEmpty())) {
+                item(key = "recents") {
+                    RecentSearches(recents.map { it.station }, language, onPick = pickStation, onHide = viewModel::removeRecent)
+                }
+                if (recentCount > 1) {
+                    item(key = "favorites") {
+                        FavoriteRoutes(
+                            favorites = favorites,
+                            language = language,
+                            stationName = { viewModel.station(it)?.name(language).orEmpty() },
+                            imageUri = { viewModel.station(it)?.imageUri },
+                            onPick = { route -> scope.launch { viewModel.pickFavorite(route); onClose() } },
+                            onRename = viewModel::renameFavorite,
+                            onDelete = viewModel::deleteFavorite,
+                            onReorder = viewModel::reorderFavorites,
+                        )
+                    }
+                }
+            } else {
+                items(results, key = { it.id }) { station ->
+                    val badges = buildList {
+                        if (via && station.id == key.trainStartId) add("★ " + stringResource(R.string.routeDetails_trainStartsHere))
+                        if (via && station.id in key.samePlatformIds) add("✓ " + stringResource(R.string.routeDetails_samePlatform))
+                        else if (via && station.id in key.acrossPlatformIds) add("✓ " + stringResource(R.string.routeDetails_acrossPlatform))
+                    }
+                    StationCard(
+                        name = station.name(language),
+                        imageUri = station.imageUri,
+                        onClick = { pickStation(station.id) },
+                        loading = replacing == station.id,
+                        badges = badges,
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp)
+                            .then(
+                                if (via && station.id == key.currentStationId) {
+                                    Modifier.border(3.dp, colors.link, RoundedCornerShape(6.dp))
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    )
+                }
+            }
+            item(key = "footer") { Spacer(Modifier.navigationBarsPadding()) }
+        }
+    }
+
+    if (showTrainStartInfo) {
+        AlertDialog(
+            onDismissRequest = { showTrainStartInfo = false },
+            title = { Text(stringResource(R.string.routeDetails_trainStartsHereInfoTitle)) },
+            text = { Text(stringResource(R.string.routeDetails_trainStartsHereInfo)) },
+            confirmButton = { TextButton(onClick = { showTrainStartInfo = false }) { Text(stringResource(R.string.common_ok)) } },
+        )
+    }
+}
+
+@Composable
+private fun SearchField(value: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, modifier: Modifier) {
+    val colors = BetterRailTheme.colors
+    val focus = remember { FocusRequester() }
+    // Decided once, when the favorites count is known
+    var focusDecided by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus == null || focusDecided) return@LaunchedEffect
+        focusDecided = true
+        if (autoFocus) focus.requestFocus()
+    }
+    Row(
+        modifier.background(colors.dimmer, RoundedCornerShape(8.dp)).padding(start = 12.dp, end = 8.dp).height(44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintedIcon(R.drawable.ic_search, colors.dim, 18.dp, Modifier.padding(end = 4.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(stringResource(R.string.selectStation_placeholder), color = colors.dim, style = BetterRailTheme.skin.label(16f))
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = BetterRailTheme.skin.label(16f).copy(color = colors.text),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
+                TintedIcon(R.drawable.ic_dismiss, colors.dim.copy(alpha = 0.7f), 20.dp, contentDescription = stringResource(R.string.common_dismiss))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, trailing: @Composable () -> Unit = {}) {
+    val colors = BetterRailTheme.colors
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = BetterRailTheme.skin.subheading(16f, FontWeight.Medium), color = colors.text.copy(alpha = 0.8f))
+            trailing()
+        }
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (colors.isDark) Color(0xFF3A3A3C) else Color(0xFFD3D3D3)))
+    }
+}
+
+/** The six latest picks, most recent first, as photo tiles (recent-searches-box.tsx). */
+@Composable
+private fun RecentSearches(
+    stations: List<com.betterrail.data.stations.Station>,
+    language: AppLanguage,
+    onPick: (String) -> Unit,
+    onHide: (String) -> Unit,
+) {
+    val colors = BetterRailTheme.colors
+    Column {
+        SectionHeader(stringResource(R.string.selectStation_recentSearches))
+        if (stations.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                TintedIcon(R.drawable.ic_search, colors.dim.copy(alpha = 0.8f), 57.5.dp, Modifier.padding(bottom = 8.dp))
+                Text(
+                    stringResource(R.string.selectStation_instructions),
+                    color = colors.dim,
+                    style = BetterRailTheme.skin.label(16f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(220.dp),
+                )
+            }
+            return
+        }
+        LazyRow(
+            contentPadding = PaddingValues(start = 12.dp, end = 16.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(stations, key = { it.id }) { station ->
+                var menu by remember { mutableStateOf(false) }
+                val press = remember { PressPosition() }
+                Column(
+                    Modifier.animateItem().trackPress(press).pressScale({ onPick(station.id) }, { menu = true }, activeScale = 0.96f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(175.dp, 125.dp).clip(RoundedCornerShape(6.dp)).background(colors.inputPlaceholderBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (station.imageUri != null) {
+                            AsyncImage(station.imageUri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            TintedIcon(R.drawable.ic_railway_station, colors.dim, 48.dp)
+                        }
+                    }
+                    Text(station.name(language), style = BetterRailTheme.skin.subheading(16f, FontWeight.Normal), color = colors.text, modifier = Modifier.padding(top = 4.dp))
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.selectStation_hide), color = colors.destroy) },
+                            onClick = { menu = false; onHide(station.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Saved routes with rename, delete and drag-to-reorder (favorite-routes.tsx). */
+@Composable
+private fun FavoriteRoutes(
+    favorites: List<FavoriteRoute>,
+    language: AppLanguage,
+    stationName: (String) -> String,
+    imageUri: (String) -> String?,
+    onPick: (FavoriteRoute) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onReorder: (List<String>) -> Unit,
+) {
+    val colors = BetterRailTheme.colors
+    val haptics = rememberHaptics()
+    var editing by remember { mutableStateOf(false) }
+    val canReorder = favorites.size > 1
+    // One list for the whole session, so a second drag moves the rows the first one left
+    val order = remember { mutableStateListOf<FavoriteRoute>() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    val latestFavorites by rememberUpdatedState(favorites)
+    LaunchedEffect(favorites) {
+        if (dragging == null) {
+            order.clear()
+            order.addAll(favorites)
+        }
+    }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableIntStateOf(0) }
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
+
+    Column(Modifier.padding(top = 18.dp)) {
+        SectionHeader(stringResource(R.string.favorites_title)) {
+            if (editing && canReorder) {
+                TextButton(onClick = { editing = false }) {
+                    Text(stringResource(R.string.common_done), style = BetterRailTheme.skin.button(16f, FontWeight.SemiBold), color = colors.link)
+                }
+            }
+        }
+        if (favorites.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                TintedIcon(R.drawable.ic_star_fill, colors.dim.copy(alpha = 0.75f), 58.dp, Modifier.padding(bottom = 8.dp), height = 55.dp)
+                Text(stringResource(R.string.favorites_empty), color = colors.dim)
+                Text(stringResource(R.string.favorites_emptyDescription), color = colors.dim, style = BetterRailTheme.skin.label(14f), textAlign = TextAlign.Center)
+            }
+            return
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            order.forEachIndexed { index, route ->
+                key(route.id) {
+                    val isDragged = dragging == route.id
+                    FavoriteRouteBox(
+                        route = route,
+                        originName = stationName(route.originId),
+                        destinationName = stationName(route.destinationId),
+                        imageUri = imageUri(route.originId),
+                        editing = editing && canReorder,
+                        canReorder = canReorder,
+                        onClick = { onPick(route) },
+                        onStartReorder = { editing = true },
+                        onRename = { onRename(route.id, it) },
+                        onDelete = { onDelete(route.id) },
+                        handleModifier = Modifier.pointerInput(route.id) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    dragging = route.id
+                                    dragOffset = 0f
+                                    haptics.perform(HapticFeedbackType.GestureThresholdActivate)
+                                },
+                                onVerticalDrag = { change, dy ->
+                                    change.consume()
+                                    dragOffset += dy
+                                    val i = order.indexOfFirst { it.id == route.id }
+                                    val step = rowHeight + gap
+                                    if (dragOffset > step / 2 && i < order.lastIndex) {
+                                        order.add(i + 1, order.removeAt(i)); dragOffset -= step
+                                        haptics.perform(HapticFeedbackType.SegmentTick)
+                                    } else if (dragOffset < -step / 2 && i > 0) {
+                                        order.add(i - 1, order.removeAt(i)); dragOffset += step
+                                        haptics.perform(HapticFeedbackType.SegmentTick)
+                                    }
+                                },
+                                onDragEnd = {
+                                    dragging = null
+                                    dragOffset = 0f
+                                    if (order.map { it.id } != latestFavorites.map { it.id }) onReorder(order.map { it.id })
+                                },
+                                onDragCancel = { dragging = null; dragOffset = 0f },
+                            )
+                        },
+                        modifier = Modifier
+                            .onSizeChanged { rowHeight = it.height }
+                            .zIndex(if (isDragged) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragged) dragOffset else 0f
+                                val s = if (isDragged) 1.03f else 1f
+                                scaleX = s; scaleY = s
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteRouteBox(
+    route: FavoriteRoute,
+    originName: String,
+    destinationName: String,
+    imageUri: String?,
+    editing: Boolean,
+    canReorder: Boolean,
+    onClick: () -> Unit,
+    onStartReorder: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    handleModifier: Modifier,
+    modifier: Modifier = Modifier,
+) {
+    val colors = BetterRailTheme.colors
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val press = remember { PressPosition() }
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .trackPress(press)
+            .pressScale(if (editing) null else onClick, if (editing) null else ({ menu = true }), activeScale = 0.96f)
+            .clip(shape),
+    ) {
+        AsyncImage(
+            imageUri,
+            null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(6.dp) else Modifier),
+        )
+        Box(Modifier.matchParentSize().background(Color(0xFF111111).copy(alpha = 0.6f)))
+        Column(Modifier.padding(12.dp)) {
+            route.label?.let {
+                Text(it, style = BetterRailTheme.skin.subheading(20f, FontWeight.Bold), color = colors.whiteText, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            // The line joins the two circles behind the rows, which sit 12dp apart
+            Column(
+                Modifier.drawBehind {
+                    val x = if (rtl) size.width - 7.dp.toPx() else 7.dp.toPx()
+                    val rowCenter = (size.height - 12.dp.toPx()) / 4
+                    drawLine(Color(0xFFD3D3D3), Offset(x, rowCenter), Offset(x, size.height - rowCenter), 2.5.dp.toPx())
+                },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StationLine(originName, origin = true)
+                StationLine(destinationName, origin = false)
+            }
+        }
+        if (editing) {
+            Column(
+                handleModifier.align(Alignment.CenterEnd).width(56.dp).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                repeat(3) { Box(Modifier.size(20.dp, 2.5.dp).background(colors.whiteText.copy(alpha = 0.85f), RoundedCornerShape(2.dp))) }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (route.label != null) R.string.favorites_changeLabel else R.string.favorites_addLabel)) },
+                onClick = { menu = false; renaming = true },
+            )
+            if (canReorder) DropdownMenuItem(text = { Text(stringResource(R.string.favorites_reorder)) }, onClick = { menu = false; onStartReorder() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.favorites_delete), color = colors.destroy) }, onClick = { menu = false; confirmDelete = true })
+        }
+    }
+    if (renaming) {
+        var text by remember { mutableStateOf(route.label.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(R.string.favorites_renamePromptTitle)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.favorites_renamePromptPlaceholder)) },
+                )
+            },
+            confirmButton = { TextButton(onClick = { onRename(text); renaming = false }) { Text(stringResource(R.string.common_save)) } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.favorites_delete)) },
+            text = { Text(stringResource(R.string.common_areYouSure)) },
+            confirmButton = { TextButton(onClick = { onDelete(); confirmDelete = false }) { Text(stringResource(R.string.common_delete), color = colors.destroy) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun StationLine(name: String, origin: Boolean) {
+    val colors = BetterRailTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(14.dp)
+                .background(if (origin) colors.secondary else Color.White, CircleShape)
+                .border(2.dp, if (origin) Color.White else Color(0xFFD3D3D3), CircleShape),
+        )
+        Text(
+            name,
+            style = BetterRailTheme.skin.subheading(16.5f, FontWeight.Medium).copy(
+                shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 12f),
+            ),
+            color = colors.whiteText,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+

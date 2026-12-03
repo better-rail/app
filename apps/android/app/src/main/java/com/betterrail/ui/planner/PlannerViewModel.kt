@@ -1,0 +1,124 @@
+package com.betterrail.ui.planner
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.betterrail.data.prefs.UserDataRepository
+import com.betterrail.data.routes.DateType
+import com.betterrail.data.stations.Station
+import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.time.IsraelTime
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.betterrail.data.routes.RouteRepository
+import java.time.Duration
+import java.time.LocalDateTime
+import javax.inject.Inject
+
+data class PlannerState(
+    val origin: Station? = null,
+    val destination: Station? = null,
+    /** A time the rider picked, or null for "now", resolved when they tap Find */
+    val date: LocalDateTime? = null,
+    val dateType: DateType = DateType.Departure,
+    val loaded: Boolean = false,
+)
+
+@HiltViewModel
+class PlannerViewModel @Inject constructor(
+    private val userData: UserDataRepository,
+    private val stations: StationsRepository,
+    private val routes: RouteRepository,
+) : ViewModel() {
+
+    private val date = MutableStateFlow<LocalDateTime?>(null)
+    // "Now" as the prefetch keyed it; Find reuses it while it's recent, so the list finds the prefetched search
+    private val nowAnchor = MutableStateFlow(IsraelTime.now())
+    private var prefetch: Job? = null
+    private val dateType = MutableStateFlow(DateType.Departure)
+    private var backgroundedAt: Long? = null
+
+    val state: StateFlow<PlannerState> = combine(userData.routePlan, date, dateType) { plan, date, type ->
+        PlannerState(stations[plan.origin?.id], stations[plan.destination?.id], date, type, loaded = true)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlannerState())
+
+    fun switchDirection() = viewModelScope.launch { userData.switchDirection() }
+
+    /** A past time is taken as "now", as the RN picker's minimum date */
+    fun setDate(value: LocalDateTime, type: DateType) {
+        date.value = value.takeIf { it.isAfter(IsraelTime.now()) }
+        dateType.value = type
+    }
+
+    fun resetDate() {
+        date.value = null
+    }
+
+    /**
+     * The search time for Find: the picked time, or for "now" the time the prefetch searched with, so the list
+     * opens on that cached search. The prefetch timer keeps it recent; only a stale anchor moves here.
+     */
+    fun requestTime(): LocalDateTime {
+        date.value?.let { return it }
+        val now = IsraelTime.now()
+        if (Duration.between(nowAnchor.value, now) >= MAX_ANCHOR_AGE) nowAnchor.value = now
+        return nowAnchor.value
+    }
+
+    private fun refreshNow(now: LocalDateTime) {
+        if (Duration.between(nowAnchor.value, now) >= NOW_TOLERANCE) nowAnchor.value = now
+    }
+
+    /**
+     * While the planner is resumed with both stations set, runs the route list's search ahead of time under the
+     * same key, re-keyed when the stations or date change. No retry and silent on failure, as the RN prefetch.
+     */
+    fun startPrefetch() {
+        prefetch?.cancel()
+        prefetch = viewModelScope.launch {
+            // Keeps "now" current while the planner stays open
+            launch {
+                while (true) {
+                    refreshNow(IsraelTime.now())
+                    delay(30_000)
+                }
+            }
+            combine(userData.routePlan, date, nowAnchor) { plan, picked, now -> Triple(plan.origin?.id, plan.destination?.id, picked ?: now) }
+                .distinctUntilChanged()
+                .collectLatest { (origin, destination, time) ->
+                    if (origin == null || destination == null || origin == destination) return@collectLatest
+                    routes.prefetchSearch(origin, destination, time)
+                }
+        }
+    }
+
+    private companion object {
+        val NOW_TOLERANCE: Duration = Duration.ofMinutes(2)
+        // Beyond what the 30 s timer allows while the planner is open
+        val MAX_ANCHOR_AGE: Duration = Duration.ofMinutes(5)
+    }
+
+    fun stopPrefetch() {
+        prefetch?.cancel()
+        prefetch = null
+    }
+
+    fun onBackground() {
+        backgroundedAt = System.currentTimeMillis()
+    }
+
+    /** A date picked long ago is stale: after an hour in the background the planner returns to "now". */
+    fun onForeground() {
+        val since = backgroundedAt ?: return
+        if (Duration.ofMillis(System.currentTimeMillis() - since).toHours() >= 1) date.value = null
+        backgroundedAt = null
+    }
+}

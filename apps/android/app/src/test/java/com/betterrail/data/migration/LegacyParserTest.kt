@@ -1,0 +1,137 @@
+package com.betterrail.data.migration
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+
+// Synthetic fixtures shaped like the RN app's AsyncStorage `root` blob and loose keys
+class LegacyParserTest {
+    private val now = LocalDateTime.of(2026, 12, 3, 12, 0)
+    private val nowMillis = 1_796_300_000_000L
+
+    private fun parse(root: String?, plain: Map<String, String?> = emptyMap(), native: Map<String, String?> = emptyMap()) =
+        LegacyParser.parse(root, plain, native, nowMillis, now)
+
+    @Test
+    fun readsEveryStore() {
+        val root = """
+        {
+          "routePlan": {"origin": {"id": "3700", "name": "x"}, "destination": {"id": 4600}},
+          "recentSearches": {"entries": [{"id": "3700", "updatedAt": 10}, {"id": "680", "updatedAt": 20.0}, {"updatedAt": 5}]},
+          "favoriteRoutes": {"routes": [{"id": "37004600", "originId": "3700", "destinationId": "4600", "label": "Work"}, {"id": "x", "originId": "1"}]},
+          "settings": {"showHourIndex": true, "accentTheme": "haifa", "colorScheme": "dark", "maxChanges": 1, "someFutureKey": [1, 2]},
+          "ride": {"id": "ride-1", "route": {"trains": []}, "rideCount": 3, "loading": true},
+          "user": {"disableTelemetry": true},
+          "trainRoutes": {}
+        }
+        """
+        val s = parse(root)
+        assertEquals("3700", s.routePlan?.origin?.id)
+        assertEquals("4600", s.routePlan?.destination?.id)
+        assertEquals(listOf("3700", "680"), s.recentSearches?.entries?.map { it.id })
+        assertEquals(20L, s.recentSearches?.entries?.last()?.updatedAt)
+        assertEquals(1, s.favorites?.routes?.size)
+        assertEquals("Work", s.favorites?.routes?.single()?.label)
+        assertEquals(true, s.settings?.showHourIndex)
+        assertEquals("haifa", s.settings?.accentTheme)
+        assertEquals("dark", s.settings?.colorScheme)
+        assertEquals(1, s.settings?.maxChanges)
+        assertEquals("ride-1", s.ride?.id)
+        assertEquals(3, s.ride?.rideCount)
+        assertEquals(true, s.user?.disableTelemetry)
+        assertTrue(s.failures.isEmpty())
+    }
+
+    @Test
+    fun appliesTheSettingsHydrateRules() {
+        val legacy = parse("""{"settings": {"hideCollectorTrains": true, "trainSearchCount": 7, "profileCode": 1, "colorScheme": "sepia", "accentTheme": "materialYou", "arrivalAlarmSound": "bell", "maxChanges": 4}}""").settings!!
+        assertEquals(true, legacy.hideSlowTrains)
+        assertEquals(2, legacy.trainSearchCount)
+        assertEquals(0, legacy.profileCode)
+        assertEquals("automatic", legacy.colorScheme)
+        assertEquals("default", legacy.accentTheme)
+        assertEquals("default", legacy.arrivalAlarmSound)
+        assertNull(legacy.maxChanges)
+
+        val current = parse("""{"settings": {"hideCollectorTrains": true, "hideSlowTrains": false, "trainSearchCount": 1.5, "profileCode": 19}}""").settings!!
+        assertEquals(false, current.hideSlowTrains)
+        assertEquals(0, current.trainSearchCount)
+        assertEquals(19, current.profileCode)
+    }
+
+    @Test
+    fun themesTheNativeAppDoesNotShipFallBackToTheClassicLook() {
+        for (id in listOf("neon", "pixel", "newspaper", "retro", "beerSheva", "materialYou", "")) {
+            assertEquals(id, "default", parse("""{"settings": {"accentTheme": "$id"}}""").settings?.accentTheme)
+        }
+        for (id in listOf("default", "telAviv", "jerusalem", "haifa")) {
+            assertEquals(id, parse("""{"settings": {"accentTheme": "$id"}}""").settings?.accentTheme)
+        }
+        // The same rule applies at runtime to a stored id
+        assertEquals("default", com.betterrail.ui.theme.AccentThemes.resolve("neon"))
+        assertEquals("default", com.betterrail.ui.theme.AccentThemes.resolve(null))
+    }
+
+    @Test
+    fun aBrokenStoreDoesNotBlockTheOthers() {
+        val s = parse("""{"settings": {"showHourIndex": "yes"}, "favoriteRoutes": "oops", "vouchers": {"vouchers": 5}, "recentSearches": {"entries": [{"id": "3700", "updatedAt": 1}]}}""")
+        assertEquals(false, s.settings?.showHourIndex)
+        assertNull(s.favorites)
+        assertEquals(0, s.vouchers?.vouchers?.size)
+        assertEquals(1, s.recentSearches?.entries?.size)
+    }
+
+    @Test
+    fun unreadableRootStillReadsLooseKeys() {
+        val s = parse("{not json", plain = mapOf("appLanguage" to "\"he\"", "telemetry_disabled" to "true"))
+        assertNull(s.settings)
+        assertEquals("he", s.flags.appLanguage)
+        assertEquals(true, s.flags.telemetryDisabled)
+        assertNull(parse(null, plain = mapOf("appLanguage" to "\"fr\"")).flags.appLanguage)
+    }
+
+    @Test
+    fun keepsNativePreferencesAsTheyAre() {
+        val s = parse(null, native = mapOf("userLocale" to "ar", "rideId" to "abc"))
+        assertEquals("ar", s.flags.nativeUserLocale)
+        assertEquals("abc", s.flags.nativeRideId)
+    }
+
+    @Test
+    fun dropsVouchersADayAfterArrival() {
+        fun voucher(code: String, arrival: Long) =
+            """{"confirmationCode": "$code", "trainNumber": 1, "departureDate": "2026-12-01", "departureTime": ${arrival - 1000}, "arrivalTime": $arrival, "fromStationId": 680, "toStationId": 3700, "passengers": 1, "phone": "", "createdAt": 1}"""
+        val day = 24 * 60 * 60 * 1000L
+        val s = parse("""{"vouchers": {"vouchers": [${voucher("old", nowMillis - day - 1)}, ${voucher("recent", nowMillis - day + 60_000)}, {"broken": true}], "phone": "050"}}""")
+        assertEquals(listOf("recent"), s.vouchers?.vouchers?.map { it.confirmationCode })
+        assertEquals("050", s.vouchers?.phone)
+    }
+
+    @Test
+    fun dropsOneTimeRidesWhoseTrainLeft() {
+        fun ride(id: String, date: String?, time: String) =
+            """{"id": "$id", "originId": 680, "destinationId": 3700, "departureTime": "$time", "days": [0], ${date?.let { "\"date\": \"$it\"," } ?: ""} "leadMinutes": 10, "mode": "notify", "enabled": true, "skipDates": []}"""
+        val s = parse("""{"recurringRides": {"rides": [${ride("weekly", null, "07:00")}, ${ride("past", "2026-12-03", "11:59")}, ${ride("later", "2026-12-03", "12:01")}]}}""")
+        assertEquals(listOf("weekly", "later"), s.recurringRides?.rides?.map { it.id })
+    }
+
+    @Test
+    fun opensExpoSecureStoreItems() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+        val encoder = Base64.getEncoder()
+        val ct = encoder.encodeToString(cipher.doFinal("""{"deviceId":"x"}""".toByteArray()))
+        val iv = encoder.encodeToString(cipher.iv)
+        val item = SecureStoreReader.parseItem("""{"ct": "$ct", "iv": "$iv", "tlen": 128, "scheme": "aes", "requireAuthentication": false}""")
+        assertNotNull(item)
+        assertEquals("""{"deviceId":"x"}""", SecureStoreReader.decrypt(item!!, key) { Base64.getDecoder().decode(it) })
+        assertNull(SecureStoreReader.parseItem("""{"ct": "a", "iv": "b", "tlen": 64}"""))
+        assertNull(SecureStoreReader.parseItem("""{"ct": "a", "iv": "b", "tlen": 128, "scheme": "hybrid"}"""))
+    }
+}

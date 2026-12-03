@@ -1,0 +1,65 @@
+package com.betterrail.ui
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
+import android.text.format.DateFormat
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.os.LocaleListCompat
+import com.betterrail.data.stations.AppLanguage
+
+/** The app language from the current configuration, which follows the per-app locale. */
+@Composable
+@ReadOnlyComposable
+fun currentLanguage(): AppLanguage = AppLanguage.fromLocale(LocalConfiguration.current.locales[0].language)
+
+/**
+ * AM/PM only for an English app on an English device set to a 12-hour clock (RN `resolveUse12HourClock`);
+ * route cards, the hour index and its bubble all use this one rule.
+ */
+@Composable
+@ReadOnlyComposable
+fun use12HourClock(): Boolean {
+    val deviceLanguage = android.content.res.Resources.getSystem().configuration.locales[0].language
+    return currentLanguage() == AppLanguage.English && deviceLanguage == "en" && !DateFormat.is24HourFormat(LocalContext.current)
+}
+
+object AppLocale {
+    /**
+     * Sets the per-app locale before any activity exists. AppCompatDelegate needs a live activity on Android 13+,
+     * so the platform LocaleManager is used there; older versions pick up AppCompat's stored request on first launch.
+     */
+    fun setFromApplication(context: Context, code: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val manager = context.getSystemService(LocaleManager::class.java)
+            if (manager.applicationLocales.isEmpty) manager.applicationLocales = LocaleList.forLanguageTags(code)
+        } else if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
+        }
+    }
+
+    /**
+     * The first launch sets the locale from the RN data moments before the activity starts, before the process
+     * configuration catches up; this hands that activity the requested locale.
+     */
+    fun withAppLocale(base: Context): Context {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return base
+        val wanted = base.getSystemService(LocaleManager::class.java)?.applicationLocales ?: return base
+        if (wanted.isEmpty) return base
+        val current = base.resources.configuration.locales[0]
+        if (AppLanguage.fromLocale(current.language) == AppLanguage.fromLocale(wanted[0].language)) return base
+        val config = Configuration(base.resources.configuration).apply { setLocales(wanted) }
+        return base.createConfigurationContext(config)
+    }
+
+    /** Applies the per-app locale; AppCompat recreates the activity, so no restart is needed. */
+    fun set(language: AppLanguage) {
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.code))
+    }
+}
