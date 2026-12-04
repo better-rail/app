@@ -50,6 +50,7 @@ object LiveRideNotifier {
     private const val ARRIVED_TIMEOUT_MS = 3 * 60 * 1000L
     private const val SEGMENT_RESOLUTION = 100
     private const val PLATFORM_ICON_PX = 96
+    private const val REQUEST_OPEN_RIDE = 42002
     @Volatile
     private var channelCreated = false
 
@@ -137,7 +138,7 @@ object LiveRideNotifier {
             .setContentText(body)
             .setAutoCancel(true)
             .setTimeoutAfter(timeoutMs)
-            .setContentIntent(ArrivalAlarmScheduler.openAppIntent(context))
+            .setContentIntent(openRideIntent(context))
             .build()
         notificationManager(context).notify(tag, 0, notification)
     }
@@ -189,7 +190,7 @@ object LiveRideNotifier {
             .setOngoing(true)
             .setOnlyAlertOnce(content.alertOnce)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(ArrivalAlarmScheduler.openAppIntent(context))
+            .setContentIntent(openRideIntent(context))
 
         if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
             builder.setRequestPromotedOngoing(true)
@@ -277,7 +278,7 @@ object LiveRideNotifier {
             .setOnlyAlertOnce(content.alertOnce)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setShowWhen(false)
-            .setContentIntent(ArrivalAlarmScheduler.openAppIntent(context))
+            .setContentIntent(openRideIntent(context))
 
         if (timeoutMs != null && timeoutMs > 0) {
             builder.setTimeoutAfter(timeoutMs)
@@ -289,6 +290,16 @@ object LiveRideNotifier {
 
         return builder.build()
     }
+
+    /** The ride's notifications open the ride itself (the app's `betterrail://liveactivity` link), not just the app. */
+    private fun openRideIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_OPEN_RIDE,
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("betterrail://liveactivity"))
+            .setClass(context, com.betterrail.MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun stopIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context,

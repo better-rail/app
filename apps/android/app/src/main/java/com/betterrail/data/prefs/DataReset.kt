@@ -20,6 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.betterrail.data.device.DeviceSync
+import com.betterrail.data.links.HomeShortcuts
+import com.betterrail.widget.WidgetRepository
+import com.betterrail.widget.WidgetUpdates
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,6 +65,7 @@ class DataReset @Inject constructor(
     private val routes: RouteRepository,
     private val vouchers: VoucherBackend,
     private val deviceSync: DeviceSync,
+    private val widgets: WidgetRepository,
     val markers: ResetMarkers,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -104,6 +108,14 @@ class DataReset @Inject constructor(
         stores.recurringRides.updateData { RecurringRidesData() }
         // Only the telemetry choice and the language stay; the RN app's PostHog id and person properties go
         stores.appFlags.updateData { AppFlags(appLanguage = it.appLanguage, telemetryDisabled = it.telemetryDisabled) }
+
+        // Placed widgets stay on the home screen (the app can't remove them) and ask for a route again;
+        // the favorites' shortcuts go with the favorites
+        widgets.clearAll()
+        // Nothing to refresh until a widget gets a route again (saving one schedules the work)
+        WidgetUpdates.cancelAll(context)
+        WidgetUpdates.redraw(context)
+        HomeShortcuts.clear(context)
 
         routes.forget()
         vouchers.signOut()

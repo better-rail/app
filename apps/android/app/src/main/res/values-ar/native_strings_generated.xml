@@ -3,4 +3,62 @@
 <resources>
     <string name="arrival_alarm_channel_name">منبّه الوصول</string>
     <string name="arrival_alarm_channel_description">يرنّ قبل محطتك أثناء الرحلة المباشرة</string>
+    <string name="widget_configure_title">إعدادات الأداة</string>
+    <string name="widget_configure_description">اختر مسارك لعرض جدول مواعيد القطارات على شاشتك الرئيسية</string>
+    <string name="widget_from_label">من محطة</string>
+    <string name="widget_to_label">إلى محطة</string>
+    <string name="widget_label_hint">اسم مخصص (اختياري)</string>
+    <string name="widget_cancel">إلغاء</string>
+    <string name="widget_add">إضافة أداة</string>
+    <string name="widget_edit">تعديل الأداة</string>
+    <string name="widget_2x2_description">موعد القطار القادم</string>
+    <string name="widget_4x2_description">جدول القطارات</string>
+    <string name="widget_4x3_description">جدول القطارات الكامل</string>
+    <string name="widget_select_station">اختيار المحطة</string>
+    <string name="widget_search_origin_hint">البحث عن محطة البداية...</string>
+    <string name="widget_search_destination_hint">البحث عن محطة الوصول...</string>
+    <string name="widget_advanced_label">متقدم</string>
+    <string name="widget_allow_route_reversal">الضغط على اسم المحطة لتبديل الاتجاه</string>
+    <string name="widget_max_changes_label">تبديل القطارات</string>
+    <string-array name="widget_max_changes_options">
+        <item>بدون قيود</item>
+        <item>قطارات مباشرة فقط</item>
+        <item>تبديل واحد كحد أقصى</item>
+    </string-array>
+    <string name="widget_auto_reverse_route">عكس المسار تلقائيًا</string>
+    <string name="widget_auto_reverse_description">عكس المسار تلقائيًا حسب الوقت (صباحًا/مساءً)</string>
+    <string name="widget_tap_to_configure">اضغط للإعداد</string>
+    <string name="widget_select_your_route">اختر مسارك</string>
+    <string name="widget_loading">جارٍ التحميل...</string>
+    <string name="widget_next_train">القطار القادم</string>
+    <string name="widget_tomorrow">غدًا</string>
+    <string name="widget_platform_number">رصيف %s</string>
+    <string name="widget_platform_default">رصيف --</string>
+    <string name="widget_train_number">قطار رقم %s</string>
+    <string name="widget_train_default">قطار ---</string>
+    <string name="widget_no_trains">لا توجد قطارات</string>
+    <string name="widget_check_schedule">تحقق من جدول المواعيد</string>
+    <string name="widget_tap_to_retry">اضغط للمحاولة مرة أخرى</string>
+    <string name="widget_connection_error">خطأ في الاتصال</string>
+    <string name="widget_error">خطأ</string>
+    <string name="widget_time_placeholder">--:--</string>
+    <string name="widget_upcoming">القطارات القادمة</string>
+    <plurals name="widget_upcoming_in_days">
+        <item quantity="zero">اليوم</item>
+        <item quantity="one">خلال يوم واحد</item>
+        <item quantity="two">خلال يومين</item>
+        <item quantity="few">خلال %d أيام</item>
+        <item quantity="many">خلال %d يومًا</item>
+        <item quantity="other">خلال %d يوم</item>
+    </plurals>
+    <string name="widget_arrival">وصول</string>
+    <string name="widget_arrival_caps">وصول</string>
+    <string name="widget_platform_caps">رصيف</string>
+    <string name="widget_train_no_caps">قطار</string>
+    <string name="widget_depart_caps">مغادرة</string>
+    <string name="widget_arrive_caps">وصول</string>
+    <string name="widget_duration_caps">المدة</string>
+    <string name="widget_train_caps">قطار</string>
+    <string name="widget_duration_minutes">%d د</string>
+    <string name="widget_duration_hours_minutes">%1$d س و %2$d د</string>
 </resources>

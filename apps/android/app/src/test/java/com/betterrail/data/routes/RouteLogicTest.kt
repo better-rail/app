@@ -174,4 +174,17 @@ class RouteLogicTest {
         // An ordinary night is unaffected
         assertEquals(70, trip(departure.plusDays(1), 70, 1).durationMinutes)
     }
+
+    @Test
+    fun `a travel without trains or with an unreadable time is skipped, not the whole day`() {
+        val good = com.betterrail.data.api.ApiTravel(
+            "2026-12-03T08:00:00",
+            "2026-12-03T08:30:00",
+            listOf(com.betterrail.data.api.ApiTrain(trainNumber = 1, orignStation = 3700, destinationStation = 2300, arrivalTime = "2026-12-03T08:30:00", departureTime = "2026-12-03T08:00:00")),
+        )
+        val empty = com.betterrail.data.api.ApiTravel("2026-12-03T09:00:00", "2026-12-03T09:30:00", emptyList())
+        val broken = good.copy(departureTime = "not a time")
+        val routes = RouteApi.mapTravels(listOf(empty, good, broken), LocalDate.of(2026, 12, 3)) { true }
+        assertEquals(listOf(1), routes.map { it.trainNumbers.single() })
+    }
 }

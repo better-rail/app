@@ -29,6 +29,7 @@ auth-api-phone = "18.3.1"
 play-review = "2.0.2"
 browser = "1.10.0"
 zxing = "3.5.4"
+glance = "1.2.0"
 compileSdk = "37"
 minSdk = "24"
 targetSdk = "36"
@@ -45,6 +46,7 @@ androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runt
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
+androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 androidx-hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "hilt-androidx" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
@@ -76,6 +78,7 @@ sentry-android = { module = "io.sentry:sentry-android", version.ref = "sentry" }
 play-services-auth-api-phone = { module = "com.google.android.gms:play-services-auth-api-phone", version.ref = "auth-api-phone" }
 play-review = { module = "com.google.android.play:review-ktx", version.ref = "play-review" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

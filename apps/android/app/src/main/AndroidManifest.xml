@@ -16,6 +16,14 @@
     <!-- Firebase's AAR merges it; the RN app removed it too -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
+    <!-- The widget reads whether the home screen app lays out right-to-left -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BetterRailApplication"
         android:allowBackup="false"
@@ -36,6 +44,15 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The RN app's schemes: widget taps and the live ride link; links are validated before anything opens -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="betterrail" />
+                <data android:scheme="widget" />
+                <data android:scheme="liveactivity" />
             </intent-filter>
             <!-- Shared website routes pages open in the app, as in the RN app -->
             <intent-filter android:autoVerify="true">
@@ -96,6 +113,86 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:turnScreenOn="true" />
+
+        <!-- Home-screen widgets: the RN provider and config activity names, so placed widgets stay bound after the upgrade.
+             Not exported: the system still delivers widget broadcasts, other apps can't drive them -->
+        <receiver
+            android:name=".widget.ModernCompactWidget2x2Provider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/compact_widget_2x2_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ModernCompactWidget4x2Provider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/compact_widget_4x2_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.ModernCompactWidget4x3Provider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/compact_widget_4x3_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetPinReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".widget.WidgetRestoreReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".widget.CompactWidget2x2ConfigActivity"
+            android:exported="false"
+            android:label="@string/widget_configure_title"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".widget.CompactWidget4x2ConfigActivity"
+            android:exported="false"
+            android:label="@string/widget_configure_title"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".widget.CompactWidget4x3ConfigActivity"
+            android:exported="false"
+            android:label="@string/widget_configure_title"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".data.push.BetterRailMessagingService"

@@ -120,6 +120,7 @@ class AppStores private constructor(private val context: Context) {
     val recurringRides = json("recurring_rides", RecurringRidesData(), RecurringRidesData.serializer())
     val appFlags = json("app_flags", AppFlags(), AppFlags.serializer())
     val migration = json("migration", MigrationState(), MigrationState.serializer())
+    val widgetSchedules = json("widget_schedules", com.betterrail.widget.WidgetSchedules(), com.betterrail.widget.WidgetSchedules.serializer())
     val deviceIdentity: DataStore<DeviceIdentity?> = store(
         "device_identity",
         EncryptedJsonSerializer(DeviceIdentity.serializer().nullable, null, "better_rail_device_identity"),

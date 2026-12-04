@@ -233,7 +233,7 @@ fun SelectStationScreen(
 }
 
 @Composable
-private fun SearchField(value: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, modifier: Modifier) {
+internal fun SearchField(value: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, modifier: Modifier) {
     val colors = BetterRailTheme.colors
     val focus = remember { FocusRequester() }
     // Decided once, when the favorites count is known

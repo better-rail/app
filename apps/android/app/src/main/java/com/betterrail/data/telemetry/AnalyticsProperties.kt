@@ -15,6 +15,15 @@ object AnalyticsProperties {
         Analytics.setUserProperty("rail_api", "server")
         Analytics.setUserProperty("font_scale", jsNumber(config.fontScale))
         syncAppearance(context, settings)
+        syncWidgets(context)
+    }
+
+    /** RN trackInstalledWidgets: whether any widget is placed, and which kinds ("false" too, so removed ones clear). */
+    fun syncWidgets(context: Context) {
+        val installed = runCatching { com.betterrail.widget.WidgetPinning.installedFamilies(context) }.getOrNull() ?: return
+        val properties = mutableMapOf("widget_installed" to (installed.isNotEmpty()).toString())
+        com.betterrail.widget.WidgetFamily.entries.forEach { properties[it.analyticsProperty] = (it in installed).toString() }
+        Analytics.syncUserProperties(properties)
     }
 
     /** RN applyColorScheme / applyTheme: the scheme in use and the rider's preference, and the accent theme. */

@@ -3,4 +3,60 @@
 <resources>
     <string name="arrival_alarm_channel_name">התראת הגעה</string>
     <string name="arrival_alarm_channel_description">מצלצלת לפני התחנה שלכם בזמן נסיעה חיה</string>
+    <string name="widget_configure_title">הגדרת ווידג\'ט</string>
+    <string name="widget_configure_description">בחר את המסלול שלך להצגת לוחות זמנים של רכבות במסך הבית</string>
+    <string name="widget_from_label">מתחנת</string>
+    <string name="widget_to_label">לתחנת</string>
+    <string name="widget_label_hint">תווית מותאמת (אופציונלי)</string>
+    <string name="widget_cancel">ביטול</string>
+    <string name="widget_add">הוסף ווידג\'ט</string>
+    <string name="widget_edit">ערוך ווידג\'ט</string>
+    <string name="widget_2x2_description">מועד רכבת קרובה</string>
+    <string name="widget_4x2_description">לוח רכבות</string>
+    <string name="widget_4x3_description">לוח רכבות מורחב</string>
+    <string name="widget_select_station">בחר תחנה</string>
+    <string name="widget_search_origin_hint">חפש תחנת מוצא...</string>
+    <string name="widget_search_destination_hint">חפש תחנת יעד...</string>
+    <string name="widget_advanced_label">מתקדם</string>
+    <string name="widget_allow_route_reversal">לחיצה על שם התחנה להחלפת כיוון</string>
+    <string name="widget_max_changes_label">החלפת רכבות</string>
+    <string-array name="widget_max_changes_options">
+        <item>ללא הגבלה</item>
+        <item>רכבות ישירות בלבד</item>
+        <item>החלפה אחת לכל היותר</item>
+    </string-array>
+    <string name="widget_auto_reverse_route">שינוי כיוון אוטומטי</string>
+    <string name="widget_auto_reverse_description">שינוי כיוון בהתאם לשעה (בוקר/ערב)</string>
+    <string name="widget_tap_to_configure">הקש כדי להגדיר</string>
+    <string name="widget_select_your_route">בחר את המסלול שלך</string>
+    <string name="widget_loading">טוען...</string>
+    <string name="widget_next_train">הרכבת הבאה</string>
+    <string name="widget_tomorrow">מחר</string>
+    <string name="widget_platform_number">רציף %s</string>
+    <string name="widget_platform_default">רציף --</string>
+    <string name="widget_train_number">רכבת מס׳ %s</string>
+    <string name="widget_train_default">רכבת ---</string>
+    <string name="widget_no_trains">אין רכבות</string>
+    <string name="widget_check_schedule">בדוק לוח זמנים</string>
+    <string name="widget_tap_to_retry">הקש כדי לנסות שוב</string>
+    <string name="widget_connection_error">שגיאת חיבור</string>
+    <string name="widget_error">שגיאה</string>
+    <string name="widget_time_placeholder">--:--</string>
+    <string name="widget_upcoming">רכבות קרובות</string>
+    <plurals name="widget_upcoming_in_days">
+        <item quantity="one">בעוד יום אחד</item>
+        <item quantity="two">בעוד יומיים</item>
+        <item quantity="many">בעוד %d ימים</item>
+        <item quantity="other">בעוד %d ימים</item>
+    </plurals>
+    <string name="widget_arrival">הגעה</string>
+    <string name="widget_arrival_caps">הגעה</string>
+    <string name="widget_platform_caps">רציף</string>
+    <string name="widget_train_no_caps">רכבת</string>
+    <string name="widget_depart_caps">יציאה</string>
+    <string name="widget_arrive_caps">הגעה</string>
+    <string name="widget_duration_caps">משך</string>
+    <string name="widget_train_caps">רכבת</string>
+    <string name="widget_duration_minutes">%d דק׳</string>
+    <string name="widget_duration_hours_minutes">%1$d שע׳ ו-%2$d דק׳</string>
 </resources>

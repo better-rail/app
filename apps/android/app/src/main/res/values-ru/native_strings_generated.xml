@@ -3,4 +3,60 @@
 <resources>
     <string name="arrival_alarm_channel_name">Сигнал о прибытии</string>
     <string name="arrival_alarm_channel_description">Звучит перед вашей станцией во время поездки в реальном времени</string>
+    <string name="widget_configure_title">Настройка виджета</string>
+    <string name="widget_configure_description">Выберите маршрут для отображения расписания поездов на главном экране</string>
+    <string name="widget_from_label">От станции</string>
+    <string name="widget_to_label">К станции</string>
+    <string name="widget_label_hint">Пользовательская метка (необязательно)</string>
+    <string name="widget_cancel">Отмена</string>
+    <string name="widget_add">Добавить виджет</string>
+    <string name="widget_edit">Редактировать виджет</string>
+    <string name="widget_2x2_description">Время ближайшего отправления</string>
+    <string name="widget_4x2_description">Расписание ближайших поездов</string>
+    <string name="widget_4x3_description">Полное расписание поездов</string>
+    <string name="widget_select_station">Выберите станцию</string>
+    <string name="widget_search_origin_hint">Поиск станции отправления...</string>
+    <string name="widget_search_destination_hint">Поиск станции назначения...</string>
+    <string name="widget_advanced_label">Дополнительно</string>
+    <string name="widget_allow_route_reversal">Разрешить нажатие на название станций для смены направления</string>
+    <string name="widget_max_changes_label">Пересадка</string>
+    <string-array name="widget_max_changes_options">
+        <item>Без ограничений</item>
+        <item>Только прямые поезда</item>
+        <item>До 1 пересадки</item>
+    </string-array>
+    <string name="widget_auto_reverse_route">Авто-реверс маршрута</string>
+    <string name="widget_auto_reverse_description">Автоматически меняет направление маршрута в зависимости от времени суток</string>
+    <string name="widget_tap_to_configure">Нажмите для настройки</string>
+    <string name="widget_select_your_route">Выберите маршрут</string>
+    <string name="widget_loading">Загрузка...</string>
+    <string name="widget_next_train">Ближайший</string>
+    <string name="widget_tomorrow">Завтра</string>
+    <string name="widget_platform_number">Платформа %s</string>
+    <string name="widget_platform_default">Платформа --</string>
+    <string name="widget_train_number">Поезд %s</string>
+    <string name="widget_train_default">Поезд ---</string>
+    <string name="widget_no_trains">Поездов на сегодня не найдено</string>
+    <string name="widget_check_schedule">Проверьте расписание</string>
+    <string name="widget_tap_to_retry">Нажмите, чтобы повторить</string>
+    <string name="widget_connection_error">Ошибка подключения</string>
+    <string name="widget_error">Ошибка</string>
+    <string name="widget_time_placeholder">--:--</string>
+    <string name="widget_upcoming">Следующие</string>
+    <string name="widget_arrival">Прибытие</string>
+    <string name="widget_arrival_caps">Время</string>
+    <string name="widget_platform_caps">ПЛАТФОРМА</string>
+    <string name="widget_train_no_caps">ПОЕЗД №</string>
+    <string name="widget_depart_caps">ОТПР.</string>
+    <string name="widget_arrive_caps">ПРИБ.</string>
+    <string name="widget_duration_caps">В ПУТИ</string>
+    <string name="widget_train_caps">ПОЕЗД</string>
+    <string name="widget_duration_minutes">%d мин</string>
+    <string name="widget_duration_hours_minutes">%1$d ч %2$d мин</string>
+    <plurals name="widget_upcoming_in_days">
+        <item quantity="one">Через %d день</item>
+        <item quantity="few">Через %d дня</item>
+        <item quantity="many">Через %d дней</item>
+        <item quantity="other">Через %d дней</item>
+    </plurals>
 </resources>

@@ -85,13 +85,32 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.rememberCoroutineScope
+import com.betterrail.widget.WidgetPinning
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val userData: UserDataRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(
+    private val userData: UserDataRepository,
+    private val stations: com.betterrail.data.stations.StationsRepository,
+) : ViewModel() {
     val settings: StateFlow<AppSettings> = userData.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     fun update(transform: (AppSettings) -> AppSettings) = viewModelScope.launch { userData.updateSettings(transform) }
+
+    /** The planned route, if complete; it's what a pinned widget gets */
+    suspend fun plannedRoute(): Pair<String, String>? {
+        val plan = userData.routePlan.first()
+        val origin = plan.origin?.id?.takeIf { stations[it] != null } ?: return null
+        val destination = plan.destination?.id?.takeIf { stations[it] != null && it != origin } ?: return null
+        return origin to destination
+    }
+
+    /** The widget previews' route: the planned one, else the first favorite, else Tel Aviv to Jerusalem (RN useWidgetPreviewRoute). */
+    suspend fun previewRoute(): Pair<String, String> = plannedRoute()
+        ?: userData.favorites.first().routes.firstOrNull { stations[it.originId] != null && stations[it.destinationId] != null }?.let { it.originId to it.destinationId }
+        ?: (com.betterrail.widget.BetterRailWidget.PREVIEW_ORIGIN to com.betterrail.widget.BetterRailWidget.PREVIEW_DESTINATION)
 }
 
 /** Settings screens share one scaffold: a title bar with back or close, on the page color. */
@@ -123,10 +142,20 @@ internal fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean 
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () -> Unit, onLive: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onLanguage: () -> Unit,
+    onAppearance: () -> Unit,
+    onLive: () -> Unit,
+    onAbout: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val colors = BetterRailTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var supportLinkFailed by remember { mutableStateOf(false) }
+    var widgetPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pinUnsupported by remember { mutableStateOf(false) }
     SettingsScaffold(stringResource(R.string.settings_title), onBack, close = true) {
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_language), icon = "💬", chevron = true, onClick = onLanguage)
@@ -142,6 +171,9 @@ fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () 
             })
         }
         SettingsGroup {
+            SettingRow(stringResource(R.string.settings_addWidget), icon = "📱", onClick = { scope.launch { widgetPreview = viewModel.previewRoute() } })
+        }
+        SettingsGroup {
             SettingRow(stringResource(R.string.settings_share), icon = "🕺", onClick = { ExternalActions.shareApp(context) })
             SettingRow(stringResource(R.string.settings_rateAndroid), icon = "⭐️", onClick = { ExternalActions.openStoreReviewPage(context) })
             SettingRow(stringResource(R.string.settings_about), icon = "ℹ️", chevron = true, onClick = onAbout)
@@ -154,6 +186,25 @@ fun SettingsScreen(onBack: () -> Unit, onLanguage: () -> Unit, onAppearance: () 
             modifier = Modifier.fillMaxWidth(),
         )
         SocialLinks()
+    }
+    widgetPreview?.let { (origin, destination) ->
+        WidgetPickerDialog(origin, destination, onClose = { widgetPreview = null }, onPin = { family ->
+            widgetPreview = null
+            scope.launch {
+                val route = viewModel.plannedRoute()
+                val pinned = WidgetPinning.requestPin(context, family, route?.first, route?.second)
+                Analytics.track("widget_pin_requested", mapOf("source" to "settings", "supported" to pinned, "family" to family.key))
+                if (!pinned) pinUnsupported = true
+            }
+        })
+    }
+    if (pinUnsupported) {
+        AlertDialog(
+            onDismissRequest = { pinUnsupported = false },
+            title = { Text(stringResource(R.string.settings_addWidgetManualTitle)) },
+            text = { Text(stringResource(R.string.settings_addWidgetManualMessage)) },
+            confirmButton = { TextButton(onClick = { pinUnsupported = false }) { Text(stringResource(R.string.common_ok)) } },
+        )
     }
     if (supportLinkFailed) {
         AlertDialog(

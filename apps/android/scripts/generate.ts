@@ -315,13 +315,44 @@ function copyNativeResources() {
   // The voucher passenger stepper's Material icons
   for (const name of ["add", "remove"]) cpSync(join(mobile, `assets/${name}.xml`), join(res, `drawable/ic_${name}.xml`))
 
-  // Only the alarm channel's strings; the widget strings come with the widget
+  // The alarm channel's strings, and the home-screen widget's (prefixed `widget_`; station names come from stations.json)
   for (const folder of ["values", "values-iw", "values-ar", "values-ru"]) {
     const source = readFileSync(join(native, folder, "betterrail_strings.xml"), "utf8")
     const strings = [...source.matchAll(/<string name="arrival_alarm_[^"]+">[^<]*<\/string>/g)].map((m) => `    ${m[0]}`)
-    const out = [`<?xml version="1.0" encoding="utf-8"?>`, `<!-- GENERATED from apps/mobile/android-native/res/${folder}/betterrail_strings.xml -->`, "<resources>", ...strings, "</resources>", ""]
+    const widget = [...source.matchAll(/<(string|plurals|string-array) name="([^"]+)">([\s\S]*?)<\/\1>/g)]
+      .filter(([, , name]) => !/^(station_|arrival_alarm_|widget_preview_)/.test(name))
+      .map(([, tag, name, body]) => {
+        const renamed = name.startsWith("widget_") ? name : `widget_${name}`
+        return `    <${tag} name="${renamed}">${positionalFormats(body)}</${tag}>`
+      })
+    const out = [
+      `<?xml version="1.0" encoding="utf-8"?>`,
+      `<!-- GENERATED from apps/mobile/android-native/res/${folder}/betterrail_strings.xml -->`,
+      "<resources>",
+      ...strings,
+      ...widget,
+      "</resources>",
+      "",
+    ]
     writeFileSync(join(res, folder, "native_strings_generated.xml"), out.join("\n"))
   }
+
+  // The widget picker's fallback preview images (Android 15+ generates them from the widget itself)
+  for (const size of ["2x2", "4x2", "4x3"]) {
+    cpSync(join(native, `drawable/widget_preview_${size}.png`), join(res, `drawable-nodpi/widget_preview_${size}.png`))
+  }
+}
+
+/** aapt rejects several non-positional substitutions in one string ("%dh %dm"), so they're numbered. */
+function positionalFormats(text: string): string {
+  return text.replace(/>([^<]*)</g, (_, inner: string) => `>${numberFormats(inner)}<`).replace(/^([^<]*)$/, (inner) => numberFormats(inner))
+}
+
+function numberFormats(text: string): string {
+  const count = (text.match(/%[sd]/g) ?? []).length
+  if (count < 2) return text
+  let index = 0
+  return text.replace(/%([sd])/g, (_, type: string) => `%${++index}$${type}`)
 }
 
 generateStations()

@@ -23,7 +23,7 @@ JDK 21 and the Android SDK (platform 37.2) are required; `local.properties` poin
 | `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `java/com/betterrail/generated/AccentThemes.kt` |
 | `apps/mobile/src/data/island-platforms.ts` | `java/com/betterrail/generated/IslandPlatforms.kt` |
 | fonts, theme art, swatches, icons | `res/font`, `res/drawable-nodpi`, launcher icon |
-| `apps/mobile/android-native/res` (alarm sounds, notification icon, progress icons, alarm channel strings) | `res/raw`, `res/drawable*`, `res/values*/native_strings_generated.xml` |
+| `apps/mobile/android-native/res` (alarm sounds, notification icon, progress icons, alarm channel and widget strings, widget picker images) | `res/raw`, `res/drawable*`, `res/values*/native_strings_generated.xml` (widget strings prefixed `widget_`) |
 
 Run from the repo root after changing any of them:
 
@@ -57,6 +57,22 @@ The active ride's id and route live in the default SharedPreferences (`<package>
 `apiBaseUrl`, `nativelyStoppedRideId`), the same keys the RN app and the notification's receivers use, so a ride started
 before the upgrade keeps working. The arrival alarm's device state is the `arrival_alarm` SharedPreferences; the rest of
 the ride (ride count, chosen alarm stops, …) is the `ride` DataStore.
+
+## Home-screen widgets
+
+The three widgets are Glance widgets (`widget/`). Their receivers (`com.betterrail.widget.ModernCompactWidget{2x2,4x2,4x3}Provider`),
+config activities (`CompactWidget{2x2,4x2,4x3}ConfigActivity`) and `appwidget-provider` files keep the RN names and sizes, and each
+widget's route stays in the RN widget's `widget_preferences` DataStore (`origin_id_<id>`, `destination_id_<id>`, …) with the
+reversal flag in the `widget_route_state` SharedPreferences, so widgets placed before the upgrade keep working. Schedules come
+from the app's `RouteApi` and are kept in the `widget_schedules` store; WorkManager refreshes them every 30 minutes (fetching
+those older than an hour) and redraws once more when the shown train leaves. The RN widget's Room database, display and
+navigation preferences and its once-a-minute alarm are removed on launch. Glance text can't use a bundled font, so the widgets
+use the system font where the RN widgets used Heebo. "Delete all data" clears the widgets' routes (placed widgets ask for a
+route again) and the favorites' launcher shortcuts.
+
+Links the app opens: `betterrail://modern_widget2x2|4x2|4x3?originId=&destinationId=` and `widget://…` (a widget's route
+list at "now"), `betterrail://liveactivity` and `liveactivity://` (the ride in progress), better-rail.co.il routes pages, and
+favorite-route shortcuts, including those the RN app published (`com.react_native_shortcuts.action.SHORTCUT`).
 
 ## Debug builds
 

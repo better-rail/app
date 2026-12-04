@@ -86,3 +86,11 @@ data object AboutKey : NavKey
 
 @Serializable
 data object PrivacyKey : NavKey
+
+/** Where a link, a shortcut or a notification sends the app once it's ready. */
+sealed interface PendingNavigation {
+    data class RouteList(val key: RouteListKey) : PendingNavigation
+
+    /** The ride in progress, unless it's already on screen */
+    data class ActiveRide(val key: ActiveRideKey) : PendingNavigation
+}
