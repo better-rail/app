@@ -16,14 +16,6 @@
     <!-- Firebase's AAR merges it; the RN app removed it too -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
-    <!-- The widget reads whether the home screen app lays out right-to-left -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.HOME" />
-        </intent>
-    </queries>
-
     <application
         android:name=".BetterRailApplication"
         android:allowBackup="false"

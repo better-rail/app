@@ -51,7 +51,6 @@ import com.betterrail.R
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.widget.WidgetFamily
 import com.betterrail.widget.WidgetPreview
-import com.betterrail.widget.hostIsRtl
 import kotlinx.coroutines.launch
 
 // The card scales the widget down from its preview size, as the RN previews were drawn small
@@ -154,8 +153,6 @@ private suspend fun render(context: Context, option: WidgetOption, originId: Str
     val host = context.applicationContext
     val parent = FrameLayout(host)
     val view = views.apply(host, parent)
-    // Detached, it would lay out left-to-right; the widget lays out as the home screen will
-    view.layoutDirection = if (hostIsRtl(host)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
     view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
     view.layout(0, 0, width, height)
     return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }

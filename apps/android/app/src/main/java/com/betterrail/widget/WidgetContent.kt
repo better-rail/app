@@ -1,13 +1,6 @@
 package com.betterrail.widget
 
-import android.content.Context
-import android.content.Intent
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.content.res.Resources
 import android.os.Build
-import android.text.TextUtils
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -28,16 +21,14 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
-import androidx.glance.layout.Row
-import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.absolutePadding
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -65,34 +56,32 @@ private val TableText = Color(0xFF111111)
 private val TableSecondary = Color(0xFF757575)
 
 /**
- * Glance lays a widget out in the launcher's direction. The RN widget followed the app language instead, so when the
- * two differ, rows run in reverse and start/end swap. A launcher without RTL support (TCL's) stays left-to-right even
- * in Hebrew, so its manifest flag counts too.
+ * The widget's direction comes from the app language alone, as the RN widget set it on its root. Glance rows follow
+ * the launcher's direction (some launchers stay left-to-right in Hebrew), so side-by-side parts are placed in absolute
+ * regions instead, with absolute text alignment.
  */
-private class Direction(val appRtl: Boolean, hostRtl: Boolean) {
-    val mirror = appRtl != hostRtl
-    val start = if (mirror) Alignment.End else Alignment.Start
-    val end = if (mirror) Alignment.Start else Alignment.End
-    val startText = if (appRtl) TextAlign.Right else TextAlign.Left
-    val endText = if (appRtl) TextAlign.Left else TextAlign.Right
-    fun <T> ordered(items: List<T>) = if (mirror) items.asReversed() else items
-    fun padding(modifier: GlanceModifier, start: Dp = 0.dp, top: Dp = 0.dp, end: Dp = 0.dp, bottom: Dp = 0.dp) =
-        if (mirror) modifier.padding(start = end, top = top, end = start, bottom = bottom) else modifier.padding(start = start, top = top, end = end, bottom = bottom)
-}
+private class Direction(val rtl: Boolean) {
+    val startText = if (rtl) TextAlign.Right else TextAlign.Left
+    val endText = if (rtl) TextAlign.Left else TextAlign.Right
 
-/** Whether the home screen lays widgets out right-to-left: an RTL system language and a launcher that supports it. */
-internal fun hostIsRtl(context: Context): Boolean {
-    if (TextUtils.getLayoutDirectionFromLocale(Resources.getSystem().configuration.locales[0]) != View.LAYOUT_DIRECTION_RTL) return false
-    val home = runCatching {
-        context.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-    }.getOrNull()?.activityInfo?.applicationInfo ?: return true
-    return home.flags and ApplicationInfo.FLAG_SUPPORTS_RTL != 0
+    /** A region `offset` from the start edge and `width` wide, in a container `total` wide. */
+    fun region(offset: Dp, width: Dp, total: Dp): GlanceModifier {
+        val other = (total - offset - width).coerceAtLeast(0.dp)
+        return if (rtl) GlanceModifier.absolutePadding(left = other, right = offset) else GlanceModifier.absolutePadding(left = offset, right = other)
+    }
 }
 
 private fun style(color: Color, size: TextUnit, weight: FontWeight = FontWeight.Medium, align: TextAlign? = null) =
     TextStyle(color = ColorProvider(color), fontSize = size, fontWeight = weight, textAlign = align)
 
 private fun GlanceModifier.onTap(action: Action?) = if (action != null) clickable(action) else this
+
+/** About how wide the headline time is, for laying out what sits beside it. */
+@Composable
+private fun timeWidth(ui: WidgetUi, size: TextUnit): Dp {
+    val scale = LocalContext.current.resources.configuration.fontScale
+    return (size.value * scale * if (ui.twelveHour) 4.6f else 3.0f).dp
+}
 
 /**
  * The widget for its current size. `tap` opens the route (or the config screen, or retries); `reverse` swaps the
@@ -103,7 +92,7 @@ private fun GlanceModifier.onTap(action: Action?) = if (action != null) clickabl
 @Composable
 fun WidgetContent(ui: WidgetUi, tap: Action?, reverse: Action?, layout: WidgetLayout? = null) {
     val size = LocalSize.current
-    val direction = Direction(ui.rtl, hostIsRtl(LocalContext.current))
+    val direction = Direction(ui.rtl)
     // After a failure the whole widget retries, the stations included
     val stationsTap = if (ui.reversible && reverse != null && ui.tap !is WidgetTap.Retry) reverse else tap
     Box(
@@ -113,7 +102,7 @@ fun WidgetContent(ui: WidgetUi, tap: Action?, reverse: Action?, layout: WidgetLa
             .background(PhotoFallback).onTap(tap),
     ) {
         when (layout ?: WidgetLayouts.forSize(size.width.value, size.height.value)) {
-            WidgetLayout.Compact -> Compact(ui, direction, stationsTap)
+            WidgetLayout.Compact -> Compact(ui, direction, stationsTap, size.width - 24.dp)
             WidgetLayout.Wide -> Wide(ui, direction, stationsTap, size.width, size.height)
             WidgetLayout.Large -> Large(ui, direction, stationsTap, size.width, size.height)
         }
@@ -125,126 +114,107 @@ private fun Photo(ui: WidgetUi) {
     ui.photo?.let { Image(ImageProvider(it), contentDescription = null, modifier = GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop) }
 }
 
+/** The origin, then the arrow and destination, both ellipsized within `width`. */
 @Composable
-private fun Stations(ui: WidgetUi, direction: Direction, stationsTap: Action?, titleSize: TextUnit, subtitleSize: TextUnit, arrow: Dp, gap: Dp, topGap: Dp) {
-    Text(
-        ui.title,
-        modifier = GlanceModifier.fillMaxWidth().onTap(stationsTap),
-        style = style(White, titleSize, FontWeight.Bold, direction.startText),
-        maxLines = 1,
-    )
-    Row(
-        GlanceModifier.fillMaxWidth().padding(top = topGap).onTap(stationsTap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val items: List<@Composable RowScope.() -> Unit> = listOf(
-            { Image(ImageProvider(if (ui.rtl) R.drawable.widget_arrow_left else R.drawable.widget_arrow_right), contentDescription = null, modifier = GlanceModifier.size(arrow)) },
-            { Spacer(GlanceModifier.width(gap)) },
-            { Text(ui.subtitle, modifier = GlanceModifier.defaultWeight(), style = style(White, subtitleSize, align = direction.startText), maxLines = 1) },
-        )
-        direction.ordered(items).forEach { it() }
+private fun Stations(ui: WidgetUi, direction: Direction, stationsTap: Action?, width: Dp, titleSize: TextUnit, subtitleSize: TextUnit, arrow: Dp, gap: Dp, topGap: Dp) {
+    Text(ui.title, modifier = GlanceModifier.fillMaxWidth().onTap(stationsTap), style = style(White, titleSize, FontWeight.Bold, direction.startText), maxLines = 1)
+    Box(GlanceModifier.fillMaxWidth().padding(top = topGap).onTap(stationsTap), contentAlignment = Alignment.CenterStart) {
+        Box(direction.region(0.dp, arrow, width)) {
+            Image(ImageProvider(if (ui.rtl) R.drawable.widget_arrow_left else R.drawable.widget_arrow_right), contentDescription = null, modifier = GlanceModifier.size(arrow))
+        }
+        Box(direction.region(arrow + gap, width - arrow - gap, width)) {
+            Text(ui.subtitle, modifier = GlanceModifier.fillMaxWidth(), style = style(White, subtitleSize, align = direction.startText), maxLines = 1)
+        }
     }
 }
 
 @Composable
-private fun Label(ui: WidgetUi, size: TextUnit, next: Color) {
+private fun Label(ui: WidgetUi, size: TextUnit, next: Color, direction: Direction) {
     val label = ui.label ?: return
-    Text(label, style = style(if (ui.labelTone == LabelTone.Next) next else LaterLabel, size, FontWeight.Bold), maxLines = 1)
+    Text(label, modifier = GlanceModifier.fillMaxWidth(), style = style(if (ui.labelTone == LabelTone.Next) next else LaterLabel, size, FontWeight.Bold, direction.startText), maxLines = 1)
 }
 
+/** "Platform 3 ‧ Train 123" as one line, so its parts keep the language's order. */
 @Composable
 private fun MetaLine(ui: WidgetUi, direction: Direction) {
-    Row(GlanceModifier.fillMaxWidth(), horizontalAlignment = direction.start, verticalAlignment = Alignment.CenterVertically) {
-        val items = buildList<@Composable RowScope.() -> Unit> {
-            if (ui.platform.isNotEmpty()) add { Text(ui.platform, style = style(Meta, 12.sp), maxLines = 1) }
-            if (ui.platform.isNotEmpty() && ui.train.isNotEmpty()) add { Text("‧", modifier = GlanceModifier.padding(horizontal = 8.dp), style = style(Meta, 12.sp)) }
-            if (ui.train.isNotEmpty()) add { Text(ui.train, style = style(Meta, 12.sp), maxLines = 1) }
+    val text = listOf(ui.platform, ui.train).filter { it.isNotEmpty() }.joinToString("  ‧  ")
+    Text(text, modifier = GlanceModifier.fillMaxWidth(), style = style(Meta, 12.sp, align = direction.startText), maxLines = 1)
+}
+
+/** The headline time with the arrival beside it, on the end side. */
+@Composable
+private fun TimeAndArrival(ui: WidgetUi, direction: Direction, width: Dp, timeSize: TextUnit, arrivalSize: TextUnit) {
+    val timeWidth = timeWidth(ui, timeSize)
+    Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        Box(direction.region(0.dp, timeWidth, width)) {
+            Text(ui.time, modifier = GlanceModifier.fillMaxWidth(), style = style(White, timeSize, FontWeight.Bold, direction.startText), maxLines = 1)
         }
-        direction.ordered(items).forEach { it() }
+        Column(direction.region(timeWidth + 12.dp, (width - timeWidth - 12.dp).coerceAtLeast(0.dp), width)) {
+            Text(ui.headers.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, 10.sp, align = direction.startText), maxLines = 1)
+            Text(ui.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, arrivalSize, FontWeight.Bold, direction.startText), maxLines = 1)
+        }
     }
 }
 
 /** 2×2: the next train under the origin's photo. */
 @Composable
-private fun Compact(ui: WidgetUi, direction: Direction, stationsTap: Action?) {
+private fun Compact(ui: WidgetUi, direction: Direction, stationsTap: Action?, inner: Dp) {
     Box(GlanceModifier.fillMaxSize()) {
         Photo(ui)
-        Column(GlanceModifier.fillMaxSize().background(Scrim).padding(12.dp), horizontalAlignment = direction.start) {
-            Stations(ui, direction, stationsTap, 16.sp, 14.sp, arrow = 16.dp, gap = 4.dp, topGap = 4.dp)
-            Column(
-                GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 6.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalAlignment = direction.start,
-            ) {
-                Label(ui, 12.sp, NextLabel)
-                Text(ui.time, modifier = GlanceModifier.padding(top = 2.dp), style = style(White, if (ui.twelveHour) 25.sp else 32.sp, FontWeight.Bold), maxLines = 1)
+        Column(GlanceModifier.fillMaxSize().background(Scrim).padding(12.dp)) {
+            Stations(ui, direction, stationsTap, inner, 16.sp, 14.sp, arrow = 16.dp, gap = 4.dp, topGap = 4.dp)
+            Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                Label(ui, 12.sp, NextLabel, direction)
+                Text(ui.time, modifier = GlanceModifier.fillMaxWidth().padding(top = 2.dp), style = style(White, if (ui.twelveHour) 25.sp else 32.sp, FontWeight.Bold, direction.startText), maxLines = 1)
             }
             MetaLine(ui, direction)
         }
     }
 }
 
-/** 4×2 (and 5×2): the next train with its arrival, and the day's following departures beside it. */
+/**
+ * 4×2 (and 5×2): the next train with its arrival on the start side, the day's following departures on the end side
+ * (in Hebrew: the train on the right, the list on the left).
+ */
 @Composable
 private fun Wide(ui: WidgetUi, direction: Direction, stationsTap: Action?, width: Dp, height: Dp) {
-    val inner = width - 24.dp - 1.dp
-    val leftWidth = inner * (1.2f / 2.2f)
+    val inner = width - 24.dp
+    val main = (inner - 1.dp) * (1.2f / 2.2f)
+    // A gap before the divider, so long station names end in an ellipsis rather than at the line
+    val mainContent = main - 10.dp
+    val listStart = main + 1.dp + 14.dp
+    val listWidth = (inner - listStart).coerceAtLeast(0.dp)
     val rows = ui.rows.take(minOf(ui.sameDayRows, WidgetLayouts.wideRows(height.value)))
     Box(GlanceModifier.fillMaxSize()) {
         Photo(ui)
-        Row(GlanceModifier.fillMaxSize().background(Scrim).padding(12.dp)) {
-            val left: @Composable RowScope.() -> Unit = {
-                Column(GlanceModifier.width(leftWidth).fillMaxHeight(), horizontalAlignment = direction.start) {
-                    Stations(ui, direction, stationsTap, 16.sp, 14.sp, arrow = 16.dp, gap = 4.dp, topGap = 6.dp)
-                    Column(
-                        GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalAlignment = direction.start,
-                    ) {
-                        Label(ui, 12.sp, NextLabel)
-                        Row(GlanceModifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val parts: List<@Composable RowScope.() -> Unit> = listOf(
-                                { Text(ui.time, style = style(White, if (ui.twelveHour) 25.sp else 32.sp, FontWeight.Bold), maxLines = 1) },
-                                { Spacer(GlanceModifier.width(12.dp)) },
-                                {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(ui.headers.arrival, style = style(ArrivalGrey, 10.sp), maxLines = 1)
-                                        Text(ui.arrival, style = style(ArrivalGrey, if (ui.twelveHour) 15.sp else 18.sp, FontWeight.Bold), maxLines = 1)
-                                    }
-                                },
-                            )
-                            direction.ordered(parts).forEach { it() }
+        Box(GlanceModifier.fillMaxSize().background(Scrim).padding(12.dp)) {
+            Column(GlanceModifier.fillMaxHeight().then(direction.region(0.dp, mainContent, inner))) {
+                Stations(ui, direction, stationsTap, mainContent, 16.sp, 14.sp, arrow = 16.dp, gap = 4.dp, topGap = 6.dp)
+                Column(GlanceModifier.fillMaxWidth().defaultWeight().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    Label(ui, 12.sp, NextLabel, direction)
+                    TimeAndArrival(ui, direction, mainContent, if (ui.twelveHour) 25.sp else 32.sp, if (ui.twelveHour) 15.sp else 18.sp)
+                }
+                MetaLine(ui, direction)
+            }
+            // A Box: Glance's Spacer is a Space view, which draws no background
+            Box(GlanceModifier.fillMaxHeight().then(direction.region(main, 1.dp, inner)).padding(vertical = 8.dp)) {
+                Box(GlanceModifier.fillMaxSize().background(Divider)) {}
+            }
+            Column(GlanceModifier.fillMaxHeight().then(direction.region(listStart, listWidth, inner))) {
+                Text(ui.headers.upcoming, modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp), style = style(UpcomingHeader, 12.sp, FontWeight.Bold, TextAlign.Center), maxLines = 1)
+                // Departure on the start half, arrival on the end half, with a gap between that they can't cross
+                val half = (listWidth - 8.dp) / 2
+                rows.forEach { row ->
+                    Box(GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) {
+                        Box(direction.region(0.dp, half, listWidth)) {
+                            Text(row.departure, modifier = GlanceModifier.fillMaxWidth(), style = style(UpcomingTime, 14.sp, FontWeight.Bold, direction.startText), maxLines = 1)
                         }
-                    }
-                    MetaLine(ui, direction)
-                }
-            }
-            val separator: @Composable RowScope.() -> Unit = {
-                // A Box: Glance's Spacer is a Space view, which draws no background
-                Column(GlanceModifier.width(1.dp).fillMaxHeight().padding(vertical = 8.dp)) {
-                    Box(GlanceModifier.fillMaxSize().background(Divider)) {}
-                }
-            }
-            val right: @Composable RowScope.() -> Unit = {
-                Column(direction.padding(GlanceModifier.defaultWeight().fillMaxHeight(), start = 16.dp)) {
-                    Text(
-                        ui.headers.upcoming,
-                        modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp),
-                        style = style(UpcomingHeader, 12.sp, FontWeight.Bold, TextAlign.Center),
-                        maxLines = 1,
-                    )
-                    rows.forEach { row ->
-                        Row(GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) {
-                            val cells: List<@Composable RowScope.() -> Unit> = listOf(
-                                { Text(row.departure, modifier = GlanceModifier.defaultWeight(), style = style(UpcomingTime, 14.sp, FontWeight.Bold, direction.startText), maxLines = 1) },
-                                { Text(row.arrival, modifier = GlanceModifier.defaultWeight(), style = style(ArrivalGrey, 14.sp, align = direction.endText), maxLines = 1) },
-                            )
-                            direction.ordered(cells).forEach { it() }
+                        Box(direction.region(half + 8.dp, half, listWidth)) {
+                            Text(row.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, 14.sp, align = direction.endText), maxLines = 1)
                         }
                     }
                 }
             }
-            direction.ordered(listOf(left, separator, right)).forEach { it() }
         }
     }
 }
@@ -254,60 +224,63 @@ private val TableWeights = listOf(1.05f, 0.95f, 1.6f, 1.0f, 0.65f)
 /** 4×3: the next train's details over the photo, then a timetable of the following departures. */
 @Composable
 private fun Large(ui: WidgetUi, direction: Direction, stationsTap: Action?, width: Dp, height: Dp) {
-    val tableWidth = width - 28.dp
-    val columns = TableWeights.map { tableWidth * (it / TableWeights.sum()) }
+    val inner = width - 28.dp
+    val columns = TableWeights.map { inner * (it / TableWeights.sum()) }
+    val offsets = columns.runningFold(0.dp) { acc, w -> acc + w }
     val rows = ui.rows.take(WidgetLayouts.largeRows(height.value))
     Column(GlanceModifier.fillMaxSize().background(White)) {
         Box(GlanceModifier.fillMaxWidth().height(165.dp)) {
             Photo(ui)
-            Column(
-                direction.padding(GlanceModifier.fillMaxSize().background(LargeScrim), start = 14.dp, top = 12.dp, end = 14.dp, bottom = 10.dp),
-                horizontalAlignment = direction.start,
-            ) {
-                Stations(ui, direction, stationsTap, 17.sp, 13.5.sp, arrow = 14.dp, gap = 5.dp, topGap = 4.dp)
+            Column(GlanceModifier.fillMaxSize().background(LargeScrim).padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 10.dp)) {
+                Stations(ui, direction, stationsTap, inner, 17.sp, 13.5.sp, arrow = 14.dp, gap = 5.dp, topGap = 4.dp)
                 Spacer(GlanceModifier.defaultWeight())
                 if (ui.label != null) {
-                    Column(GlanceModifier.padding(top = 6.dp, bottom = 2.dp)) { Label(ui, 11.sp, LargeNextLabel) }
+                    Column(GlanceModifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) { Label(ui, 11.sp, LargeNextLabel, direction) }
                 }
                 // No train to detail (an error, no trains): the message instead, which the RN widget hid here
                 if (ui.trainValue == WidgetUiFactory.NO_TRAIN && ui.platform.isNotEmpty()) {
                     Text(ui.platform, modifier = GlanceModifier.fillMaxWidth(), style = style(MetricLabel, 12.sp, align = direction.startText), maxLines = 2)
-                } else Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    val metrics: List<@Composable RowScope.() -> Unit> = listOf(
-                        { Text(ui.time, style = style(White, if (ui.twelveHour) 25.sp else 32.sp, FontWeight.Bold), maxLines = 1) },
-                        { Spacer(GlanceModifier.width(14.dp)) },
-                        { Metric(ui.headers.arrival, ui.arrival, direction, if (ui.twelveHour) 15.sp else 19.sp) },
-                        { Metric(ui.headers.platform, ui.platformValue, direction) },
-                        { Metric(ui.headers.trainNumber, ui.trainValue, direction) },
-                    )
-                    direction.ordered(metrics).forEach { it() }
+                } else {
+                    val timeSize = if (ui.twelveHour) 25.sp else 32.sp
+                    val timeWidth = timeWidth(ui, timeSize)
+                    val metricWidth = (inner - timeWidth - 14.dp).coerceAtLeast(0.dp) / 3
+                    Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
+                        Box(direction.region(0.dp, timeWidth, inner)) {
+                            Text(ui.time, modifier = GlanceModifier.fillMaxWidth(), style = style(White, timeSize, FontWeight.Bold, direction.startText), maxLines = 1)
+                        }
+                        val metrics = listOf(
+                            Triple(ui.headers.arrival, ui.arrival, if (ui.twelveHour) 15.sp else 19.sp),
+                            Triple(ui.headers.platform, ui.platformValue, 19.sp),
+                            Triple(ui.headers.trainNumber, ui.trainValue, 19.sp),
+                        )
+                        metrics.forEachIndexed { index, (label, value, size) ->
+                            Column(direction.region(timeWidth + 14.dp + metricWidth * index, metricWidth, inner)) {
+                                Text(label, modifier = GlanceModifier.fillMaxWidth(), style = style(MetricLabel, 9.5.sp, FontWeight.Bold, direction.startText), maxLines = 1)
+                                Text(value, modifier = GlanceModifier.fillMaxWidth(), style = style(White, size, FontWeight.Bold, direction.startText), maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         }
-        Column(direction.padding(GlanceModifier.fillMaxWidth().defaultWeight().background(White), start = 14.dp, top = 8.dp, end = 14.dp, bottom = 6.dp)) {
+        Column(GlanceModifier.fillMaxWidth().defaultWeight().background(White).padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 6.dp)) {
             val headers = listOf(ui.headers.depart, ui.headers.arrive, ui.headers.duration, ui.headers.platform, ui.headers.train)
-            TableRow(direction, columns, GlanceModifier.padding(bottom = 4.dp)) { index ->
-                Text(
-                    headers[index],
-                    modifier = GlanceModifier.width(columns[index]),
-                    style = style(TableHeader, if (index == 3) 9.5.sp else 10.sp, align = if (index == 4) direction.endText else direction.startText),
-                    maxLines = 1,
-                )
+            TableRow(direction, columns, offsets, inner, GlanceModifier.padding(bottom = 4.dp)) { index ->
+                headers[index] to style(TableHeader, if (index == 3) 9.5.sp else 10.sp, align = if (index == 4) direction.endText else direction.startText)
             }
             // Glance containers hold at most ten children, so the rows go in groups
             rows.chunked(5).forEach { group ->
                 Column(GlanceModifier.fillMaxWidth()) {
                     group.forEach { row ->
                         Box(GlanceModifier.fillMaxWidth().height(1.dp).background(TableDivider)) {}
-                        TableRow(direction, columns, GlanceModifier.height(28.dp)) { index ->
-                            val (text, textStyle) = when (index) {
+                        TableRow(direction, columns, offsets, inner, GlanceModifier.height(28.dp)) { index ->
+                            when (index) {
                                 0 -> row.departure to style(TableText, 14.5.sp, FontWeight.Bold, direction.startText)
                                 1 -> row.arrival to style(TableSecondary, 13.5.sp, align = direction.startText)
                                 2 -> row.duration to style(TableSecondary, 13.sp, align = direction.startText)
                                 3 -> row.platform to style(TableSecondary, 13.5.sp, align = direction.startText)
                                 else -> row.train to style(TableHeader, 13.sp, align = direction.endText)
                             }
-                            Text(text, modifier = GlanceModifier.width(columns[index]), style = textStyle, maxLines = 1)
                         }
                     }
                 }
@@ -316,17 +289,15 @@ private fun Large(ui: WidgetUi, direction: Direction, stationsTap: Action?, widt
     }
 }
 
+/** A table row: each column in its own region, the first on the start side. */
 @Composable
-private fun TableRow(direction: Direction, columns: List<Dp>, modifier: GlanceModifier, cell: @Composable (Int) -> Unit) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        direction.ordered(columns.indices.toList()).forEach { cell(it) }
-    }
-}
-
-@Composable
-private fun RowScope.Metric(label: String, value: String, direction: Direction, size: TextUnit = 19.sp) {
-    Column(GlanceModifier.defaultWeight(), horizontalAlignment = direction.start) {
-        Text(label, style = style(MetricLabel, 9.5.sp, FontWeight.Bold), maxLines = 1)
-        Text(value, style = style(White, size, FontWeight.Bold), maxLines = 1)
+private fun TableRow(direction: Direction, columns: List<Dp>, offsets: List<Dp>, total: Dp, modifier: GlanceModifier, cell: (Int) -> Pair<String, TextStyle>) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        columns.indices.forEach { index ->
+            val (text, textStyle) = cell(index)
+            Box(direction.region(offsets[index], columns[index], total)) {
+                Text(text, modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 2.dp), style = textStyle, maxLines = 1)
+            }
+        }
     }
 }
