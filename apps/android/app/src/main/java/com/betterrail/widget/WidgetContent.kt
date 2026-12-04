@@ -149,9 +149,13 @@ private fun TimeAndArrival(ui: WidgetUi, direction: Direction, width: Dp, timeSi
         Box(direction.region(0.dp, timeWidth, width)) {
             Text(ui.time, modifier = GlanceModifier.fillMaxWidth(), style = style(White, timeSize, FontWeight.Bold, direction.startText), maxLines = 1)
         }
-        Column(direction.region(timeWidth + 12.dp, (width - timeWidth - 12.dp).coerceAtLeast(0.dp), width)) {
-            Text(ui.headers.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, 10.sp, align = direction.startText), maxLines = 1)
-            Text(ui.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, arrivalSize, FontWeight.Bold, direction.startText), maxLines = 1)
+        val arrivalWidth = width - timeWidth - 12.dp
+        // A narrow widget (resized to three columns) has no room for the arrival; it'd show as "…"
+        if (arrivalWidth >= MIN_ARRIVAL_WIDTH) {
+            Column(direction.region(timeWidth + 12.dp, arrivalWidth, width)) {
+                Text(ui.headers.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, 10.sp, align = direction.startText), maxLines = 1)
+                Text(ui.arrival, modifier = GlanceModifier.fillMaxWidth(), style = style(ArrivalGrey, arrivalSize, FontWeight.Bold, direction.startText), maxLines = 1)
+            }
         }
     }
 }
@@ -218,6 +222,8 @@ private fun Wide(ui: WidgetUi, direction: Direction, stationsTap: Action?, width
         }
     }
 }
+
+private val MIN_ARRIVAL_WIDTH = 52.dp
 
 private val TableWeights = listOf(1.05f, 0.95f, 1.6f, 1.0f, 0.65f)
 
