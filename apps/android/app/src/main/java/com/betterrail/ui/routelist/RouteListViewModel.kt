@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -106,12 +107,19 @@ class RouteListViewModel @AssistedInject constructor(
         val pageCount: Int,
     )
 
-    private fun organize(states: List<QueryState<RouteSearchResult>>): Organized = PerfTrace.section("BR:organize") {
+    // The routes last handed to the repository, so a fetch-status change doesn't hand the same ones over again
+    @Volatile private var remembered: List<RouteListItem>? = null
+
+    private fun organize(states: List<QueryState<RouteSearchResult>>, remember: Boolean = true): Organized {
         val results = states.mapNotNull { it.data }.fold(emptyList<RouteSearchResult>(), ::upsertRouteResult)
-        val all = organizeRouteResults(results)
+        // Computed once per set of results (usually already by the fetch that brought them), not per emission
+        val all = routes.organized(results)
         // List-relative flags (slow, better to wait) travel with the route into route details
-        routes.remember(all.filterIsInstance<RouteListItem.Route>().map { it.route })
-        Organized(results, all, states.first(), states.last(), states.size)
+        if (remember && remembered !== all) {
+            routes.remember(all.filterIsInstance<RouteListItem.Route>().map { it.route })
+            remembered = all
+        }
+        return Organized(results, all, states.first(), states.last(), states.size)
     }
 
     private fun uiFor(o: Organized, settings: AppSettings, favorites: Favorites) = RouteListUi(
@@ -125,14 +133,17 @@ class RouteListViewModel @AssistedInject constructor(
         warning = routeListWarning(o.results),
     )
 
-    // The all-pairs duration and overtaking checks run off the main thread, and only when the timetable changed
-    private val organized = searches.map(::organize).flowOn(Dispatchers.Default)
+    // The all-pairs duration and overtaking checks run off the main thread, and only when the timetable changed.
+    // One upstream for the screen and the search counter, so the pages are observed (and organized) once.
+    private val organized = searches.map { organize(it) }.flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
-    // A search the planner prefetched is drawn in the first frame, before any collector runs
+    // A search the planner prefetched is drawn in the first frame, before any collector runs. Its fetch already
+    // organized it (and remembered its routes), so this is a lookup; anything else is organized here as before.
     private val firstFrame: RouteListUi = run {
         val cached = pages.value.map { QueryState(routes.peekSearch(key.originId, key.destinationId, it)) }
         if (cached.first().data == null) return@run RouteListUi()
-        uiFor(organize(cached), userData.lastSettings ?: AppSettings(), userData.lastFavorites ?: Favorites())
+        uiFor(organize(cached, remember = false), userData.lastSettings ?: AppSettings(), userData.lastFavorites ?: Favorites())
     }
 
     val ui: StateFlow<RouteListUi> = combine(organized, userData.settings, userData.favorites, ::uiFor)

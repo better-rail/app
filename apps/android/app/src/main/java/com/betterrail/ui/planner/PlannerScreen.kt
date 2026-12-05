@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,7 +64,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.R
 import com.betterrail.data.routes.DateType
@@ -111,9 +112,11 @@ fun PlannerScreen(
     var showSameStationAlert by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
-    LifecycleResumeEffect(viewModel) {
+    // The prefetch runs while the planner is the screen on display (RN `enabled: isFocused`) and the app is in the
+    // foreground. Started, not resumed: a link or dialog pausing the activity mustn't refetch the search it's leaving.
+    LifecycleStartEffect(viewModel) {
         viewModel.startPrefetch()
-        onPauseOrDispose { viewModel.stopPrefetch() }
+        onStopOrDispose { viewModel.stopPrefetch() }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
 
@@ -143,6 +146,8 @@ fun PlannerScreen(
         if (!state.loaded) return@Box
         // Time to full display: the planner's stations and Find button are on screen
         ReportDrawn()
+        val traced = remember { booleanArrayOf(false) }
+        SideEffect { if (!traced[0]) PerfTrace.plannerComposed().also { traced[0] = true } }
         ThemeBackground(fade = ThemeBackgroundFade.Edges)
         Column(
             Modifier

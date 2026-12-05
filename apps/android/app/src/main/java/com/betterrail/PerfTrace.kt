@@ -39,6 +39,11 @@ object PerfTrace {
         }
     }
 
+    /** Marks the frame that first composes a loaded planner, so the trace shows when it was first drawn. */
+    fun plannerComposed() {
+        section("BR:plannerComposed") { }
+    }
+
     // Find tapped → the route list's first rows composed
     @Volatile private var findCookie = 0
 

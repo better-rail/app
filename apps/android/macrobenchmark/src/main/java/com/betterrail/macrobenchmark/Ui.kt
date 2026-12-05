@@ -34,6 +34,8 @@ object Labels {
     const val TRAIN_INFO = "פרטי רכבת"
     const val THEME_HAIFA = "חיפה"
     const val THEME_CLASSIC = "קלאסי"
+    const val ROUTE_ACTIONS = "פעולות"
+    const val FILTER = "סינון"
 }
 
 /** Instrumentation arguments: `br.iterations`, `br.compilation` (none, partial; comma-separated) */

@@ -226,7 +226,8 @@ object Telemetry {
     }
 
     /** The flags the last launch had, so a launch without (or before) a network answer keeps them. */
-    private fun publishCachedFlags(context: Context) {
+    /** The flags the last launch received, before anything shows (a forced update must not flash the planner first). */
+    fun publishCachedFlags(context: Context) {
         if (BuildConfig.DEBUG) return
         val cached = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_FLAGS, null) ?: return
         FeatureFlags.decode(cached)?.let(FeatureFlags::publish)

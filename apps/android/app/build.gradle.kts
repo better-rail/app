@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.baselineprofile)
 }
 
 // Firebase is optional: without the (gitignored) config the app builds with push disabled
@@ -72,6 +73,14 @@ android {
             applicationIdSuffix = ".composebench"
             matchingFallbacks += listOf("qa", "release")
         }
+        // The benchmark build without R8 (same package), so the profile generator records unobfuscated names. Not the
+        // baselineprofile plugin's nonMinifiedQa: that one installs over the composerel QA app.
+        create("profileCapture") {
+            initWith(getByName("benchmark"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += listOf("benchmark", "qa", "release")
+        }
     }
 
     compileOptions {
@@ -95,6 +104,11 @@ android {
     sourceSets {
         // Licensed fonts copied in locally (gitignored); the app falls back to Heebo without them
         getByName("main").assets.srcDir("licensed-fonts")
+    }
+
+    sourceSets {
+        // The benchmark build's profileable manifest
+        getByName("profileCapture").manifest.srcFile("src/benchmark/AndroidManifest.xml")
     }
 
     buildFeatures {
@@ -153,10 +167,38 @@ dependencies {
     implementation(libs.play.services.auth.api.phone)
     implementation(libs.play.review)
     implementation(libs.zxing.core)
+    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+}
+
+composeCompiler {
+    // ./gradlew :app:assembleQa -PcomposeReports=true writes stability reports to app/build/compose-reports
+    if (findProperty("composeReports") == "true") {
+        reportsDestination = layout.buildDirectory.dir("compose-reports")
+        metricsDestination = layout.buildDirectory.dir("compose-reports")
+    }
+}
+
+// The app's Baseline and Startup Profiles are generated on a device by macrobenchmark/perf/generate-profile.sh and checked
+// in under src/main/generated/baselineProfiles; the build only merges them (and lays out the startup classes in the dex)
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+    mergeIntoMain = true
+    saveInSrc = true
+}
+
+// The plugin treats build types named "benchmark*" as its own and skips them, so the measured benchmark build gets
+// the profiles and the startup dex layout here, the same as qa and release
+androidComponents {
+    onVariants(selector().withBuildType("benchmark")) { variant ->
+        variant.sources.baselineProfiles?.addStaticSourceDirectory("src/main/generated/baselineProfiles")
+        variant.experimentalProperties.put("android.experimental.art-profile-r8-rewriting", true)
+        variant.experimentalProperties.put("android.experimental.r8.dex-startup-optimization", true)
+    }
 }
 
 // Station photos, fonts and art are copied from the RN app by the generator and aren't in git

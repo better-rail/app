@@ -8,6 +8,7 @@ import com.betterrail.data.telemetry.FeatureFlags
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.settings.ForceUpdateScreen
 import android.os.Bundle
+import android.view.Choreographer
 import androidx.compose.runtime.mutableStateOf
 import com.betterrail.data.push.RecurringRideReminder
 import com.betterrail.data.push.departureTime
@@ -59,7 +60,7 @@ class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var userData: UserDataRepository
     @Inject lateinit var stations: StationsRepository
-    @Inject lateinit var rides: RideRepository
+    @Inject lateinit var rides: dagger.Lazy<RideRepository>
 
     /** Where a link, shortcut or reminder sends the app */
     private val pendingNavigation = mutableStateOf<PendingNavigation?>(null)
@@ -89,11 +90,16 @@ class MainActivity : AppCompatActivity() {
         if (Feedback.quiet) window.decorView.isHapticFeedbackEnabled = false
         val setContentTrace = PerfTrace.beginAsync("BR:Main.firstCompose")
         setContent {
-            val settings by userData.settings.collectAsStateWithLifecycle(initialValue = null)
+            // The startup read the settings, so a cold start composes the app in its first frame
+            val settings by userData.settings.collectAsStateWithLifecycle(initialValue = userData.lastSettings)
             val started by produceState(startup.isCompleted) { startup.await(); value = true }
             val current = settings?.takeIf { started } ?: return@setContent
             SideEffect {
-                if (!settingsLoaded) PerfTrace.endAsync("BR:Main.firstCompose", setContentTrace)
+                if (!settingsLoaded) {
+                    PerfTrace.endAsync("BR:Main.firstCompose", setContentTrace)
+                    // Once this frame is drawn, the startup's background work may run
+                    window.decorView.post { Choreographer.getInstance().postFrameCallback { (application as BetterRailApplication).onFirstFrameDrawn() } }
+                }
                 settingsLoaded = true
             }
             BetterRailTheme(
@@ -173,8 +179,8 @@ class MainActivity : AppCompatActivity() {
                 link is AppLink.LiveRide -> {
                     Analytics.track("deep_link_live_activity")
                     // A notification action may have started or stopped the ride since the app last looked
-                    rides.reloadFromPrefs()
-                    val route = rides.value.route
+                    rides.get().reloadFromPrefs()
+                    val route = rides.get().value.route
                     if (route != null) pendingNavigation.value = PendingNavigation.ActiveRide(
                         ActiveRideKey(
                             RouteDetailsKey(

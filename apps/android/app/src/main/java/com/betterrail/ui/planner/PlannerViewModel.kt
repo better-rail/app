@@ -48,7 +48,13 @@ class PlannerViewModel @Inject constructor(
 
     val state: StateFlow<PlannerState> = combine(userData.routePlan, date, dateType) { plan, date, type ->
         PlannerState(stations[plan.origin?.id], stations[plan.destination?.id], date, type, loaded = true)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlannerState())
+        // The plan the app's startup already read, so the first frame is the whole planner rather than its background
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        userData.lastRoutePlan?.let { PlannerState(stations[it.origin?.id], stations[it.destination?.id], date.value, dateType.value, loaded = true) }
+            ?: PlannerState(),
+    )
 
     init {
         viewModelScope.launch {

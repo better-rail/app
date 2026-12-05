@@ -104,6 +104,34 @@ def test_name(path):
     return re.sub(r"_iter\d+_.*$", "", base)
 
 
+def planner_drawn(t, t0):
+    """
+    When the loaded planner (stations + Find) was first drawn: the end of the RenderThread DrawFrames of the frame that
+    composed it. That frame is marked by BR:plannerComposed; traces from before the marker existed use the frame that
+    called ReportDrawn (the planner composed and reported in the same frame then). Unlike TTFD this doesn't wait for a
+    later frame when the planner is already in the first one.
+    """
+    if not t.proc or t.main is None:
+        return None
+    marker = t.sections("BR:plannerComposed")
+    if marker:
+        at = marker[0][0]
+    else:
+        report = t.q(f"""select s.ts from slice s join thread_track tt on s.track_id = tt.id where tt.utid = {t.main}
+                         and s.name like 'reportFullyDrawn() for ComponentActivity%' and s.ts > {t0} order by s.ts limit 1""")
+        if not report:
+            return None
+        at = report[0].ts
+    frame = t.q(f"""select s.name from slice s join thread_track tt on s.track_id = tt.id where tt.utid = {t.main}
+                    and s.name glob 'Choreographer#doFrame [0-9]*' and s.ts <= {at} and s.ts > {t0} order by s.ts desc limit 1""")
+    if not frame:
+        return None
+    vsync = frame[0].name.split()[-1]
+    draw = t.q(f"""select s.ts + s.dur as e from slice s join thread_track tt on s.track_id = tt.id join thread th using (utid)
+                   where th.upid = {t.proc.upid} and s.name = 'DrawFrames {vsync}' order by s.ts limit 1""")
+    return (draw[0].e - t0) / 1e6 if draw else None
+
+
 def analyze_startup(t, out):
     t.tp.query("include perfetto module android.startup.startups")
     t.tp.query("include perfetto module android.startup.time_to_display")
@@ -118,6 +146,9 @@ def analyze_startup(t, out):
     m = out["milestones"]
     m["TTID"].append(ttid)
     m["TTFD"].append(ttfd)
+    drawn = planner_drawn(t, t0)
+    if drawn is not None:
+        m["planner first drawn (frame with the loaded planner, RenderThread end)"].append(drawn)
     if st.startup_type == "cold" and t.proc and t.proc.start_ts:
         m["process start (fork)"].append((t.proc.start_ts - t0) / 1e6)
 

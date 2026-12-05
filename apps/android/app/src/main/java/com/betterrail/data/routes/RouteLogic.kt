@@ -3,6 +3,7 @@ package com.betterrail.data.routes
 import com.betterrail.data.time.IsraelTime
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlin.math.abs
 
 // ---------------------------------------------------------------------------
@@ -11,16 +12,79 @@ import kotlin.math.abs
 
 private const val MINUTE_MS = 60_000L
 
-private fun isOneHourDifference(a: LocalDateTime, b: LocalDateTime) = abs(IsraelTime.between(a, b).toMillis()) <= 59 * MINUTE_MS
-
-/** Flags are relative to the routes compared against, so compute them over every route on display. */
-fun withDurationFlags(routes: List<RouteItem>): List<RouteItem> = routes.map { route ->
-    route.copy(
-        isMuchLonger = isMuchLonger(route, routes),
-        isMuchShorter = isMuchShorter(route, routes),
-        overtakenBy = findOvertakingRoute(route, routes),
-    )
+/**
+ * Flags are relative to the routes compared against, so compute them over every route on display.
+ * The comparisons' inputs are computed once per route (one zone conversion each instead of one per pair); the
+ * comparisons themselves are the same as [findOvertakingRoute], `isMuchLonger` and `isMuchShorter` of the RN app.
+ */
+fun withDurationFlags(routes: List<RouteItem>): List<RouteItem> {
+    val n = routes.size
+    if (n == 0) return emptyList()
+    // Israel instants of each route's first train departure, as seconds + nanos
+    val firstSecond = LongArray(n)
+    val firstNano = IntArray(n)
+    // Duration.toMillis of the route's elapsed Israel time
+    val durationMs = LongArray(n)
+    val exchange = BooleanArray(n)
+    // Wall-clock departure/arrival as sortable keys (LocalDateTime's own order), for the overtaking check
+    val departureKey = LongArray(n)
+    val arrivalKey = LongArray(n)
+    val trainCount = IntArray(n)
+    val cancelled = BooleanArray(n)
+    for (i in 0 until n) {
+        val route = routes[i]
+        val first = route.trains[0].departureTime.atZone(IsraelTime.zone).toInstant()
+        firstSecond[i] = first.epochSecond
+        firstNano[i] = first.nano
+        durationMs[i] = route.durationMillis
+        exchange[i] = route.isExchange
+        departureKey[i] = wallClockKey(route.departureTime)
+        arrivalKey[i] = wallClockKey(route.arrivalTime)
+        trainCount[i] = route.trains.size
+        cancelled[i] = route.isCancelled
+    }
+    return List(n) { i ->
+        var longer = false
+        var shorter = false
+        for (j in 0 until n) {
+            if (longer && shorter) break
+            // isOneHourDifference: |Duration.between(a, b).toMillis()| <= 59 min (toMillis truncates toward zero)
+            val nanos = (firstSecond[j] - firstSecond[i]) * NANOS_PER_SECOND + (firstNano[j] - firstNano[i])
+            if (abs(nanos) / NANOS_PER_MILLI > 59 * MINUTE_MS) continue
+            // A change against a direct train only needs 15 minutes to count, so riders pick the comfortable journey
+            if (!longer) longer = durationMs[i] - durationMs[j] >= (if (exchange[i] && !exchange[j]) 15 else 30) * MINUTE_MS
+            if (!shorter) shorter = durationMs[j] - durationMs[i] >= (if (!exchange[i] && exchange[j]) 15 else 30) * MINUTE_MS
+        }
+        // findOvertakingRoute over the precomputed keys: same conditions, same order, so the same tie winner
+        var best = -1
+        for (j in 0 until n) {
+            val overtakes = j != i &&
+                routes[j] !== routes[i] &&
+                !cancelled[j] &&
+                trainCount[j] <= trainCount[i] &&
+                departureKey[j] >= departureKey[i] &&
+                arrivalKey[j] <= arrivalKey[i] &&
+                (departureKey[j] > departureKey[i] || arrivalKey[j] < arrivalKey[i])
+            if (overtakes && (best < 0 || arrivalKey[j] < arrivalKey[best] ||
+                    (arrivalKey[j] == arrivalKey[best] && departureKey[j] < departureKey[best]))
+            ) {
+                best = j
+            }
+        }
+        val other = if (best >= 0) routes[best] else null
+        routes[i].copy(
+            isMuchLonger = longer,
+            isMuchShorter = shorter,
+            overtakenBy = other?.let { OvertakingRoute(it.departureTime, it.arrivalTime, it.trainNumbers) },
+        )
+    }
 }
+
+private const val NANOS_PER_SECOND = 1_000_000_000L
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** Orders like LocalDateTime itself (date, then time); no zone involved. */
+private fun wallClockKey(time: LocalDateTime): Long = time.toEpochSecond(ZoneOffset.UTC) * NANOS_PER_SECOND + time.nano
 
 /** A later train that gets there sooner, with no more changes: waiting for it beats taking this one. */
 fun findOvertakingRoute(route: RouteItem, others: List<RouteItem>): OvertakingRoute? {
@@ -40,19 +104,6 @@ fun findOvertakingRoute(route: RouteItem, others: List<RouteItem>): OvertakingRo
         }
     }
     return best?.let { OvertakingRoute(it.departureTime, it.arrivalTime, it.trainNumbers) }
-}
-
-private fun isMuchLonger(route: RouteItem, others: List<RouteItem>): Boolean = others.any { other ->
-    if (!isOneHourDifference(route.trains[0].departureTime, other.trains[0].departureTime)) return@any false
-    // A change against a direct train only needs 15 minutes to count, so riders pick the comfortable journey
-    val minutes = if (route.isExchange && !other.isExchange) 15 else 30
-    route.durationMillis - other.durationMillis >= minutes * MINUTE_MS
-}
-
-private fun isMuchShorter(route: RouteItem, others: List<RouteItem>): Boolean = others.any { other ->
-    if (!isOneHourDifference(route.trains[0].departureTime, other.trains[0].departureTime)) return@any false
-    val minutes = if (!route.isExchange && other.isExchange) 15 else 30
-    other.durationMillis - route.durationMillis >= minutes * MINUTE_MS
 }
 
 // ---------------------------------------------------------------------------
@@ -114,6 +165,31 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
         previous = date
     }
     return data
+}
+
+/**
+ * [organizeRouteResults] memoised by the identity of the results: a list's first frame, each of its collectors and its
+ * fetch-status changes reuse one computation, and a fetch can compute it ahead of the list. Results are immutable, so
+ * the same objects always organize the same way; a refetch or a live patch brings new objects and a new computation.
+ */
+class OrganizedLists(
+    private val capacity: Int,
+    private val organize: (List<RouteSearchResult>) -> List<RouteListItem> = ::organizeRouteResults,
+) {
+    // Newest last
+    private val entries = ArrayDeque<Pair<List<RouteSearchResult>, List<RouteListItem>>>()
+
+    operator fun get(results: List<RouteSearchResult>): List<RouteListItem> {
+        synchronized(entries) {
+            entries.firstOrNull { (key, _) -> key.size == results.size && key.indices.all { key[it] === results[it] } }?.let { return it.second }
+        }
+        val items = organize(results)
+        synchronized(entries) {
+            entries.addLast(results.toList() to items)
+            while (entries.size > capacity) entries.removeFirst()
+        }
+        return items
+    }
 }
 
 /** Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. */

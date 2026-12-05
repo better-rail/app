@@ -3,6 +3,9 @@
 #
 #   ANDROID_SERIAL=<serial> apps/android/macrobenchmark/perf/run.sh <label> [startup|journeys|all] [none,partial] [iterations]
 #
+# BR_APP_APK=<apk> measures a prebuilt benchmark APK instead (e.g. an older build, for a same-night A/B).
+# BR_NO_APP_PROFILE=1 builds without the app's own Baseline/Startup Profile (library profiles only).
+#
 # Raw output (benchmarkData.json, Perfetto traces, instrumentation log) lands in .context/perf/raw/<label>/<suite>/,
 # with summary.md / summary.json next to it. Needs a Python venv with `perfetto` at .context/perf/venv (created if missing).
 set -euo pipefail
@@ -24,8 +27,22 @@ export JAVA_HOME=${BR_JAVA_HOME:-/opt/homebrew/opt/openjdk@21}
 
 [ -x "$VENV/bin/python" ] || { python3 -m venv "$VENV" && "$VENV/bin/pip" install -q perfetto; }
 
-(cd "$ANDROID_DIR" && ./gradlew -q :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
-adb install -r "$ANDROID_DIR/app/build/outputs/apk/benchmark/app-benchmark.apk" >/dev/null
+APP_APK=${BR_APP_APK:-$ANDROID_DIR/app/build/outputs/apk/benchmark/app-benchmark.apk}
+if [ -n "${BR_APP_APK:-}" ]; then
+  (cd "$ANDROID_DIR" && ./gradlew -q :macrobenchmark:assembleBenchmark)
+elif [ "${BR_NO_APP_PROFILE:-0}" = 1 ]; then
+  PROFILES=$ANDROID_DIR/app/src/main/generated/baselineProfiles
+  mv "$PROFILES" "$PROFILES.off"
+  trap 'mv "$PROFILES.off" "$PROFILES"' EXIT
+  (cd "$ANDROID_DIR" && ./gradlew -q :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
+  mv "$PROFILES.off" "$PROFILES"
+  trap - EXIT
+  # The next normal build must not reuse this one's outputs
+  touch "$PROFILES"/*.txt
+else
+  (cd "$ANDROID_DIR" && ./gradlew -q :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
+fi
+adb install -r "$APP_APK" >/dev/null
 adb install -r -t "$ANDROID_DIR/macrobenchmark/build/outputs/apk/benchmark/macrobenchmark-benchmark.apk" >/dev/null
 # Debug builds of the app go silent with this; the benchmark build ignores it, but other installed debug builds don't
 adb shell setprop debug.betterrail.quiet 1

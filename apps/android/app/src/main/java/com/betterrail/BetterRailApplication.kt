@@ -13,6 +13,11 @@ import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.DataReset
+import com.betterrail.data.prefs.ResetMarkers
+import com.betterrail.data.prefs.UserDataRepository
+import dagger.Lazy
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import com.betterrail.data.vouchers.VoucherRepository
 import com.betterrail.data.ride.AppLanguages
 import com.betterrail.data.telemetry.AnalyticsProperties
@@ -42,23 +47,42 @@ import javax.inject.Inject
 @HiltAndroidApp
 class BetterRailApplication : Application() {
 
-    @Inject lateinit var stations: StationsRepository
-    @Inject lateinit var rides: RideRepository
-    @Inject lateinit var alarms: ArrivalAlarms
-    @Inject lateinit var recurring: RecurringRidesRepository
-    @Inject lateinit var deviceSync: DeviceSync
-    @Inject lateinit var pushTokens: PushTokens
-    @Inject lateinit var dataReset: DataReset
-    @Inject lateinit var vouchers: VoucherRepository
-    @Inject lateinit var widgets: WidgetRepository
+    // Lazy: built on the startup's IO thread (or where first needed), not in Hilt's injection on the main thread
+    @Inject lateinit var stations: Lazy<StationsRepository>
+    @Inject lateinit var rides: Lazy<RideRepository>
+    @Inject lateinit var alarms: Lazy<ArrivalAlarms>
+    @Inject lateinit var recurring: Lazy<RecurringRidesRepository>
+    @Inject lateinit var deviceSync: Lazy<DeviceSync>
+    @Inject lateinit var pushTokens: Lazy<PushTokens>
+    @Inject lateinit var resetMarkers: Lazy<ResetMarkers>
+    @Inject lateinit var dataReset: Lazy<DataReset>
+    @Inject lateinit var vouchers: Lazy<VoucherRepository>
+    @Inject lateinit var widgets: Lazy<WidgetRepository>
+    @Inject lateinit var userData: Lazy<UserDataRepository>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** The legacy import, the station list and the ride, loaded off the main thread; the splash screen waits for it. */
+    /**
+     * The legacy import, the station list, the ride, an interrupted reset and the first frame's settings and route
+     * plan, loaded off the main thread; the splash screen waits for it.
+     */
     lateinit var ready: Deferred<Unit>
         private set
 
     suspend fun awaitReady() = ready.await()
+
+    // The main activity drew its first frame; background work that doesn't show on it waits for this
+    private val firstFrameDrawn = CompletableDeferred<Unit>()
+
+    fun onFirstFrameDrawn() {
+        firstFrameDrawn.complete(Unit)
+    }
+
+    /** After [ready] and the first frame, or a moment after [ready] when no screen is coming (a push, widget or alarm start). */
+    private suspend fun awaitFirstFrame() {
+        ready.await()
+        withTimeoutOrNull(FIRST_FRAME_WAIT_MS) { firstFrameDrawn.await() }
+    }
 
     override fun onCreate() {
         // Hilt injects the fields here
@@ -67,21 +91,37 @@ class BetterRailApplication : Application() {
         PerfTrace.section("BR:App.channels") { Channels.ensureAppChannels(this) }
         ready = scope.async {
             PerfTrace.async("BR:ready") {
+                // The bundled station list doesn't depend on anything below
+                val stationList = async { PerfTrace.section("BR:ready.stations") { stations.get().stations } }
+                // The planner's text weights, decoded here into the platform's typeface cache instead of in its first frame
+                val fonts = async {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) PerfTrace.section("BR:ready.fonts") {
+                        for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
+                    }
+                }
                 PerfTrace.async("BR:ready.legacyMigration") { LegacyMigration.ensureMigrated(this@BetterRailApplication) }
-                PerfTrace.section("BR:ready.stations") { stations.stations }
-                PerfTrace.async("BR:ready.rides") { rides.initialize() }
+                PerfTrace.async("BR:ready.rides") { rides.get().initialize() }
                 // A "delete all data" the process died in finishes before anything shows
-                PerfTrace.async("BR:ready.dataReset") { dataReset.resumeIfInterrupted() }
-                PerfTrace.async("BR:ready.vouchers") { vouchers.prune() }
-                PerfTrace.async("BR:ready.widgets") { widgets.removeLegacyLeftovers() }
+                PerfTrace.async("BR:ready.dataReset") { if (resetMarkers.get().inProgress) dataReset.get().resumeIfInterrupted() }
+                // What the first frame shows: the theme and the planner's stations, read after the import and the reset
+                PerfTrace.async("BR:ready.userData") { userData.get().warmUp(scope) }
+                Telemetry.publishCachedFlags(this@BetterRailApplication)
                 // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
                 PerfTrace.async("BR:ready.alarmRestore") { ArrivalAlarmScheduler.restore(this@BetterRailApplication) }
-                PerfTrace.async("BR:ready.alarms") { alarms.refresh() }
+                PerfTrace.async("BR:ready.alarms") { alarms.get().refresh() }
+                stationList.await()
+                fonts.await()
             }
             Unit
         }
         scope.launch {
-            ready.await()
+            awaitFirstFrame()
+            // Expired vouchers are already hidden when read; this only drops them from the store
+            vouchers.get().prune()
+            widgets.get().removeLegacyLeftovers()
+        }
+        scope.launch {
+            awaitFirstFrame()
             val stores = AppStores.get(this@BetterRailApplication)
             PerfTrace.async("BR:telemetryStart") { Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code) }
             // RN applyColorScheme / applyTheme: the appearance properties follow every change (only changes are sent)
@@ -89,38 +129,44 @@ class BetterRailApplication : Application() {
                 .collect { AnalyticsProperties.syncAppearance(this@BetterRailApplication, it) }
         }
         if (Feedback.quiet) Log.i("BetterRail", "Quiet mode: haptics, alarm sound and vibration off; notifications on silent channels")
-        if (!pushTokens.isAvailable) Log.i("BetterRail", "Push disabled: built without app/google-services.json")
         scope.launch {
-            ready.await()
+            if (!pushTokens.get().isAvailable) Log.i("BetterRail", "Push disabled: built without app/google-services.json")
+        }
+        scope.launch {
+            awaitFirstFrame()
             // Every change to the rides (and the first read) syncs; an unchanged state sends nothing
-            recurring.rides.distinctUntilChanged().collect { deviceSync.sync() }
+            recurring.get().rides.distinctUntilChanged().collect { deviceSync.get().sync() }
         }
         scope.launch {
             ready.await()
-            pushTokens.refreshed.collect { deviceSync.sync() }
+            pushTokens.get().refreshed.collect { deviceSync.get().sync() }
         }
         scope.launch {
-            ready.await()
+            awaitFirstFrame()
             // Widgets placed before an upgrade (or a force stop) get their schedule and refresh cadence back
-            if (widgets.placedWidgets().isNotEmpty()) {
+            if (widgets.get().placedWidgets().isNotEmpty()) {
                 WidgetUpdates.ensureScheduled(this@BetterRailApplication)
                 WidgetUpdates.refreshNow(this@BetterRailApplication)
             }
             publishWidgetPreviews()
         }
         scope.launch {
-            ready.await()
+            awaitFirstFrame()
             // The favorites' launcher shortcuts follow every change; the first run replaces the RN app's
             AppStores.get(this@BetterRailApplication).favorites.data.catch { }.distinctUntilChanged()
-                .collect { HomeShortcuts.publish(this@BetterRailApplication, it.routes, stations) }
+                .collect { HomeShortcuts.publish(this@BetterRailApplication, it.routes, stations.get()) }
         }
         // A stop's alarm stopped ringing (it may have been the last): the ride's alarm follows without waiting to resume
-        ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.refresh() } }
+        ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.get().refresh() } }
     }
 
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
 
     /** Android 15 launchers show widget previews drawn from the widget itself; set once per app version (rate-limited). */
+    private companion object {
+        const val FIRST_FRAME_WAIT_MS = 2_000L
+    }
+
     private suspend fun publishWidgetPreviews() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val prefs = getSharedPreferences("widget_previews", MODE_PRIVATE)
@@ -143,6 +189,8 @@ class BetterRailApplication : Application() {
     fun onAppResumed() {
         if (!ready.isCompleted) return
         scope.launch {
+            // On a cold start this repeats what the startup just did, so it waits until the first frame is up
+            awaitFirstFrame()
             // The widgets and shortcuts speak the app language and its clock format
             val display = AppLanguages.current(this@BetterRailApplication) to AppLanguages.use12HourClock(this@BetterRailApplication)
             if (shownDisplay != null && shownDisplay != display) {
@@ -151,12 +199,12 @@ class BetterRailApplication : Application() {
             }
             shownDisplay = display
             // Also retries a publication the background rate limit refused; an unchanged set isn't sent again
-            runCatching { HomeShortcuts.publish(this@BetterRailApplication, AppStores.get(this@BetterRailApplication).favorites.data.first().routes, stations) }
-            rides.reloadFromPrefs()
-            rides.refreshPermissions()
-            alarms.refresh()
-            vouchers.prune()
-            deviceSync.sync(resetRetries = true)
+            runCatching { HomeShortcuts.publish(this@BetterRailApplication, AppStores.get(this@BetterRailApplication).favorites.data.first().routes, stations.get()) }
+            rides.get().reloadFromPrefs()
+            rides.get().refreshPermissions()
+            alarms.get().refresh()
+            vouchers.get().prune()
+            deviceSync.get().sync(resetRetries = true)
         }
     }
 }

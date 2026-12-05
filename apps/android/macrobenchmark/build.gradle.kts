@@ -21,6 +21,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("qa", "release")
         }
+        // Targets the app's non-minified profileCapture build for BaselineProfileGenerator (perf/generate-profile.sh)
+        create("profileCapture") {
+            isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("benchmark", "qa", "release")
+        }
     }
 
     compileOptions {
@@ -32,9 +38,9 @@ android {
     experimentalProperties["android.experimental.self-instrumenting"] = true
 }
 
-// Only the benchmark variant: debug would target the debuggable app, which Macrobenchmark refuses
+// Only the benchmark and profile capture variants: debug would target the debuggable app, which Macrobenchmark refuses
 androidComponents {
-    beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" }
+    beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" || it.buildType == "profileCapture" }
 }
 
 dependencies {

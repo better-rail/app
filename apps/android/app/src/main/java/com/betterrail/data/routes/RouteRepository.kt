@@ -1,5 +1,6 @@
 package com.betterrail.data.routes
 
+import com.betterrail.PerfTrace
 import com.betterrail.data.cache.QueryClient
 import com.betterrail.data.cache.QueryKey
 import com.betterrail.data.cache.QueryOptions
@@ -69,8 +70,21 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
             .also { synchronized(this) { if (generation == started) remember(it) } }
     }
 
-    private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult =
-        { searchRoutes({ getRoutes(key.originId, key.destinationId, it, null) }, key.time) }
+    private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult = {
+        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null) }, key.time).also { prepareList(listOf(it)) }
+    }
+
+    private val organizedLists = OrganizedLists(MAX_ORGANIZED) { PerfTrace.section("BR:organize") { organizeRouteResults(it) } }
+
+    /** The list rows for these results, organized once per set of results (see [OrganizedLists]). */
+    fun organized(results: List<RouteSearchResult>): List<RouteListItem> = organizedLists[results]
+
+    /** A landed or patched search, organized ahead of the list that will show it (off the main thread). */
+    private fun prepareList(results: List<RouteSearchResult>) {
+        val started = generation
+        val routes = organized(results).mapNotNull { (it as? RouteListItem.Route)?.route }
+        synchronized(this) { if (generation == started) remember(routes) }
+    }
 
     /**
      * The route list's search. The newest day refetches when stale and stays live (RN `refetchInterval: 60_000`);
@@ -103,9 +117,10 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
             getRoutes(originId, destinationId, time, viaStationId).also { fresh ->
                 // A change-station search isn't what the list shows (RN publishFreshRoutes)
                 if (viaStationId == null && fresh.isNotEmpty()) {
-                    client.updateData<RouteSearchResult>({ it is RouteSearchKey && it.originId == originId && it.destinationId == destinationId }) {
+                    val patched = client.updateData<RouteSearchResult>({ it is RouteSearchKey && it.originId == originId && it.destinationId == destinationId }) {
                         it.copy(routes = patchRoutes(it.routes, fresh))
                     }
+                    patched.forEach { prepareList(listOf(it)) }
                 }
             }
         }
@@ -150,6 +165,8 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
         private val CHANGE_STATION_OPTIONS = QueryOptions(staleTime = 60_000L)
         /** Roughly what fits on screen; each prefetch costs 2–3 rail API calls */
         private const val MAX_VIA_PREFETCH = 4
+        /** A few lists' worth (the open list, its pages, the planner's prefetch) */
+        private const val MAX_ORGANIZED = 8
 
         /** RN `retryOnceOnNetworkError`: once more when no response came back; timeouts already waited, so they fail. */
         fun retryOnceOnNetworkError(failures: Int, error: Throwable) =
