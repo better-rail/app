@@ -313,7 +313,10 @@ private fun RouteList(
                                 showHeader = showHeader,
                                 hideSlowTrains = ui.settings.hideSlowTrains,
                                 isPast = isRouteInThePast(route.trains.last().arrivalTime, route.trains.last().delay, now),
-                                onClick = { onOpenRoute(route) },
+                                onClick = {
+                                    viewModel.opening(route)
+                                    onOpenRoute(route)
+                                },
                                 onLongClick = { menu = true },
                                 isActiveRide = isOnRideTrains(rideRoute, route),
                                 voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },

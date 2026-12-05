@@ -1,6 +1,7 @@
 package com.betterrail.data.push
 
 import com.betterrail.BetterRailApplication
+import com.betterrail.data.device.DeviceSync
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -13,6 +14,7 @@ import javax.inject.Inject
 class BetterRailMessagingService : FirebaseMessagingService() {
     @Inject lateinit var handler: PushHandler
     @Inject lateinit var tokens: PushTokens
+    @Inject lateinit var deviceSync: DeviceSync
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data.toMutableMap()
@@ -28,6 +30,14 @@ class BetterRailMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         tokens.onNewToken(token)
+        // The recurring rides' server copy gets the new token before this call returns: a process that a rotation
+        // started may be gone before anything else would sync it
+        runBlocking {
+            withTimeoutOrNull(HANDLE_TIMEOUT_MS) {
+                (application as BetterRailApplication).awaitReady()
+                deviceSync.sync().join()
+            }
+        }
     }
 
     private companion object {

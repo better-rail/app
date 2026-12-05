@@ -43,6 +43,10 @@ class PlannerViewModel @Inject constructor(
     // "Now" as the prefetch keyed it; Find reuses it while it's recent, so the list finds the prefetched search
     private val nowAnchor = MutableStateFlow(IsraelTime.now())
     private var prefetch: Job? = null
+    // The search the prefetch last ran, kept while the planner is covered by another screen (the station picker, the
+    // list) or the activity only paused (a dialog, a link arriving): coming back to an unchanged planner doesn't search
+    // again. Leaving the app clears it.
+    private var prefetched: Triple<String, String, LocalDateTime>? = null
     private val dateType = MutableStateFlow(DateType.Departure)
     private var backgroundedAt: Long? = null
 
@@ -107,11 +111,19 @@ class PlannerViewModel @Inject constructor(
                     delay(30_000)
                 }
             }
-            combine(userData.routePlan, date, nowAnchor) { plan, picked, now -> Triple(plan.origin?.id, plan.destination?.id, picked ?: now) }
+            combine(userData.routePlan, date, nowAnchor, userData.linkInProgress) { plan, picked, now, link ->
+                Triple(plan.origin?.id, plan.destination?.id, picked ?: now).takeUnless { link }
+            }
                 .distinctUntilChanged()
-                .collectLatest { (origin, destination, time) ->
+                .collectLatest { planned ->
+                    // A link being opened replaces the plan and the screen: nothing to search for the old one
+                    val (origin, destination, time) = planned ?: return@collectLatest
                     if (origin == null || destination == null || origin == destination) return@collectLatest
-                    routes.prefetchSearch(origin, destination, time)
+                    val key = Triple(origin, destination, time)
+                    if (key == prefetched) return@collectLatest
+                    prefetched = key
+                    // A failed prefetch is tried again the next time the planner shows
+                    if (!routes.prefetchSearch(origin, destination, time) && prefetched == key) prefetched = null
                 }
         }
     }
@@ -129,6 +141,11 @@ class PlannerViewModel @Inject constructor(
 
     fun onBackground() {
         backgroundedAt = System.currentTimeMillis()
+    }
+
+    /** The app left the foreground: back on the planner, it searches again (RN refetches on app focus). */
+    fun onAppBackground() {
+        prefetched = null
     }
 
     /** A date picked long ago is stale: after an hour in the background the planner returns to "now". */

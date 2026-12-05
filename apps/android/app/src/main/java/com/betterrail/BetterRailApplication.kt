@@ -18,6 +18,12 @@ import com.betterrail.data.prefs.UserDataRepository
 import dagger.Lazy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
 import com.betterrail.data.vouchers.VoucherRepository
 import com.betterrail.data.ride.AppLanguages
 import com.betterrail.data.telemetry.AnalyticsProperties
@@ -29,6 +35,7 @@ import com.betterrail.widget.WidgetRepository
 import com.betterrail.widget.WidgetUpdates
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
+import android.app.ActivityManager
 import androidx.collection.intSetOf
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.flow.first
@@ -63,25 +70,51 @@ class BetterRailApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * The legacy import, the station list, the ride, an interrupted reset and the first frame's settings and route
-     * plan, loaded off the main thread; the splash screen waits for it.
+     * What every entry point (screens, pushes, receivers, workers) needs: the legacy import, the station list, the ride,
+     * an interrupted reset and the alarms, loaded off the main thread.
      */
     lateinit var ready: Deferred<Unit>
         private set
 
     suspend fun awaitReady() = ready.await()
 
+    /**
+     * [ready], then what the main screen's first frame shows (settings, route plan, vouchers, the planner's fonts), read
+     * within [UI_WARMUP_MS]: the splash screen waits for this. Past the deadline the screen draws with what it has and
+     * the reads keep publishing. Nothing in the background waits for it.
+     */
+    lateinit var uiReady: Deferred<Unit>
+        private set
+
     // The main activity drew its first frame; background work that doesn't show on it waits for this
     private val firstFrameDrawn = CompletableDeferred<Unit>()
+    // Main activities alive: a launch that brings a screen waits for its frame, a start without one doesn't
+    private val mainScreens = MutableStateFlow(0)
+    // Whether this process started to show a screen: true once the main screen is created, else from the process's
+    // importance at startup (see startedForScreen)
+    private val screenLaunch = CompletableDeferred<Boolean>()
 
     fun onFirstFrameDrawn() {
         firstFrameDrawn.complete(Unit)
     }
 
-    /** After [ready] and the first frame, or a moment after [ready] when no screen is coming (a push, widget or alarm start). */
+    fun onMainScreenCreated() {
+        screenLaunch.complete(true)
+        mainScreens.update { it + 1 }
+    }
+
+    fun onMainScreenDestroyed() = mainScreens.update { it - 1 }
+
+    /**
+     * After [ready], and on a launch that shows the main screen, after its first frame (or the screen closing before
+     * it drew). A start without a screen (a push, widget or alarm) doesn't wait, so its work doesn't depend on a timer
+     * outliving it. Only a foreground start that brings no main screen (another activity) waits [SCREEN_WAIT_MS].
+     */
     private suspend fun awaitFirstFrame() {
         ready.await()
-        withTimeoutOrNull(FIRST_FRAME_WAIT_MS) { firstFrameDrawn.await() }
+        if (firstFrameDrawn.isCompleted || !screenLaunch.await()) return
+        withTimeoutOrNull(SCREEN_WAIT_MS) { mainScreens.first { it > 0 } } ?: return
+        merge(flow { firstFrameDrawn.await(); emit(Unit) }, mainScreens.filter { it == 0 }.map { }).first()
     }
 
     override fun onCreate() {
@@ -89,28 +122,42 @@ class BetterRailApplication : Application() {
         PerfTrace.section("BR:App.inject") { super.onCreate() }
         PerfTrace.section("BR:App.crashReporting") { Telemetry.startCrashReporting(this) }
         PerfTrace.section("BR:App.channels") { Channels.ensureAppChannels(this) }
+        scope.launch { screenLaunch.complete(startedForScreen()) }
         ready = scope.async {
             PerfTrace.async("BR:ready") {
                 // The bundled station list doesn't depend on anything below
                 val stationList = async { PerfTrace.section("BR:ready.stations") { stations.get().stations } }
-                // The planner's text weights, decoded here into the platform's typeface cache instead of in its first frame
-                val fonts = async {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) PerfTrace.section("BR:ready.fonts") {
-                        for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
-                    }
-                }
                 PerfTrace.async("BR:ready.legacyMigration") { LegacyMigration.ensureMigrated(this@BetterRailApplication) }
                 PerfTrace.async("BR:ready.rides") { rides.get().initialize() }
                 // A "delete all data" the process died in finishes before anything shows
                 PerfTrace.async("BR:ready.dataReset") { if (resetMarkers.get().inProgress) dataReset.get().resumeIfInterrupted() }
-                // What the first frame shows: the theme and the planner's stations, read after the import and the reset
-                PerfTrace.async("BR:ready.userData") { userData.get().warmUp(scope) }
+                // The RN widget's once-a-minute alarm goes before an upgrade's receivers finish (they await this)
+                PerfTrace.async("BR:ready.widgets") { widgets.get().removeLegacyLeftovers() }
                 Telemetry.publishCachedFlags(this@BetterRailApplication)
                 // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
                 PerfTrace.async("BR:ready.alarmRestore") { ArrivalAlarmScheduler.restore(this@BetterRailApplication) }
                 PerfTrace.async("BR:ready.alarms") { alarms.get().refresh() }
                 stationList.await()
-                fonts.await()
+            }
+            Unit
+        }
+        uiReady = scope.async {
+            // The planner's text weights, decoded here into the platform's typeface cache instead of in its first frame
+            val fonts = async {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) PerfTrace.section("BR:ready.fonts") {
+                    for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
+                }
+            }
+            ready.await()
+            // Read after the import and the reset, so the first frame never shows a value they were about to replace
+            userData.get().startPublishing(scope)
+            vouchers.get().startPublishing()
+            PerfTrace.async("BR:ready.userData") {
+                withTimeoutOrNull(UI_WARMUP_MS) {
+                    userData.get().awaitSnapshots()
+                    vouchers.get().awaitSnapshot()
+                    fonts.await()
+                }
             }
             Unit
         }
@@ -118,7 +165,6 @@ class BetterRailApplication : Application() {
             awaitFirstFrame()
             // Expired vouchers are already hidden when read; this only drops them from the store
             vouchers.get().prune()
-            widgets.get().removeLegacyLeftovers()
         }
         scope.launch {
             awaitFirstFrame()
@@ -162,11 +208,24 @@ class BetterRailApplication : Application() {
 
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
 
-    /** Android 15 launchers show widget previews drawn from the widget itself; set once per app version (rate-limited). */
-    private companion object {
-        const val FIRST_FRAME_WAIT_MS = 2_000L
+    /**
+     * Whether this process is starting to show an activity: it is foreground from the start then, while a push, widget
+     * update or alarm starts it in the background (cached). Read off the main thread at startup.
+     */
+    private fun startedForScreen(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        runCatching { ActivityManager.getMyMemoryState(info) }.onFailure { return false }
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
+    private companion object {
+        /** A foreground start without the main screen (the alarm or a widget's setup screen) goes ahead after this */
+        const val SCREEN_WAIT_MS = 2_000L
+        /** The longest the splash waits for the first frame's reads once the startup gate is done */
+        const val UI_WARMUP_MS = 1_000L
+    }
+
+    /** Android 15 launchers show widget previews drawn from the widget itself; set once per app version (rate-limited). */
     private suspend fun publishWidgetPreviews() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val prefs = getSharedPreferences("widget_previews", MODE_PRIVATE)

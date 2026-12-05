@@ -43,6 +43,7 @@ import androidx.compose.runtime.produceState
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.betterrail.data.prefs.AppSettings
 import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.ui.BetterRailApp
@@ -73,7 +74,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val startup = (application as BetterRailApplication).ready
+        val app = application as BetterRailApplication
+        app.onMainScreenCreated()
+        // The startup gate and the first frame's reads (bounded: past their deadline the screen draws with what it has)
+        val startup = app.uiReady
         var settingsLoaded = false
         installSplashScreen().setKeepOnScreenCondition { !startup.isCompleted || !settingsLoaded }
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
@@ -90,15 +94,17 @@ class MainActivity : AppCompatActivity() {
         if (Feedback.quiet) window.decorView.isHapticFeedbackEnabled = false
         val setContentTrace = PerfTrace.beginAsync("BR:Main.firstCompose")
         setContent {
-            // The startup read the settings, so a cold start composes the app in its first frame
-            val settings by userData.settings.collectAsStateWithLifecycle(initialValue = userData.lastSettings)
+            // Published only after the startup gate, so a cold start composes the app in its first frame with the
+            // imported settings; if their read outlasted the gate's deadline, the defaults show until it lands
+            val settings by userData.currentSettings.collectAsStateWithLifecycle()
             val started by produceState(startup.isCompleted) { startup.await(); value = true }
-            val current = settings?.takeIf { started } ?: return@setContent
+            if (!started) return@setContent
+            val current = settings ?: AppSettings()
             SideEffect {
                 if (!settingsLoaded) {
                     PerfTrace.endAsync("BR:Main.firstCompose", setContentTrace)
                     // Once this frame is drawn, the startup's background work may run
-                    window.decorView.post { Choreographer.getInstance().postFrameCallback { (application as BetterRailApplication).onFirstFrameDrawn() } }
+                    window.decorView.post { Choreographer.getInstance().postFrameCallback { app.onFirstFrameDrawn() } }
                 }
                 settingsLoaded = true
             }
@@ -123,7 +129,13 @@ class MainActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             // The back stack took the target: the link is done
-            snapshotFlow { pendingNavigation.value }.collect { if (it == null && linkNavigated) { linkNavigated = false; linkInFlight = null } }
+            snapshotFlow { pendingNavigation.value }.collect {
+                if (it == null && linkNavigated) {
+                    linkNavigated = false
+                    linkInFlight = null
+                    userData.linkInProgress.value = false
+                }
+            }
         }
     }
 
@@ -163,6 +175,8 @@ class MainActivity : AppCompatActivity() {
         // Consumed once: a recreated activity sees a plain launch, and gets the link from its saved state until it's opened
         linkInFlight = Intent(intent)
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null).replaceExtras(Bundle()))
+        // Set before the activity resumes: the planner on screen doesn't prefetch the plan this link replaces
+        userData.linkInProgress.value = true
         lifecycleScope.launch {
             (application as BetterRailApplication).awaitReady()
             val before = pendingNavigation.value
@@ -194,7 +208,12 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
-            if (pendingNavigation.value != null && pendingNavigation.value !== before) linkNavigated = true else linkInFlight = null
+            if (pendingNavigation.value != null && pendingNavigation.value !== before) {
+                linkNavigated = true
+            } else {
+                linkInFlight = null
+                userData.linkInProgress.value = false
+            }
         }
     }
 
@@ -229,6 +248,13 @@ class MainActivity : AppCompatActivity() {
         )
         // RN sets the planner's date and departure mode from the link too
         userData.planTime.value = route.time to DateType.Departure
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // A link this screen didn't get to open is reopened from the saved state; nothing stays on hold meanwhile
+        userData.linkInProgress.value = false
+        (application as BetterRailApplication).onMainScreenDestroyed()
     }
 
     override fun onResume() {

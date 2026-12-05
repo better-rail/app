@@ -79,11 +79,21 @@ class BookingClosedException : Exception("Voucher booking is closed for this tra
 class VoucherRepository(
     private val store: DataStore<VouchersData>,
     private val client: QueryClient,
-    private val backend: VoucherBackend,
+    backendProvider: () -> VoucherBackend,
     /** Outlives every screen: an accepted order is saved even after the rider left */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    @Inject constructor(stores: AppStores, client: QueryClient, backend: VoucherBackend) : this(stores.vouchers, client, backend)
+    // Built on first use (its HTTP client, and in debug builds a property read), not where a screen asks for the vouchers
+    private val backend: VoucherBackend by lazy(backendProvider)
+
+    @Inject constructor(stores: AppStores, client: QueryClient, backend: dagger.Lazy<VoucherBackend>) : this(stores.vouchers, client, { backend.get() })
+
+    constructor(
+        store: DataStore<VouchersData>,
+        client: QueryClient,
+        backend: VoucherBackend,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    ) : this(store, client, { backend }, scope)
 
     private val orders = MutableStateFlow<Map<VoucherTrain, OrderState>>(emptyMap())
     // An order Israel Rail accepted that couldn't be saved yet; saved again instead of ordering twice
@@ -98,6 +108,24 @@ class VoucherRepository(
         .catch { emit(VouchersData()) }
         .map { data -> data.copy(vouchers = data.vouchers.filter { isVoucherKept(it, IsraelTime.now()) }) }
         .distinctUntilChanged()
+
+    // The stored vouchers as of the latest read, published in order by one collector, for a screen's first frame
+    private val snapshot = MutableStateFlow<List<Voucher>?>(null)
+    private val publishing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The vouchers a screen can draw in its first frame; null until [startPublishing] read them. */
+    val lastVouchers: List<Voucher>? get() = snapshot.value
+
+    /** Starts the snapshot's publisher (once per process), off the main thread. */
+    fun startPublishing() {
+        if (!publishing.compareAndSet(false, true)) return
+        scope.launch { data.collect { snapshot.value = it.vouchers } }
+    }
+
+    /** Suspends until the snapshot holds a value (callers bound the wait). */
+    suspend fun awaitSnapshot() {
+        snapshot.first { it != null }
+    }
 
     /** Removes expired tickets from disk too, not only from what's shown (on launch and resume). */
     suspend fun prune() {

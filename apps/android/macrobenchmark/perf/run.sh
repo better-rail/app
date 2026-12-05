@@ -31,14 +31,8 @@ APP_APK=${BR_APP_APK:-$ANDROID_DIR/app/build/outputs/apk/benchmark/app-benchmark
 if [ -n "${BR_APP_APK:-}" ]; then
   (cd "$ANDROID_DIR" && ./gradlew -q :macrobenchmark:assembleBenchmark)
 elif [ "${BR_NO_APP_PROFILE:-0}" = 1 ]; then
-  PROFILES=$ANDROID_DIR/app/src/main/generated/baselineProfiles
-  mv "$PROFILES" "$PROFILES.off"
-  trap 'mv "$PROFILES.off" "$PROFILES"' EXIT
-  (cd "$ANDROID_DIR" && ./gradlew -q :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
-  mv "$PROFILES.off" "$PROFILES"
-  trap - EXIT
-  # The next normal build must not reuse this one's outputs
-  touch "$PROFILES"/*.txt
+  # A Gradle property scoped to the benchmark variant: the checked-in profiles stay where they are
+  (cd "$ANDROID_DIR" && ./gradlew -q -PbrNoAppProfile=true :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
 else
   (cd "$ANDROID_DIR" && ./gradlew -q :app:assembleBenchmark :macrobenchmark:assembleBenchmark)
 fi

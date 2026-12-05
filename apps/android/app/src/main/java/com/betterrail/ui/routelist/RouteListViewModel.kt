@@ -110,17 +110,20 @@ class RouteListViewModel @AssistedInject constructor(
     // The routes last handed to the repository, so a fetch-status change doesn't hand the same ones over again
     @Volatile private var remembered: List<RouteListItem>? = null
 
-    private fun organize(states: List<QueryState<RouteSearchResult>>, remember: Boolean = true): Organized {
-        val results = states.mapNotNull { it.data }.fold(emptyList<RouteSearchResult>(), ::upsertRouteResult)
-        // Computed once per set of results (usually already by the fetch that brought them), not per emission
+    // Off the main thread: computed once per set of results (usually already by the fetch that brought them)
+    private fun organize(states: List<QueryState<RouteSearchResult>>): Organized {
+        val results = results(states)
         val all = routes.organized(results)
         // List-relative flags (slow, better to wait) travel with the route into route details
-        if (remember && remembered !== all) {
+        if (remembered !== all) {
             routes.remember(all.filterIsInstance<RouteListItem.Route>().map { it.route })
             remembered = all
         }
         return Organized(results, all, states.first(), states.last(), states.size)
     }
+
+    private fun results(states: List<QueryState<RouteSearchResult>>) =
+        states.mapNotNull { it.data }.fold(emptyList<RouteSearchResult>(), ::upsertRouteResult)
 
     private fun uiFor(o: Organized, settings: AppSettings, favorites: Favorites) = RouteListUi(
         data = filterRouteData(o.all, settings.hideSlowTrains, settings.maxChanges),
@@ -138,13 +141,19 @@ class RouteListViewModel @AssistedInject constructor(
     private val organized = searches.map { organize(it) }.flowOn(Dispatchers.Default)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
-    // A search the planner prefetched is drawn in the first frame, before any collector runs. Its fetch already
-    // organized it (and remembered its routes), so this is a lookup; anything else is organized here as before.
+    // A search the planner prefetched is drawn in the first frame, before any collector runs: its fetch already
+    // organized it, so this is a lookup. Rows that aren't organized yet come with the first emission, organized off
+    // the main thread.
     private val firstFrame: RouteListUi = run {
         val cached = pages.value.map { QueryState(routes.peekSearch(key.originId, key.destinationId, it)) }
         if (cached.first().data == null) return@run RouteListUi()
-        uiFor(organize(cached, remember = false), userData.lastSettings ?: AppSettings(), userData.lastFavorites ?: Favorites())
+        val results = results(cached)
+        val all = routes.organizedIfReady(results) ?: return@run RouteListUi()
+        uiFor(Organized(results, all, cached.first(), cached.last(), cached.size), userData.lastSettings ?: AppSettings(), userData.lastFavorites ?: Favorites())
     }
+
+    /** The row being opened, with the flags the list shows, is what route details starts from. */
+    fun opening(route: RouteItem) = routes.remember(listOf(route))
 
     val ui: StateFlow<RouteListUi> = combine(organized, userData.settings, userData.favorites, ::uiFor)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), firstFrame)

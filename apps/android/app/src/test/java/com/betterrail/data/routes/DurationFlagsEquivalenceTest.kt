@@ -64,6 +64,8 @@ class DurationFlagsEquivalenceTest {
         val random = Random(20261205)
         // Ordinary days, the spring-forward and fall-back nights in Israel, and a day crossing midnight
         val days = listOf(
+            // Where epoch nanoseconds overflow a Long (2262-04-11 23:47:16): comparisons must still hold
+            LocalDateTime.of(2262, 4, 11, 22, 30),
             LocalDateTime.of(2026, 12, 6, 5, 0),
             LocalDateTime.of(2026, 3, 26, 22, 0),
             LocalDateTime.of(2026, 10, 24, 22, 0),
@@ -102,6 +104,18 @@ class DurationFlagsEquivalenceTest {
 }
 
 class OrganizedListsTest {
+    @Test
+    fun peekNeverOrganizesAndConcurrentRequestsShareOneComputation() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val lists = OrganizedLists(4) { Thread.sleep(50); calls.incrementAndGet(); organizeRouteResults(it) }
+        val page = RouteSearchResult(emptyList(), LocalDateTime.of(2026, 12, 6, 8, 0), LocalDateTime.of(2026, 12, 6, 8, 0), ResultType.Normal)
+        org.junit.Assert.assertNull(lists.peek(listOf(page)))
+        val threads = List(4) { kotlin.concurrent.thread { lists[listOf(page)] } }
+        threads.forEach { it.join() }
+        assertEquals(1, calls.get())
+        org.junit.Assert.assertNotNull(lists.peek(listOf(page)))
+    }
+
     private val time = LocalDateTime.of(2026, 12, 6, 8, 0)
     private fun result() = RouteSearchResult(emptyList(), time, time, ResultType.Normal)
 
@@ -120,6 +134,20 @@ class OrganizedListsTest {
     }
 
     @Test
+    fun keepsTheMostRecentlyUsedEntries() {
+        var calls = 0
+        val lists = OrganizedLists(2) { calls++; organizeRouteResults(it) }
+        val a = result(); val b = result(); val c = result()
+        lists[listOf(a)]; lists[listOf(b)]
+        lists[listOf(a)] // a used again: b is now the least recently used
+        lists[listOf(c)]
+        lists[listOf(a)]
+        assertEquals(3, calls)
+        lists[listOf(b)]
+        assertEquals(4, calls)
+    }
+
+    @Test
     fun keepsOnlyTheNewestEntries() {
         var calls = 0
         val lists = OrganizedLists(2) { calls++; organizeRouteResults(it) }
@@ -129,5 +157,31 @@ class OrganizedListsTest {
         assertEquals(4, calls)
         lists[listOf(c)]
         assertEquals(4, calls)
+    }
+}
+
+class PatchRoutesTest {
+    private val time = LocalDateTime.of(2026, 12, 6, 8, 0)
+    private fun train(number: Int, delay: Int) = Train(
+        trainNumber = number, originStationId = 3700, destinationStationId = 2300, departureTime = time, arrivalTime = time.plusMinutes(50),
+        originPlatform = 1, destinationPlatform = 1, stopStations = emptyList(), routeStations = emptyList(), lastStopStationId = null,
+        isLastStopChanged = false, isCancelled = false, originCancelled = false, destinationCancelled = false,
+        originPlatformChanged = false, destinationPlatformChanged = false, delay = delay, position = null, carType = null,
+    )
+    private fun route(number: Int, delay: Int = 0) = RouteItem(time, time.plusMinutes(50), listOf(train(number, delay)), delay, false, isMuchLonger = true)
+
+    @Test
+    fun unchangedLiveDataKeepsTheSameList() {
+        val routes = listOf(route(1), route(2))
+        assertEquals(true, patchRoutes(routes, listOf(route(1), route(2))) === routes)
+    }
+
+    @Test
+    fun changedLiveDataPatchesOnlyThatRouteAndKeepsListFlags() {
+        val routes = listOf(route(1), route(2))
+        val patched = patchRoutes(routes, listOf(route(2, delay = 4)))
+        assertEquals(true, patched[0] === routes[0])
+        assertEquals(4, patched[1].delay)
+        assertEquals(true, patched[1].isMuchLonger)
     }
 }

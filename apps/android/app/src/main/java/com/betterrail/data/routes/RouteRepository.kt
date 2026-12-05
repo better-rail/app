@@ -54,6 +54,7 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun forget() {
         generation++
         routes.clear()
+        organizedLists.clear()
         client.clear()
     }
 
@@ -64,26 +65,45 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun cached(originId: String, destinationId: String, departure: LocalDateTime, trainNumbers: List<Int>, viaStationId: String?): RouteItem? =
         routes[RouteIdentity(originId, destinationId, departure, trainNumbers, viaStationId)]
 
-    private suspend fun getRoutes(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): List<RouteItem> {
-        val started = generation
+    /** `started`: the reset generation when the search began; nothing it brings back is kept after a later reset. */
+    private suspend fun getRoutes(
+        originId: String,
+        destinationId: String,
+        time: LocalDateTime,
+        viaStationId: String?,
+        started: Int = generation,
+    ): List<RouteItem> {
         return api.getRoutes(originId, destinationId, time, viaStationId).map { it.copy(viaStationId = viaStationId) }
             .also { synchronized(this) { if (generation == started) remember(it) } }
     }
 
     private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult = {
-        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null) }, key.time).also { prepareList(listOf(it)) }
+        // Taken before any request: a reset while this search runs leaves its answer out of every cache here
+        val started = generation
+        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null, started) }, key.time).also { prepareList(listOf(it), started) }
     }
 
     private val organizedLists = OrganizedLists(MAX_ORGANIZED) { PerfTrace.section("BR:organize") { organizeRouteResults(it) } }
 
-    /** The list rows for these results, organized once per set of results (see [OrganizedLists]). */
+    /** The list rows for these results, organized once per set of results (see [OrganizedLists]). Off the main thread. */
     fun organized(results: List<RouteSearchResult>): List<RouteListItem> = organizedLists[results]
 
-    /** A landed or patched search, organized ahead of the list that will show it (off the main thread). */
-    private fun prepareList(results: List<RouteSearchResult>) {
-        val started = generation
-        val routes = organized(results).mapNotNull { (it as? RouteListItem.Route)?.route }
-        synchronized(this) { if (generation == started) remember(routes) }
+    /** How many organized lists are kept (tests) */
+    internal fun preparedListCount() = organizedLists.size
+
+    /** The list rows for these results if they're already organized; never organizes (a first frame's lookup). */
+    fun organizedIfReady(results: List<RouteSearchResult>): List<RouteListItem>? = organizedLists.peek(results)
+
+    /**
+     * A landed or patched search, organized ahead of the list that will show it (off the main thread). Only the list's
+     * rows are prepared: route details' cache keeps what the list remembers, with the flags of the pages it shows.
+     */
+    private fun prepareList(results: List<RouteSearchResult>, started: Int) {
+        val entry = synchronized(this) {
+            if (generation != started) return
+            organizedLists.entryFor(results)
+        }
+        entry.items
     }
 
     /**
@@ -104,23 +124,27 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun retrySearch(originId: String, destinationId: String, time: LocalDateTime? = null) =
         client.invalidate { it is RouteSearchKey && it.originId == originId && it.destinationId == destinationId && (time == null || it.time == time) }
 
-    /** The planner's prefetch of the same search: no retry, silent on failure (RN planner-screen.tsx). */
-    suspend fun prefetchSearch(originId: String, destinationId: String, time: LocalDateTime) {
+    /** The planner's prefetch of the same search: no retry, silent on failure (RN planner-screen.tsx). False if it failed. */
+    suspend fun prefetchSearch(originId: String, destinationId: String, time: LocalDateTime): Boolean {
         val key = RouteSearchKey(originId, destinationId, time)
-        runCatching { client.fetch(key, PREFETCH_OPTIONS, searchFetcher(key)) }
+        return runCatching { client.fetch(key, PREFETCH_OPTIONS, searchFetcher(key)) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .isSuccess
     }
 
     /** Route details' live data, refreshed every minute; the fresh day is merged back into cached searches. */
     fun day(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): Flow<QueryState<List<RouteItem>>> =
         client.observe(RouteDayKey(originId, destinationId, time, viaStationId), DAY_OPTIONS) {
-            getRoutes(originId, destinationId, time, viaStationId).also { fresh ->
+            val started = generation
+            getRoutes(originId, destinationId, time, viaStationId, started).also { fresh ->
                 // A change-station search isn't what the list shows (RN publishFreshRoutes)
                 if (viaStationId == null && fresh.isNotEmpty()) {
+                    // Only searches whose live data changed get a new result (and are organized again)
                     val patched = client.updateData<RouteSearchResult>({ it is RouteSearchKey && it.originId == originId && it.destinationId == destinationId }) {
-                        it.copy(routes = patchRoutes(it.routes, fresh))
+                        val routes = patchRoutes(it.routes, fresh)
+                        if (routes === it.routes) it else it.copy(routes = routes)
                     }
-                    patched.forEach { prepareList(listOf(it)) }
+                    patched.forEach { prepareList(listOf(it), started) }
                 }
             }
         }

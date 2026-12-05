@@ -11,7 +11,6 @@ import com.betterrail.data.routes.RouteItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,9 +24,7 @@ class RideViewModel @Inject constructor(
     val events: SharedFlow<RideMessage> = rides.events
 
     /** The permission checks are binder calls, so they run off the main thread (the screen opening doesn't wait for them). */
-    fun refreshPermissions() {
-        viewModelScope.launch(Dispatchers.IO) { rides.refreshPermissions() }
-    }
+    fun refreshPermissions() = rides.refreshPermissionsInBackground()
 
     fun startRide(route: RouteItem) = rides.startRide(route)
 

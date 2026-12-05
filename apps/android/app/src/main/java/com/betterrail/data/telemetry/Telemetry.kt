@@ -50,6 +50,7 @@ object Telemetry {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var posthogStarted = false
+    private val consent = ConsentGate()
     /** The RN app's PostHog id, until the rider deletes their data */
     @Volatile private var legacyId: UUID? = null
     private var properties: StoredUserProperties? = null
@@ -80,41 +81,46 @@ object Telemetry {
 
     /** After the legacy import: reads the choice, starts what it allows, and publishes the last known feature flags. */
     suspend fun start(context: Context, stores: AppStores, locale: String) {
+        // A Privacy switch change while the choice is read below wins over what was read
+        val decision = consent.snapshot()
         publishCachedFlags(context)
         val user = runCatching { stores.user.data.first() }.getOrNull()
         val flags = runCatching { stores.appFlags.data.first() }.getOrNull()
         if (user == null || flags == null) {
             // An unreadable choice leaves everything off this launch
             Log.w(TAG, "Couldn't read the telemetry choice; analytics and crash reports stay off")
-            Sentry.close()
-            Analytics.disable()
+            consent.applyIfCurrent(decision) {
+                Sentry.close()
+                Analytics.disable()
+            }
             return
         }
         val disabled = TelemetryConsent.disabled(user, flags)
-        recordChoice(context, disabled)
         properties = StoredUserProperties(stores, scope, flags.posthogUserProperties as? JsonObject).also(Analytics::useProperties)
         runCatching { stores.settings.data.first() }.getOrNull()?.let { AnalyticsProperties.sendLaunchProperties(context, it) }
 
+        val applied = consent.applyIfCurrent(decision) {
+            recordChoice(context, disabled)
+            if (BuildConfig.DEBUG) {
+                Analytics.disable()
+                return@applyIfCurrent
+            }
+            if (disabled) {
+                Sentry.close()
+                // Opted out: PostHog isn't set up at all, since even its flag requests carry the distinct id
+                Analytics.disable()
+                return@applyIfCurrent
+            }
+            initSentry(context)
+            Sentry.setTag("user_locale", locale)
+            legacyId = legacyDistinctId(flags.posthogState as? JsonObject)
+            if (posthogConfigured) startPostHog(context) else Analytics.disable()
+        }
+        if (!applied) Log.i(TAG, "The telemetry choice changed during startup; the switch's choice stands")
         if (BuildConfig.DEBUG) {
-            Analytics.disable()
             DebugProps.flagOverrides?.let { FeatureFlags.publish(FeatureFlags.parseOverrides(it)) }
             Log.i(TAG, "Debug build: analytics and crash reports are off; flags ${FeatureFlags.state.value}")
-            return
         }
-        if (disabled) {
-            Sentry.close()
-            // Opted out: PostHog isn't set up at all, since even its flag requests carry the distinct id
-            Analytics.disable()
-            return
-        }
-        initSentry(context)
-        Sentry.setTag("user_locale", locale)
-        legacyId = legacyDistinctId(flags.posthogState as? JsonObject)
-        if (!posthogConfigured) {
-            Analytics.disable()
-            return
-        }
-        startPostHog(context)
     }
 
     private fun startPostHog(context: Context) {
@@ -151,13 +157,13 @@ object Telemetry {
      * The privacy switch (RN settings-privacy-screen). Opting out stops both SDKs at once; opting in starts them. The
      * stores are written here, outside the screen, so leaving Privacy can't drop the change.
      */
-    fun setEnabled(context: Context, stores: AppStores, enabled: Boolean) {
+    fun setEnabled(context: Context, stores: AppStores, enabled: Boolean) = consent.change {
         recordChoice(context, !enabled)
         scope.launch {
             stores.user.updateData { it.copy(disableTelemetry = !enabled) }
             stores.appFlags.updateData { it.copy(telemetryDisabled = if (enabled) null else true) }
         }
-        if (BuildConfig.DEBUG) return
+        if (BuildConfig.DEBUG) return@change
         if (enabled) {
             initSentry(context)
             if (posthogConfigured) {

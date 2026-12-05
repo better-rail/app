@@ -41,6 +41,8 @@ android {
         buildConfigField("boolean", "PUSH_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "POSTHOG_API_KEY", quoted(telemetryValue("betterRail.posthogApiKey")))
         buildConfigField("String", "SENTRY_DSN", quoted(telemetryValue("betterRail.sentryDsn")))
+        // Measurement-only markers (the benchmark and profile capture builds); compiled out elsewhere
+        buildConfigField("boolean", "PERF_MARKERS", "false")
     }
 
     androidResources {
@@ -71,6 +73,11 @@ android {
         create("benchmark") {
             initWith(getByName("qa"))
             applicationIdSuffix = ".composebench"
+            buildConfigField("boolean", "PERF_MARKERS", "true")
+            // Measurement runs never send analytics or crash reports, whatever keys the machine has (profileCapture
+            // inherits this)
+            buildConfigField("String", "POSTHOG_API_KEY", "\"\"")
+            buildConfigField("String", "SENTRY_DSN", "\"\"")
             matchingFallbacks += listOf("qa", "release")
         }
         // The benchmark build without R8 (same package), so the profile generator records unobfuscated names. Not the
@@ -192,18 +199,31 @@ baselineProfile {
 }
 
 // The plugin treats build types named "benchmark*" as its own and skips them, so the measured benchmark build gets
-// the profiles and the startup dex layout here, the same as qa and release
+// the profiles and the startup dex layout here, the same as qa and release. `-PbrNoAppProfile=true` leaves them out of
+// that build only (library profiles alone, for macrobenchmark/perf/run.sh); every other build is unaffected.
+val benchmarkWithoutAppProfile = findProperty("brNoAppProfile") == "true"
 androidComponents {
+    // The plugin's own copies of the profile capture build aren't used (they'd only be extra variants to build)
+    beforeVariants(selector().all()) {
+        if (it.buildType == "nonMinifiedProfileCapture" || it.buildType == "benchmarkProfileCapture") it.enable = false
+    }
     onVariants(selector().withBuildType("benchmark")) { variant ->
+        if (benchmarkWithoutAppProfile) return@onVariants
         variant.sources.baselineProfiles?.addStaticSourceDirectory("src/main/generated/baselineProfiles")
         variant.experimentalProperties.put("android.experimental.art-profile-r8-rewriting", true)
         variant.experimentalProperties.put("android.experimental.r8.dex-startup-optimization", true)
     }
 }
 
-// Station photos, fonts and art are copied from the RN app by the generator and aren't in git
+// Station photos, fonts and art are copied from the RN app by the generator and aren't in git; the app's profiles are
 tasks.named("preBuild") {
     doFirst {
+        for (name in listOf("baseline-prof.txt", "startup-prof.txt")) {
+            val profile = file("src/main/generated/baselineProfiles/$name")
+            if (!profile.isFile || profile.length() == 0L) {
+                throw GradleException("$profile is missing or empty. Run macrobenchmark/perf/generate-profile.sh, or restore it from git.")
+            }
+        }
         if (!file("src/main/assets/stations").isDirectory || !file("src/main/res/font").isDirectory) {
             throw GradleException("Generated assets are missing. Run `bun apps/android/scripts/generate.ts` from the repo root.")
         }

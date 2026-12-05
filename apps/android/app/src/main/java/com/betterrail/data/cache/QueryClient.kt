@@ -124,7 +124,10 @@ class QueryClient(
         entries[key]?.state?.update { it.copy(data = value, dataUpdatedAt = clock(), error = null) }
     }
 
-    /** Rewrites the data of every matching entry in place, keeping its age (e.g. merging fresher live data). Returns the new data. */
+    /**
+     * Rewrites the data of every matching entry in place, keeping its age (e.g. merging fresher live data). A transform
+     * that returns the same object leaves its entry alone. Returns the data that changed.
+     */
     fun <T> updateData(matches: (QueryKey) -> Boolean, transform: (T) -> T): List<T> = synchronized(lock) {
         val updated = ArrayList<T>()
         for ((key, entry) in entries) {
@@ -133,6 +136,7 @@ class QueryClient(
             @Suppress("UNCHECKED_CAST")
             val data = entry.state.value.data as T? ?: continue
             val next = transform(data)
+            if (next === data) continue
             updated += next
             entry.state.update { it.copy(data = next) }
         }

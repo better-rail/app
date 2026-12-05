@@ -55,7 +55,7 @@ interface RideStateHolder {
 }
 
 /** Something the UI should tell the rider about. */
-enum class RideMessage { StartFailed, RideExists }
+enum class RideMessage { StartFailed, RideExists, PermissionsNeeded }
 
 /**
  * The single owner of the live ride (RN `useRideStore` plus notification-helpers' ride start and end). The ride's id
@@ -170,7 +170,17 @@ class RideRepository @Inject constructor(
         }
     }
 
-    fun refreshPermissions() {
+    // Checks run one at a time, so the last check to run is the last to publish (and reads the newest system state)
+    private val permissionLock = Any()
+    private val permissionRequests = java.util.concurrent.atomic.AtomicInteger()
+
+    /** [refreshPermissions] off the caller's thread; requests that pile up while one runs collapse into the latest. */
+    fun refreshPermissionsInBackground() {
+        val request = permissionRequests.incrementAndGet()
+        scope.launch(Dispatchers.IO) { if (request == permissionRequests.get()) refreshPermissions() }
+    }
+
+    fun refreshPermissions() = synchronized(permissionLock) {
         val notifications = NotificationManagerCompat.from(context)
         val promoted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             runCatching { context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications() }.getOrDefault(false)
@@ -189,9 +199,21 @@ class RideRepository @Inject constructor(
         }
     }
 
+    /**
+     * Checks the permissions again before a manual start: the screen's copy is refreshed off the main thread, so the
+     * button can still show a state from before the rider changed a setting. Asks for them when they're missing.
+     */
+    private fun permissionsAllowStart(): Boolean {
+        refreshPermissions()
+        if (canStartRide(state.value.permissions)) return true
+        messages.tryEmit(RideMessage.PermissionsNeeded)
+        return false
+    }
+
     /** A manual start; a ride that's already running (another tap, or an auto-start) makes it ask first. */
     fun startRide(route: RouteItem) {
         startJob = scope.launch {
+            if (!permissionsAllowStart()) return@launch
             locked {
                 if (state.value.id != null) messages.tryEmit(RideMessage.RideExists)
                 else if (startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)
@@ -207,6 +229,7 @@ class RideRepository @Inject constructor(
     /** Stops the current ride, then starts this one (the "start a new ride" choice). */
     fun replaceRide(rideId: String, route: RouteItem) {
         scope.launch {
+            if (!permissionsAllowStart()) return@launch
             locked {
                 stopLocked(rideId)
                 if (state.value.id == null && startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)

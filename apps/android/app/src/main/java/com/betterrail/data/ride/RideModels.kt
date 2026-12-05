@@ -27,6 +27,9 @@ data class NotificationPermissionState(
     val canScheduleExactAlarms: Boolean,
 )
 
+/** A manual ride start needs the live ride's notifications and exact alarms; unknown counts as not allowed. */
+fun canStartRide(permissions: NotificationPermissionState?): Boolean = permissions?.granted == true && permissions.canScheduleExactAlarms
+
 /** Everything about the live ride the UI reads. */
 data class RideState(
     val loading: Boolean = false,

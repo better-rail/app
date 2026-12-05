@@ -78,6 +78,7 @@ import com.betterrail.data.recurring.Trip
 import com.betterrail.data.recurring.findRecurringRide
 import com.betterrail.data.ride.LineState
 import com.betterrail.data.ride.RideMessage
+import com.betterrail.data.ride.canStartRide
 import com.betterrail.data.ride.StopLineState
 import com.betterrail.data.ride.isSameRoute
 import com.betterrail.data.ride.rideProgressAt
@@ -179,6 +180,8 @@ fun RouteDetailsScreen(
                 }
                 // Another ride (an auto-start, say) began while this one waited
                 RideMessage.RideExists -> showRideExists = true
+                // The permissions changed since the screen last looked (e.g. a channel turned off in Settings)
+                RideMessage.PermissionsNeeded -> showPermissions = true
             }
         }
     }
@@ -361,7 +364,7 @@ fun RouteDetailsScreen(
         ) {
             if (shown == null) return@AnimatedVisibility
             val blocked = startBlockedReason(shown, epochToIsrael(now))
-            val permitted = ride.permissions?.let { it.granted && it.canScheduleExactAlarms } == true
+            val permitted = canStartRide(ride.permissions)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
                 TrainInfoButton(shown, stations)

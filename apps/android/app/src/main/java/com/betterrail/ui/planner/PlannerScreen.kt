@@ -64,8 +64,11 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.betterrail.BuildConfig
 import com.betterrail.R
 import com.betterrail.data.routes.DateType
 import com.betterrail.data.stations.Station
@@ -111,14 +114,18 @@ fun PlannerScreen(
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showSameStationAlert by remember { mutableStateOf(false) }
 
+    // This screen's lifecycle is its navigation entry's: resumed only while the planner is the destination on top
+    // and the app is in the foreground (and focused, in multi-window)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
-    // The prefetch runs while the planner is the screen on display (RN `enabled: isFocused`) and the app is in the
-    // foreground. Started, not resumed: a link or dialog pausing the activity mustn't refetch the search it's leaving.
-    LifecycleStartEffect(viewModel) {
+    // In this order: a date picked long ago goes back to "now" before the prefetch searches (RN `enabled: isFocused`)
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onForeground()
         viewModel.startPrefetch()
-        onStopOrDispose { viewModel.stopPrefetch() }
+        onPauseOrDispose { viewModel.stopPrefetch() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
+    // Only the app leaving the foreground (not another screen covering the planner) makes the next visit search again
+    val activity = LocalActivity.current as? LifecycleOwner
+    if (activity != null) LifecycleEventEffect(Lifecycle.Event.ON_STOP, lifecycleOwner = activity) { viewModel.onAppBackground() }
 
     val swap = rememberStationSwap()
     val nudge = remember { Animatable(0f) }
@@ -146,8 +153,10 @@ fun PlannerScreen(
         if (!state.loaded) return@Box
         // Time to full display: the planner's stations and Find button are on screen
         ReportDrawn()
-        val traced = remember { booleanArrayOf(false) }
-        SideEffect { if (!traced[0]) PerfTrace.plannerComposed().also { traced[0] = true } }
+        if (BuildConfig.PERF_MARKERS) {
+            val traced = remember { booleanArrayOf(false) }
+            SideEffect { if (!traced[0]) PerfTrace.plannerComposed().also { traced[0] = true } }
+        }
         ThemeBackground(fade = ThemeBackgroundFade.Edges)
         Column(
             Modifier

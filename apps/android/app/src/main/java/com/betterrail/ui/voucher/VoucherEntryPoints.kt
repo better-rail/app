@@ -78,8 +78,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class VouchersViewModel @Inject constructor(private val vouchers: VoucherRepository) : ViewModel() {
-    /** The stored vouchers; null until read */
-    val all: StateFlow<List<Voucher>?> = vouchers.data.map { it.vouchers }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The stored vouchers; null until read. Starts from the app's last read, so a first frame can show a voucher. */
+    val all: StateFlow<List<Voucher>?> = vouchers.data.map { it.vouchers }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), vouchers.lastVouchers)
 
     fun availability(train: VoucherTrain?): Flow<VoucherAvailability> = vouchers.availability(train)
 }
