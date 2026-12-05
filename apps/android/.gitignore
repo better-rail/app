@@ -25,3 +25,6 @@ app/src/main/res/drawable-xxhdpi/
 
 # PostHog key and Sentry DSN for release builds (see README)
 telemetry.properties
+
+# Keystore path for the in-place upgrade test build (see README)
+upgrade-test.properties

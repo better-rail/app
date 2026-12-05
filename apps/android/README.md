@@ -41,7 +41,22 @@ without them the Tel Aviv theme falls back to Heebo Bold.
 
 Firebase is optional at build time. Put the project's `google-services.json` (with clients for the package names you build:
 `com.betterrail`, `com.betterrail.compose`, `com.betterrail.composerel`) at `app/google-services.json`; it's gitignored.
-Without it the app builds and runs with push disabled and logs `Push disabled: built without app/google-services.json`.
+Without it the app builds and runs with push disabled and logs `Push disabled: built without a Firebase config for this
+package`. A variant whose package the file has no client for (e.g. the RN project's file, which only lists `com.betterrail`)
+builds without Firebase the same way.
+
+## In-place upgrade test
+
+`-PbetterRail.upgradeTest=true` makes the debug build install over an RN build: package `com.betterrail` (no suffix),
+signed with the RN build's key. Point `betterRail.upgradeKeystore` at that keystore (absolute path) with `-P…` or in the
+gitignored `upgrade-test.properties`; the password and alias default to the standard debug keystore's.
+
+```sh
+./gradlew :app:assembleDebug -PbetterRail.upgradeTest=true -Pksp.incremental=false
+adb install -r app/build/outputs/apk/debug/app-debug.apk   # never uninstall first: that deletes the RN data
+```
+
+`-Pksp.incremental=false` avoids a KSP snapshot error when switching between this and the normal debug build.
 
 ## Analytics, feature flags and crash reports
 

@@ -11,12 +11,26 @@ plugins {
 }
 
 // Firebase is optional: without the (gitignored) config the app builds with push disabled
-val hasFirebaseConfig = file("google-services.json").exists()
+val firebaseConfig = file("google-services.json")
+val hasFirebaseConfig = firebaseConfig.exists()
+// The packages the config has clients for; the plugin fails any other variant, so those build without push instead
+val firebasePackages = if (hasFirebaseConfig) {
+    Regex("\"package_name\"\\s*:\\s*\"([^\"]+)\"").findAll(firebaseConfig.readText()).map { it.groupValues[1] }.toSet()
+} else {
+    emptySet()
+}
 if (hasFirebaseConfig) {
     apply(plugin = "com.google.gms.google-services")
 } else {
     logger.lifecycle("app/google-services.json not found: building without Firebase, push is disabled")
 }
+
+// In-place upgrade test (-PbetterRail.upgradeTest=true): the debug build as com.betterrail, signed with the key of the RN
+// build it replaces. Keystore: -PbetterRail.upgradeKeystore=<absolute path> or the gitignored upgrade-test.properties.
+val upgradeTest = findProperty("betterRail.upgradeTest") == "true"
+val upgradeTestFile = rootProject.file("upgrade-test.properties")
+val upgradeTestProps = Properties().apply { if (upgradeTestFile.exists()) upgradeTestFile.inputStream().use { load(it) } }
+fun upgradeValue(name: String, default: String? = null): String? = (findProperty(name) as String?) ?: upgradeTestProps.getProperty(name) ?: default
 
 // PostHog key and Sentry DSN: Gradle properties (-P or ~/.gradle/gradle.properties) or the gitignored telemetry.properties.
 // Debug builds never get them, so nothing is sent from a development build.
@@ -50,10 +64,27 @@ android {
         localeFilters += listOf("en", "iw", "ar", "ru")
     }
 
+    if (upgradeTest) {
+        signingConfigs.create("upgradeTest") {
+            val keystore = upgradeValue("betterRail.upgradeKeystore")
+                ?: throw GradleException("betterRail.upgradeTest needs betterRail.upgradeKeystore (the RN build's keystore)")
+            storeFile = file(keystore)
+            // The standard Android debug keystore's credentials, unless given
+            storePassword = upgradeValue("betterRail.upgradeStorePassword", "android")
+            keyAlias = upgradeValue("betterRail.upgradeKeyAlias", "androiddebugkey")
+            keyPassword = upgradeValue("betterRail.upgradeKeyPassword", "android")
+        }
+    }
+
     buildTypes {
         debug {
-            // Installs next to the React Native app
-            applicationIdSuffix = ".compose"
+            if (upgradeTest) {
+                // Replaces the installed RN app in place (same package and key)
+                signingConfig = signingConfigs.getByName("upgradeTest")
+            } else {
+                // Installs next to the React Native app
+                applicationIdSuffix = ".compose"
+            }
             buildConfigField("String", "POSTHOG_API_KEY", "\"\"")
             buildConfigField("String", "SENTRY_DSN", "\"\"")
         }
@@ -206,6 +237,23 @@ androidComponents {
     // The plugin's own copies of the profile capture build aren't used (they'd only be extra variants to build)
     beforeVariants(selector().all()) {
         if (it.buildType == "nonMinifiedProfileCapture" || it.buildType == "benchmarkProfileCapture") it.enable = false
+    }
+    // A package the Firebase config has no client for builds without push (the plugin would fail the build)
+    onVariants { variant ->
+        if (!hasFirebaseConfig || variant.applicationId.get() in firebasePackages) return@onVariants
+        val task = "process${variant.name.replaceFirstChar { it.uppercase() }}GoogleServices"
+        // Runs empty rather than skipped: a skipped task would leave another package's config from an earlier build
+        tasks.matching { it.name == task }.configureEach {
+            actions.clear()
+            outputs.cacheIf { false }
+            doLast {
+                // The resources directory empty; the app-id file (read only by Crashlytics) blank
+                outputs.files.forEach { out ->
+                    out.deleteRecursively()
+                    if (out.extension.isEmpty()) out.mkdirs() else out.apply { parentFile.mkdirs() }.writeText("")
+                }
+            }
+        }
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->
         if (benchmarkWithoutAppProfile) return@onVariants

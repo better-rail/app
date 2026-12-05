@@ -1,7 +1,9 @@
 package com.betterrail.ui
 
 import android.app.LocaleManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
@@ -46,6 +48,26 @@ object AppLocale {
     }
 
     /**
+     * AppCompat's one-time copy of its stored locale to the platform (Android 13+, first AppCompat activity after
+     * install) reads the platform locale as empty when no activity is alive yet, then writes its own empty record over
+     * it: an upgrade lost the language the RN data set. Done here instead, from the app's own record, before any
+     * activity exists; marking it done makes AppCompat skip it. Call from Application.onCreate.
+     */
+    fun claimFrameworkSync(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val holder = ComponentName(context, APPCOMPAT_LOCALES_HOLDER)
+        val packages = context.packageManager
+        if (packages.getComponentEnabledSetting(holder) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return
+        val manager = context.getSystemService(LocaleManager::class.java)
+        if (manager.applicationLocales.isEmpty) {
+            // What AppCompat would have copied: the language chosen on Android 12 or below
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+                ?.let { manager.applicationLocales = LocaleList.forLanguageTags(it) }
+        }
+        packages.setComponentEnabledSetting(holder, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+    }
+
+    /**
      * The first launch sets the locale from the RN data moments before the activity starts, before the process
      * configuration catches up; this hands that activity the requested locale.
      */
@@ -83,4 +105,5 @@ object AppLocale {
 
     private const val PREFS = "app_language"
     private const val KEY = "language"
+    private const val APPCOMPAT_LOCALES_HOLDER = "androidx.appcompat.app.AppLocalesMetadataHolderService"
 }

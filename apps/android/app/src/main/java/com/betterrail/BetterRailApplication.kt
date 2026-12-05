@@ -39,6 +39,7 @@ import android.app.ActivityManager
 import androidx.collection.intSetOf
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.flow.first
+import com.betterrail.ui.AppLocale
 import com.betterrail.ui.Feedback
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +123,8 @@ class BetterRailApplication : Application() {
         PerfTrace.section("BR:App.inject") { super.onCreate() }
         PerfTrace.section("BR:App.crashReporting") { Telemetry.startCrashReporting(this) }
         PerfTrace.section("BR:App.channels") { Channels.ensureAppChannels(this) }
+        // Before any activity: AppCompat's own version of this would wipe an upgraded rider's language
+        PerfTrace.section("BR:App.locale") { runCatching { AppLocale.claimFrameworkSync(this) } }
         scope.launch { screenLaunch.complete(startedForScreen()) }
         ready = scope.async {
             PerfTrace.async("BR:ready") {
@@ -176,7 +179,7 @@ class BetterRailApplication : Application() {
         }
         if (Feedback.quiet) Log.i("BetterRail", "Quiet mode: haptics, alarm sound and vibration off; notifications on silent channels")
         scope.launch {
-            if (!pushTokens.get().isAvailable) Log.i("BetterRail", "Push disabled: built without app/google-services.json")
+            if (!pushTokens.get().isAvailable) Log.i("BetterRail", "Push disabled: built without a Firebase config for this package")
         }
         scope.launch {
             awaitFirstFrame()
