@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -269,6 +270,7 @@ private fun RouteList(
         val underSticky = item is RouteListItem.Route && item.route.trains[0].departureTime.toLocalDate() != today
         return topPadding - if (underSticky) stickyOffset else 0
     }
+    SideEffect { viewModel.firstRowsShown() }
     // Once per list entry: coming back from route details keeps the position the rider left
     var positioned by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {

@@ -1,6 +1,8 @@
 package com.betterrail.ui.planner
 
+import androidx.activity.compose.ReportDrawn
 import androidx.compose.animation.core.Animatable
+import com.betterrail.PerfTrace
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -139,6 +141,8 @@ fun PlannerScreen(
     Box(Modifier.fillMaxSize().background(colors.background)) {
         // Nothing to tap until the stations load, so a cold-start tap can't land on a not-yet-enabled button
         if (!state.loaded) return@Box
+        // Time to full display: the planner's stations and Find button are on screen
+        ReportDrawn()
         ThemeBackground(fade = ThemeBackgroundFade.Edges)
         Column(
             Modifier
@@ -264,6 +268,7 @@ fun PlannerScreen(
                 onClick = {
                     val origin = state.origin ?: return@PrimaryButton
                     val destination = state.destination ?: return@PrimaryButton
+                    PerfTrace.findTapped()
                     onFindRoutes(origin.id, destination.id, viewModel.requestTime(), state.dateType)
                 },
             )

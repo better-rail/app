@@ -61,26 +61,29 @@ class BetterRailApplication : Application() {
     suspend fun awaitReady() = ready.await()
 
     override fun onCreate() {
-        super.onCreate()
-        Telemetry.startCrashReporting(this)
-        Channels.ensureAppChannels(this)
+        // Hilt injects the fields here
+        PerfTrace.section("BR:App.inject") { super.onCreate() }
+        PerfTrace.section("BR:App.crashReporting") { Telemetry.startCrashReporting(this) }
+        PerfTrace.section("BR:App.channels") { Channels.ensureAppChannels(this) }
         ready = scope.async {
-            LegacyMigration.ensureMigrated(this@BetterRailApplication)
-            stations.stations
-            rides.initialize()
-            // A "delete all data" the process died in finishes before anything shows
-            dataReset.resumeIfInterrupted()
-            vouchers.prune()
-            widgets.removeLegacyLeftovers()
-            // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
-            ArrivalAlarmScheduler.restore(this@BetterRailApplication)
-            alarms.refresh()
+            PerfTrace.async("BR:ready") {
+                PerfTrace.async("BR:ready.legacyMigration") { LegacyMigration.ensureMigrated(this@BetterRailApplication) }
+                PerfTrace.section("BR:ready.stations") { stations.stations }
+                PerfTrace.async("BR:ready.rides") { rides.initialize() }
+                // A "delete all data" the process died in finishes before anything shows
+                PerfTrace.async("BR:ready.dataReset") { dataReset.resumeIfInterrupted() }
+                PerfTrace.async("BR:ready.vouchers") { vouchers.prune() }
+                PerfTrace.async("BR:ready.widgets") { widgets.removeLegacyLeftovers() }
+                // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
+                PerfTrace.async("BR:ready.alarmRestore") { ArrivalAlarmScheduler.restore(this@BetterRailApplication) }
+                PerfTrace.async("BR:ready.alarms") { alarms.refresh() }
+            }
             Unit
         }
         scope.launch {
             ready.await()
             val stores = AppStores.get(this@BetterRailApplication)
-            Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code)
+            PerfTrace.async("BR:telemetryStart") { Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code) }
             // RN applyColorScheme / applyTheme: the appearance properties follow every change (only changes are sent)
             stores.settings.data.catch { }.distinctUntilChanged { a, b -> a.colorScheme == b.colorScheme && a.accentTheme == b.accentTheme }
                 .collect { AnalyticsProperties.syncAppearance(this@BetterRailApplication, it) }

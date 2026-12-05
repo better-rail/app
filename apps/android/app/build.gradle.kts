@@ -66,6 +66,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
+        // The qa build made profileable (src/benchmark/AndroidManifest.xml) for :macrobenchmark; its own package
+        create("benchmark") {
+            initWith(getByName("qa"))
+            applicationIdSuffix = ".composebench"
+            matchingFallbacks += listOf("qa", "release")
+        }
     }
 
     compileOptions {

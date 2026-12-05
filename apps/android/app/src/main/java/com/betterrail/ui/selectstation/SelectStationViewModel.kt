@@ -1,5 +1,6 @@
 package com.betterrail.ui.selectstation
 
+import com.betterrail.PerfTrace
 import com.betterrail.data.telemetry.Analytics
 
 import androidx.lifecycle.ViewModel
@@ -42,9 +43,14 @@ class SelectStationViewModel @AssistedInject constructor(
 
     val query = MutableStateFlow("")
 
+    /** The query [results] were last computed for (read by the keystroke trace) */
+    @Volatile var searchedQuery: String? = null
+        private set
+
     /** Via mode lists only the change stations; otherwise the search results (empty until the rider types). */
     val results: StateFlow<List<Station>> = query.map { q ->
-        if (key.selection == SelectionType.Via) key.stationIds.mapNotNull { stations[it] } else stations.search(q)
+        if (key.selection == SelectionType.Via) key.stationIds.mapNotNull { stations[it] } else PerfTrace.section("BR:stationSearch") { stations.search(q) }
+            .also { searchedQuery = q }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Most recent first, live; stations no longer in the list are skipped. */

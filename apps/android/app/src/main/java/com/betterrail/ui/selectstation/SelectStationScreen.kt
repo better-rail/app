@@ -1,5 +1,6 @@
 package com.betterrail.ui.selectstation
 
+import com.betterrail.PerfTrace
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -120,6 +122,7 @@ fun SelectStationScreen(
 
     // Back to the top whenever the search results change
     LaunchedEffect(query) { listState.scrollToItem(0) }
+    SideEffect { if (viewModel.searchedQuery == query) PerfTrace.queryShown(query) }
 
     val pickStation: (String) -> Unit = { id ->
         scope.launch {
@@ -149,7 +152,7 @@ fun SelectStationScreen(
         ) {
             if (!via) {
                 // RN keeps the keyboard closed for riders with favorites to pick from
-                SearchField(query, { viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, modifier = Modifier.weight(1f))
+                SearchField(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, modifier = Modifier.weight(1f))
             } else {
                 Spacer(Modifier.weight(1f))
             }

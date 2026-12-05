@@ -77,6 +77,7 @@ object AppModule {
     fun okHttp(): OkHttpClient = OkHttpClient.Builder()
         .callTimeout(30, TimeUnit.SECONDS)
         .apply { if (BuildConfig.DEBUG) addInterceptor(RailRequestLogger) }
+        .addInterceptor(com.betterrail.PerfTrace.HttpInterceptor)
         .build()
 
     private fun retrofit(client: OkHttpClient) = Retrofit.Builder()

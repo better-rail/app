@@ -1,5 +1,6 @@
 package com.betterrail.data.routes
 
+import com.betterrail.PerfTrace
 import com.betterrail.data.api.ApiTrain
 import com.betterrail.data.api.ApiTravel
 import com.betterrail.data.api.RailApiService
@@ -24,17 +25,19 @@ class RouteApi @Inject constructor(
         viaStationId: String? = null,
     ): List<RouteItem> {
         val (date, hour) = IsraelTime.formatForApi(time)
-        val response = service.searchTrains(
-            SearchTrainsRequest(
-                fromStation = originId.toInt(),
-                toStation = destinationId.toInt(),
-                date = date,
-                hour = hour,
-                viaStation = viaStationId?.toInt(),
-            ),
-        )
+        val response = PerfTrace.async("BR:searchTrains") {
+            service.searchTrains(
+                SearchTrainsRequest(
+                    fromStation = originId.toInt(),
+                    toStation = destinationId.toInt(),
+                    date = date,
+                    hour = hour,
+                    viaStation = viaStationId?.toInt(),
+                ),
+            )
+        }
         val travels = response.result?.travels ?: error("Error fetching results")
-        return mapTravels(travels, time.toLocalDate()) { stations[it.toString()] != null }
+        return PerfTrace.section("BR:mapTravels") { mapTravels(travels, time.toLocalDate()) { stations[it.toString()] != null } }
     }
 
     companion object {

@@ -87,11 +87,15 @@ class MainActivity : AppCompatActivity() {
         }
         // View-level haptics (system widgets) follow the debug quiet switch too
         if (Feedback.quiet) window.decorView.isHapticFeedbackEnabled = false
+        val setContentTrace = PerfTrace.beginAsync("BR:Main.firstCompose")
         setContent {
             val settings by userData.settings.collectAsStateWithLifecycle(initialValue = null)
             val started by produceState(startup.isCompleted) { startup.await(); value = true }
             val current = settings?.takeIf { started } ?: return@setContent
-            SideEffect { settingsLoaded = true }
+            SideEffect {
+                if (!settingsLoaded) PerfTrace.endAsync("BR:Main.firstCompose", setContentTrace)
+                settingsLoaded = true
+            }
             BetterRailTheme(
                 themeId = current.accentTheme,
                 colorSchemePreference = ColorSchemePreference.from(current.colorScheme),

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "BetterRail"
 include(":app")
+include(":macrobenchmark")

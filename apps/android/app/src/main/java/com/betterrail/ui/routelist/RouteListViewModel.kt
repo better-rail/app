@@ -2,6 +2,7 @@ package com.betterrail.ui.routelist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.betterrail.PerfTrace
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.prefs.AppSettings
 import com.betterrail.data.prefs.FavoriteRoute
@@ -74,6 +75,15 @@ class RouteListViewModel @AssistedInject constructor(
         fun create(key: RouteListKey): RouteListViewModel
     }
 
+    // The screen's creation until its first rows compose
+    private var loadTrace: Int? = PerfTrace.beginAsync(LOAD_TRACE)
+
+    fun firstRowsShown() {
+        loadTrace?.let { PerfTrace.endAsync(LOAD_TRACE, it) }
+        loadTrace = null
+        PerfTrace.routeListShown()
+    }
+
     val requestedTime: LocalDateTime = LocalDateTime.parse(key.time)
     val dateType: DateType = DateType.entries.firstOrNull { it.value == key.dateType } ?: DateType.Departure
     private val favoriteId = key.originId + key.destinationId
@@ -96,12 +106,12 @@ class RouteListViewModel @AssistedInject constructor(
         val pageCount: Int,
     )
 
-    private fun organize(states: List<QueryState<RouteSearchResult>>): Organized {
+    private fun organize(states: List<QueryState<RouteSearchResult>>): Organized = PerfTrace.section("BR:organize") {
         val results = states.mapNotNull { it.data }.fold(emptyList<RouteSearchResult>(), ::upsertRouteResult)
         val all = organizeRouteResults(results)
         // List-relative flags (slow, better to wait) travel with the route into route details
         routes.remember(all.filterIsInstance<RouteListItem.Route>().map { it.route })
-        return Organized(results, all, states.first(), states.last(), states.size)
+        Organized(results, all, states.first(), states.last(), states.size)
     }
 
     private fun uiFor(o: Organized, settings: AppSettings, favorites: Favorites) = RouteListUi(
@@ -187,6 +197,7 @@ class RouteListViewModel @AssistedInject constructor(
     }
 
     private companion object {
+        const val LOAD_TRACE = "BR:routeListLoad"
         const val PAGES = "pages"
         const val TRIP_HANDLED = "tripHandled"
         const val SEARCH_COUNTED = "searchCounted"
