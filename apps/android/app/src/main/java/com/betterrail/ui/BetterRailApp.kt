@@ -3,7 +3,11 @@ package com.betterrail.ui
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Path
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -109,6 +113,18 @@ private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || 
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
+private const val PUSH_MS = 450
+private const val PUSH_FADE_MS = 83
+
+// Android's fast_out_extra_slow_in, the curve the RN push used
+private val EmphasizedEasing = PathEasing(
+    Path().apply {
+        moveTo(0f, 0f)
+        cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+        cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+    },
+)
+
 // The voucher sheet slides up like the RN modal
 private val slideUp = NavDisplay.transitionSpec {
     slideInVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it } togetherWith
@@ -187,14 +203,17 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                     sharedTransitionScope = this@SharedTransitionLayout,
                     // Route list and details side by side on a tablet or an unfolded foldable
                     sceneStrategies = remember(twoPane) { listOf(RouteListDetailSceneStrategy(twoPane)) },
-                    // Slides follow the layout direction, so Hebrew pushes from the left
+                    // The RN app's Android push (react-native-screens default on Android 13+): a quick fade with a 10% drift.
+                    // The drift follows the layout direction, so Hebrew drifts in from the left.
                     transitionSpec = {
-                        slideIntoContainer(SlideDirection.Start, spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) togetherWith
-                            slideOutOfContainer(SlideDirection.Start, spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it / 4 } + fadeOut()
+                        fadeIn(tween(PUSH_FADE_MS, delayMillis = 50, easing = LinearEasing)) +
+                            slideIntoContainer(SlideDirection.Start, tween(PUSH_MS, easing = EmphasizedEasing)) { it / 10 } togetherWith
+                            slideOutOfContainer(SlideDirection.Start, tween(PUSH_MS, easing = EmphasizedEasing)) { it / 10 }
                     },
                     popTransitionSpec = {
-                        slideIntoContainer(SlideDirection.End, spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it / 4 } + fadeIn() togetherWith
-                            slideOutOfContainer(SlideDirection.End, spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold))
+                        slideIntoContainer(SlideDirection.End, tween(PUSH_MS, easing = EmphasizedEasing)) { it / 10 } togetherWith
+                            fadeOut(tween(PUSH_FADE_MS, delayMillis = 35, easing = LinearEasing)) +
+                            slideOutOfContainer(SlideDirection.End, tween(PUSH_MS, easing = EmphasizedEasing)) { it / 10 }
                     },
                     predictivePopTransitionSpec = { edge ->
                         unveilIn() togetherWith scaleOut(
