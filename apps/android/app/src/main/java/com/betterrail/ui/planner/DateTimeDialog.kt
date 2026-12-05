@@ -1,5 +1,14 @@
 package com.betterrail.ui.planner
 
+import com.betterrail.data.time.locale
+import java.time.format.DateTimeFormatter
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.Icons
+import android.icu.util.ULocale
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.DisplayContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -105,12 +114,16 @@ fun DateTimeDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val tomorrow = today.plusDays(1)
-                    FilterChip(selected = date == today, onClick = { date = today }, label = { Text(DateFormatting.dayHeader(today, language)) })
-                    FilterChip(selected = date == tomorrow, onClick = { date = tomorrow }, label = { Text(DateFormatting.dayHeader(tomorrow, language)) })
+                    FilterChip(selected = date == today, onClick = { date = today }, label = { Text(relativeDay(0, language)) })
+                    FilterChip(selected = date == tomorrow, onClick = { date = tomorrow }, label = { Text(relativeDay(1, language)) })
+                    val picked = date != today && date != tomorrow
                     FilterChip(
-                        selected = date != today && date != tomorrow,
+                        selected = picked,
                         onClick = { showDatePicker = true },
-                        label = { Text(if (date != today && date != tomorrow) DateFormatting.dayHeader(date, language) else "📅") },
+                        label = {
+                            if (picked) Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM", language.locale())))
+                            else Icon(Icons.Default.DateRange, contentDescription = stringResource(androidx.compose.material3.R.string.m3c_date_picker_headline), modifier = Modifier.size(18.dp))
+                        },
                     )
                 }
 
@@ -153,3 +166,15 @@ fun DateTimeDialog(
     }
 }
 
+
+/** "Today" / "Tomorrow" in the app's language, in the platform's own wording. */
+private fun relativeDay(daysAhead: Int, language: com.betterrail.data.stations.AppLanguage): String =
+    RelativeDateTimeFormatter.getInstance(
+        ULocale.forLocale(language.locale()),
+        null,
+        RelativeDateTimeFormatter.Style.LONG,
+        DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE,
+    ).format(
+        if (daysAhead == 0) RelativeDateTimeFormatter.Direction.THIS else RelativeDateTimeFormatter.Direction.NEXT,
+        RelativeDateTimeFormatter.AbsoluteUnit.DAY,
+    )

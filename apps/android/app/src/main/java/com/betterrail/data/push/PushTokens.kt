@@ -3,6 +3,7 @@ package com.betterrail.data.push
 import android.content.Context
 import android.util.Log
 import com.betterrail.data.ride.RidePrefs
+import com.betterrail.data.telemetry.Analytics
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,16 +34,18 @@ class FirebasePushTokens @Inject constructor(@ApplicationContext private val con
 
     override suspend fun token(): String? {
         if (!isAvailable) return null
+        val first = runCatching { read() }
+        first.getOrNull()?.let { return it }
+        logFailure(first.exceptionOrNull())
         // FIS_AUTH_ERROR can be transient, so it's tried once more (RN push-token-auth-retry.ts)
-        repeat(2) { attempt ->
-            val result = runCatching { read() }
-            result.getOrNull()?.let { return it }
-            val error = result.exceptionOrNull()
-            Log.w(TAG, "Couldn't get the push token (${error?.javaClass?.simpleName})")
-            if (attempt == 0 && error?.message?.contains("FIS_AUTH_ERROR") != true) return null
-        }
-        return null
+        if (first.exceptionOrNull()?.message?.contains("FIS_AUTH_ERROR") != true) return null
+        val second = runCatching { read() }
+        Analytics.track("push_token_auth_retry", mapOf("outcome" to if (second.isSuccess) "success" else "failed"))
+        second.exceptionOrNull()?.let(::logFailure)
+        return second.getOrNull()
     }
+
+    private fun logFailure(error: Throwable?) = Log.w(TAG, "Couldn't get the push token (${error?.javaClass?.simpleName})")
 
     private suspend fun read(): String = suspendCancellableCoroutine { continuation ->
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->

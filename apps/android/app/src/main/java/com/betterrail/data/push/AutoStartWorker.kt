@@ -1,5 +1,6 @@
 package com.betterrail.data.push
 
+import com.betterrail.data.telemetry.Analytics
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -61,6 +62,7 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
         if (dependencies.recurring().ridesForSync().none { it.id == recurringId && it.enabled }) return Result.success()
         val rideId = dependencies.rides().startInBackground(route)
         Log.i(TAG, if (rideId != null) "Auto-started the ride" else "A ride is already running, or the start failed")
+        if (rideId != null) Analytics.track("recurring_ride_auto_started", mapOf("platform" to "android"))
         return Result.success()
     }
 
