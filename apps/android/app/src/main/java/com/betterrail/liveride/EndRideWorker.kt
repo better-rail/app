@@ -1,6 +1,7 @@
 package com.betterrail.liveride
 
 import android.content.Context
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -28,6 +29,8 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
         } catch (e: IOException) {
             null
         }
+        // Status only: the ride id stays out of the log
+        Log.i(TAG, "DELETE /ride ${status ?: "network error"} (attempt ${runAttemptCount + 1})")
 
         val shouldRetry = status == null || status == 429 || status >= 500
         return when {
@@ -56,6 +59,7 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
     }
 
     companion object {
+        private const val TAG = "EndRide"
         private const val KEY_RIDE_ID = "rideId"
         private const val KEY_BASE_URL = "baseUrl"
         private const val MAX_ATTEMPTS = 5
