@@ -1,5 +1,6 @@
 package com.betterrail.ui.planner
 
+import androidx.compose.ui.text.style.TextAlign
 import com.betterrail.data.time.locale
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.size
@@ -110,12 +111,23 @@ fun DateTimeDialog(
                 }
 
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val tomorrow = today.plusDays(1)
-                    FilterChip(selected = date == today, onClick = { date = today }, label = { Text(relativeDay(0, language)) })
-                    FilterChip(selected = date == tomorrow, onClick = { date = tomorrow }, label = { Text(relativeDay(1, language)) })
+                    // Today and Tomorrow share the row's free width; the calendar chip keeps its own
+                    FilterChip(
+                        selected = date == today,
+                        onClick = { date = today },
+                        label = { Text(relativeDay(0, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterChip(
+                        selected = date == tomorrow,
+                        onClick = { date = tomorrow },
+                        label = { Text(relativeDay(1, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
                     val picked = date != today && date != tomorrow
                     FilterChip(
                         selected = picked,
