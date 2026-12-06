@@ -2,6 +2,7 @@ import { ScheduleType } from "./gtfs-route-api"
 import { RailApiGetRoutesResult } from "../types/rail-response"
 import { config } from "../config"
 import { egressFetch } from "../utils/egress"
+import { logNames, logger } from "../logs"
 
 /**
  * The Israel Railways API — the data source the server used before the GTFS
@@ -24,6 +25,8 @@ export const isRailApiConfigured = () => Boolean(config.railUrl && config.railAp
 // Fail fast when the API hangs, before the client gives up.
 const RAIL_API_TIMEOUT_MS = 10_000
 
+const timeoutError = () => new DOMException("The Israel Railways API request timed out", "TimeoutError")
+
 type RailFetchOptions = {
   method?: string
   headers?: Record<string, string>
@@ -32,6 +35,35 @@ type RailFetchOptions = {
   retries?: number
   /** Deadline for the whole call, retries and body read included. */
   timeoutMs?: number
+  /**
+   * Deadline for one attempt. A hung attempt is then given up and tried again while the whole call's deadline
+   * allows, instead of using up that deadline. Defaults to `timeoutMs`: a hung call is not attempted again.
+   */
+  attemptTimeoutMs?: number
+  /** Gives the call up early, for a caller that no longer needs the answer. */
+  signal?: AbortSignal
+}
+
+/** The deadlines of a rail API request, for the calls that pass them on. */
+export type RailRequestTiming = Pick<RailFetchOptions, "timeoutMs" | "attemptTimeoutMs">
+
+/**
+ * For a timetable search someone is waiting on. The rail API caches its searches, and a cached one answers in under
+ * a second, but one it hasn't cached yet (a date or hour nobody asked for) takes it 7–13 seconds out of the Tel Aviv
+ * stations (measured December 2026: Savidor ~7.5 s, HaHagana 10.5–11.5 s, HaShalom up to 13 s). The default deadline
+ * cut every such search out of HaHagana. It still caches a search whose asker gave up, so a hung attempt is worth
+ * trying again. All of it fits inside the 30 seconds the app waits.
+ */
+export const INTERACTIVE_SEARCH_TIMING: RailRequestTiming = { timeoutMs: 25_000, attemptTimeoutMs: 15_000 }
+
+/**
+ * What is left of `timing` for a later request of the same call, `startedAt` being when the call began: one deadline
+ * for both, so a second request can't run the call past what its caller waits. Undefined once none is left.
+ */
+export const timingLeft = (timing: RailRequestTiming, startedAt: number): RailRequestTiming | undefined => {
+  const leftMs = (timing.timeoutMs ?? RAIL_API_TIMEOUT_MS) - (Date.now() - startedAt)
+  if (leftMs <= 0) return undefined
+  return { timeoutMs: leftMs, attemptTimeoutMs: Math.min(timing.attemptTimeoutMs ?? leftMs, leftMs) }
 }
 
 /** `path` is appended to RAIL_URL as-is, query string included. */
@@ -40,19 +72,26 @@ export const railApiFetch = async (path: string, options: RailFetchOptions = {})
     throw new Error("RAIL_DATA_SOURCE is 'rail' but RAIL_URL / RAIL_API_KEY are unset")
   }
 
-  const { method = "GET", headers, body, retries = 0, timeoutMs = RAIL_API_TIMEOUT_MS } = options
+  const {
+    method = "GET",
+    headers,
+    body,
+    retries = 0,
+    timeoutMs = RAIL_API_TIMEOUT_MS,
+    attemptTimeoutMs = timeoutMs,
+    signal: callerSignal,
+  } = options
   // A timer this call clears, not AbortSignal.timeout(): that one cannot be cancelled, and a Durable Object stays
   // awake (and billed) until its pending timers fire, so every ride tick was held open for the whole deadline.
   const controller = new AbortController()
   const { signal } = controller
-  const deadline = setTimeout(
-    () => controller.abort(new DOMException("The Israel Railways API request timed out", "TimeoutError")),
-    timeoutMs,
-  )
+  const deadline = setTimeout(() => controller.abort(timeoutError()), timeoutMs)
+  const abortCall = () => controller.abort(callerSignal?.reason)
+  if (callerSignal?.aborted) abortCall()
+  callerSignal?.addEventListener("abort", abortCall)
   const init: RequestInit = {
     method,
     body,
-    signal,
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
@@ -66,21 +105,36 @@ export const railApiFetch = async (path: string, options: RailFetchOptions = {})
     let lastError: unknown
     for (let attempt = 0; attempt <= retries; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2 ** attempt * 100))
+      if (signal.aborted) {
+        lastError = signal.reason
+        break
+      }
+
+      // Aborted by its own deadline or the whole call's, whichever comes first.
+      const attemptController = new AbortController()
+      const abortAttempt = () => attemptController.abort(signal.reason)
+      signal.addEventListener("abort", abortAttempt)
+      const attemptDeadline =
+        attemptTimeoutMs < timeoutMs ? setTimeout(() => attemptController.abort(timeoutError()), attemptTimeoutMs) : undefined
 
       try {
-        const response = await egressFetch(`${config.railUrl}${path}`, init)
+        const response = await egressFetch(`${config.railUrl}${path}`, { ...init, signal: attemptController.signal })
         // Only server-side failures are worth another attempt; a 4xx would repeat.
         if (response.status >= 500 && attempt < retries) continue
         return await buffered(response)
       } catch (error) {
         lastError = error
         if (signal.aborted) break
+      } finally {
+        clearTimeout(attemptDeadline)
+        signal.removeEventListener("abort", abortAttempt)
       }
     }
 
     throw lastError ?? new Error("Failed to reach the Israel Railways API")
   } finally {
     clearTimeout(deadline)
+    callerSignal?.removeEventListener("abort", abortCall)
   }
 }
 
@@ -105,17 +159,92 @@ export type RailTimetableSearch = {
   languageId: string
 }
 
-/** A timetable search, in the API's own request shape. */
-export const searchTimetableOnRailApi = async (search: RailTimetableSearch): Promise<RailApiGetRoutesResult> => {
-  const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
-    method: "POST",
-    retries: 2,
-    body: JSON.stringify({ methodName: "searchTrainLuzForDateTime", systemType: "1", ...search }),
-  })
+/** A search's date, hour and schedule type: what its `startFromIndex` is computed from. */
+type AskedTime = Pick<RailTimetableSearch, "date" | "hour" | "scheduleType">
 
-  if (!response.ok) {
-    throw new Error(`Israel Railways API responded with ${response.status}`)
+/** Minutes past midnight of an `HH:mm` hour, or undefined when it isn't one. */
+export const hourMinutes = (hour: string): number | undefined => {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hour)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : undefined
+}
+
+const pad = (value: number) => String(value).padStart(2, "0")
+
+/** The asked time in the shape of the rail API's travel times, or undefined for an hour that isn't `HH:mm`. */
+const askedTimestamp = ({ date, hour }: AskedTime) => {
+  const minutes = hourMinutes(hour)
+  return minutes === undefined ? undefined : `${date}T${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}:00`
+}
+
+/**
+ * The hour sent upstream for a timetable search. The rail API lists the whole day whatever the hour, but caches its
+ * answers by a coarse time of day, so an uncached one costs 7–13 seconds out of the Tel Aviv stations. Asking at noon,
+ * as the website (apps/web `apiHourFor`) and much of rail.co.il's own traffic do, finds the answer already cached far
+ * more often than the hour the rider picked. Hours before 04:00 also list the previous service day, so they are sent
+ * as asked.
+ */
+export const cacheFriendlyHour = (hour: string): string => {
+  const minutes = hourMinutes(hour)
+  return minutes === undefined || minutes < 4 * 60 ? hour : "12:00"
+}
+
+const travelTime = (scheduleType: ScheduleType) => (scheduleType === "ByArrival" ? "arrivalTime" : "departureTime")
+
+/**
+ * Whether the answer at the cache-friendly hour has no train at or after the asked time. Asked after the day's last
+ * train, the rail API adds the next day's trains, which the answer at noon lacks, so that search is sent again as asked.
+ */
+export const asksAfterTheLastTrain = (result: RailApiGetRoutesResult | undefined, asked: AskedTime): boolean => {
+  const travels = result?.result?.travels
+  const timestamp = askedTimestamp(asked)
+  if (!Array.isArray(travels) || !timestamp || cacheFriendlyHour(asked.hour) === asked.hour) return false
+  const field = travelTime(asked.scheduleType)
+  return !travels.some((travel) => travel[field] >= timestamp)
+}
+
+/** `result` with the `startFromIndex` the rail API gives for the asked hour, which the cache-friendly hour loses. */
+export const withStartFromIndex = <T extends RailApiGetRoutesResult | undefined>(result: T, asked: AskedTime): T => {
+  const travels = result?.result?.travels
+  const timestamp = askedTimestamp(asked)
+  if (!result || !Array.isArray(travels) || !timestamp) return result
+  const field = travelTime(asked.scheduleType)
+  const next = travels.findIndex((travel) => travel[field] >= timestamp)
+  const startFromIndex = Math.max((next === -1 ? travels.length : next) - 1, 0)
+  return { ...result, result: { ...result.result, startFromIndex } }
+}
+
+/** A timetable search, in the API's own request shape. */
+export const searchTimetableOnRailApi = async (
+  search: RailTimetableSearch,
+  timing: RailRequestTiming = {},
+  signal?: AbortSignal,
+): Promise<RailApiGetRoutesResult> => {
+  const ask = async (hour: string, timing: RailRequestTiming) => {
+    const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
+      method: "POST",
+      retries: 2,
+      ...timing,
+      signal,
+      body: JSON.stringify({ methodName: "searchTrainLuzForDateTime", systemType: "1", ...search, hour }),
+    })
+
+    if (!response.ok) {
+      throw new Error(`Israel Railways API responded with ${response.status}`)
+    }
+
+    return (await response.json()) as RailApiGetRoutesResult
   }
 
-  return (await response.json()) as RailApiGetRoutesResult
+  const startedAt = Date.now()
+  let result = await ask(cacheFriendlyHour(search.hour), timing)
+  const left = asksAfterTheLastTrain(result, search) ? timingLeft(timing, startedAt) : undefined
+  if (left) {
+    // The first answer still lists the asked day, so it beats failing the search when the second one fails.
+    result = await ask(search.hour, left).catch((error) => {
+      if (signal?.aborted) throw error
+      logger.warn(logNames.railApi.afterLastTrainFailed, { error, search })
+      return result
+    })
+  }
+  return withStartFromIndex(result, search)
 }

@@ -1,6 +1,6 @@
 import { logNames, logger } from "../logs"
 import { RailApiGetRoutesResult, RailApiRouteItem } from "../types/rail-response"
-import { RailTimetableSearch } from "./rail-api"
+import { RailRequestTiming, RailTimetableSearch } from "./rail-api"
 import { searchViaOnRailApi } from "./rail-via"
 
 /**
@@ -27,8 +27,9 @@ const SHORTCUT_BUDGET_MS = 3_000
 // Looking up a ride the rider already chose is another matter: a ride on a
 // Pa'ate Modi'in change can only be found in the extra search, so giving up on it
 // fails the ride. There it gets more than a rail API request's own 10-second
-// deadline, while staying with the main search (also 10 s at most) inside the 30
-// seconds the app waits for a ride to start.
+// deadline. Starting a ride caps it further, to what the main search left of the
+// lookup's budget (requests/route-api.ts `RIDE_START_BUDGET`), so both fit inside
+// the 30 seconds the app waits.
 export const RIDE_LOOKUP_SHORTCUT_BUDGET_MS = 15_000
 
 const epochMs = (time: string) => new Date(time).getTime()
@@ -79,17 +80,26 @@ export const mergePaateModiinTravels = (railTravels: RailApiRouteItem[], viaTrav
  *
  * `addTo` returns `railResult` with the changes added. If finding them fails or
  * takes too long, `railResult` is returned as is: the extra options are never
- * worth failing the search over.
+ * worth failing the search over. Either way the search is stopped then, and
+ * `cancel` stops it when the rail API's own search failed and `addTo` won't run:
+ * a request left running keeps a ride's Durable Object awake to its deadline.
  */
-export const paateModiinChanges = (search: RailTimetableSearch, budgetMs = SHORTCUT_BUDGET_MS) => {
-  const via = appliesTo(search) ? searchViaOnRailApi(search, PAATE_MODIIN, { pastMidnight: false }) : undefined
+export const paateModiinChanges = (search: RailTimetableSearch, budgetMs = SHORTCUT_BUDGET_MS, timing?: RailRequestTiming) => {
+  const controller = new AbortController()
+  const via = appliesTo(search)
+    ? searchViaOnRailApi(search, PAATE_MODIIN, { pastMidnight: false, timing, signal: controller.signal })
+    : undefined
   // Left unawaited when the rail API's own search fails, so a failure here must not go unhandled.
   via?.catch(() => {})
 
   return {
+    cancel: () => controller.abort(),
     addTo: async (railResult: RailApiGetRoutesResult): Promise<RailApiGetRoutesResult> => {
       const travels = railResult?.result?.travels
-      if (!via || !Array.isArray(travels)) return railResult
+      if (!via || !Array.isArray(travels)) {
+        controller.abort()
+        return railResult
+      }
 
       let timer: ReturnType<typeof setTimeout> | undefined
       const outOfTime = new Promise<never>((_, reject) => {
@@ -103,6 +113,7 @@ export const paateModiinChanges = (search: RailTimetableSearch, budgetMs = SHORT
         }
       } catch (error) {
         logger.warn(logNames.railApi.paateModiinShortcutFailed, { error, search })
+        controller.abort()
         return railResult
       } finally {
         clearTimeout(timer)

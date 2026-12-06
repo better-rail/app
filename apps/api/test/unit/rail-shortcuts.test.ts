@@ -62,6 +62,25 @@ test("returns the rail API's answer as is when the extra search runs out of time
   expect(await paateModiinChanges(search, 50).addTo(railResult)).toBe(railResult)
 })
 
+test("stops the extra search's requests once it runs out of time or isn't wanted", async () => {
+  const signals: AbortSignal[] = []
+  globalThis.fetch = mock((_url: string, init?: RequestInit) => {
+    signals.push(init!.signal!)
+    return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))
+  }) as unknown as typeof fetch
+
+  await paateModiinChanges(search, 50).addTo(railResult)
+  expect(signals).toHaveLength(2)
+  expect(signals.every((signal) => signal.aborted)).toBe(true)
+
+  signals.length = 0
+  const unwanted = paateModiinChanges(search)
+  await Bun.sleep(5)
+  unwanted.cancel()
+  expect(signals).toHaveLength(2)
+  expect(signals.every((signal) => signal.aborted)).toBe(true)
+})
+
 test("leaves searches from anywhere but Jerusalem-Yitzhak Navon alone", async () => {
   globalThis.fetch = mock(() => Promise.reject(new Error("no request expected"))) as unknown as typeof fetch
   expect(await paateModiinChanges({ ...search, fromStation: HOF_HACARMEL, toStation: JERUSALEM }).addTo(railResult)).toBe(

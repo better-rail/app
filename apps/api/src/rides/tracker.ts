@@ -23,6 +23,7 @@ import { Ride, RideAlarmRequest } from "../types/ride"
 import { RouteItem } from "../types/rail"
 import { sendAlarmMovedNotification, sendNotification } from "./notify"
 import { getRouteForRide } from "../requests"
+import { RIDE_START_BUDGET } from "../requests/route-api"
 import { NotificationPayload } from "../types/notification"
 import { NotFoundRouteForRide, RideNotInTimeError } from "../utils/errors"
 import { buildNotifications, getUpdatedLastNotification } from "../utils/ride-utils"
@@ -81,7 +82,8 @@ export class RideTracker {
 
   /** A new ride: the route is looked up and the ride has to be startable now (same rules as before). */
   static async create(ride: Ride, logger: Logger) {
-    const route = await getRouteForRide(ride)
+    // The app waits on this one (POST /ride).
+    const route = await getRouteForRide(ride, RIDE_START_BUDGET)
     if (!route) throw new NotFoundRouteForRide(logNames.routeApi.getRoutes.failed)
 
     if (config.env === "production" && dayjs(route.arrivalTime).add(route.delay, "minutes").isBefore(dayjs())) {

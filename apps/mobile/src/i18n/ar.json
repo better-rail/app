@@ -96,6 +96,7 @@
     "trainNo": "قطار رقم",
     "changeAt": "تبديل في ",
     "noRouteViaStation": "لا يوجد مسار بتبديل في هذه المحطة",
+    "changeStationSearchFailed": "تعذّر تحميل المسار عبر هذه المحطة. حاول مرة أخرى.",
     "changeStation": "التبديل في محطة أخرى",
     "changeStationHint": "اختيار محطة أخرى لتبديل القطار",
     "trainStartsHere": "القطار ينطلق من هنا",
