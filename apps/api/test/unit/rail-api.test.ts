@@ -4,6 +4,7 @@ import {
   cacheFriendlyHour,
   railApiFetch,
   searchTimetableOnRailApi,
+  timingLeft,
   withStartFromIndex,
 } from "../../src/requests/rail-api"
 import { isRelayedHost } from "../../src/utils/egress"
@@ -198,4 +199,24 @@ test("a search after the day's last train is sent again as asked, which adds the
   expect(hours).toEqual(["12:00", "23:10"])
   expect(late.result.travels).toHaveLength(3)
   expect(late.result.startFromIndex).toBe(1)
+})
+
+test("when the search sent again as asked fails, the first answer is kept", async () => {
+  globalThis.fetch = mock(async (_url: string | URL | Request, init?: RequestInit) => {
+    const { hour } = JSON.parse(String(init?.body))
+    return hour === "12:00" ? Response.json(departingAt("08:00", "23:00")) : new Response("bad", { status: 400 })
+  }) as typeof fetch
+  const search = { fromStation: 4900, toStation: 2800, date: "2026-12-23", scheduleType: "ByDeparture" as const }
+  const late = await searchTimetableOnRailApi({ ...search, hour: "23:10", languageId: "Hebrew" })
+  expect(late.result.travels).toHaveLength(2)
+  expect(late.result.startFromIndex).toBe(1)
+})
+
+test("a later request of the same call gets only what is left of its deadline", () => {
+  const startedAt = Date.now() - 20_000
+  const left = timingLeft({ timeoutMs: 25_000, attemptTimeoutMs: 15_000 }, startedAt)!
+  expect(left.timeoutMs).toBeGreaterThan(4_000)
+  expect(left.timeoutMs).toBeLessThanOrEqual(5_000)
+  expect(left.attemptTimeoutMs).toBe(left.timeoutMs)
+  expect(timingLeft({ timeoutMs: 25_000 }, Date.now() - 30_000)).toBeUndefined()
 })

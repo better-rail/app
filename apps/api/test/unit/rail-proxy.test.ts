@@ -57,3 +57,14 @@ test("a proxied search in the small hours goes upstream as asked", async () => {
   await proxyTimetableSearch(request("01:30"))
   expect(sentHours).toEqual(["01:30"])
 })
+
+test("a proxied search after the last train keeps the first answer when the one sent as asked fails", async () => {
+  const first = globalThis.fetch
+  globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) =>
+    JSON.parse(String(init?.body)).hour === "12:00" ? first(url, init) : new Response("down", { status: 503 }),
+  ) as typeof fetch
+  const reply = await proxyTimetableSearch(request("23:10"))
+  expect(sentHours).toEqual(["12:00"])
+  expect(reply.status).toBe(200)
+  expect((reply.body as any).result.travels).toHaveLength(3)
+})

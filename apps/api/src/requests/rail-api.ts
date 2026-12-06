@@ -2,6 +2,7 @@ import { ScheduleType } from "./gtfs-route-api"
 import { RailApiGetRoutesResult } from "../types/rail-response"
 import { config } from "../config"
 import { egressFetch } from "../utils/egress"
+import { logNames, logger } from "../logs"
 
 /**
  * The Israel Railways API — the data source the server used before the GTFS
@@ -54,6 +55,16 @@ export type RailRequestTiming = Pick<RailFetchOptions, "timeoutMs" | "attemptTim
  * trying again. All of it fits inside the 30 seconds the app waits.
  */
 export const INTERACTIVE_SEARCH_TIMING: RailRequestTiming = { timeoutMs: 25_000, attemptTimeoutMs: 15_000 }
+
+/**
+ * What is left of `timing` for a later request of the same call, `startedAt` being when the call began: one deadline
+ * for both, so a second request can't run the call past what its caller waits. Undefined once none is left.
+ */
+export const timingLeft = (timing: RailRequestTiming, startedAt: number): RailRequestTiming | undefined => {
+  const leftMs = (timing.timeoutMs ?? RAIL_API_TIMEOUT_MS) - (Date.now() - startedAt)
+  if (leftMs <= 0) return undefined
+  return { timeoutMs: leftMs, attemptTimeoutMs: Math.min(timing.attemptTimeoutMs ?? leftMs, leftMs) }
+}
 
 /** `path` is appended to RAIL_URL as-is, query string included. */
 export const railApiFetch = async (path: string, options: RailFetchOptions = {}): Promise<Response> => {
@@ -208,7 +219,7 @@ export const searchTimetableOnRailApi = async (
   timing: RailRequestTiming = {},
   signal?: AbortSignal,
 ): Promise<RailApiGetRoutesResult> => {
-  const ask = async (hour: string) => {
+  const ask = async (hour: string, timing: RailRequestTiming) => {
     const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
       method: "POST",
       retries: 2,
@@ -224,7 +235,16 @@ export const searchTimetableOnRailApi = async (
     return (await response.json()) as RailApiGetRoutesResult
   }
 
-  let result = await ask(cacheFriendlyHour(search.hour))
-  if (asksAfterTheLastTrain(result, search)) result = await ask(search.hour)
+  const startedAt = Date.now()
+  let result = await ask(cacheFriendlyHour(search.hour), timing)
+  const left = asksAfterTheLastTrain(result, search) ? timingLeft(timing, startedAt) : undefined
+  if (left) {
+    // The first answer still lists the asked day, so it beats failing the search when the second one fails.
+    result = await ask(search.hour, left).catch((error) => {
+      if (signal?.aborted) throw error
+      logger.warn(logNames.railApi.afterLastTrainFailed, { error, search })
+      return result
+    })
+  }
   return withStartFromIndex(result, search)
 }

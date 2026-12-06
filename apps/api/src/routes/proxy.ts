@@ -6,6 +6,7 @@ import {
   asksAfterTheLastTrain,
   cacheFriendlyHour,
   railApiFetch,
+  timingLeft,
   withStartFromIndex,
 } from "../requests/rail-api"
 import { paateModiinChanges } from "../requests/rail-shortcuts"
@@ -73,9 +74,22 @@ const withoutServerOnlyParams = (body: unknown) => {
  * A timetable search sent at the cache-friendly hour (requests/rail-api.ts `cacheFriendlyHour`), sent again as asked
  * when that answer lacks the next day's trains, and answered with the asked hour's `startFromIndex`.
  */
-const atCacheFriendlyHour = async (search: RailTimetableSearch, ask: (hour: string) => Promise<Reply>): Promise<Reply> => {
-  let reply = await ask(cacheFriendlyHour(search.hour))
-  if (reply.status === 200 && asksAfterTheLastTrain(reply.body as RailApiGetRoutesResult, search)) reply = await ask(search.hour)
+const atCacheFriendlyHour = async (
+  search: RailTimetableSearch,
+  ask: (hour: string, timing: RailRequestTiming) => Promise<Reply>,
+): Promise<Reply> => {
+  const startedAt = Date.now()
+  let reply = await ask(cacheFriendlyHour(search.hour), INTERACTIVE_SEARCH_TIMING)
+  const left =
+    reply.status === 200 && asksAfterTheLastTrain(reply.body as RailApiGetRoutesResult, search)
+      ? timingLeft(INTERACTIVE_SEARCH_TIMING, startedAt)
+      : undefined
+  if (left) {
+    // The first answer still lists the asked day, so it beats failing the search when the second one fails.
+    const asAsked = await ask(search.hour, left).catch((error) => ({ status: 500, body: { error } }))
+    if (asAsked.status === 200) reply = asAsked
+    else logger.warn(logNames.railApi.afterLastTrainFailed, { status: asAsked.status, search })
+  }
   if (reply.status !== 200) return reply
   return { status: 200, body: withStartFromIndex(reply.body as RailApiGetRoutesResult, search) }
 }
@@ -95,11 +109,11 @@ export const proxySearchTrainRequest = async (req: ProxyRequest): Promise<Reply>
     }
     const shortcuts = paateModiinChanges(search)
 
-    const ask = async (hour: string) => {
+    const ask = async (hour: string, timing: RailRequestTiming) => {
       const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
         method: "POST",
         retries: 1,
-        ...INTERACTIVE_SEARCH_TIMING,
+        ...timing,
         body: JSON.stringify({
           methodName: "searchTrainLuzForDateTime",
           fromStation: search.fromStation,
@@ -178,11 +192,8 @@ const toTimetableSearch = (body: any): RailTimetableSearch => ({
 export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> => {
   const search = toTimetableSearch(req.body)
   const shortcuts = paateModiinChanges(search)
-  const ask = (hour: string) =>
-    railProxy(hour === search.hour ? req : { ...req, body: { ...(req.body as object), hour } }, {
-      retries: 1,
-      timing: INTERACTIVE_SEARCH_TIMING,
-    })
+  const ask = (hour: string, timing: RailRequestTiming) =>
+    railProxy(hour === search.hour ? req : { ...req, body: { ...(req.body as object), hour } }, { retries: 1, timing })
   // railProxy answers failures itself, so this never throws.
   const reply = await atCacheFriendlyHour(search, ask)
   if (reply.status !== 200) {

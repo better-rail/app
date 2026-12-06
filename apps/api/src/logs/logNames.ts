@@ -110,6 +110,7 @@ export const logNames = {
     },
     paateModiinShortcutFailed: "Failed to add the Pa'ate Modi'in change to a Jerusalem search",
     viaNextDayFailed: "Left the next day's connections out of a change-station search",
+    afterLastTrainFailed: "Left the next day's trains out of a search after the day's last train",
   },
   db: {
     pool: {
