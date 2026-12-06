@@ -7,7 +7,21 @@ import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.telemetry.FeatureFlags
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.settings.ForceUpdateScreen
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.window.SplashScreenView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.annotation.RequiresApi
+import com.betterrail.ui.theme.SplashThemes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import android.view.Choreographer
 import androidx.compose.runtime.mutableStateOf
 import com.betterrail.data.push.RecurringRideReminder
@@ -54,6 +68,12 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 private const val KEY_LINK = "linkInFlight"
+private const val SPLASH_PREFS = "splash"
+private const val KEY_SPLASH_THEME = "theme"
+// The system hands its splash over within a frame or two of the first one
+private const val SPLASH_HANDOVER_MS = 2_000L
+// The longest a launch waits for its link's screen before showing the planner
+private const val LAUNCH_LINK_WAIT_MS = 500L
 
 // AppCompatActivity so AppCompatDelegate's per-app language also applies on Android 12 and below
 @AndroidEntryPoint
@@ -79,7 +99,11 @@ class MainActivity : AppCompatActivity() {
         // The startup gate and the first frame's reads (bounded: past their deadline the screen draws with what it has)
         val startup = app.uiReady
         var settingsLoaded = false
-        installSplashScreen().setKeepOnScreenCondition { !startup.isCompleted || !settingsLoaded }
+        installSplashScreen().apply {
+            setKeepOnScreenCondition { !startup.isCompleted || !settingsLoaded }
+            // The first frame is the loaded planner: show it at once instead of fading the splash out over it
+            setOnExitAnimationListener { it.remove() }
+        }
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
@@ -97,14 +121,24 @@ class MainActivity : AppCompatActivity() {
             // Published only after the startup gate, so a cold start composes the app in its first frame with the
             // imported settings; if their read outlasted the gate's deadline, the defaults show until it lands
             val settings by userData.currentSettings.collectAsStateWithLifecycle()
-            val started by produceState(startup.isCompleted) { startup.await(); value = true }
+            // A link the app was launched with is resolved first, so the first frame is already its screen
+            val started by produceState(startup.isCompleted && launchLink.isCompleted) {
+                startup.await()
+                withTimeoutOrNull(LAUNCH_LINK_WAIT_MS) { launchLink.await() }
+                value = true
+            }
             if (!started) return@setContent
             val current = settings ?: AppSettings()
             SideEffect {
                 if (!settingsLoaded) {
                     PerfTrace.endAsync("BR:Main.firstCompose", setContentTrace)
                     // Once this frame is drawn, the startup's background work may run
-                    window.decorView.post { Choreographer.getInstance().postFrameCallback { app.onFirstFrameDrawn() } }
+                    window.decorView.post {
+                        Choreographer.getInstance().postFrameCallback {
+                            app.onFirstFrameDrawn()
+                            firstFrameDrawn.complete(Unit)
+                        }
+                    }
                 }
                 settingsLoaded = true
             }
@@ -121,12 +155,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) hideSplashCopy()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) persistSplashTheme()
         if (BuildConfig.DEBUG) window.decorView.post { DebugAccessibility.forceSemanticsEvents(window.decorView) }
-        if (savedInstanceState == null) {
+        val link = if (savedInstanceState == null) {
             handleLink(intent)
         } else {
             androidx.core.os.BundleCompat.getParcelable(savedInstanceState, KEY_LINK, Intent::class.java)?.let { handleLink(it, restored = true) }
         }
+        if (link == null) launchLink.complete(Unit) else link.invokeOnCompletion { launchLink.complete(Unit) }
         lifecycleScope.launch {
             // The back stack took the target: the link is done
             snapshotFlow { pendingNavigation.value }.collect {
@@ -140,6 +177,59 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var linkNavigated = false
+
+    private val firstFrameDrawn = CompletableDeferred<Unit>()
+
+    /** The link this activity was created with has set its screen (or wasn't one) */
+    private val launchLink = CompletableDeferred<Unit>()
+
+    /**
+     * Android 12+ hands the system splash to the app as a copy drawn over the first frame, but can hide its own window
+     * a frame before that copy is on screen: planner, splash, planner. The copy is hidden before it draws, so the
+     * planner stays (the exit listener then removes it).
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun hideSplashCopy() {
+        val decor = window.decorView as ViewGroup
+        val hide = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                for (i in 0 until decor.childCount) {
+                    val child = decor.getChildAt(i)
+                    if (child is SplashScreenView) {
+                        child.visibility = View.INVISIBLE
+                        decor.viewTreeObserver.removeOnPreDrawListener(this)
+                    }
+                }
+                return true
+            }
+        }
+        decor.viewTreeObserver.addOnPreDrawListener(hide)
+        // A start without a splash (e.g. a recreation) never gets the copy
+        lifecycleScope.launch {
+            firstFrameDrawn.await()
+            delay(SPLASH_HANDOVER_MS)
+            if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(hide)
+        }
+    }
+
+    /** The next launch's system splash takes this theme's page colour; the system keeps it, so it's set only on change. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun persistSplashTheme() {
+        lifecycleScope.launch {
+            firstFrameDrawn.await()
+            val prefs = getSharedPreferences(SPLASH_PREFS, MODE_PRIVATE)
+            userData.currentSettings.filterNotNull()
+                .map { SplashThemes.styleFor(it.accentTheme, ColorSchemePreference.from(it.colorScheme)) }
+                .distinctUntilChanged()
+                .collect { style ->
+                    val name = if (style == SplashThemes.MANIFEST) "" else resources.getResourceEntryName(style)
+                    if (prefs.getString(KEY_SPLASH_THEME, null) != name) {
+                        splashScreen.setSplashScreenTheme(style)
+                        prefs.edit().putString(KEY_SPLASH_THEME, name).apply()
+                    }
+                }
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -156,9 +246,9 @@ class MainActivity : AppCompatActivity() {
      * details when it names one), a widget tap or a favorite's shortcut opens that route's list at "now", and the live
      * ride's link opens the ride.
      */
-    private fun handleLink(intent: Intent?, restored: Boolean = false) {
+    private fun handleLink(intent: Intent?, restored: Boolean = false): Job? {
         // Recents relaunches with the original intent; the link was handled back then
-        if (intent == null || (!restored && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)) return
+        if (intent == null || (!restored && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)) return null
         val url = intent.takeIf { it.action == Intent.ACTION_VIEW }?.dataString
         // Extras only for shortcut actions, and read defensively: another app can send this exported activity anything
         val shortcut = if (intent.action == AppLinks.SHORTCUT_ACTION || intent.action == AppLinks.LEGACY_SHORTCUT_ACTION) {
@@ -171,13 +261,13 @@ class MainActivity : AppCompatActivity() {
         }
         val link = shortcut ?: url?.let(AppLinks::parse)
         val website = url?.takeIf(WebLinks::isWebsiteUrl)
-        if (link == null && website == null) return
+        if (link == null && website == null) return null
         // Consumed once: a recreated activity sees a plain launch, and gets the link from its saved state until it's opened
         linkInFlight = Intent(intent)
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null).replaceExtras(Bundle()))
         // Set before the activity resumes: the planner on screen doesn't prefetch the plan this link replaces
         userData.linkInProgress.value = true
-        lifecycleScope.launch {
+        return lifecycleScope.launch {
             (application as BetterRailApplication).awaitReady()
             val before = pendingNavigation.value
             when {

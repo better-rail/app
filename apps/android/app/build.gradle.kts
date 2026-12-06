@@ -156,6 +156,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // SplashThemesTest reads the colour and theme XML
+        unitTests.all { it.inputs.dir("src/main/res/values").withPathSensitivity(PathSensitivity.RELATIVE) }
     }
 }
 

@@ -140,7 +140,16 @@ private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
 
 @Composable
 fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<PendingNavigation?>) {
-    val backStack = rememberNavBackStack(PlannerKey)
+    // A link the app was launched with opens in the first frame, over the planner, with no push; the effect below
+    // then finds it already on top
+    val launchKeys = remember {
+        when (val target = pendingNavigation.value) {
+            is PendingNavigation.RouteList -> arrayOf(PlannerKey, target.key)
+            is PendingNavigation.ActiveRide -> arrayOf(PlannerKey, target.key)
+            null -> arrayOf<NavKey>(PlannerKey)
+        }
+    }
+    val backStack = rememberNavBackStack(*launchKeys)
     val snackbar = remember { SnackbarHostState() }
     // Guarded so a double tap can't push the same screen twice or pop two screens
     val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
@@ -167,6 +176,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         when (target) {
             is PendingNavigation.RouteList -> {
                 val key = target.key
+                // The launch link, already opened by the initial back stack (the steps below would end the same)
+                if (backStack.size == 2 && backStack.last() == key) return@LaunchedEffect
                 if (key.deepLink) {
                     // As RN: what the previous link opened goes, and so do sheets over the planner's stack; the rider's own
                     // screens stay under the new list

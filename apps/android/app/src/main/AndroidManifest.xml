@@ -103,7 +103,7 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:theme="@style/Theme.BetterRail.Alarm"
             android:turnScreenOn="true" />
 
         <!-- Home-screen widgets: the RN provider and config activity names, so placed widgets stay bound after the upgrade.
