@@ -11,6 +11,8 @@ import { useNow } from "@/hooks/use-now"
 import { routesQueryOptions } from "@/lib/api/queries"
 import { dateKey, formatClock, naiveFromParts } from "@/lib/time"
 import { useLocaleParam } from "../locale-link"
+import { HEADER_CARD_PHOTO_SIZES } from "../stations/station-card"
+import { preloadStationImage } from "../stations/station-image"
 import { StationPicker } from "./station-picker"
 import { DateTimePicker, type DateTimeValue } from "./date-time-picker"
 import { SwapButton } from "./swap-button"
@@ -85,7 +87,9 @@ export function Planner({
 
   // As in the app, the timetable is fetched as soon as the form is complete, so the results page's loader finds it
   // in the cache and submitting is instant. Same key as the loader builds. Not re-run as the clock ticks: a stale
-  // entry still serves the loader at once, and the results page refreshes it itself.
+  // entry still serves the loader at once, and the results page refreshes it itself. The results header's photos go
+  // with it: it draws them smaller, from files the hero's cards didn't fetch, and its cards are the hero's cards
+  // landing in the view transition, so they must not arrive a beat after the page.
   const originId = value.origin?.id
   const destinationId = value.destination?.id
   useEffect(() => {
@@ -93,6 +97,8 @@ export function Planner({
     void queryClient.prefetchQuery(
       routesQueryOptions({ originId, destinationId, date: value.date || today, hour: value.time || now }),
     )
+    preloadStationImage(value.origin, HEADER_CARD_PHOTO_SIZES)
+    preloadStationImage(value.destination, HEADER_CARD_PHOTO_SIZES)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant, ready, originId, destinationId, value.date, value.time, today, queryClient])
 

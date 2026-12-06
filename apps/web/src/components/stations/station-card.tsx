@@ -4,6 +4,12 @@ import type { Station } from "@/data/stations"
 import { StationImage } from "./station-image"
 
 /**
+ * How wide the results header's card is drawn, for picking its photo from the `srcset`: half the toolbar on phones,
+ * one column of the desktop grid (250–290px) from `lg`. The default sizes would fetch the 1280px file for a 56px strip.
+ */
+export const HEADER_CARD_PHOTO_SIZES = "(min-width: 1024px) 300px, 50vw"
+
+/**
  * The photo card from the app's planner screen. Built out of spans (the absolutely positioned ones are blockified by
  * their own `position`): the station picker's trigger is a `<button>`, which may only contain phrasing content.
  */
@@ -37,7 +43,12 @@ export function StationPhotoCard({
         className,
       )}
     >
-      <StationImage station={station} priority={priority} className="absolute inset-0" />
+      <StationImage
+        station={station}
+        sizes={size === "header" ? HEADER_CARD_PHOTO_SIZES : undefined}
+        priority={priority}
+        className="absolute inset-0"
+      />
       <span className="station-photo-gradient absolute inset-0" aria-hidden="true" />
       <span
         className={cn(
