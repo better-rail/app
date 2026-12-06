@@ -8,7 +8,7 @@ import { useIsDesktop } from "@/hooks/use-media-query"
 import { useRecentRoutes } from "@/hooks/use-stored"
 import { useStationSearch } from "./use-station-search"
 import { PickerPopover, type PickerCloseReason } from "./picker-popover"
-import { StationPhotoCard } from "../stations/station-card"
+import { HEADER_CARD_PHOTO_SIZES, StationPhotoCard } from "../stations/station-card"
 import { preloadStationImage } from "../stations/station-image"
 
 export interface StationPickerProps {
@@ -97,9 +97,12 @@ export function StationPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query])
 
+  /** The sizes this picker's card draws its photo at, so a warmed photo is the very file the card then asks for. */
+  const photoSizes = variant === "header" ? HEADER_CARD_PHOTO_SIZES : undefined
+
   // The highlighted row is the likely pick: fetch its photo now so the card doesn't flash grey when it lands.
   useEffect(() => {
-    if (activeIndex >= 0) preloadStationImage(options[activeIndex])
+    if (activeIndex >= 0) preloadStationImage(options[activeIndex], photoSizes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex])
 
@@ -184,6 +187,7 @@ export function StationPicker({
         onSelect={select}
         onHover={hover}
         id={optionId(index)}
+        photoSizes={photoSizes}
       />
     )
   })
@@ -328,6 +332,7 @@ export function StationPicker({
                         onHover={hover}
                         id={optionId(index)}
                         icon={RECENT_ICON}
+                        photoSizes={photoSizes}
                       />
                     ))}
                   </ListSection>
@@ -376,6 +381,7 @@ const StationOption = memo(function StationOption({
   onHover,
   id,
   icon,
+  photoSizes,
 }: {
   station: Station
   name: string
@@ -388,6 +394,8 @@ const StationOption = memo(function StationOption({
   onHover: (index: number) => void
   id: string
   icon?: ReactNode
+  /** The picker card's photo sizes, for warming the photo on a press */
+  photoSizes?: string
 }) {
   return (
     <li
@@ -401,7 +409,7 @@ const StationOption = memo(function StationOption({
       data-active={active}
       onMouseMove={() => onHover(index)}
       // Touch has no hover, so the press itself is the earliest warning of the pick.
-      onPointerDown={() => preloadStationImage(station)}
+      onPointerDown={() => preloadStationImage(station, photoSizes)}
       onClick={() => !disabled && onSelect(station)}
       className={cn(
         "flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors lg:py-2",
