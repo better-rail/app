@@ -1,6 +1,8 @@
 export type RailApiGetRoutesResult = {
   result: {
     travels: RailApiRouteItem[]
+    /** The travel the asked hour falls on: the one before the first leaving (or arriving, by arrival) at or after it. */
+    startFromIndex?: number
   }
 }
 

@@ -1,14 +1,16 @@
 import { Ride } from "../types/ride"
-import { RouteApi } from "./route-api"
+import { LookupBudget, RouteApi } from "./route-api"
 import { logNames, logger } from "../logs"
 import { getSelectedRide } from "../utils/ride-utils"
 
-export const getRouteForRide = async (ride: Ride) => {
+/** `budget` by who waits on the lookup: route-api.ts `RIDE_START_BUDGET` or `BACKGROUND_LOOKUP_BUDGET` (the default). */
+export const getRouteForRide = async (ride: Ride, budget?: LookupBudget) => {
   try {
     const routeApi = new RouteApi()
     const routes = await routeApi.getRoutes(ride.originId, ride.destinationId, ride.departureDate, ride.locale, {
       viaStation: ride.viaStationId,
       trains: ride.trains,
+      budget,
     })
     const selected = getSelectedRide(routes, ride)
     if (!selected) {

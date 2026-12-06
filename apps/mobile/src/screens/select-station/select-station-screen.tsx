@@ -78,10 +78,15 @@ export function SelectStationScreen() {
       return
     }
     setReplacingStationId(stationId)
-    const replacement = await fetchChangeStationRoute(queryClient, stationId).catch(() => null)
+    // A search that failed (a timeout, no connection) is not the same as no route: the station is worth trying again
+    const replacement = await fetchChangeStationRoute(queryClient, stationId).catch(() => "failed" as const)
     setReplacingStationId(undefined)
     // The picker was closed or covered by another screen mid-search
     if (!navigation.isFocused()) return
+    if (replacement === "failed") {
+      Burnt.alert({ title: translate("routeDetails.changeStationSearchFailed") ?? "", preset: "error", message: "" })
+      return
+    }
     if (!replacement) {
       Burnt.alert({ title: translate("routeDetails.noRouteViaStation"), preset: "error", message: "" })
       return

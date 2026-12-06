@@ -102,6 +102,7 @@
     "trainNo": "רכבת מס'",
     "changeAt": "החלפה ב",
     "noRouteViaStation": "לא נמצא מסלול עם החלפה בתחנה זו",
+    "changeStationSearchFailed": "לא הצלחנו לטעון את המסלול דרך התחנה הזו. כדאי לנסות שוב.",
     "changeStation": "החלפה בתחנה אחרת",
     "changeStationHint": "בחירת תחנה אחרת להחלפת רכבת",
     "trainStartsHere": "הרכבת יוצאת מכאן",

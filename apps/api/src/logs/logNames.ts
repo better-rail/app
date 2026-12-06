@@ -109,6 +109,7 @@ export const logNames = {
       notJson: "Israel Railways API answered with a non-JSON body",
     },
     paateModiinShortcutFailed: "Failed to add the Pa'ate Modi'in change to a Jerusalem search",
+    viaNextDayFailed: "Left the next day's connections out of a change-station search",
   },
   db: {
     pool: {
