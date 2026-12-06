@@ -85,6 +85,8 @@ type ViaOptions = {
   timing?: RailRequestTiming
   /** Gives the search up early, for a caller that no longer needs the answer. */
   signal?: AbortSignal
+  /** Answer each leg from our own cache when it is fresh enough (requests/rail-cache.ts). */
+  cached?: boolean
 }
 
 /** Aborts with `signal` too: a controller of the caller's own that the caller's signal also stops. */
@@ -96,14 +98,17 @@ const linkedController = (signal?: AbortSignal) => {
 }
 
 /** The next day's travels from the change station, or none if they fail or are late: they are never worth failing the search over. */
-const nextDayLegs = (search: RailTimetableSearch, viaStation: number, timing?: RailRequestTiming, signal?: AbortSignal) => {
+const nextDayLegs = (
+  search: RailTimetableSearch,
+  viaStation: number,
+  { timing, signal, cached }: Pick<ViaOptions, "timing" | "signal" | "cached">,
+) => {
   const nextDay = dayjs(search.date).add(1, "day")
   const controller = linkedController(signal)
   // The hour doesn't narrow the answer (the whole day is listed), and noon is the hour it is most likely cached at.
   const travels = searchTimetableOnRailApi(
     { ...search, fromStation: viaStation, date: nextDay.format("YYYY-MM-DD"), hour: "12:00" },
-    timing,
-    controller.signal,
+    { timing, signal: controller.signal, cached },
   ).then(
     (result) => result.result?.travels ?? [],
     (error) => {
@@ -139,21 +144,21 @@ const nextDayLegs = (search: RailTimetableSearch, viaStation: number, timing?: R
 export const searchViaOnRailApi = async (
   search: RailTimetableSearch,
   viaStation: number,
-  { pastMidnight = true, timing, signal }: ViaOptions = {},
+  { pastMidnight = true, timing, signal, cached }: ViaOptions = {},
 ): Promise<RailApiGetRoutesResult> => {
   if (viaStation === search.fromStation || viaStation === search.toStation) {
-    return searchTimetableOnRailApi(search, timing, signal)
+    return searchTimetableOnRailApi(search, { timing, signal, cached })
   }
 
   // A late arrival can connect after midnight, which only the next day's timetable lists. That lookup starts with the
   // legs instead of after them, where a change-station search took two rail API deadlines. An hour that isn't `HH:mm`
   // counts as late, to keep the connections rather than guess.
   const late = (hourMinutes(search.hour) ?? Infinity) >= NEXT_DAY_FROM_MINUTES
-  const nextDay = pastMidnight && late ? nextDayLegs(search, viaStation, timing, signal) : undefined
+  const nextDay = pastMidnight && late ? nextDayLegs(search, viaStation, { timing, signal, cached }) : undefined
 
   const [toVia, onward] = await Promise.all([
-    searchTimetableOnRailApi({ ...search, toStation: viaStation }, timing, signal),
-    searchTimetableOnRailApi({ ...search, fromStation: viaStation }, timing, signal),
+    searchTimetableOnRailApi({ ...search, toStation: viaStation }, { timing, signal, cached }),
+    searchTimetableOnRailApi({ ...search, fromStation: viaStation }, { timing, signal, cached }),
   ]).catch((error) => {
     nextDay?.cancel()
     throw error

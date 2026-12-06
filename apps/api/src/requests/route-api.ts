@@ -24,21 +24,21 @@ import { isEqual } from "lodash"
 const searchTimetableWithShortcuts = async (railSearch: RailTimetableSearch, budget: LookupBudget, trains?: number[]) => {
   const startedAt = Date.now()
   if (!trains) {
-    const shortcuts = paateModiinChanges(railSearch, RIDE_LOOKUP_SHORTCUT_BUDGET_MS, budget.timing)
-    const railResult = await searchTimetableOnRailApi(railSearch, budget.timing).catch((error) => {
+    const shortcuts = paateModiinChanges(railSearch, { budgetMs: RIDE_LOOKUP_SHORTCUT_BUDGET_MS, timing: budget.timing })
+    const railResult = await searchTimetableOnRailApi(railSearch, { timing: budget.timing }).catch((error) => {
       shortcuts.cancel()
       throw error
     })
     return shortcuts.addTo(railResult)
   }
 
-  const railResult = await searchTimetableOnRailApi(railSearch, budget.timing)
+  const railResult = await searchTimetableOnRailApi(railSearch, { timing: budget.timing })
   const hasRide = railResult?.result?.travels?.some((travel) => isEqual(travel.trains.map((train) => train.trainNumber), trains))
   if (hasRide) return railResult
   // What the main search left of the whole lookup's budget.
   const shortcutBudgetMs = Math.min(RIDE_LOOKUP_SHORTCUT_BUDGET_MS, budget.totalMs - (Date.now() - startedAt))
   if (shortcutBudgetMs <= 0) return railResult
-  return paateModiinChanges(railSearch, shortcutBudgetMs, budget.timing).addTo(railResult)
+  return paateModiinChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing }).addTo(railResult)
 }
 
 /** How long a lookup may take, by who waits on it. */
