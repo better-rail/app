@@ -3,6 +3,7 @@ import { RailApiGetRoutesResult } from "../types/rail-response"
 import { config } from "../config"
 import { egressFetch } from "../utils/egress"
 import { logNames, logger } from "../logs"
+import { cachedTimetable } from "./rail-cache"
 
 /**
  * The Israel Railways API — the data source the server used before the GTFS
@@ -213,13 +214,21 @@ export const withStartFromIndex = <T extends RailApiGetRoutesResult | undefined>
   return { ...result, result: { ...result.result, startFromIndex } }
 }
 
+export type RailSearchOptions = {
+  /** The deadlines of each rail API request. */
+  timing?: RailRequestTiming
+  /** Gives the search up early, for a caller that no longer needs the answer. */
+  signal?: AbortSignal
+  /** Answer from our own cache when it is fresh enough (requests/rail-cache.ts). Not for ride lookups, which need the delay. */
+  cached?: boolean
+}
+
 /** A timetable search, in the API's own request shape. */
 export const searchTimetableOnRailApi = async (
   search: RailTimetableSearch,
-  timing: RailRequestTiming = {},
-  signal?: AbortSignal,
+  { timing = {}, signal, cached = false }: RailSearchOptions = {},
 ): Promise<RailApiGetRoutesResult> => {
-  const ask = async (hour: string, timing: RailRequestTiming) => {
+  const fetchAt = async (hour: string, timing: RailRequestTiming) => {
     const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
       method: "POST",
       retries: 2,
@@ -232,8 +241,11 @@ export const searchTimetableOnRailApi = async (
       throw new Error(`Israel Railways API responded with ${response.status}`)
     }
 
-    return (await response.json()) as RailApiGetRoutesResult
+    return { status: 200, body: await response.json() }
   }
+  const ask = async (hour: string, timing: RailRequestTiming) =>
+    (cached ? await cachedTimetable(search, hour, () => fetchAt(hour, timing)) : await fetchAt(hour, timing))
+      .body as RailApiGetRoutesResult
 
   const startedAt = Date.now()
   let result = await ask(cacheFriendlyHour(search.hour), timing)

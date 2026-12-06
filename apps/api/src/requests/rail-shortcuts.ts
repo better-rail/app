@@ -84,10 +84,13 @@ export const mergePaateModiinTravels = (railTravels: RailApiRouteItem[], viaTrav
  * `cancel` stops it when the rail API's own search failed and `addTo` won't run:
  * a request left running keeps a ride's Durable Object awake to its deadline.
  */
-export const paateModiinChanges = (search: RailTimetableSearch, budgetMs = SHORTCUT_BUDGET_MS, timing?: RailRequestTiming) => {
+export const paateModiinChanges = (
+  search: RailTimetableSearch,
+  { budgetMs = SHORTCUT_BUDGET_MS, timing, cached }: { budgetMs?: number; timing?: RailRequestTiming; cached?: boolean } = {},
+) => {
   const controller = new AbortController()
   const via = appliesTo(search)
-    ? searchViaOnRailApi(search, PAATE_MODIIN, { pastMidnight: false, timing, signal: controller.signal })
+    ? searchViaOnRailApi(search, PAATE_MODIIN, { pastMidnight: false, timing, signal: controller.signal, cached })
     : undefined
   // Left unawaited when the rail API's own search fails, so a failure here must not go unhandled.
   via?.catch(() => {})

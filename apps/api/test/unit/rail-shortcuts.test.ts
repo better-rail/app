@@ -59,7 +59,7 @@ test("adds the Pa'ate Modi'in change and keeps the rail API journey it beats", (
 
 test("returns the rail API's answer as is when the extra search runs out of time", async () => {
   globalThis.fetch = mock(() => new Promise<Response>(() => {})) as unknown as typeof fetch
-  expect(await paateModiinChanges(search, 50).addTo(railResult)).toBe(railResult)
+  expect(await paateModiinChanges(search, { budgetMs: 50 }).addTo(railResult)).toBe(railResult)
 })
 
 test("stops the extra search's requests once it runs out of time or isn't wanted", async () => {
@@ -69,7 +69,7 @@ test("stops the extra search's requests once it runs out of time or isn't wanted
     return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))
   }) as unknown as typeof fetch
 
-  await paateModiinChanges(search, 50).addTo(railResult)
+  await paateModiinChanges(search, { budgetMs: 50 }).addTo(railResult)
   expect(signals).toHaveLength(2)
   expect(signals.every((signal) => signal.aborted)).toBe(true)
 

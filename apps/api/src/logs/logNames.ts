@@ -111,6 +111,10 @@ export const logNames = {
     paateModiinShortcutFailed: "Failed to add the Pa'ate Modi'in change to a Jerusalem search",
     viaNextDayFailed: "Left the next day's connections out of a change-station search",
     afterLastTrainFailed: "Left the next day's trains out of a search after the day's last train",
+    cache: {
+      readFailed: "Failed to read a timetable answer from the cache",
+      writeFailed: "Failed to store a timetable answer in the cache",
+    },
   },
   db: {
     pool: {
