@@ -53,8 +53,8 @@ interface AlarmTexts {
     fun stopTitles(route: RouteItem, train: Int): Map<String, String> = emptyMap()
 }
 
-/** A move decided before the one the alarm already took is stale: messages and sync answers can arrive out of order. */
-fun shouldApplyAlarmMove(decidedAt: Long, lastMoveAt: Long?): Boolean = lastMoveAt == null || decidedAt >= lastMoveAt
+/** Only a move decided after the one the alarm took applies: messages arrive out of order, and twice (a replay). */
+fun shouldApplyAlarmMove(decidedAt: Long, lastMoveAt: Long?): Boolean = lastMoveAt == null || decidedAt > lastMoveAt
 
 /**
  * Port of arrival-alarm.ts: rings before the rider's stops, follows delays the server pushes, and catches up with what
@@ -87,6 +87,8 @@ class ArrivalAlarms(
     suspend fun enable(leadMinutes: Int, chosen: List<Int>? = null): EnableAlarmResult = rides.locked { enableLocked(leadMinutes, chosen) }
 
     private suspend fun enableLocked(leadMinutes: Int, chosen: List<Int>?): EnableAlarmResult {
+        // A ride state that can't be saved (unread, or set aside) would lose the alarm it's given: fail visibly instead
+        if (!rides.canReconcile()) return EnableAlarmResult.Failed
         val start = rides.value
         val rideId = start.id ?: return EnableAlarmResult.Failed
         val route = start.route ?: return EnableAlarmResult.Failed

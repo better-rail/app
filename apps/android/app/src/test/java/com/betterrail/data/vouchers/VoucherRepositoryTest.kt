@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,21 +133,40 @@ class VoucherRepositoryTest {
         assertNull(VoucherRepository.msUntilNextEdge(far, config, departure.plusHours(3)))
     }
 
-    // Sent, then the connection dropped: Israel Rail may have accepted it, so a second tap mustn't order again
+    // Sent, then the connection dropped: Israel Rail may have accepted it, so the rider is asked, never locked out
     @Test
-    fun `an order with no answer stays pending and blocks a second one`() = runTest {
+    fun `an order with no answer is kept for the rider to answer, and doesn't block a second one`() = runTest {
         val store = MemoryStore()
-        val backend = CountingBackend().apply { failure = IOException("connection reset") }
+        val backend = CountingBackend().apply { failure = java.net.SocketTimeoutException("timeout") }
         val repository = repository(store, backend)
         repository.order(train, 1, "0501234567")
         advanceUntilIdle()
         assertTrue((repository.orderState(train).first() as OrderState.Failed).error is OrderMayHaveGoneThroughException)
-        assertEquals(1, store.data.value.pendingOrders.size)
+        assertTrue(repository.hasPendingOrder(train).first())
+        assertEquals(VoucherError.MaybeOrdered, voucherError((repository.orderState(train).first() as OrderState.Failed).error))
 
+        // "Try again anyway" (or a plain second tap) orders again; a definite outcome clears the record
+        repository.dismissPendingOrder(train)
         repository.order(train, 1, "0501234567")
         advanceUntilIdle()
-        assertTrue((repository.orderState(train).first() as OrderState.Failed).error is OrderMayHaveGoneThroughException)
-        assertEquals(1, backend.orders)
+        assertTrue(repository.orderState(train).first() is OrderState.Ordered)
+        assertEquals(2, backend.orders)
+        assertTrue(store.data.value.pendingOrders.isEmpty())
+    }
+
+    // Offline before anything was sent: a plain retryable error, nothing kept
+    @Test
+    fun `a failure to connect at all is a plain error`() = runTest {
+        val store = MemoryStore()
+        val backend = CountingBackend().apply { failure = java.net.UnknownHostException("no network") }
+        val repository = repository(store, backend)
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertTrue(store.data.value.pendingOrders.isEmpty())
+        assertEquals(VoucherError.Connection, voucherError((repository.orderState(train).first() as OrderState.Failed).error))
+        // A gateway error after sending may hide a booking; a 4xx doesn't
+        assertTrue(isAmbiguousOrderFailure(VoucherApiException("bad gateway", status = 502)))
+        assertFalse(isAmbiguousOrderFailure(VoucherApiException("rejected", status = 400)))
     }
 
     @Test

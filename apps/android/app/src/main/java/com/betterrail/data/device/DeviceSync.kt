@@ -164,23 +164,26 @@ class DeviceSync(
     private val deletion: PendingDeletion = PendingDeletion.None,
     /** The RN identity's import hasn't succeeded yet (keystore unavailable): it may hold the registration to delete */
     private val legacyIdentityPending: suspend () -> Boolean = { false },
+    private val resetInProgress: () -> Boolean = { false },
 ) {
     private val queue = Mutex()
     private var retryAttempt = 0
     private var retry: Job? = null
 
     suspend fun syncNow() {
+        // "Delete all data" is clearing the rides this would send; it syncs (deletes) once it's done
+        if (resetInProgress()) return
         if (deletion.isPending()) {
-            // The identity in store is still the one to delete; nothing registers again until the server let it go
-            if (identities.peek() != null) {
-                api.delete()
-            } else if (legacyIdentityPending()) {
-                // Owed until the RN identity is imported and its registration deleted with it
+            // Owed until the RN identity is imported (or given up), so its registration goes too
+            if (legacyIdentityPending()) {
                 Log.i(TAG, "The device deletion waits for the RN identity's import")
                 return
             }
+            if (identities.peek() != null) api.delete()
             lastSync.set(null)
             deletion.done()
+            // Nothing registers in the same pass: the next change or foreground syncs from scratch
+            return
         }
         if (!migrated()) {
             Log.i(TAG, "The saved rides aren't authoritative yet (import pending or file set aside), so the device isn't synced")

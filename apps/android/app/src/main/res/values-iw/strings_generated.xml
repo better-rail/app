@@ -467,4 +467,5 @@
     <string name="alarmSound_names_morning" formatted="false">בוקר טוב</string>
     <string name="alarmSound_names_cancan" formatted="false">פסנתר</string>
     <string name="alarmSound_names_squeaky" formatted="false">פלוצים</string>
+    <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
 </resources>

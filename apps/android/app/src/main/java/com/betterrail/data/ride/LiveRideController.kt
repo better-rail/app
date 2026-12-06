@@ -111,6 +111,8 @@ interface RideRouteStore {
     fun route(): RouteItem?
     fun saveRoute(route: RouteItem)
     fun clear()
+    /** Whether a ride id is stored: a route alone (left by a refresh racing a Stop) is no ride */
+    fun hasRide(): Boolean = true
     /** When the ride started (device clock), or null for a ride the RN app started */
     fun startedAt(): Long?
     /** The send time of the newest push the notification shows */
@@ -165,6 +167,7 @@ class LiveRideController(
     fun processIncomingPush(data: Map<String, String>, sentAt: Long) {
         synchronized(LiveRideLock) {
             if (data["type"] != "live-ride") return
+            if (!store.hasRide()) return
             val route = store.route() ?: return
             if (!shouldAcceptLiveUpdate(sentAt, store.startedAt(), store.lastUpdateAt())) return
             store.acceptUpdate(sentAt)

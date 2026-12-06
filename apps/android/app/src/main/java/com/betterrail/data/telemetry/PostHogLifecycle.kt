@@ -2,12 +2,13 @@ package com.betterrail.data.telemetry
 
 /** The PostHog calls the consent owner makes, behind an interface the tests fake. */
 interface PostHogSdk {
-    /** False when setup failed */
-    fun setup(): Boolean
+    /** False when setup failed; [preloadFlags] false leaves the first flags request to [reloadFlags] */
+    fun setup(preloadFlags: Boolean): Boolean
     fun optIn()
     fun optOut()
     fun close()
     fun reset()
+    fun reloadFlags()
 }
 
 /** A flag that outlives the process (the telemetry preferences) */
@@ -27,13 +28,15 @@ class PostHogLifecycle(private val sdk: PostHogSdk, private val resetPending: Pe
 
     fun start(): Boolean {
         if (started) return true
-        if (!sdk.setup()) return false
+        val reset = resetPending.get()
+        if (!sdk.setup(preloadFlags = !reset)) return false
         started = true
-        runCatching { sdk.optIn() }
-        if (resetPending.get()) {
-            runCatching { sdk.reset() }
-            resetPending.set(false)
+        if (reset) {
+            // Before anything is sent; the obligation stays if the SDK refused it
+            if (runCatching { sdk.reset() }.isSuccess) resetPending.set(false)
+            runCatching { sdk.reloadFlags() }
         }
+        runCatching { sdk.optIn() }
         return true
     }
 

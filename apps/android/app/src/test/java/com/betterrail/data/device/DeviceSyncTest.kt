@@ -79,10 +79,25 @@ class DeviceSyncTest {
 
         status = 200
         sync(identities, { listOf(ride) }, scope = this, deletion = pending).syncNow()
-        assertEquals(listOf("DELETE", "DELETE", "PUT"), sent.map { it.first.method })
+        // The deletion pass registers nothing: the rides it was erasing mustn't come back under a new identity
+        assertEquals(listOf("DELETE", "DELETE"), sent.map { it.first.method })
         assertEquals(identity.deviceId, sent[1].first.header("X-Device-Id"))
-        assertFalse(identity.deviceId == sent[2].first.header("X-Device-Id"))
         assertFalse(pending.pending)
+        // The next sync registers what the rider has now, under a new identity
+        sync(identities, { listOf(ride) }, scope = this, deletion = pending).syncNow()
+        assertEquals("PUT", sent[2].first.method)
+        assertFalse(identity.deviceId == sent[2].first.header("X-Device-Id"))
+    }
+
+    // Nothing syncs while "delete all data" is clearing the rides a sync would send
+    @Test
+    fun nothingSyncsDuringAReset() = runTest {
+        val identities = MemoryIdentities(identity)
+        DeviceSync(
+            DeviceApi(client, "https://server.test/api/v1/", identities), identities, MemoryLastSync(), { listOf(ride) }, { "fcm-token" }, { true }, { true },
+            { "he" }, "4.0.0", this, resetInProgress = { true },
+        ).syncNow()
+        assertTrue(sent.isEmpty())
     }
 
     @Test

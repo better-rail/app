@@ -133,9 +133,11 @@ class PrivacyViewModel @Inject constructor(
     private val stores: AppStores,
     private val reset: DataReset,
 ) : AndroidViewModel(app) {
-    /** The stores' mirror of [com.betterrail.data.telemetry.ConsentRecord], which startup repairs if a write was lost */
-    val telemetryDisabled: StateFlow<Boolean> = combine(stores.user.data, stores.appFlags.data, TelemetryConsent::disabled)
-        .catch { emit(false) }
+    /** The durable record, the one authority; the stores' mirror only while no choice was recorded yet */
+    val telemetryDisabled: StateFlow<Boolean> = combine(
+        com.betterrail.data.telemetry.ConsentRecord.observe(app),
+        combine(stores.user.data, stores.appFlags.data, TelemetryConsent::disabled).catch { emit(false) },
+    ) { record, mirror -> record?.disabled ?: mirror }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** RN onTelemetryToggle: the user store and the legacy `telemetry_disabled` flag move together. */

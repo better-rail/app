@@ -41,6 +41,8 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
     }
 
     override suspend fun doWork(): Result {
+        // Authorized now: a reset from here on cancels this start (checked again inside the ride lock)
+        val taken = ResetMarkers.generation(applicationContext)
         val data = inputData.keyValueMap.mapValues { it.value.toString() }
         val departure = data["departureAt"]?.toDoubleOrNull()?.toLong()?.let(::epochToIsrael) ?: return Result.failure()
         val trainNumbers = data["trainNumbers"].orEmpty().split(",").mapNotNull { it.trim().toIntOrNull() }
@@ -64,10 +66,14 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
         if (ResetMarkers.isInProgress(applicationContext) || !dependencies.recurring().runsOn(recurringId, departure)) return Result.success()
         // One start per occurrence, also after this work finished: a redelivered push mustn't start a ride the rider stopped
         val occurrences = AutoStartOccurrences(applicationContext)
-        if (!occurrences.claim("$recurringId-${data["departureAt"]}", until = route.arrivalTime)) return Result.success()
-        val rideId = dependencies.rides().startInBackground(route)
+        val key = "$recurringId-${data["departureAt"]}"
+        if (occurrences.isHandled(key)) return Result.success()
+        val rideId = dependencies.rides().startInBackground(route, taken)
         Log.i(TAG, if (rideId != null) "Auto-started the ride" else "A ride is already running, or the start failed")
-        if (rideId != null) Analytics.track("recurring_ride_auto_started", mapOf("platform" to "android"))
+        if (rideId == null) return if (runAttemptCount < MAX_ATTEMPTS && ResetMarkers.mayWrite(applicationContext, taken)) Result.retry() else Result.success()
+        // Claimed once it started, so a start that failed is retried rather than consumed
+        occurrences.markHandled(key, until = route.arrivalTime)
+        Analytics.track("recurring_ride_auto_started", mapOf("platform" to "android"))
         return Result.success()
     }
 
@@ -91,19 +97,23 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
     }
 }
 
-/** The auto-start occurrences already handled, kept until a day past their train's arrival. */
+/** The auto-start occurrences already started, kept until a day past their train's arrival. */
 class AutoStartOccurrences(context: Context) {
     private val prefs = context.getSharedPreferences("auto_start_occurrences", Context.MODE_PRIVATE)
 
-    /** True for the first claim of an occurrence; later ones (a redelivered push) are refused. */
-    @Synchronized
-    fun claim(key: String, until: java.time.LocalDateTime): Boolean {
+    fun isHandled(key: String): Boolean = synchronized(LOCK) {
+        prefs.getString(key, null)?.let { runCatching { java.time.LocalDateTime.parse(it).isAfter(IsraelTime.now()) }.getOrDefault(false) } == true
+    }
+
+    fun markHandled(key: String, until: java.time.LocalDateTime) = synchronized(LOCK) {
         val now = IsraelTime.now()
         val editor = prefs.edit()
-        prefs.all.forEach { (k, v) -> if ((v as? String)?.let { runCatching { java.time.LocalDateTime.parse(it) }.getOrNull() }?.isBefore(now) != false) editor.remove(k) }
-        val fresh = !prefs.contains(key) || prefs.getString(key, null)?.let { java.time.LocalDateTime.parse(it).isBefore(now) } == true
-        if (fresh) editor.putString(key, until.plusDays(1).toString())
-        editor.commit()
-        return fresh
+        // Expired (or unreadable) entries go
+        prefs.all.forEach { (k, v) -> if ((v as? String)?.let { runCatching { java.time.LocalDateTime.parse(it) }.getOrNull() }?.isAfter(now) != true) editor.remove(k) }
+        editor.putString(key, until.plusDays(1).toString()).commit()
+    }
+
+    private companion object {
+        val LOCK = Any()
     }
 }

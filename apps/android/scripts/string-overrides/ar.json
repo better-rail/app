@@ -1,0 +1,20 @@
+{
+  "common": {
+    "allow": "السماح",
+    "close": "إغلاق"
+  },
+  "ride": {
+    "arrivingAt": "الوصول في %{time}",
+    "trainArriving": "القطار يصل إلى الوجهة"
+  },
+  "routeDetails": {
+    "minutes": "د"
+  },
+  "routes": {
+    "noTrainsFound": "لم يتم العثور على قطارات لهذا المسار في الأيام القادمة",
+    "sameStationsMessage": "اختر محطتي انطلاق ووصول مختلفتين"
+  },
+  "voucher": {
+    "orderMayHaveGoneThrough": "ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر."
+  }
+}

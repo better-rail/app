@@ -165,4 +165,6 @@ data class MigrationState(
     val migratedAt: Long = 0,
     val completedStores: Set<String> = emptySet(),
     val report: Map<String, String> = emptyMap(),
+    /** Launches that tried and didn't complete; past [com.betterrail.data.migration.LegacyMigration.MAX_ATTEMPTS] the rest is given up */
+    val attempts: Int = 0,
 )

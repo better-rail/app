@@ -109,11 +109,12 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
+            if (ReminderActivity.pending.value == null) ReminderActivity.restore(this@MainActivity)?.let { ReminderActivity.pending.value = it }
             ReminderActivity.pending.collect { reminder ->
                 if (reminder != null) {
                     // Cleared only once opened: a screen recreated while this waits for the startup opens it instead
                     openReminder(reminder)
-                    ReminderActivity.pending.compareAndSet(reminder, null)
+                    ReminderActivity.opened(this@MainActivity, reminder)
                 }
             }
         }
@@ -270,7 +271,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null).replaceExtras(Bundle()))
         // Set before the activity resumes: the planner on screen doesn't prefetch the plan this link replaces
         userData.linkInProgress.value = true
-        val taken = ResetMarkers.generation()
+        val taken = ResetMarkers.generation(this)
         return lifecycleScope.launch {
             (application as BetterRailApplication).awaitReady()
             val before = pendingNavigation.value
@@ -360,7 +361,7 @@ class MainActivity : AppCompatActivity() {
 
     /** The route list at the reminder's departure, with its stations planned (RN openRecurringRideReminder). */
     private suspend fun openReminder(reminder: RecurringRideReminder) {
-        val taken = ResetMarkers.generation()
+        val taken = ResetMarkers.generation(this)
         (application as BetterRailApplication).awaitReady()
         if (!ResetMarkers.mayWrite(this, taken)) return
         // A reminder for a ride paused or removed since it was posted opens nothing

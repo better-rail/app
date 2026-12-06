@@ -125,6 +125,8 @@ class ArrivalAlarmsTest {
         assertEquals(1_800_001_200_000L, device.alarm!!.stops.single().fireDate)
         assertTrue(shouldApplyAlarmMove(decidedAt = 5, lastMoveAt = null))
         assertFalse(shouldApplyAlarmMove(decidedAt = 4, lastMoveAt = 5))
+        // A replayed push (same send time) doesn't apply twice
+        assertFalse(shouldApplyAlarmMove(decidedAt = 5, lastMoveAt = 5))
     }
 
     // The notification's Stop ends the ride outside the lock; an alarm set meanwhile mustn't ring for it

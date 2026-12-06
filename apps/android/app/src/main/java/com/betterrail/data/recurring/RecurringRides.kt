@@ -50,6 +50,13 @@ private val MINUTE_KEY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM
 fun isPastOneTimeRide(ride: RecurringRide, now: LocalDateTime = IsraelTime.now()): Boolean =
     !ride.date.isNullOrEmpty() && "${ride.date}T${ride.departureTime}" <= now.format(MINUTE_KEY)
 
+/** How long a one-time ride stays saved after its train left: its auto-start and reminder may still be on their way */
+const val ONE_TIME_RIDE_KEEP_HOURS = 6L
+
+/** A one-time ride that can be deleted: well past its departure, so nothing in flight still refers to it. */
+fun isExpiredOneTimeRide(ride: RecurringRide, now: LocalDateTime = IsraelTime.now()): Boolean =
+    isPastOneTimeRide(ride, now.minusHours(ONE_TIME_RIDE_KEEP_HOURS))
+
 /**
  * Whether a push's occurrence (its departure, Israel time) is one the saved ride still runs on: its one date, or one of
  * its weekdays and not a date the rider skipped. A push queued before a pause, removal or edit fails this.
@@ -118,7 +125,7 @@ class RecurringRidesRepository @Inject constructor(
     /** Adds the ride, or replaces the one with its id. */
     suspend fun save(ride: RecurringRide) = stores.recurringRides.updateData { data ->
         // A one-time ride whose train left doesn't hold a place against the limit
-        val rides = data.rides.filterNot { isPastOneTimeRide(it) }
+        val rides = data.rides.filterNot { isExpiredOneTimeRide(it) }
         if (rides.none { it.id == ride.id }) RecurringRidesData((rides + ride).take(MAX_RECURRING_RIDES))
         else RecurringRidesData(rides.map { if (it.id == ride.id) ride else it })
     }
@@ -140,7 +147,7 @@ class RecurringRidesRepository @Inject constructor(
 
     /** Drops one-time rides whose train left; unchanged when there are none, so nothing re-syncs. */
     suspend fun pruneExpired() = stores.recurringRides.updateData { data ->
-        val kept = data.rides.filterNot { isPastOneTimeRide(it) }
+        val kept = data.rides.filterNot { isExpiredOneTimeRide(it) }
         if (kept.size == data.rides.size) data else RecurringRidesData(kept)
     }
 

@@ -102,6 +102,8 @@ sealed interface VoucherError {
     data class Known(val code: String) : VoucherError
     /** Free text from the server, already localized */
     data class Message(val text: String) : VoucherError
+    /** An earlier order for the train got no answer: it may have gone through */
+    data object MaybeOrdered : VoucherError
     data object Generic : VoucherError
 }
 
@@ -109,6 +111,7 @@ private val KNOWN_ERROR_CODES = setOf("INVALID_OTP", "OTP_NOT_FOUND", "MAX_PASSE
 private val STATUS_CODE = Regex("^[A-Z_]+$")
 
 fun voucherError(error: Throwable): VoucherError {
+    if (error is OrderMayHaveGoneThroughException) return VoucherError.MaybeOrdered
     if (error is IOException) return VoucherError.Connection
     val api = error as? VoucherApiException
     if (api?.status == 401) return VoucherError.CodeExpired

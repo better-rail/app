@@ -16,6 +16,8 @@ class RidePrefs(context: Context) : RideRouteStore {
 
     val rideId: String? get() = prefs.getString(KEY_RIDE_ID, null)
 
+    override fun hasRide() = rideId != null
+
     override fun route(): RouteItem? = StoredRoute.decode(prefs.getString(KEY_ROUTE, null))
 
     override fun saveRoute(route: RouteItem) {

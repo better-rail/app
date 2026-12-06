@@ -25,6 +25,11 @@ JDK 21 and the Android SDK (platform 37.2) are required; `local.properties` poin
 | fonts, theme art, swatches, icons | `res/font`, `res/drawable-nodpi`, launcher icon |
 | `apps/mobile/android-native/res` (alarm sounds, notification icon, progress icons, alarm channel and widget strings, widget picker images) | `res/raw`, `res/drawable*`, `res/values*/native_strings_generated.xml` (widget strings prefixed `widget_`) |
 
+Strings the RN files don't have yet go in `scripts/string-overrides/{en,he,ar,ru}.json` (same key paths as
+`apps/mobile/src/i18n`). An override only fills a key that is missing from that RN language file; an RN value always
+wins (the generator warns about such an override). Their proper long-term home is the shared RN i18n, so iOS gets them
+too; move them there and delete the override once that's possible.
+
 Run from the repo root after changing any of them:
 
 ```sh

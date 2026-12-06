@@ -105,6 +105,17 @@ function generateStrings() {
     Object.keys(locales).map((l) => [l, flatten(JSON.parse(readFileSync(join(mobile, `src/i18n/${l}.json`), "utf8")))]),
   ) as Record<keyof typeof locales, Map<string, string | Tree>>
 
+  // Android-side additions (scripts/string-overrides/<locale>.json, same key paths): a key fills in only where that RN
+  // language file lacks it, never replacing an RN value. Their proper home is the shared RN i18n, so iOS gets them too.
+  for (const locale of Object.keys(locales) as (keyof typeof locales)[]) {
+    const file = join(root, "apps/android/scripts/string-overrides", `${locale}.json`)
+    if (!existsSync(file)) continue
+    for (const [path, value] of flatten(JSON.parse(readFileSync(file, "utf8")))) {
+      if (trees[locale].has(path)) console.warn(`string-overrides/${locale}.json: ${path} is in the RN file, which wins`)
+      else trees[locale].set(path, value)
+    }
+  }
+
   // Argument positions follow the English string, so every locale passes arguments in the same order
   const argOrder = new Map<string, string[]>()
   for (const [path, value] of trees.en) {

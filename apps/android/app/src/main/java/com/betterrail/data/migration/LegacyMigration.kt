@@ -37,6 +37,8 @@ interface MigrationTarget {
     suspend fun write(store: String, snapshot: LegacySnapshot, identity: DeviceIdentity?, applyLanguage: (String) -> Unit)
     suspend fun markDone(store: String)
     suspend fun complete(version: Int, report: Map<String, String>)
+    /** Counts this launch's try; returns the count so far */
+    suspend fun countAttempt(): Int
 }
 
 /**
@@ -49,10 +51,13 @@ class LegacyMigrator(
     private val target: MigrationTarget,
     private val applyLanguage: (String) -> Unit,
     private val israelNow: () -> java.time.LocalDateTime = IsraelTime::now,
+    /** False for a retry later in the same process, so only launches count towards giving up */
+    private val countAttempt: Boolean = true,
 ) {
     suspend fun run(): MigrationState {
         val state = target.state()
         if (state.version >= LegacyMigration.VERSION) return state
+        val attempt = if (countAttempt) target.countAttempt() else state.attempts
         val pending = LegacyMigration.STORES - state.completedStores
         val report = linkedMapOf<String, String>()
 
@@ -94,16 +99,28 @@ class LegacyMigrator(
             when (val read = sources.deviceIdentity()) {
                 is SourceRead.Failed -> report["identity"] = "failed"
                 is SourceRead.Absent -> target.markDone(LegacyMigration.IDENTITY).also { report["identity"] = "absent" }
-                is SourceRead.Read -> runCatching {
-                    target.write(LegacyMigration.IDENTITY, LegacySnapshot(), parseIdentity(read.value), applyLanguage)
-                    target.markDone(LegacyMigration.IDENTITY)
-                    report["identity"] = "imported"
-                }.onFailure { report["identity"] = "writeFailed" }
+                is SourceRead.Read -> {
+                    // A credential that decrypts to something invalid is present but unusable: pending, not absent
+                    val identity = parseIdentity(read.value)
+                    if (identity == null) report["identity"] = "invalid"
+                    else runCatching {
+                        target.write(LegacyMigration.IDENTITY, LegacySnapshot(), identity, applyLanguage)
+                        target.markDone(LegacyMigration.IDENTITY)
+                        report["identity"] = "imported"
+                    }.onFailure { report["identity"] = "writeFailed" }
+                }
             }
         }
 
         val after = target.state()
-        if (after.completedStores.containsAll(LegacyMigration.STORES)) target.complete(LegacyMigration.VERSION, report)
+        // Nothing may wait forever: a store (or credential) still unreadable after this many launches is given up
+        if (!after.completedStores.containsAll(LegacyMigration.STORES) && attempt >= LegacyMigration.MAX_ATTEMPTS) {
+            for (store in LegacyMigration.STORES - after.completedStores) {
+                target.markDone(store)
+                report["abandoned.$store"] = "after $attempt launches"
+            }
+        }
+        if (target.state().completedStores.containsAll(LegacyMigration.STORES)) target.complete(LegacyMigration.VERSION, report)
         return target.state().copy(report = report)
     }
 
@@ -136,8 +153,9 @@ object ImportMerge {
         pendingOrders = current.pendingOrders,
     )
 
+    /** Capped at the server's limit; the rider's own rides first */
     fun recurringRides(current: RecurringRidesData, imported: RecurringRidesData) =
-        RecurringRidesData(current.rides + imported.rides.filter { r -> current.rides.none { it.id == r.id } })
+        RecurringRidesData((current.rides + imported.rides.filter { r -> current.rides.none { it.id == r.id } }).take(com.betterrail.data.recurring.MAX_RECURRING_RIDES))
 
     /** The rider's own Privacy choice wins over the RN one */
     fun user(current: UserData, imported: UserData) = UserData(disableTelemetry = current.disableTelemetry ?: imported.disableTelemetry)
@@ -163,14 +181,20 @@ object LegacyMigration {
     )
     private const val TAG = "LegacyMigration"
     private val mutex = Mutex()
+    // A failed read is retried on resume too, but only launches count towards giving up
+    @Volatile private var triedThisProcess = false
 
-    /** Imported, or made the rider's own by a native change since */
-    fun resolved(state: MigrationState, ledger: StoreLedger, store: String) =
-        state.version >= VERSION || store in state.completedStores || (store != IDENTITY && ledger.isEdited(store))
+    /** Launches the import gets before what's still unreadable is given up */
+    const val MAX_ATTEMPTS = 5
+
+    /** Imported (or given up after [MAX_ATTEMPTS] launches). A native edit doesn't count: it only adds to what's local. */
+    fun resolved(state: MigrationState, @Suppress("UNUSED_PARAMETER") ledger: StoreLedger, store: String) =
+        state.version >= VERSION || store in state.completedStores
 
     /**
-     * Whether the saved recurring rides and identity are the rider's, so the device's state may replace the server's
-     * (or delete it when empty): not while either import is pending, nor while the rides' file was set aside unreadable.
+     * The one gate for writing the device's state to the server (a PUT that replaces its list, or a DELETE): only once
+     * the RN rides and identity are imported, and while the native rides file isn't set aside as unreadable. Until
+     * then rides added natively stay local and sync once it opens.
      */
     fun syncAuthoritative(state: MigrationState, ledger: StoreLedger) =
         resolved(state, ledger, "recurringRides") && resolved(state, ledger, IDENTITY) && !ledger.isDamaged("recurringRides")
@@ -186,8 +210,10 @@ object LegacyMigration {
                 AndroidLegacySources(context),
                 DataStoreMigrationTarget(stores),
                 applyLanguage = { AppLocale.setFromApplication(context, it) },
+                countAttempt = !triedThisProcess,
             ).run()
         }
+        triedThisProcess = true
         result.onSuccess { Log.i(TAG, "Migration v$VERSION: ${it.report} (complete=${it.version >= VERSION})") }
             .onFailure { Log.e(TAG, "Migration failed; it retries on the next launch", it) }
     }
@@ -225,6 +251,8 @@ private class DataStoreMigrationTarget(private val stores: AppStores) : Migratio
     override suspend fun markDone(store: String) {
         stores.migration.updateData { it.copy(completedStores = it.completedStores + store) }
     }
+
+    override suspend fun countAttempt(): Int = stores.migration.updateData { it.copy(attempts = it.attempts + 1) }.attempts
 
     override suspend fun complete(version: Int, report: Map<String, String>) {
         stores.migration.updateData { it.copy(version = version, migratedAt = System.currentTimeMillis(), report = report) }

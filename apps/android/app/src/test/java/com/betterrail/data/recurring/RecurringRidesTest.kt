@@ -89,4 +89,13 @@ class RecurringRidesTest {
         assertTrue(isScheduledOccurrence(once("once", "2026-12-06"), sunday))
         assertFalse(isScheduledOccurrence(once("once", "2026-12-07"), sunday))
     }
+
+    // A one-time ride stays saved a few hours past departure: an auto-start or reminder for it may still be on its way
+    @Test
+    fun aOneTimeRideIsOnlyDeletedWellAfterItsTrainLeft() {
+        val ride = once("once", "2026-12-06")
+        assertTrue(isPastOneTimeRide(ride, LocalDateTime.of(2026, 12, 6, 7, 40)))
+        assertFalse(isExpiredOneTimeRide(ride, LocalDateTime.of(2026, 12, 6, 7, 40)))
+        assertTrue(isExpiredOneTimeRide(ride, LocalDateTime.of(2026, 12, 6, 13, 40)))
+    }
 }

@@ -167,6 +167,7 @@ object AppModule {
             scope = appScope,
             deletion = markers,
             legacyIdentityPending = { !LegacyMigration.resolved(stores.migration.data.first(), stores.ledger, LegacyMigration.IDENTITY) },
+            resetInProgress = { markers.inProgress },
         )
     }
 }

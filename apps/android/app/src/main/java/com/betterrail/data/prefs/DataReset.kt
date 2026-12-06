@@ -15,6 +15,11 @@ import com.betterrail.data.vouchers.VoucherBackend
 import com.betterrail.data.vouchers.VoucherRepository
 import com.betterrail.liveride.LiveRideNotifier
 import dagger.hilt.android.qualifiers.ApplicationContext
+import androidx.datastore.dataStoreFile
+import com.betterrail.data.telemetry.ConsentRecord
+import io.sentry.Sentry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,33 +38,44 @@ import javax.inject.Singleton
  * What "delete all data" still owes, kept in plain SharedPreferences (no secrets): the reset itself until every step
  * ran, and the server's device deletion until it went through. The identity to delete stays in its encrypted store.
  */
-class ResetMarkers(context: Context) : PendingDeletion {
+class ResetMarkers(private val context: Context) : PendingDeletion {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     var inProgress: Boolean
         get() = prefs.getBoolean(KEY_IN_PROGRESS, false)
         set(value) {
-            if (value) generation.incrementAndGet()
-            check(prefs.edit().putBoolean(KEY_IN_PROGRESS, value).commit())
+            val edit = prefs.edit().putBoolean(KEY_IN_PROGRESS, value)
+            // A new reset generation, on disk: work authorized before it (a start, an order, a pin) can't act after it
+            if (value) edit.putInt(KEY_GENERATION, prefs.getInt(KEY_GENERATION, 0) + 1)
+            check(edit.commit())
         }
+
+    /** Failed attempts of the reset in progress; bounded, so a step that keeps failing can't hold the app forever */
+    fun recordFailure(): Int = (prefs.getInt(KEY_FAILURES, 0) + 1).also { prefs.edit().putInt(KEY_FAILURES, it).commit() }
+
+    fun clearFailures() {
+        prefs.edit().remove(KEY_FAILURES).commit()
+    }
 
     override fun isPending() = prefs.getBoolean(KEY_DEVICE, false)
 
     fun markDevicePending() = check(prefs.edit().putBoolean(KEY_DEVICE, true).commit())
 
+    /** The server let the device go: the RN credential kept for that deletion has nothing left to do */
     override fun done() {
-        prefs.edit().putBoolean(KEY_DEVICE, false).apply()
+        prefs.edit().putBoolean(KEY_DEVICE, false).commit()
+        context.getSharedPreferences("SecureStore", Context.MODE_PRIVATE).edit().remove("key_v1-device_identity").commit()
     }
 
     companion object {
         private const val PREFS = "data_reset"
         private const val KEY_IN_PROGRESS = "inProgress"
         private const val KEY_DEVICE = "deviceDeletionPending"
+        private const val KEY_GENERATION = "generation"
+        private const val KEY_FAILURES = "failures"
 
-        /** Bumped when a reset starts: work begun before it (a link, a pin callback, an order) checks it before writing */
-        private val generation = java.util.concurrent.atomic.AtomicInteger()
-
-        fun generation(): Int = generation.get()
+        /** The current reset generation: taken where work is authorized, checked again right before it acts */
+        fun generation(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_GENERATION, 0)
 
         /**
          * For entry points without the app's startup (receivers, a link, a callback): a reset is running, or was
@@ -67,8 +83,8 @@ class ResetMarkers(context: Context) : PendingDeletion {
          */
         fun isInProgress(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_IN_PROGRESS, false)
 
-        /** Whether work that started at [taken] may still write: no reset began since, and none is running. */
-        fun mayWrite(context: Context, taken: Int): Boolean = generation.get() == taken && !isInProgress(context)
+        /** Whether work authorized at [taken] may still act: no reset began since, and none is running. */
+        fun mayWrite(context: Context, taken: Int): Boolean = generation(context) == taken && !isInProgress(context)
     }
 }
 
@@ -89,7 +105,8 @@ class DataReset @Inject constructor(
     private val widgets: WidgetRepository,
     val markers: ResetMarkers,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failing reset is logged and retried on the next launch, never thrown at the app's startup
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.e(TAG, "Data reset failed", e) })
     private var running: Job? = null
 
     /** Starts the reset, or joins the one running; the job completes once everything local is gone. */
@@ -103,50 +120,89 @@ class DataReset @Inject constructor(
         start().join()
     }
 
+    /**
+     * One critical section: the ride lifecycle lock is held throughout, and a new reset generation is on disk before
+     * anything is cleared, which every writer and network submit checks right before it acts. Each step is guarded:
+     * one that fails keeps the reset owed for the next launch, at most [MAX_FAILURES] times.
+     */
     private suspend fun run() {
         markers.inProgress = true
-        // The server's copy goes, whatever identity turns out to hold it: one being created by a sync in flight, the
-        // RN one still waiting for its import, or one the keystore can't read right now (DeviceSync resolves which)
-        markers.markDevicePending()
-        // Orders in flight write nothing from here on
-        voucherRepository.reset()
+        val failed = mutableListOf<String>()
+        suspend fun step(name: String, block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed += name
+                Log.e(TAG, "Reset step $name failed: ${e.javaClass.simpleName}")
+            }
+        }
 
-        // No ride, alarm, auto-start or reminder outlives the data: a start in flight is abandoned or stopped once done
-        WorkManager.getInstance(context).cancelAllWorkByTag(AutoStartWorker.WORK_TAG)
-        rides.resetAll()
-        // An alarm the device still holds without a ride (a start abandoned midway) goes too, with its notices
-        ArrivalAlarmScheduler.cancel(context)
-        context.getSharedPreferences("arrival_alarm_moves", Context.MODE_PRIVATE).edit().clear().commit()
-        LiveRideNotifier.cancel(context)
-        cancelReminders()
+        rides.resetAll {
+            // The server's copy goes, whatever identity turns out to hold it (DeviceSync resolves which)
+            step("device") { markers.markDevicePending() }
+            // A choice that was never known stays off until the rider makes one in the app
+            step("consent") { if (ConsentRecord.read(context) == null) ConsentRecord.write(context, disabled = true, explicit = false) }
+            step("vouchersMemory") { voucherRepository.reset() }
+            step("autoStart") { WorkManager.getInstance(context).cancelAllWorkByTag(AutoStartWorker.WORK_TAG).result.get() }
+            step("alarm") {
+                ArrivalAlarmScheduler.cancel(context)
+                context.getSharedPreferences("arrival_alarm_moves", Context.MODE_PRIVATE).edit().clear().commit()
+            }
+            step("notifications") {
+                LiveRideNotifier.cancel(context)
+                cancelReminders()
+            }
+            // The analytics identity first: a properties write in flight must not bring the old ones back after the clear
+            step("analytics") { Telemetry.resetIdentity(context) }
+            step("stores") {
+                stores.routePlan.updateData { RoutePlan() }
+                stores.recentSearches.updateData { RecentSearches() }
+                stores.favorites.updateData { Favorites() }
+                stores.settings.updateData { AppSettings() }
+                stores.user.updateData { UserData(disableTelemetry = it.disableTelemetry) }
+                stores.vouchers.updateData { VouchersData() }
+                stores.recurringRides.updateData { RecurringRidesData() }
+                // Only the telemetry choice and the language stay; the RN app's PostHog id and person properties go
+                stores.appFlags.updateData { AppFlags(appLanguage = it.appLanguage, telemetryDisabled = it.telemetryDisabled) }
+            }
+            // Unreadable copies set aside, pushes and occurrences kept for replay, and what the stores' ledger knew
+            step("sideFiles") { eraseSideFiles() }
+            // Placed widgets stay on the home screen (the app can't remove them) and ask for a route again
+            step("widgets") {
+                widgets.clearAll()
+                WidgetUpdates.cancelAll(context)
+            }
+            step("shortcuts") { HomeShortcuts.clear(context) }
+            step("network") {
+                routes.forget()
+                vouchers.signOut()
+            }
+            step("legacy") { eraseLegacyData() }
+        }
+        // Only the redraw is outside the transaction: a launcher hiccup isn't the rider's data
+        runCatching { WidgetUpdates.redraw(context) }
 
-        // The analytics identity first: a properties write in flight must not bring the old ones back after the clear
-        Telemetry.resetIdentity(context)
-        stores.routePlan.updateData { RoutePlan() }
-        stores.recentSearches.updateData { RecentSearches() }
-        stores.favorites.updateData { Favorites() }
-        stores.settings.updateData { AppSettings() }
-        stores.user.updateData { UserData(disableTelemetry = it.disableTelemetry) }
-        stores.vouchers.updateData { VouchersData() }
-        stores.recurringRides.updateData { RecurringRidesData() }
-        // Only the telemetry choice and the language stay; the RN app's PostHog id and person properties go
-        stores.appFlags.updateData { AppFlags(appLanguage = it.appLanguage, telemetryDisabled = it.telemetryDisabled) }
-
-        // Placed widgets stay on the home screen (the app can't remove them) and ask for a route again;
-        // the favorites' shortcuts go with the favorites
-        widgets.clearAll()
-        // Nothing to refresh until a widget gets a route again (saving one schedules the work)
-        WidgetUpdates.cancelAll(context)
-        WidgetUpdates.redraw(context)
-        HomeShortcuts.clear(context)
-
-        routes.forget()
-        vouchers.signOut()
-        eraseLegacyData()
-
+        if (failed.isNotEmpty()) {
+            val failures = markers.recordFailure()
+            if (Sentry.isEnabled()) Sentry.captureMessage("Data reset failed: ${failed.joinToString()} (attempt $failures)")
+            // Owed for the next launch, a bounded number of times
+            if (failures < MAX_FAILURES) return
+            Log.e(TAG, "Data reset gave up after $failures attempts: ${failed.joinToString()}")
+        }
+        markers.clearFailures()
         markers.inProgress = false
         // Retried by the sync's own schedule and on every foreground until the server let the device go
         deviceSync.sync(resetRetries = true)
+    }
+
+    private fun eraseSideFiles() {
+        context.dataStoreFile("x").parentFile?.listFiles()?.filter { ".unreadable" in it.name }?.forEach { check(it.delete() || !it.exists()) }
+        for (name in listOf("push_inbox", "auto_start_occurrences", "reminder_pending")) {
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        stores.ledger.clear()
     }
 
     private fun cancelReminders() {
@@ -182,5 +238,6 @@ class DataReset @Inject constructor(
 
     private companion object {
         const val TAG = "DataReset"
+        const val MAX_FAILURES = 3
     }
 }

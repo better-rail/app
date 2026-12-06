@@ -32,7 +32,11 @@ class LegacyMigratorTest {
             written[store] = (written[store] ?: 0) + 1
         }
         override suspend fun markDone(store: String) { state = state.copy(completedStores = state.completedStores + store) }
-        override suspend fun complete(version: Int, report: Map<String, String>) { state = state.copy(version = version) }
+        override suspend fun complete(version: Int, report: Map<String, String>) { state = state.copy(version = version, report = report) }
+        override suspend fun countAttempt(): Int {
+            state = state.copy(attempts = state.attempts + 1)
+            return state.attempts
+        }
     }
 
     private fun migrator(sources: LegacySourceReader, target: MigrationTarget) =
@@ -114,20 +118,44 @@ class LegacyMigratorTest {
         assertTrue(LegacyMigration.syncAuthoritative(target.state, NoEdits))
     }
 
+    // A native ride added while the RN rides are pending stays local: syncing it would replace the server's list
     @Test
-    fun aRidersNativeChoiceResolvesAPendingStoreButADamagedFileBlocksSync() {
+    fun aNativeEditNeverOpensTheServerGateButADamagedFileClosesIt() {
         val pending = MigrationState(completedStores = setOf(LegacyMigration.IDENTITY))
         val ledger = MemoryLedger()
-        assertFalse(LegacyMigration.syncAuthoritative(pending, ledger))
         ledger.markEdited("recurringRides")
-        assertTrue(LegacyMigration.syncAuthoritative(pending, ledger))
-        // The rides' file was set aside unreadable: its empty default isn't the rider's
+        assertFalse(LegacyMigration.syncAuthoritative(pending, ledger))
         val migrated = MigrationState(version = LegacyMigration.VERSION)
+        assertTrue(LegacyMigration.syncAuthoritative(migrated, ledger))
+        // The rides' file was set aside unreadable: its empty default isn't the rider's, until they change the rides
         ledger.markDamaged("recurringRides")
         assertFalse(LegacyMigration.syncAuthoritative(migrated, ledger))
-        // until the rider changes the rides natively
         ledger.markEdited("recurringRides")
         assertTrue(LegacyMigration.syncAuthoritative(migrated, ledger))
+    }
+
+    // Nothing waits forever: a store still unreadable after the launch limit is given up, and the gate opens
+    @Test
+    fun anImportThatNeverReadsIsGivenUpAfterTheLaunchLimit() = runTest {
+        val sources = FakeSources(SourceRead.Read(mapOf("root" to "{broken")), identity = SourceRead.Failed(IOException("key lost")))
+        val target = FakeTarget()
+        repeat(LegacyMigration.MAX_ATTEMPTS - 1) { migrator(sources, target).run() }
+        assertEquals(0, target.state.version)
+        // Retries later in the same process don't count
+        LegacyMigrator(sources, target, applyLanguage = {}, countAttempt = false).run()
+        assertEquals(LegacyMigration.MAX_ATTEMPTS - 1, target.state.attempts)
+        migrator(sources, target).run()
+        assertEquals(LegacyMigration.VERSION, target.state.version)
+        assertTrue(LegacyMigration.syncAuthoritative(target.state, NoEdits))
+        assertEquals("after ${LegacyMigration.MAX_ATTEMPTS} launches", target.state.report["abandoned.recurringRides"])
+    }
+
+    // A credential that decrypts to something invalid is present but unusable: never "absent"
+    @Test
+    fun anInvalidCredentialStaysPending() = runTest {
+        val target = FakeTarget()
+        migrator(FakeSources(SourceRead.Absent, identity = SourceRead.Read("""{"deviceId": "not-a-uuid"}""")), target).run()
+        assertFalse(LegacyMigration.IDENTITY in target.state.completedStores)
     }
 
     private object NoEdits : com.betterrail.data.prefs.StoreLedger {

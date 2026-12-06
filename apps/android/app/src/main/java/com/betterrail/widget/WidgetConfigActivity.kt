@@ -202,16 +202,18 @@ private fun WidgetConfigScreen(
     var maxChanges by rememberSaveable { mutableStateOf(existing?.maxChanges?.takeIf { it in MaxChangesOptions }) }
     // RN opened the advanced options when any of them was set
     var advanced by rememberSaveable { mutableStateOf(existing != null && (existing.allowRouteReversal || existing.autoReverseRoute || existing.maxChanges != null)) }
-    var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
+    // Saved as its ordinal: a primitive survives process death whatever R8 does to the enum
+    var pickingOrdinal by rememberSaveable { mutableStateOf<Int?>(null) }
+    val picking = pickingOrdinal?.let { Picking.entries.getOrNull(it) }
     var saving by remember { mutableStateOf(false) }
     val valid = originId != null && destinationId != null && originId != destinationId
 
     picking?.let { which ->
-        BackHandler { picking = null }
+        BackHandler { pickingOrdinal = null }
         StationPicker(stations, onPick = { station ->
             if (which == Picking.Origin) originId = station.id else destinationId = station.id
-            picking = null
-        }, onClose = { picking = null })
+            pickingOrdinal = null
+        }, onClose = { pickingOrdinal = null })
         return
     }
 
@@ -269,9 +271,9 @@ private fun WidgetConfigScreen(
                 modifier = Modifier.padding(bottom = 16.dp),
             )
             SettingsGroup {
-                StationRow(stringResource(R.string.widget_from_label), stations[originId]?.name(language)) { picking = Picking.Origin }
+                StationRow(stringResource(R.string.widget_from_label), stations[originId]?.name(language)) { pickingOrdinal = Picking.Origin.ordinal }
                 SettingsDivider()
-                StationRow(stringResource(R.string.widget_to_label), stations[destinationId]?.name(language)) { picking = Picking.Destination }
+                StationRow(stringResource(R.string.widget_to_label), stations[destinationId]?.name(language)) { pickingOrdinal = Picking.Destination.ordinal }
             }
             SettingsGroup {
                 SettingRow(stringResource(R.string.widget_advanced_label), accessory = {

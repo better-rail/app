@@ -17,6 +17,8 @@ interface StoreLedger {
     fun markEdited(store: String)
     fun isDamaged(store: String): Boolean
     fun markDamaged(store: String)
+    /** "Delete all data": nothing is anyone's anymore */
+    fun clear() = Unit
 }
 
 class PrefsStoreLedger(context: Context) : StoreLedger {
@@ -39,6 +41,10 @@ class PrefsStoreLedger(context: Context) : StoreLedger {
         prefs.edit().putStringSet(KEY_DAMAGED, set(KEY_DAMAGED) + store).commit()
     }
 
+    override fun clear() {
+        prefs.edit().clear().commit()
+    }
+
     private fun set(key: String): Set<String> = prefs.getStringSet(key, null).orEmpty().toSet()
 
     private companion object {
@@ -54,8 +60,12 @@ class PrefsStoreLedger(context: Context) : StoreLedger {
 class TrackedStore<T>(private val raw: DataStore<T>, val name: String, private val ledger: StoreLedger) : DataStore<T> {
     override val data = raw.data
 
-    override suspend fun updateData(transform: suspend (t: T) -> T): T = raw.updateData { current ->
-        transform(current).also { if (it != current) ledger.markEdited(name) }
+    override suspend fun updateData(transform: suspend (t: T) -> T): T {
+        var changed = false
+        val result = raw.updateData { current -> transform(current).also { changed = it != current } }
+        // Recorded once the write is on disk
+        if (changed) ledger.markEdited(name)
+        return result
     }
 
     /**
@@ -70,10 +80,9 @@ class TrackedStore<T>(private val raw: DataStore<T>, val name: String, private v
 internal fun setAside(file: File, store: String, ledger: StoreLedger, error: Throwable) {
     // Only the error's type: the file may hold personal data
     Log.e("AppStores", "The $store store is unreadable (${error.javaClass.simpleName}); it's kept as ${file.name}.unreadable")
-    runCatching {
-        // An earlier copy isn't replaced: it may be the one with the rider's data
-        val copy = File(file.parentFile, file.name + ".unreadable").let { if (it.exists()) File(file.parentFile, "${it.name}-${System.currentTimeMillis()}") else it }
-        if (file.exists()) file.copyTo(copy)
-    }
+    // An earlier copy isn't replaced: it may be the one with the rider's data
+    val copy = File(file.parentFile, file.name + ".unreadable").let { if (it.exists()) File(file.parentFile, "${it.name}-${System.currentTimeMillis()}") else it }
+    // A failed copy throws, so the file isn't replaced and the store stays unreadable rather than silently empty
+    if (file.exists()) file.copyTo(copy)
     ledger.markDamaged(store)
 }

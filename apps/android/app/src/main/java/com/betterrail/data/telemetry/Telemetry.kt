@@ -53,15 +53,29 @@ object ConsentRecord {
     private const val KEY_DISABLED = "disabled"
     private const val KEY_EXPLICIT = "explicit"
 
-    fun read(context: Context): Choice? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_KNOWN, false)) return null
-        return Choice(prefs.getBoolean(KEY_DISABLED, true), prefs.getBoolean(KEY_EXPLICIT, false))
+    private val _current = kotlinx.coroutines.flow.MutableStateFlow<Choice?>(null)
+    @Volatile private var loaded = false
+
+    /** The record as the Privacy switch shows it (null until known) */
+    fun observe(context: Context): kotlinx.coroutines.flow.StateFlow<Choice?> {
+        if (!loaded) _current.value = read(context)
+        return _current
     }
 
-    fun write(context: Context, disabled: Boolean, explicit: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+    fun read(context: Context): Choice? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val choice = if (!prefs.getBoolean(KEY_KNOWN, false)) null else Choice(prefs.getBoolean(KEY_DISABLED, true), prefs.getBoolean(KEY_EXPLICIT, false))
+        _current.value = choice
+        loaded = true
+        return choice
+    }
+
+    /** False when the record didn't reach the disk: the caller fails closed */
+    fun write(context: Context, disabled: Boolean, explicit: Boolean): Boolean {
+        val ok = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_KNOWN, true).putBoolean(KEY_DISABLED, disabled).putBoolean(KEY_EXPLICIT, explicit).commit()
+        if (ok) _current.value = Choice(disabled, explicit)
+        return ok
     }
 }
 
@@ -81,6 +95,7 @@ object Telemetry {
     private val posthogConfigured get() = !BuildConfig.DEBUG && BuildConfig.POSTHOG_API_KEY.isNotBlank()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var persistProperties = false
     private val consent = ConsentGate()
     /** The RN app's PostHog id, until the rider deletes their data */
     @Volatile private var legacyId: UUID? = null
@@ -124,10 +139,6 @@ object Telemetry {
         val imported = migration != null && LegacyMigration.resolved(migration, stores.ledger, "user") &&
             LegacyMigration.resolved(migration, stores.ledger, "appFlags")
         val disabled = TelemetryConsent.decide(recorded?.disabled, user, flags, imported)
-        // The switch shows the stores; a process death between the record and their writes leaves them behind it
-        if (recorded != null && user != null && flags != null && TelemetryConsent.disabled(user, flags) != recorded.disabled) {
-            writeStores(stores, enabled = !recorded.disabled)
-        }
         if (disabled == null) {
             // No choice known yet (the import is pending or unreadable): everything stays off and nothing is recorded
             Log.w(TAG, "The telemetry choice isn't known yet; analytics and crash reports stay off")
@@ -137,6 +148,8 @@ object Telemetry {
             }
             return
         }
+        // Nothing about an opted-out rider is kept, not even on the device
+        persistProperties = !disabled
         properties = StoredUserProperties(stores, scope, flags?.posthogUserProperties as? JsonObject).also(Analytics::useProperties)
         runCatching { stores.settings.data.first() }.getOrNull()?.let { AnalyticsProperties.sendLaunchProperties(context, it) }
 
@@ -190,7 +203,7 @@ object Telemetry {
     }
 
     private class AndroidPostHogSdk(private val context: Context) : PostHogSdk {
-        override fun setup(): Boolean {
+        override fun setup(preloadFlags: Boolean): Boolean {
             val config = PostHogAndroidConfig(BuildConfig.POSTHOG_API_KEY, POSTHOG_HOST).apply {
                 sendFeatureFlagEvent = false
                 captureScreenViews = false
@@ -203,6 +216,8 @@ object Telemetry {
                 capturePushNotificationOpened = false
                 sessionReplay = false
                 surveys = false
+                // A pending reset goes first: the first flags request mustn't carry the old id
+                preloadFeatureFlags = preloadFlags
                 // The RN app's id, so the person stays the same across the upgrade; dropped once the rider deletes their data
                 getAnonymousId = { generated -> legacyId ?: generated }
             }
@@ -213,6 +228,7 @@ object Telemetry {
         override fun optOut() = PostHog.optOut()
         override fun close() = PostHog.close()
         override fun reset() = PostHog.reset()
+        override fun reloadFlags() = PostHog.reloadFeatureFlags()
     }
 
     private class PrefsFlag(context: Context, private val key: String) : PersistedFlag {
@@ -227,10 +243,19 @@ object Telemetry {
      * The privacy switch (RN settings-privacy-screen). Opting out stops both SDKs at once; opting in starts them. The
      * record is on disk before anything changes, so the next launch can't take an older choice; the stores follow.
      */
-    fun setEnabled(context: Context, stores: AppStores, enabled: Boolean) = consent.change {
-        ConsentRecord.write(context, !enabled, explicit = true)
-        writeStores(stores, enabled)
-        if (BuildConfig.DEBUG) return@change
+    fun setEnabled(context: Context, stores: AppStores, enabled: Boolean) {
+        // Off the caller's (main) thread: the record's commit and the SDKs' start or stop take a moment
+        scope.launch { consent.change { applyChoice(context, stores, enabled) } }
+    }
+
+    private fun applyChoice(context: Context, stores: AppStores, wanted: Boolean) {
+        // A record that didn't reach the disk fails closed: no opt-in, while an opt-out still stops everything now
+        val written = ConsentRecord.write(context, !wanted, explicit = true)
+        if (!written) Log.e(TAG, "Couldn't save the telemetry choice")
+        val enabled = wanted && written
+        persistProperties = enabled
+        if (written) writeStores(stores, wanted)
+        if (BuildConfig.DEBUG) return
         if (enabled) {
             initSentry(context)
             if (posthogConfigured) {
@@ -342,7 +367,7 @@ object Telemetry {
                 scope.launch {
                     runCatching {
                         stores.appFlags.updateData { flags ->
-                            if (synchronized(cache) { generation } != taken) flags
+                            if (!persistProperties || synchronized(cache) { generation } != taken) flags
                             else flags.copy(posthogUserProperties = JsonObject(snapshot.mapValues { (_, v) -> JsonPrimitive(v) }))
                         }
                     }

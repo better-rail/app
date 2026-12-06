@@ -10,6 +10,7 @@ import com.betterrail.liveride.LiveRideNotifier
 import androidx.work.await
 import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.prefs.AppStores
+import com.betterrail.data.prefs.ResetMarkers
 import com.betterrail.data.prefs.RideData
 import com.betterrail.data.push.PushTokens
 import com.betterrail.data.routes.RouteApi
@@ -125,6 +126,8 @@ class RideRepository @Inject constructor(
     override suspend fun canReconcile(): Boolean {
         if (!persistedLoaded) loadPersisted()
         if (!persistedLoaded) return false
+        // A ride file set aside as unreadable holds the rider's real alarm: its defaults decide nothing
+        if (stores.ledger.isDamaged("ride")) return false
         val migration = runCatching { stores.migration.data.first() }.getOrNull() ?: return false
         return LegacyMigration.resolved(migration, stores.ledger, "ride")
     }
@@ -157,8 +160,10 @@ class RideRepository @Inject constructor(
         // Listening before the prefs are read, so a Stop from the notification during startup isn't missed. The stop
         // re-reads the ride under the lock, so a Stop landing between the read below and its publication still ends it.
         RideEvents.addStopListener { scope.launch { locked { stopIfStoppedOutside() } } }
-        // Server ends a killed process wrote down but never handed to WorkManager
-        EndRideWorker.recoverPending(context)
+        // Server ends a killed process wrote down but never handed to WorkManager; a Stop it was in the middle of finishes
+        // locally too, so the ended ride doesn't come back as active
+        val ended = EndRideWorker.recoverPending(context)
+        prefs.rideId?.takeIf { it in ended }?.let { synchronized(LiveRideLock) { prefs.clear() } }
         locked {
             val id = prefs.rideId
             val route = id?.let { prefs.route() }
@@ -194,7 +199,10 @@ class RideRepository @Inject constructor(
      * Hands a rotated push token to the active ride's server record; kept until the server has it, and retried on every
      * foreground and token event until then.
      */
-    suspend fun reconcileToken() {
+    suspend fun reconcileToken() = locked { reconcileTokenLocked() }
+
+    // Under the lifecycle lock, so a rotation during a start is applied once the ride's id is installed
+    private suspend fun reconcileTokenLocked() {
         prefs.pendingToken ?: return
         val id = state.value.id
         // Without a ride, the next ride starts with the current token anyway
@@ -259,9 +267,11 @@ class RideRepository @Inject constructor(
 
     /** A manual start; a ride that's already running (another tap, or an auto-start) makes it ask first. */
     fun startRide(route: RouteItem) {
+        val taken = ResetMarkers.generation(context)
         startJob = scope.launch {
             if (!permissionsAllowStart()) return@launch
             locked {
+                if (!ResetMarkers.mayWrite(context, taken)) return@locked
                 if (state.value.id != null) messages.tryEmit(RideMessage.RideExists)
                 else if (startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)
             }
@@ -275,9 +285,11 @@ class RideRepository @Inject constructor(
 
     /** Stops the current ride, then starts this one (the "start a new ride" choice). */
     fun replaceRide(rideId: String, route: RouteItem) {
+        val taken = ResetMarkers.generation(context)
         startJob = scope.launch {
             if (!permissionsAllowStart()) return@launch
             locked {
+                if (!ResetMarkers.mayWrite(context, taken)) return@locked
                 stopLocked(rideId)
                 if (state.value.id == null && startLocked(route) == null) messages.tryEmit(RideMessage.StartFailed)
             }
@@ -285,9 +297,11 @@ class RideRepository @Inject constructor(
     }
 
     /** A ride a recurring ride's push started in the background (RN `startAutoStartedRide`). */
-    suspend fun startInBackground(route: RouteItem): String? {
+    suspend fun startInBackground(route: RouteItem, taken: Int = ResetMarkers.generation(context)): String? {
         initialize()
         return locked {
+            // A reset since the push authorized this start
+            if (!ResetMarkers.mayWrite(context, taken)) return@locked null
             // The notification's Stop may have ended it while nothing listened
             state.value.id?.takeIf { prefs.rideId == null }?.let { stopLocked(it) }
             val current = state.value
@@ -347,10 +361,11 @@ class RideRepository @Inject constructor(
     suspend fun stopRide(rideId: String) = locked { stopLocked(rideId) }
 
     /**
-     * "Delete all data": a start in flight is abandoned (a ride the server made is ended), or, holding the lock (a
-     * background start), finishes first and is stopped here; then every trace of a ride goes.
+     * "Delete all data": a start in flight is abandoned (a ride the server made is ended); then, holding the lifecycle
+     * lock for the whole of [rest] (the reset's other steps), every trace of a ride goes. A start queued meanwhile
+     * finds a new reset generation once it gets the lock, and doesn't start.
      */
-    suspend fun resetAll() {
+    suspend fun resetAll(rest: suspend () -> Unit) {
         startJob?.cancel()
         locked {
             state.value.id?.let { stopLocked(it) }
@@ -365,6 +380,7 @@ class RideRepository @Inject constructor(
                 )
             }
             persistReset()
+            rest()
         }
     }
 
@@ -394,11 +410,20 @@ class RideRepository @Inject constructor(
 
     /** Fresher data for the ride's route, unless it's a different ride or transfer selection by now. */
     fun setRoute(route: RouteItem) {
-        val current = state.value.route ?: return
-        if (state.value.id == null || !isSameRoute(current, route) || current.viaStationId != route.viaStationId || current.trainNumbers != route.trainNumbers) return
-        if (current == route) return
-        prefs.saveRoute(route)
-        update { it.copy(route = route) }
+        // Through the ride lock and the live lock: a Stop between the check and the write can't leave a route behind
+        scope.launch {
+            locked {
+                val current = state.value.route ?: return@locked
+                val id = state.value.id ?: return@locked
+                if (!isSameRoute(current, route) || current.viaStationId != route.viaStationId || current.trainNumbers != route.trainNumbers) return@locked
+                if (current == route) return@locked
+                synchronized(LiveRideLock) {
+                    if (prefs.rideId != id) return@locked
+                    prefs.saveRoute(route)
+                }
+                update { it.copy(route = route) }
+            }
+        }
     }
 
     /** Checks for arrival while the process lives. Each route refresh re-arms it with the new delay. */

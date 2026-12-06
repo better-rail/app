@@ -115,6 +115,13 @@ object LegacyParser {
     private fun JsonElement?.int(): Int? = long()?.toInt()
     private fun JsonElement?.double(): Double? = (this as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
     private fun JsonElement?.array(): JsonArray? = this as? JsonArray
+
+    /** A list where losing entries loses the rider's data: absent or null is empty, any other non-list is unreadable */
+    private fun JsonElement?.strictArray(field: String): JsonArray = when (this) {
+        null, is JsonNull -> JsonArray(emptyList())
+        is JsonArray -> this
+        else -> throw IllegalArgumentException("$field isn't a list")
+    }
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.orNull(): JsonElement? = if (this == null || this is JsonNull) null else this
 
@@ -185,7 +192,8 @@ object LegacyParser {
     /** The ride's id and route aren't imported: the native prefs the RN app kept alongside are the live copy. */
     fun parseRide(node: JsonObject) = RideData(
         rideCount = node["rideCount"].int() ?: 0,
-        arrivalAlarm = node["arrivalAlarm"].obj()?.let { parseArrivalAlarm(it) },
+        // A saved alarm that can't be read fails the store: imported without it, the device's real alarm would be cancelled
+        arrivalAlarm = node["arrivalAlarm"].orNull()?.let { parseArrivalAlarm(it.obj() ?: throw IllegalArgumentException("arrivalAlarm")) ?: throw IllegalArgumentException("arrivalAlarm") },
         arrivalAlarmStops = node["arrivalAlarmStops"].array()?.mapNotNull { it.int() },
         arrivalAlarmRangStops = node["arrivalAlarmRangStops"].array().orEmpty().mapNotNull { it.int() },
         pendingArrivalAlarmRemoval = node["pendingArrivalAlarmRemoval"].str(),
@@ -213,16 +221,16 @@ object LegacyParser {
     fun parseVouchers(node: JsonObject, israelNowMillis: Long): VouchersData {
         val cutoff = israelNowMillis - KEEP_VOUCHER_AFTER_ARRIVAL_MS
         // A ticket that can't be decoded fails the store, rather than disappearing from it
-        val vouchers = node["vouchers"].array().orEmpty().map { storeJson.decodeFromJsonElement(Voucher.serializer(), it) }
+        val vouchers = node["vouchers"].strictArray("vouchers").map { storeJson.decodeFromJsonElement(Voucher.serializer(), it) }
         return VouchersData(vouchers = vouchers.filter { it.arrivalTime > cutoff }, phone = node["phone"].str() ?: "")
     }
 
     /** One-time rides whose train left are dropped, as `hydrateRecurringRidesStore` does. */
     fun parseRecurringRides(node: JsonObject, israelNow: LocalDateTime): RecurringRidesData {
-        val now = israelNow.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
         // A ride that can't be decoded fails the store: a shorter list would sync as the rider removing it
-        val rides = node["rides"].array().orEmpty().map { storeJson.decodeFromJsonElement(RecurringRide.serializer(), it) }
-        return RecurringRidesData(rides.filter { ride -> ride.date.isNullOrEmpty() || "${ride.date}T${ride.departureTime}" > now })
+        val rides = node["rides"].strictArray("rides").map { storeJson.decodeFromJsonElement(RecurringRide.serializer(), it) }
+        // Kept a few hours past departure (unlike RN), so an auto-start still on its way finds its ride
+        return RecurringRidesData(rides.filterNot { com.betterrail.data.recurring.isExpiredOneTimeRide(it, israelNow) })
     }
 
     fun parseFlags(plain: Map<String, String?>, nativePrefs: Map<String, String?>): AppFlags {

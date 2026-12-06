@@ -1,27 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: what must stay on this device: the device identity (its keystore key can't move) and what's registered under it
-     (recurring rides, the active ride and alarm, the import's state), and the per-device push and launcher records.
-     The default prefs are listed per package, as the file name carries it. -->
+<!-- Android 11 and below: as data_extraction_rules.xml, nothing is backed up -->
 <full-backup-content>
-    <exclude domain="file" path="datastore/device_identity.json" />
-    <exclude domain="file" path="datastore/ride.json" />
-    <exclude domain="file" path="datastore/migration.json" />
-    <exclude domain="file" path="datastore/app_flags.json" />
-    <exclude domain="file" path="datastore/recurring_rides.json" />
-    <exclude domain="sharedpref" path="data_reset.xml" />
-    <exclude domain="sharedpref" path="store_ledger.xml" />
-    <exclude domain="sharedpref" path="push_inbox.xml" />
-    <exclude domain="sharedpref" path="auto_start_occurrences.xml" />
-    <exclude domain="sharedpref" path="end_ride_pending.xml" />
-    <exclude domain="sharedpref" path="arrival_alarm.xml" />
-    <exclude domain="sharedpref" path="arrival_alarm_moves.xml" />
-    <exclude domain="sharedpref" path="SecureStore.xml" />
-    <exclude domain="sharedpref" path="widget_previews.xml" />
-    <exclude domain="sharedpref" path="home_shortcuts.xml" />
-    <exclude domain="sharedpref" path="com.google.android.gms.appid.xml" />
-    <exclude domain="sharedpref" path="com.betterrail_preferences.xml" />
-    <exclude domain="sharedpref" path="com.betterrail.compose_preferences.xml" />
-    <exclude domain="sharedpref" path="com.betterrail.composerel_preferences.xml" />
-    <exclude domain="sharedpref" path="com.betterrail.composebench_preferences.xml" />
-    <exclude domain="database" path="RKStorage" />
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
 </full-backup-content>

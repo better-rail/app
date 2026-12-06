@@ -102,10 +102,11 @@ class LegacyParserTest {
         val s = parse("""{"settings": {"showHourIndex": "yes"}, "favoriteRoutes": "oops", "vouchers": {"vouchers": 5}, "recentSearches": {"entries": [{"id": "3700", "updatedAt": 1}]}}""")
         assertEquals(false, s.settings?.showHourIndex)
         assertNull(s.favorites)
-        assertEquals(0, s.vouchers?.vouchers?.size)
+        // A ticket list that isn't a list is unreadable, not empty
+        assertNull(s.vouchers)
         assertEquals(1, s.recentSearches?.entries?.size)
         // Present but not a store: pending, not empty
-        assertEquals(setOf("favorites"), s.unreadable)
+        assertEquals(setOf("favorites", "vouchers"), s.unreadable)
         // A null store is simply absent
         assertTrue(parse("""{"favoriteRoutes": null}""").unreadable.isEmpty())
     }
@@ -143,8 +144,9 @@ class LegacyParserTest {
     fun dropsOneTimeRidesWhoseTrainLeft() {
         fun ride(id: String, date: String?, time: String) =
             """{"id": "$id", "originId": 680, "destinationId": 3700, "departureTime": "$time", "days": [0], ${date?.let { "\"date\": \"$it\"," } ?: ""} "leadMinutes": 10, "mode": "notify", "enabled": true, "skipDates": []}"""
-        val s = parse("""{"recurringRides": {"rides": [${ride("weekly", null, "07:00")}, ${ride("past", "2026-12-03", "11:59")}, ${ride("later", "2026-12-03", "12:01")}]}}""")
-        assertEquals(listOf("weekly", "later"), s.recurringRides?.rides?.map { it.id })
+        // Kept a few hours past departure, so an auto-start still on its way finds its ride
+        val s = parse("""{"recurringRides": {"rides": [${ride("weekly", null, "07:00")}, ${ride("long gone", "2026-12-03", "05:59")}, ${ride("just left", "2026-12-03", "11:59")}, ${ride("later", "2026-12-03", "12:01")}]}}""")
+        assertEquals(listOf("weekly", "just left", "later"), s.recurringRides?.rides?.map { it.id })
     }
 
     @Test
@@ -170,5 +172,16 @@ class LegacyParserTest {
         assertNull(s.vouchers)
         assertEquals(setOf("recurringRides", "vouchers"), s.unreadable)
         assertEquals(listOf("weekly"), parse("""{"recurringRides": {"rides": [$ride]}}""").recurringRides?.rides?.map { it.id })
+    }
+
+    // A wrong-shaped list or alarm is unreadable, never empty: an empty ride list would delete the device's registration
+    @Test
+    fun wrongShapedNestedDataIsUnreadableNotEmpty() {
+        val s = parse("""{"recurringRides": {"rides": {}}, "vouchers": {"vouchers": "x"}, "ride": {"rideCount": 1, "arrivalAlarm": {"leadMinutes": 5}}}""")
+        assertEquals(setOf("recurringRides", "vouchers", "ride"), s.unreadable)
+        // A real empty list (or none at all) is just empty
+        val empty = parse("""{"recurringRides": {"rides": []}, "vouchers": {}, "ride": {"arrivalAlarm": null}}""")
+        assertTrue(empty.unreadable.isEmpty())
+        assertEquals(0, empty.recurringRides?.rides?.size)
     }
 }

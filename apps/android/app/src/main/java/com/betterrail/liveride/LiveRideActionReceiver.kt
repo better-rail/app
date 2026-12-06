@@ -14,13 +14,13 @@ class LiveRideActionReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
         // Under the lock a push posts under, so one being handled now can't bring the notification back
         val (rideId, baseUrl) = synchronized(LiveRideLock) {
-            LiveRideNotifier.cancel(context)
-            ArrivalAlarmScheduler.cancel(context)
             val rideId = prefs.getString("rideId", null)
             val baseUrl = prefs.getString("apiBaseUrl", null)?.trim()?.takeUnless { it.isEmpty() } ?: DEFAULT_API_BASE_URL
             // A debug build's local ride never reached the server. The end is written down before the ride is cleared,
-            // so a process death in between still ends it on the next start
-            if (!rideId.isNullOrBlank() && !RideEvents.isLocalRide(rideId)) EndRideWorker.journal(context, baseUrl, rideId)
+            // so a process death in between still ends it on the next start; a failed write leaves the ride running
+            if (!rideId.isNullOrBlank() && !RideEvents.isLocalRide(rideId) && !EndRideWorker.journal(context, baseUrl, rideId)) return
+            LiveRideNotifier.cancel(context)
+            ArrivalAlarmScheduler.cancel(context)
             prefs.edit()
                 .remove("rideRoute")
                 .remove("rideId")

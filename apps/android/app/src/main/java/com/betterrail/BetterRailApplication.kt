@@ -131,20 +131,30 @@ class BetterRailApplication : Application() {
         runCatching { AppLocale.restoreOnMainThread(this) }
         scope.launch { screenLaunch.complete(startedForScreen()) }
         ready = scope.async {
+            // Every step is guarded: one that fails is logged and retried later, it never keeps the app from starting
+            suspend fun guard(name: String, block: suspend () -> Unit) {
+                try {
+                    block()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("BetterRail", "Startup step $name failed", e)
+                }
+            }
             PerfTrace.async("BR:ready") {
                 // The bundled station list doesn't depend on anything below
                 val stationList = async { PerfTrace.section("BR:ready.stations") { stations.get().stations } }
-                PerfTrace.async("BR:ready.legacyMigration") { LegacyMigration.ensureMigrated(this@BetterRailApplication) }
-                PerfTrace.async("BR:ready.rides") { rides.get().initialize() }
+                guard("migration") { PerfTrace.async("BR:ready.legacyMigration") { LegacyMigration.ensureMigrated(this@BetterRailApplication) } }
+                guard("rides") { PerfTrace.async("BR:ready.rides") { rides.get().initialize() } }
                 // A "delete all data" the process died in finishes before anything shows
-                PerfTrace.async("BR:ready.dataReset") { if (resetMarkers.get().inProgress) dataReset.get().resumeIfInterrupted() }
+                guard("reset") { PerfTrace.async("BR:ready.dataReset") { if (resetMarkers.get().inProgress) dataReset.get().resumeIfInterrupted() } }
                 // The RN widget's once-a-minute alarm goes before an upgrade's receivers finish (they await this)
-                PerfTrace.async("BR:ready.widgets") { widgets.get().removeLegacyLeftovers() }
+                guard("widgets") { PerfTrace.async("BR:ready.widgets") { widgets.get().removeLegacyLeftovers() } }
                 Telemetry.publishCachedFlags(this@BetterRailApplication)
                 // A force stop drops the app's alarms without telling it; rescheduling is idempotent otherwise
-                PerfTrace.async("BR:ready.alarmRestore") { ArrivalAlarmScheduler.restore(this@BetterRailApplication) }
-                PerfTrace.async("BR:ready.alarms") { alarms.get().refresh() }
-                stationList.await()
+                guard("alarmRestore") { PerfTrace.async("BR:ready.alarmRestore") { ArrivalAlarmScheduler.restore(this@BetterRailApplication) } }
+                guard("alarms") { PerfTrace.async("BR:ready.alarms") { alarms.get().refresh() } }
+                guard("stations") { stationList.await() }
             }
             Unit
         }
@@ -155,7 +165,8 @@ class BetterRailApplication : Application() {
                     for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
                 }
             }
-            ready.await()
+            // The splash never waits forever: past this the first frame draws with what's there
+            withTimeoutOrNull(READY_TIMEOUT_MS) { runCatching { ready.await() } }
             // Read after the import and the reset, so the first frame never shows a value they were about to replace
             userData.get().startPublishing(scope)
             vouchers.get().startPublishing()
@@ -190,6 +201,14 @@ class BetterRailApplication : Application() {
             // Every change to the rides (and the first read) syncs; an unchanged state sends nothing
             recurring.get().rides.distinctUntilChanged().collect { deviceSync.get().sync() }
         }
+        // Back online: the arrival alarm's server copy catches up (a token that rotated offline, a sync that failed)
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    if (ready.isCompleted) scope.launch { if (rides.get().value.arrivalAlarm != null) alarms.get().syncWithServer() }
+                }
+            })
+        }
         scope.launch {
             ready.await()
             // The arrival alarm's server copy carries the token too
@@ -203,11 +222,7 @@ class BetterRailApplication : Application() {
             // The language the startup saw: a change from here on redraws what speaks it
             if (shownDisplay == null) shownDisplay = display()
             // Pushes a slow startup kept the service from handling in its window
-            val inbox = com.betterrail.data.push.PushInbox(this@BetterRailApplication)
-            for ((key, data, sentAt) in inbox.pending()) {
-                runCatching { pushHandler.get().handle(data, sentAt) }.onFailure { Log.w("BetterRail", "Couldn't replay a push", it) }
-                inbox.remove(key)
-            }
+            com.betterrail.data.push.PushInbox(this@BetterRailApplication).replay { data, sentAt -> pushHandler.get().handle(data, sentAt) }
         }
         scope.launch {
             awaitFirstFrame()
@@ -222,8 +237,12 @@ class BetterRailApplication : Application() {
         scope.launch {
             awaitFirstFrame()
             // The favorites' launcher shortcuts follow every change; the first run replaces the RN app's
-            AppStores.get(this@BetterRailApplication).favorites.data.catch { }.distinctUntilChanged()
-                .collect { HomeShortcuts.publish(this@BetterRailApplication, it.routes, stations.get()) }
+            val stores = AppStores.get(this@BetterRailApplication)
+            stores.favorites.data.catch { }.distinctUntilChanged().collect { favorites ->
+                // While the RN favorites aren't imported, an empty list would disable the rider's pinned shortcuts
+                val imported = runCatching { LegacyMigration.resolved(stores.migration.data.first(), stores.ledger, "favorites") }.getOrDefault(false)
+                if (imported) HomeShortcuts.publish(this@BetterRailApplication, favorites.routes, stations.get())
+            }
         }
         // A stop's alarm stopped ringing (it may have been the last): the ride's alarm follows without waiting to resume
         ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.get().refresh() } }
@@ -237,12 +256,14 @@ class BetterRailApplication : Application() {
      * After a language or clock-format change (in the app, or in Android 13+'s per-app language settings): widgets,
      * their previews, the notification channels and the live ride redraw in it. The shortcuts follow on resume.
      */
-    suspend fun onDisplayMaybeChanged() {
+    suspend fun onDisplayMaybeChanged(force: Boolean = false) {
         if (!ready.isCompleted) return
         val display = display()
-        val changed = shownDisplay != null && shownDisplay != display
+        val changed = force || (shownDisplay != null && shownDisplay != display)
         shownDisplay = display
         if (!changed) return
+        // The server's reminders speak the device's locale too
+        deviceSync.get().sync()
         WidgetUpdates.redraw(this)
         publishWidgetPreviews()
         Channels.ensureAppChannels(this)
@@ -264,6 +285,8 @@ class BetterRailApplication : Application() {
     private companion object {
         /** A foreground start without the main screen (the alarm or a widget's setup screen) goes ahead after this */
         const val SCREEN_WAIT_MS = 2_000L
+        /** The longest the splash waits for the startup gate (import, reset recovery) */
+        const val READY_TIMEOUT_MS = 8_000L
         /** The longest the splash waits for the first frame's reads once the startup gate is done */
         const val UI_WARMUP_MS = 1_000L
     }

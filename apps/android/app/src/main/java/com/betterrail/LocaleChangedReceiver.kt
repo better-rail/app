@@ -19,8 +19,12 @@ class LocaleChangedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                app.awaitReady()
-                app.onDisplayMaybeChanged()
+                // Bounded: a broadcast's process mustn't outlive its window waiting for the startup
+                kotlinx.coroutines.withTimeoutOrNull(9_000) {
+                    app.awaitReady()
+                    // The broadcast is the change itself: on a cold start there's no earlier language to compare with
+                    app.onDisplayMaybeChanged(force = true)
+                }
             } finally {
                 pending.finish()
             }

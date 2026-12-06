@@ -137,6 +137,7 @@ private fun errorText(error: VoucherError): String = when (error) {
         },
     )
     is VoucherError.Message -> error.text
+    VoucherError.MaybeOrdered -> stringResource(R.string.voucher_orderMayHaveGoneThrough)
     VoucherError.Generic -> stringResource(R.string.voucher_genericError)
 }
 
@@ -549,6 +550,8 @@ class VoucherPassengersViewModel @AssistedInject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueryState(isFetching = true))
     /** The order's progress, held by the repository: it carries on if the rider leaves this screen */
     val order: StateFlow<OrderState> = vouchers.orderState(train).stateIn(viewModelScope, SharingStarted.Eagerly, OrderState.Idle)
+    /** An earlier order for this train may have gone through: ordering again waits for Israel Railways' SMS */
+    val pendingOrder: StateFlow<Boolean> = vouchers.hasPendingOrder(train).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _error = MutableStateFlow<VoucherError?>(null)
     val error: StateFlow<VoucherError?> = _error.asStateFlow()
     /** A ticket the order before the process died already saved */
@@ -567,6 +570,15 @@ class VoucherPassengersViewModel @AssistedInject constructor(
         _error.value = null
         savedState[ORDER_STARTED] = System.currentTimeMillis() - 1_000
         vouchers.order(train, passengers, phone)
+    }
+
+    /** The "may have gone through" notice was answered: closed, or ordering again; either way the record goes */
+    fun answerPendingOrder(passengers: Int, orderAgain: Boolean) {
+        _error.value = null
+        viewModelScope.launch {
+            vouchers.dismissPendingOrder(train)
+            if (orderAgain) order(passengers)
+        }
     }
 
     /** The result was taken: a failure stays on screen as its message */
@@ -606,6 +618,7 @@ fun VoucherPassengersScreen(
     val recovered by viewModel.recovered.collectAsStateWithLifecycle()
     val ordering = order == OrderState.Ordering
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val pendingOrder by viewModel.pendingOrder.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(1) }
     LaunchedEffect(order) {
         when (val state = order) {
@@ -668,7 +681,26 @@ fun VoucherPassengersScreen(
                     }
                 }
             }
-            error?.let { Text(errorText(it), style = skin.label(15f, FontWeight.SemiBold), color = colors.error, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+            // An order with no clear answer is a question for the rider (below), not an error line
+            error?.takeIf { it != VoucherError.MaybeOrdered }?.let {
+                Text(errorText(it), style = skin.label(15f, FontWeight.SemiBold), color = colors.error, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+            if (pendingOrder && !ordering) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { viewModel.answerPendingOrder(passengers, orderAgain = false) },
+                    text = { Text(errorText(VoucherError.MaybeOrdered), style = skin.label(16f), color = colors.text) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { viewModel.answerPendingOrder(passengers, orderAgain = false) }) {
+                            Text(stringResource(R.string.common_close))
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { viewModel.answerPendingOrder(passengers, orderAgain = true) }) {
+                            Text(stringResource(R.string.common_tryAgain))
+                        }
+                    },
+                )
+            }
             if (data != null && max > 0) {
                 Box(Modifier.padding(top = 8.dp)) {
                     LoadingButton(stringResource(R.string.voucher_orderVouchers), loading = ordering, enabled = !ordering) { viewModel.order(passengers) }

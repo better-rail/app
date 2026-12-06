@@ -9,7 +9,10 @@ class PostHogLifecycleTest {
         val calls = mutableListOf<String>()
         // What PostHog itself persists across launches
         var persistedOptOut = false
-        override fun setup() = true.also { calls += "setup" }
+        override fun setup(preloadFlags: Boolean) = true.also { calls += if (preloadFlags) "setup" else "setup(noFlags)" }
+        override fun reloadFlags() {
+            calls += "reloadFlags"
+        }
         override fun optIn() {
             calls += "optIn"
             persistedOptOut = false
@@ -47,15 +50,15 @@ class PostHogLifecycleTest {
         assertFalse(sdk.persistedOptOut)
     }
 
-    // Delete all data while opted out: the next start gets a fresh identity
+    // Delete all data while opted out: the next start resets before anything (even the flags request) is sent
     @Test
-    fun aDeletionWhileStoppedResetsOnTheNextStart() {
+    fun aDeletionWhileStoppedResetsOnTheNextStartBeforeAnyRequest() {
         val sdk = FakeSdk()
         val flag = Flag()
         PostHogLifecycle(sdk, flag).resetIdentity()
         assertEquals(emptyList<String>(), sdk.calls)
         PostHogLifecycle(sdk, flag).start()
-        assertEquals(listOf("setup", "optIn", "reset"), sdk.calls)
+        assertEquals(listOf("setup(noFlags)", "reset", "reloadFlags", "optIn"), sdk.calls)
         assertFalse(flag.value)
     }
 }

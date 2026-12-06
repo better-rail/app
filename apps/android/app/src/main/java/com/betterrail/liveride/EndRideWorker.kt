@@ -36,7 +36,11 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
         return when {
             !shouldRetry -> Result.success()
             runAttemptCount + 1 < MAX_ATTEMPTS -> Result.retry()
-            else -> Result.failure()
+            else -> {
+                // Still owed: written down again for the next start
+                journal(applicationContext, baseUrl, rideId)
+                Result.failure()
+            }
         }
     }
 
@@ -77,9 +81,8 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
         }
 
         /** Writes the end down, for a caller that must have it on disk before it clears the ride */
-        fun journal(context: Context, baseUrl: String, rideId: String) {
+        fun journal(context: Context, baseUrl: String, rideId: String): Boolean =
             context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).edit().putString(rideId, baseUrl).commit()
-        }
 
         fun enqueueJournaled(context: Context, baseUrl: String, rideId: String): Operation {
             val pending = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
@@ -97,10 +100,11 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
         }
 
         /** Enqueues the ends a killed process wrote down but never handed to WorkManager. */
-        fun recoverPending(context: Context) {
-            context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).all.forEach { (rideId, baseUrl) ->
-                (baseUrl as? String)?.let { enqueue(context, it, rideId) }
-            }
+        /** Returns the rides it found, which are over: a Stop wrote them down */
+        fun recoverPending(context: Context): Set<String> {
+            val pending = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).all
+            pending.forEach { (rideId, baseUrl) -> (baseUrl as? String)?.let { enqueue(context, it, rideId) } }
+            return pending.keys
         }
     }
 }

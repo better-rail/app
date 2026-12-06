@@ -465,4 +465,5 @@
     <string name="alarmSound_names_morning" formatted="false">Good Morning</string>
     <string name="alarmSound_names_cancan" formatted="false">Piano</string>
     <string name="alarmSound_names_squeaky" formatted="false">Farts</string>
+    <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
 </resources>

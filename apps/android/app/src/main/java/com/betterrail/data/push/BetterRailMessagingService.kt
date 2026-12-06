@@ -3,6 +3,7 @@ package com.betterrail.data.push
 import com.betterrail.BetterRailApplication
 import com.betterrail.data.device.DeviceSync
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -29,14 +30,16 @@ class BetterRailMessagingService : FirebaseMessagingService() {
         // a start must not be lost with it (the startup replays what's left, through the usual ride and time checks)
         val inbox = PushInbox(this)
         val key = inbox.keep(data, sentAt)
-        runBlocking {
-            withTimeoutOrNull(HANDLE_TIMEOUT_MS) {
-                // A push can wake the process before the legacy import and the ride state are loaded
-                (application as BetterRailApplication).awaitReady()
-                handler.handle(data, sentAt)
-                key?.let(inbox::remove)
+        // Nothing escapes this callback: a failure stays in the inbox for the startup's replay
+        runCatching {
+            runBlocking {
+                withTimeoutOrNull(HANDLE_TIMEOUT_MS) {
+                    // A push can wake the process before the legacy import and the ride state are loaded
+                    (application as BetterRailApplication).awaitReady()
+                    if (key == null) handler.handle(data, sentAt) else inbox.consume(key) { handler.handle(data, sentAt) }
+                }
             }
-        }
+        }.onFailure { Log.w("Push", "Couldn't handle a push: ${it.javaClass.simpleName}") }
     }
 
     override fun onNewToken(token: String) {
@@ -63,8 +66,9 @@ class BetterRailMessagingService : FirebaseMessagingService() {
 
 /**
  * The time-sensitive pushes (alarm moves, auto-starts, reminders) not handled yet, in plain SharedPreferences: kept before
- * the service waits for the startup, removed once handled, replayed by the startup when the window ran out. Live ride
- * updates aren't kept: the next one comes within a minute.
+ * the service waits for the startup, removed once a handler finished with them. One consumer at a time per entry (the
+ * service, or the startup's replay); a failing entry is tried [MAX_TRIES] times, then dropped. Live ride updates aren't
+ * kept: the next one comes within a minute.
  */
 class PushInbox(context: Context) {
     private val prefs = context.getSharedPreferences("push_inbox", Context.MODE_PRIVATE)
@@ -73,26 +77,71 @@ class PushInbox(context: Context) {
     fun keep(data: Map<String, String>, sentAt: Long): String? {
         if (data["type"] !in KEPT_TYPES) return null
         val key = data["messageId"] ?: "${data["type"]}-$sentAt-${data.hashCode()}"
-        val json = org.json.JSONObject().put("sentAt", sentAt).put("data", org.json.JSONObject(data.toMap()))
-        prefs.edit().putString(key, json.toString()).commit()
+        val json = org.json.JSONObject().put("sentAt", sentAt).put("tries", 0).put("data", org.json.JSONObject(data.toMap()))
+        synchronized(LOCK) {
+            val editor = prefs.edit().putString(key, json.toString())
+            // Bounded: the oldest go first
+            entries().sortedBy { it.sentAt }.dropLast(MAX_ENTRIES - 1).forEach { editor.remove(it.key) }
+            editor.commit()
+        }
         return key
     }
 
-    fun remove(key: String) {
-        prefs.edit().remove(key).commit()
+    /**
+     * Runs [handle] for the entry unless another consumer has it, and removes it only once [handle] finished; a failure
+     * counts a try (the entry is dropped after [MAX_TRIES]).
+     */
+    suspend fun consume(key: String, handle: suspend () -> Unit) {
+        synchronized(LOCK) { if (!inFlight.add(key)) return }
+        try {
+            handle()
+            prefs.edit().remove(key).commit()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            countFailure(key)
+            throw e
+        } finally {
+            synchronized(LOCK) { inFlight.remove(key) }
+        }
     }
 
-    /** What's left, oldest first; entries past [MAX_AGE_MS] are dropped as useless by now */
-    fun pending(now: Long = System.currentTimeMillis()): List<Triple<String, Map<String, String>, Long>> = prefs.all.mapNotNull { (key, value) ->
-        val json = runCatching { org.json.JSONObject(value as String) }.getOrNull() ?: return@mapNotNull null.also { remove(key) }
+    /** The startup's replay of what's left, oldest first */
+    suspend fun replay(handle: suspend (Map<String, String>, Long) -> Unit) {
+        for (entry in entries().sortedBy { it.sentAt }) {
+            runCatching { consume(entry.key) { handle(entry.data, entry.sentAt) } }
+                .onFailure { Log.w("Push", "Couldn't replay a push: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    private class Entry(val key: String, val data: Map<String, String>, val sentAt: Long)
+
+    private fun entries(now: Long = System.currentTimeMillis()): List<Entry> = prefs.all.mapNotNull { (key, value) ->
+        val json = runCatching { org.json.JSONObject(value as String) }.getOrNull() ?: return@mapNotNull null.also { prefs.edit().remove(key).commit() }
         val sentAt = json.optLong("sentAt")
-        if (now - sentAt > MAX_AGE_MS) return@mapNotNull null.also { remove(key) }
+        if (now - sentAt > MAX_AGE_MS) return@mapNotNull null.also { prefs.edit().remove(key).commit() }
         val obj = json.getJSONObject("data")
-        Triple(key, obj.keys().asSequence().associateWith { obj.getString(it) }, sentAt)
-    }.sortedBy { it.third }
+        Entry(key, obj.keys().asSequence().associateWith { obj.getString(it) }, sentAt)
+    }
+
+    private fun countFailure(key: String): Unit = synchronized(LOCK) {
+        val json = prefs.getString(key, null)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return
+        val tries = json.optInt("tries") + 1
+        if (tries >= MAX_TRIES) {
+            Log.w("Push", "Dropped a push after $tries failed tries")
+            prefs.edit().remove(key).commit()
+        } else {
+            prefs.edit().putString(key, json.put("tries", tries).toString()).commit()
+        }
+    }
 
     private companion object {
         val KEPT_TYPES = setOf("arrival-alarm", "auto-start-ride", "recurring-ride")
         const val MAX_AGE_MS = 6 * 60 * 60 * 1000L
+        const val MAX_TRIES = 3
+        const val MAX_ENTRIES = 50
+        val LOCK = Any()
+        // Process-wide: the service and the startup are both in this process
+        val inFlight = mutableSetOf<String>()
     }
 }

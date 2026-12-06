@@ -101,14 +101,13 @@ object SecureStoreReader {
         return cipher.doFinal(decodeBase64(item.ciphertext)).decodeToString()
     }
 
-    /**
-     * Reads and decrypts `key`. Absent when there's no item, it needs biometrics, or no keystore key of ours can open
-     * it (another package wrote it); Failed when the keystore itself errored, so the next launch tries again.
-     */
+    /** Reads and decrypts `key`. Absent only when there's no item; anything present that can't be opened is Failed. */
     fun read(context: Context, key: String): SourceRead<String> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("$SERVICE-$key", null) ?: return SourceRead.Absent
-        val item = parseItem(raw) ?: return SourceRead.Absent
-        if (item.requiresAuthentication) return SourceRead.Absent
+        // Present but unopenable is never "absent": it may be the only credential for a server registration. The
+        // importer gives it up after its launch limit instead.
+        val item = parseItem(raw) ?: return SourceRead.Failed(IllegalStateException("Unsupported SecureStore item"))
+        if (item.requiresAuthentication) return SourceRead.Failed(IllegalStateException("SecureStore item needs authentication"))
         return try {
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             // Items written before expo-secure-store 13 use the alias without the auth suffix
@@ -122,7 +121,7 @@ object SecureStoreReader {
                 }
                 return SourceRead.Read(plain)
             }
-            SourceRead.Absent
+            SourceRead.Failed(IllegalStateException("No keystore key opens the SecureStore item"))
         } catch (e: Exception) {
             SourceRead.Failed(e)
         }
