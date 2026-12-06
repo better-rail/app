@@ -347,7 +347,9 @@
     <string name="voucher_almostSoldOut">Ваучеры почти закончились · мест: %1$s</string>
     <string name="voucher_soldOut" formatted="false">На этот поезд ваучеров не осталось</string>
     <plurals name="voucher_booked">
-        <item quantity="one">Ваучер заказан · пассажиров: 1</item>
+        <item quantity="one">Ваучер заказан · пассажиров: %1$s</item>
+        <item quantity="few">Ваучер заказан · пассажиров: %1$s</item>
+        <item quantity="many">Ваучер заказан · пассажиров: %1$s</item>
         <item quantity="other">Ваучер заказан · пассажиров: %1$s</item>
     </plurals>
     <string name="voucher_show" formatted="false">Показать ваучер</string>
@@ -372,7 +374,9 @@
     <string name="voucher_errors_OTP_NOT_FOUND" formatted="false">Этот код больше нельзя использовать. Отправьте новый код и попробуйте снова.</string>
     <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">Достигнут лимит ваучеров для этого номера мобильного.</string>
     <plurals name="voucher_forPassengers">
-        <item quantity="one">Пассажиров: 1</item>
+        <item quantity="one">Пассажиров: %1$s</item>
+        <item quantity="few">Пассажиров: %1$s</item>
+        <item quantity="many">Пассажиров: %1$s</item>
         <item quantity="other">Пассажиров: %1$s</item>
     </plurals>
     <string name="voucher_phoneTitle" formatted="false">Ваш номер мобильного?</string>

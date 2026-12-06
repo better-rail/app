@@ -343,7 +343,11 @@
     <string name="voucher_almostSoldOut">القسائم على وشك النفاد · %1$s مقاعد متاحة</string>
     <string name="voucher_soldOut" formatted="false">نفدت القسائم لهذا القطار</string>
     <plurals name="voucher_booked">
+        <item quantity="zero">تم طلب القسيمة · %1$s ركاب</item>
         <item quantity="one">تم طلب القسيمة · راكب واحد</item>
+        <item quantity="two">تم طلب القسيمة · %1$s ركاب</item>
+        <item quantity="few">تم طلب القسيمة · %1$s ركاب</item>
+        <item quantity="many">تم طلب القسيمة · %1$s ركاب</item>
         <item quantity="other">تم طلب القسيمة · %1$s ركاب</item>
     </plurals>
     <string name="voucher_show" formatted="false">عرض القسيمة</string>
@@ -368,7 +372,11 @@
     <string name="voucher_errors_OTP_NOT_FOUND" formatted="false">لا يمكن استخدام هذا الرمز. أرسل رمزًا جديدًا وحاول مرة أخرى.</string>
     <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">وصلت إلى الحد الأقصى من القسائم لرقم الهاتف المحمول هذا.</string>
     <plurals name="voucher_forPassengers">
+        <item quantity="zero">لـ %1$s ركاب</item>
         <item quantity="one">لراكب واحد</item>
+        <item quantity="two">لـ %1$s ركاب</item>
+        <item quantity="few">لـ %1$s ركاب</item>
+        <item quantity="many">لـ %1$s ركاب</item>
         <item quantity="other">لـ %1$s ركاب</item>
     </plurals>
     <string name="voucher_phoneTitle" formatted="false">ما رقم هاتفك المحمول؟</string>

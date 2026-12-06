@@ -8,20 +8,23 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.betterrail.R
+import com.betterrail.data.ride.AppLanguages
 import com.betterrail.liveride.SemanticColorCompat
-import java.util.Date
 
 /**
  * The full-screen alarm, shown over the lock screen while the alarm rings. Native rather than
@@ -34,7 +37,7 @@ class ArrivalAlarmActivity : Activity() {
     private var titleView: TextView? = null
     private val tick = object : Runnable {
         override fun run() {
-            clock?.text = DateFormat.getTimeFormat(this@ArrivalAlarmActivity).format(Date())
+            clock?.text = formatNow()
             handler.postDelayed(this, 1_000)
         }
     }
@@ -52,7 +55,7 @@ class ArrivalAlarmActivity : Activity() {
         }
 
         ArrivalAlarmService.stopListeners.add(finishWhenStopped)
-        setContentView(buildContent(title, state.stopText))
+        setContentView(buildContent(title, state.stopTextIn(AppLanguages.current(this).code)))
     }
 
     // singleInstance: a later stop's alarm comes here while this one is open
@@ -102,7 +105,7 @@ class ArrivalAlarmActivity : Activity() {
         }
 
         val time = TextView(this).apply {
-            text = DateFormat.getTimeFormat(this@ArrivalAlarmActivity).format(Date())
+            text = formatNow()
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 72f)
             typeface = heebo
@@ -131,24 +134,44 @@ class ArrivalAlarmActivity : Activity() {
                 setColor(BUTTON)
                 cornerRadius = dp(40).toFloat()
             }
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(80)).apply { topMargin = dp(96) }
+            minHeight = dp(80)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(24) }
             setOnClickListener {
                 ArrivalAlarmService.stopRinging()
                 finish()
             }
         }
 
-        return LinearLayout(this).apply {
+        // The clock and title scroll when they don't fit (landscape, a large font); Stop always stays on screen below them
+        val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BACKGROUND_TOP, BACKGROUND_BOTTOM))
-            setPadding(dp(32), dp(32), dp(32), dp(32))
             addView(icon)
             addView(time)
             addView(title)
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(details, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BACKGROUND_TOP, BACKGROUND_BOTTOM))
+            addView(scroll)
             addView(stop)
+            // Drawn edge to edge on Android 15+: clear of the status and navigation bars and any cutout
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                view.setPadding(dp(32) + bars.left, dp(32) + bars.top, dp(32) + bars.right, dp(32) + bars.bottom)
+                insets
+            }
         }
     }
+
+    /** The time on the app's clock rule (RN resolveUse12HourClock), not only the device's */
+    private fun formatNow(): String = com.betterrail.data.time.DateFormatting.time(java.time.LocalDateTime.now(), AppLanguages.use12HourClock(this))
 
     private fun font(id: Int): Typeface = try {
         ResourcesCompat.getFont(this, id)

@@ -1,5 +1,9 @@
 package com.betterrail.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +83,8 @@ fun StationCard(
     modifier: Modifier = Modifier,
     loading: Boolean = false,
     badges: List<String> = emptyList(),
+    /** What the card picks ("From", "To"), read with the station */
+    label: String? = null,
 ) {
     val colors = BetterRailTheme.colors
     val height = stationCardHeight()
@@ -92,7 +98,10 @@ fun StationCard(
             .background(colors.inputPlaceholderBackground)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                if (name != null) contentDescription = (listOf(name) + badges).joinToString(", ")
+                val description = listOfNotNull(name) + badges
+                if (description.isNotEmpty() || label != null) {
+                    contentDescription = listOfNotNull(label, description.joinToString(", ").ifEmpty { null }).joinToString(": ")
+                }
             },
     ) {
         if (name == null) {
@@ -211,7 +220,6 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onDisabledClick: (() -> Unit)? = null,
-    small: Boolean = false,
     containerColor: Color = BetterRailTheme.colors.primary,
     contentColor: Color = BetterRailTheme.colors.whiteText,
 ) {
@@ -224,15 +232,34 @@ fun PrimaryButton(
             containerColor = if (enabled) containerColor else colors.disabled,
             contentColor = contentColor,
         ),
-        contentPadding = if (small) ButtonDefaults.ContentPadding else ButtonDefaults.ContentPadding,
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = if (small) 40.dp else 55.dp),
+            .defaultMinSize(minHeight = 55.dp),
     ) {
         Text(
             title,
-            style = BetterRailTheme.skin.button(if (small) 14f else 18f, if (small) FontWeight.Normal else FontWeight.Bold),
+            style = BetterRailTheme.skin.button(18f, FontWeight.Bold),
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * A small control laid out at [visible] size, tappable over [target]: the extra ring reaches into what's around it
+ * (padding, or a larger clickable it sits on, which a near-miss would otherwise hit). No visual change.
+ */
+@Composable
+fun WideTapTarget(visible: Dp, onClick: () -> Unit, enabled: Boolean = true, target: Dp = 48.dp, content: @Composable () -> Unit) {
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Constraints.Infinity, maxHeight = Constraints.Infinity))
+            val size = visible.roundToPx()
+            layout(size, size) { placeable.place((size - placeable.width) / 2, (size - placeable.height) / 2) }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Under the control, so a direct hit still lands on it (with its ripple); TalkBack sees only the control
+        Box(Modifier.size(target).clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick).clearAndSetSemantics { })
+        content()
     }
 }

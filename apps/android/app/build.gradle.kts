@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
-// Firebase is optional: without the (gitignored) config the app builds with push disabled
+// Firebase is optional except for release: without the (gitignored) config other builds have push disabled
 val firebaseConfig = file("google-services.json")
 val hasFirebaseConfig = firebaseConfig.exists()
 // The packages the config has clients for; the plugin fails any other variant, so those build without push instead
@@ -62,6 +62,13 @@ android {
     androidResources {
         // Keeps aapt from dropping the RN-generated locale folders for unsupported qualifiers
         localeFilters += listOf("en", "iw", "ar", "ru")
+    }
+
+    // The in-app language picker switches to any of the four, so every install carries all of them
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     if (upgradeTest) {
@@ -255,6 +262,15 @@ androidComponents {
                     if (out.extension.isEmpty()) out.mkdirs() else out.apply { parentFile.mkdirs() }.writeText("")
                 }
             }
+        }
+    }
+    // A store build without the production client couldn't get a push token: no live rides, reminders or alarm moves
+    onVariants(selector().withBuildType("release")) { variant ->
+        val packageName = variant.applicationId.get()
+        if (packageName in firebasePackages) return@onVariants
+        val message = "app/google-services.json has no Firebase client for $packageName; a release build needs it for push"
+        tasks.matching { it.name == "pre${variant.name.replaceFirstChar { c -> c.uppercase() }}Build" }.configureEach {
+            doFirst { throw GradleException(message) }
         }
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->

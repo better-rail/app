@@ -1,7 +1,9 @@
 package com.betterrail.ui.voucher
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Application
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,6 +92,7 @@ import com.betterrail.data.vouchers.arrival
 import com.betterrail.data.vouchers.departure
 import com.betterrail.data.vouchers.VOUCHER_STATION_ID
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.PrimaryButton
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
@@ -160,7 +163,7 @@ private fun VoucherScaffold(
                             Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = colors.accentText)
                         }
                         HeaderAction.Back -> IconButton(onClick = onAction) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = colors.accentText)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = colors.accentText)
                         }
                         HeaderAction.None -> Unit
                     }
@@ -291,33 +294,36 @@ fun VoucherOrderScreen(
         Text(stringResource(R.string.voucher_phoneTitle), style = skin.label(24f, FontWeight.Bold).copy(letterSpacing = (-0.3).sp), color = colors.text)
         Text(stringResource(R.string.voucher_phoneHint), style = skin.label(15f), color = colors.label, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
         val shape = RoundedCornerShape(14.dp)
-        BasicTextField(
-            value = phone.orEmpty(),
-            onValueChange = {
-                phone = it
-                viewModel.clearError()
-            },
-            singleLine = true,
-            textStyle = skin.label(20f, FontWeight.SemiBold).copy(color = colors.text, fontFeatureSettings = "tnum"),
-            cursorBrush = SolidColor(colors.primary),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { send() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .focusRequester(focus)
-                .sentryReplayMask()
-                .semantics { contentType = ContentType.PhoneNumber }
-                .background(colors.inputBackground, shape)
-                .border(if (errorMessage != null) 1.5.dp else 0.5.dp, if (errorMessage != null) colors.error else colors.separator, shape)
-                .padding(horizontal = 16.dp),
-            decorationBox = { field ->
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
-                    if (phone.isNullOrEmpty()) Text("050-123-4567", style = skin.label(20f, FontWeight.SemiBold), color = colors.placeholder)
-                    field()
-                }
-            },
-        )
+        // A phone number reads left to right in every language, as the code input does
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            BasicTextField(
+                value = phone.orEmpty(),
+                onValueChange = {
+                    phone = it
+                    viewModel.clearError()
+                },
+                singleLine = true,
+                textStyle = skin.label(20f, FontWeight.SemiBold).copy(color = colors.text, fontFeatureSettings = "tnum"),
+                cursorBrush = SolidColor(colors.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .focusRequester(focus)
+                    .sentryReplayMask()
+                    .semantics { contentType = ContentType.PhoneNumber }
+                    .background(colors.inputBackground, shape)
+                    .border(if (errorMessage != null) 1.5.dp else 0.5.dp, if (errorMessage != null) colors.error else colors.separator, shape)
+                    .padding(horizontal = 16.dp),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                        if (phone.isNullOrEmpty()) Text("050-123-4567", style = skin.label(20f, FontWeight.SemiBold), color = colors.placeholder)
+                        field()
+                    }
+                },
+            )
+        }
         // Reserved even when empty, so an error doesn't shift the button
         Text(errorMessage.orEmpty(), style = skin.label(13f, FontWeight.SemiBold), color = colors.error, modifier = Modifier.heightIn(min = 20.dp).padding(top = 6.dp))
         Spacer(Modifier.height(8.dp))
@@ -365,7 +371,8 @@ class VoucherCodeViewModel @AssistedInject constructor(
         val verified: Boolean = false,
     )
 
-    private val state = MutableStateFlow(Ui())
+    // Digits typed so far survive a process death (a whole code is spent on verifying, so it isn't kept)
+    private val state = MutableStateFlow(Ui(code = savedState.get<String>(CODE).orEmpty()))
     val ui: StateFlow<Ui> = state.asStateFlow()
     private var countdown: Job? = null
     private var resending = false
@@ -394,6 +401,7 @@ class VoucherCodeViewModel @AssistedInject constructor(
     /** Typed covers the keyboard's SMS autofill too */
     fun onCodeChange(value: String, source: String = "typed") {
         state.update { it.copy(code = value) }
+        savedState[CODE] = value.takeIf { it.length < CODE_LENGTH }.orEmpty()
         if (value.length == CODE_LENGTH) verify(value, source)
     }
 
@@ -449,6 +457,7 @@ class VoucherCodeViewModel @AssistedInject constructor(
 
     private companion object {
         const val RESEND_AT = "resendAt"
+        const val CODE = "code"
     }
 }
 
@@ -688,7 +697,7 @@ class VoucherTicketViewModel @Inject constructor(private val vouchers: VoucherRe
     fun prune() = viewModelScope.launch { vouchers.prune() }
 }
 
-/** The ordered voucher as a boarding pass (voucher-screen.tsx). Back closes the flow: ordering can't be undone. */
+/** The ordered voucher as a boarding pass (voucher-screen.tsx). Nothing of the order flow is left under it. */
 @Composable
 fun VoucherTicketScreen(code: String, stations: StationsRepository, onClose: () -> Unit, viewModel: VoucherTicketViewModel = hiltViewModel()) {
     val colors = BetterRailTheme.colors
@@ -696,7 +705,6 @@ fun VoucherTicketScreen(code: String, stations: StationsRepository, onClose: () 
     val all by viewModel.all.collectAsStateWithLifecycle()
     val voucher = all?.firstOrNull { it.confirmationCode == code }
     var confirmRemove by remember { mutableStateOf(false) }
-    BackHandler(onBack = onClose)
     // Removed, or pruned a day after the trip
     LaunchedEffect(all, voucher) { if (all != null && voucher == null) onClose() }
     // An open ticket goes at its cutoff too, without waiting for another change to the store

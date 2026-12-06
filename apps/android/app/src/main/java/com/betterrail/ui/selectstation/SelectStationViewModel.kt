@@ -3,6 +3,7 @@ package com.betterrail.ui.selectstation
 import com.betterrail.PerfTrace
 import com.betterrail.data.telemetry.Analytics
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.prefs.FavoriteRoute
@@ -13,6 +14,7 @@ import com.betterrail.data.stations.StationsRepository
 import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
+import com.betterrail.ui.navigation.withPick
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -34,6 +36,7 @@ class SelectStationViewModel @AssistedInject constructor(
     private val stations: StationsRepository,
     private val userData: UserDataRepository,
     private val routes: RouteRepository,
+    savedState: SavedStateHandle,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -41,7 +44,8 @@ class SelectStationViewModel @AssistedInject constructor(
         fun create(key: SelectStationKey): SelectStationViewModel
     }
 
-    val query = MutableStateFlow("")
+    // Kept across a process death, as the search field shows it
+    val query: MutableStateFlow<String> = savedState.getMutableStateFlow("query", "")
 
     /** The query [results] were last computed for (read by the keystroke trace) */
     @Volatile var searchedQuery: String? = null
@@ -83,15 +87,24 @@ class SelectStationViewModel @AssistedInject constructor(
 
     fun station(id: String) = stations[id]
 
-    /** Picks an origin or destination; returns when it's saved, so the screen can close. */
-    suspend fun pick(station: Station) {
+    /**
+     * Picks an origin or destination; returns when it's saved, so the screen can close. From a route list, the planner
+     * takes that list's stations with the pick; returns the stations picked.
+     */
+    suspend fun pick(station: Station): Pair<String, String>? {
         userData.saveRecentSearch(station.id)
-        if (key.selection == SelectionType.Origin) userData.setOrigin(station.id) else userData.setDestination(station.id)
+        val list = key.list
+        if (list == null) {
+            if (key.selection == SelectionType.Origin) userData.setOrigin(station.id) else userData.setDestination(station.id)
+            return null
+        }
+        return list.withPick(key.selection, station.id).also { (o, d) -> userData.setRoute(o, d) }
     }
 
-    suspend fun pickFavorite(route: FavoriteRoute) {
+    suspend fun pickFavorite(route: FavoriteRoute): Pair<String, String> {
         Analytics.track("favorite_route_selected")
         userData.setRoute(route.originId, route.destinationId)
+        return route.originId to route.destinationId
     }
 
     fun removeRecent(id: String) = viewModelScope.launch { userData.removeRecentSearch(id) }

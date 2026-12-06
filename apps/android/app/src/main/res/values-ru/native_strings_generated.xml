@@ -7,7 +7,6 @@
     <string name="widget_configure_description">Выберите маршрут для отображения расписания поездов на главном экране</string>
     <string name="widget_from_label">От станции</string>
     <string name="widget_to_label">К станции</string>
-    <string name="widget_label_hint">Пользовательская метка (необязательно)</string>
     <string name="widget_cancel">Отмена</string>
     <string name="widget_add">Добавить виджет</string>
     <string name="widget_edit">Редактировать виджет</string>
@@ -15,8 +14,6 @@
     <string name="widget_4x2_description">Расписание ближайших поездов</string>
     <string name="widget_4x3_description">Полное расписание поездов</string>
     <string name="widget_select_station">Выберите станцию</string>
-    <string name="widget_search_origin_hint">Поиск станции отправления...</string>
-    <string name="widget_search_destination_hint">Поиск станции назначения...</string>
     <string name="widget_advanced_label">Дополнительно</string>
     <string name="widget_allow_route_reversal">Разрешить нажатие на название станций для смены направления</string>
     <string name="widget_max_changes_label">Пересадка</string>
@@ -33,17 +30,12 @@
     <string name="widget_next_train">Ближайший</string>
     <string name="widget_tomorrow">Завтра</string>
     <string name="widget_platform_number">Платформа %s</string>
-    <string name="widget_platform_default">Платформа --</string>
     <string name="widget_train_number">Поезд %s</string>
-    <string name="widget_train_default">Поезд ---</string>
     <string name="widget_no_trains">Поездов на сегодня не найдено</string>
     <string name="widget_check_schedule">Проверьте расписание</string>
     <string name="widget_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="widget_connection_error">Ошибка подключения</string>
-    <string name="widget_error">Ошибка</string>
-    <string name="widget_time_placeholder">--:--</string>
     <string name="widget_upcoming">Следующие</string>
-    <string name="widget_arrival">Прибытие</string>
     <string name="widget_arrival_caps">Время</string>
     <string name="widget_platform_caps">ПЛАТФОРМА</string>
     <string name="widget_train_no_caps">ПОЕЗД №</string>

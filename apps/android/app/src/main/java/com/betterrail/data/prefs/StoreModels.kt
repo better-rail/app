@@ -89,8 +89,27 @@ data class Voucher(
     val arrivalAt: String? = null,
 )
 
+/**
+ * An order sent to Israel Rail whose outcome isn't known (the process died, or the connection dropped after sending):
+ * it may have been accepted, so the same train can't be ordered again until it's resolved or the train is long gone.
+ */
 @Serializable
-data class VouchersData(val vouchers: List<Voucher> = emptyList(), val phone: String = "")
+data class PendingVoucherOrder(
+    val trainNumber: Int,
+    val departureDate: String,
+    val fromStationId: Int,
+    val toStationId: Int,
+    /** Israel wall-clock ISO arrival; the record goes a day after it, as tickets do */
+    val arrivalAt: String,
+    val startedAt: Long,
+)
+
+@Serializable
+data class VouchersData(
+    val vouchers: List<Voucher> = emptyList(),
+    val phone: String = "",
+    val pendingOrders: List<PendingVoucherOrder> = emptyList(),
+)
 
 @Serializable
 data class RecurringRide(
@@ -123,12 +142,17 @@ data class AppFlags(
     val deviceLastSync: JsonElement? = null,
     val posthogUserProperties: JsonElement? = null,
     val posthogState: JsonElement? = null,
+    /** No longer imported (the ride lives in the RN preferences); an earlier import's copy is cleared on launch */
     val nativeRideRoute: String? = null,
     val nativeRideId: String? = null,
     val nativeApiBaseUrl: String? = null,
     val nativelyStoppedRideId: String? = null,
     val nativeUserLocale: String? = null,
-)
+) {
+    val hasRideCopy: Boolean get() = nativeRideRoute != null || nativeRideId != null || nativeApiBaseUrl != null || nativelyStoppedRideId != null
+
+    fun withoutRideCopy() = copy(nativeRideRoute = null, nativeRideId = null, nativeApiBaseUrl = null, nativelyStoppedRideId = null)
+}
 
 /** The anonymous device identity from expo-secure-store, stored encrypted with this app's keystore key. */
 @Serializable

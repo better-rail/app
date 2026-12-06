@@ -19,7 +19,16 @@ object DebugAccessibility {
             val delegate = field.get(composeView)
             val force = delegate.javaClass.methods.first { it.name.startsWith("setAccessibilityForceEnabledForTesting") }
             force.invoke(delegate, manager.isEnabled)
-            manager.addAccessibilityStateChangeListener { enabled -> root.post { force.invoke(delegate, enabled) } }
+            val listener = AccessibilityManager.AccessibilityStateChangeListener { enabled -> root.post { force.invoke(delegate, enabled) } }
+            manager.addAccessibilityStateChangeListener(listener)
+            // Gone with the window, so a recreated activity's view isn't kept alive by the system service
+            root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    manager.removeAccessibilityStateChangeListener(listener)
+                    v.removeOnAttachStateChangeListener(this)
+                }
+            })
         }.onFailure { Log.w("BetterRail", "Couldn't force accessibility events", it) }
     }
 

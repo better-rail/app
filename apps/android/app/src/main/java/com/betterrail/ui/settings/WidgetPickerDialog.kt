@@ -1,5 +1,8 @@
 package com.betterrail.ui.settings
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -102,11 +105,16 @@ fun WidgetPickerDialog(originId: String, destinationId: String, onClose: () -> U
                 Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Options.indices.forEach { index ->
                         val active = pager.currentPage == index
+                        val title = stringResource(Options[index].title)
                         val width by animateDpAsState(if (active) 16.dp else 6.dp, label = "dot")
                         val color by animateColorAsState(if (active) colors.primary else colors.separator, label = "dotColor")
                         Box(
                             Modifier.size(width, 6.dp).clip(CircleShape).background(color)
-                                .clickable { scope.launch { pager.animateScrollToPage(index) } },
+                                .clickable { scope.launch { pager.animateScrollToPage(index) } }
+                                .semantics {
+                                    contentDescription = title
+                                    selected = active
+                                },
                         )
                     }
                 }

@@ -82,6 +82,23 @@ function escapeXml(text: string, argOrder: string[] | undefined) {
   return value
 }
 
+// Android picks a plural by the locale's CLDR categories; i18n-js (RN) uses "one" for exactly 1 and "other" otherwise.
+// Every category gets the text RN shows for it, so Russian 21 ("one" in CLDR) isn't given RN's text for 1.
+const pluralCategories = {
+  en: { exactlyOne: true, categories: ["one", "other"] },
+  he: { exactlyOne: true, categories: ["one", "two", "other"] },
+  ar: { exactlyOne: true, categories: ["zero", "one", "two", "few", "many", "other"] },
+  ru: { exactlyOne: false, categories: ["one", "few", "many", "other"] },
+} as const
+
+function pluralItems(locale: keyof typeof pluralCategories, value: Record<string, string>): Record<string, string> {
+  const { exactlyOne, categories } = pluralCategories[locale]
+  const other = value.other ?? Object.values(value)[0]
+  const items: Record<string, string> = {}
+  for (const category of categories) items[category] = category === "one" && exactlyOne ? (value.one ?? other) : other
+  return items
+}
+
 function generateStrings() {
   const locales = { en: "values", he: "values-iw", ar: "values-ar", ru: "values-ru" } as const
   const trees = Object.fromEntries(
@@ -114,8 +131,8 @@ function generateStrings() {
         out.push(`    <string name="${resName(path)}"${formatted}>${escapeXml(value, order)}</string>`)
       } else {
         out.push(`    <plurals name="${resName(path)}">`)
-        for (const [quantity, text] of Object.entries(value)) {
-          out.push(`        <item quantity="${quantity}">${escapeXml(text as string, order ?? [])}</item>`)
+        for (const [quantity, text] of Object.entries(pluralItems(locale, value as Record<string, string>))) {
+          out.push(`        <item quantity="${quantity}">${escapeXml(text, order ?? [])}</item>`)
         }
         out.push("    </plurals>")
       }
@@ -315,14 +332,20 @@ function copyNativeResources() {
   // The voucher passenger stepper's Material icons
   for (const name of ["add", "remove"]) cpSync(join(mobile, `assets/${name}.xml`), join(res, `drawable/ic_${name}.xml`))
 
+  const unusedWidgetStrings = new Set([
+    "widget_label_hint", "widget_search_origin_hint", "widget_search_destination_hint", "widget_platform_default",
+    "widget_train_default", "widget_error", "widget_time_placeholder", "widget_arrival",
+  ])
   // The alarm channel's strings, and the home-screen widget's (prefixed `widget_`; station names come from stations.json)
   for (const folder of ["values", "values-iw", "values-ar", "values-ru"]) {
     const source = readFileSync(join(native, folder, "betterrail_strings.xml"), "utf8")
     const strings = [...source.matchAll(/<string name="arrival_alarm_[^"]+">[^<]*<\/string>/g)].map((m) => `    ${m[0]}`)
     const widget = [...source.matchAll(/<(string|plurals|string-array) name="([^"]+)">([\s\S]*?)<\/\1>/g)]
       .filter(([, , name]) => !/^(station_|arrival_alarm_|widget_preview_)/.test(name))
-      .map(([, tag, name, body]) => {
-        const renamed = name.startsWith("widget_") ? name : `widget_${name}`
+      .map(([, tag, name, body]) => [tag, name.startsWith("widget_") ? name : `widget_${name}`, body])
+      // The RN widget's own views used these; the Glance widget reads its texts from the app's strings instead
+      .filter(([, renamed]) => !unusedWidgetStrings.has(renamed))
+      .map(([tag, renamed, body]) => {
         return `    <${tag} name="${renamed}">${positionalFormats(body)}</${tag}>`
       })
     const out = [

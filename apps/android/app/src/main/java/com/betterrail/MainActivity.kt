@@ -58,6 +58,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.prefs.AppSettings
+import com.betterrail.data.prefs.ResetMarkers
 import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.ui.BetterRailApp
@@ -79,6 +80,7 @@ private const val LAUNCH_LINK_WAIT_MS = 500L
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    @Inject lateinit var recurring: com.betterrail.data.recurring.RecurringRidesRepository
     @Inject lateinit var userData: UserDataRepository
     @Inject lateinit var stations: StationsRepository
     @Inject lateinit var rides: dagger.Lazy<RideRepository>
@@ -109,8 +111,9 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             ReminderActivity.pending.collect { reminder ->
                 if (reminder != null) {
-                    ReminderActivity.pending.value = null
+                    // Cleared only once opened: a screen recreated while this waits for the startup opens it instead
                     openReminder(reminder)
+                    ReminderActivity.pending.compareAndSet(reminder, null)
                 }
             }
         }
@@ -267,10 +270,13 @@ class MainActivity : AppCompatActivity() {
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null).replaceExtras(Bundle()))
         // Set before the activity resumes: the planner on screen doesn't prefetch the plan this link replaces
         userData.linkInProgress.value = true
+        val taken = ResetMarkers.generation()
         return lifecycleScope.launch {
             (application as BetterRailApplication).awaitReady()
             val before = pendingNavigation.value
             when {
+                // "Delete all data" ran since the link arrived: it mustn't plan its route again
+                !ResetMarkers.mayWrite(this@MainActivity, taken) -> Unit
                 website != null -> openWebsiteLink(website)
                 link is AppLink.WidgetRoute -> {
                     Analytics.track("deep_link_widget", link.family?.let { mapOf("family" to it) } ?: emptyMap())
@@ -354,7 +360,11 @@ class MainActivity : AppCompatActivity() {
 
     /** The route list at the reminder's departure, with its stations planned (RN openRecurringRideReminder). */
     private suspend fun openReminder(reminder: RecurringRideReminder) {
+        val taken = ResetMarkers.generation()
         (application as BetterRailApplication).awaitReady()
+        if (!ResetMarkers.mayWrite(this, taken)) return
+        // A reminder for a ride paused or removed since it was posted opens nothing
+        if (!recurring.runsOn(reminder.recurringRideId, reminder.departureTime())) return
         val origin = reminder.originId.toString()
         val destination = reminder.destinationId.toString()
         if (stations[origin] == null || stations[destination] == null) return

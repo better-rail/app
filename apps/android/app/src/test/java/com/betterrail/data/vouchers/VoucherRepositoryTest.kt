@@ -24,10 +24,11 @@ import java.time.LocalDateTime
 
 /** The order lives in the repository, against the debug fake: no screen, no Israel Rail. */
 class VoucherRepositoryTest {
-    private class MemoryStore(var failWrites: Int = 0) : DataStore<VouchersData> {
+    private class MemoryStore(var failWrites: Int = 0, var passWrites: Int = 0) : DataStore<VouchersData> {
         override val data = MutableStateFlow(VouchersData())
         override suspend fun updateData(transform: suspend (t: VouchersData) -> VouchersData): VouchersData {
-            if (failWrites > 0) {
+            if (passWrites > 0) passWrites--
+            else if (failWrites > 0) {
                 failWrites--
                 throw IOException("disk full")
             }
@@ -35,11 +36,18 @@ class VoucherRepositoryTest {
         }
     }
 
-    /** Counts the orders that reach the backend. */
+    /** Counts the orders that reach the backend; [failure] makes the next one fail after it was sent. */
     private class CountingBackend(private val inner: FakeVoucherBackend = FakeVoucherBackend()) : VoucherBackend by inner {
         var orders = 0
+        var failure: Exception? = null
+        var onOrder: () -> Unit = {}
         override suspend fun order(params: OrderVoucherParams): String {
             orders++
+            onOrder()
+            failure?.let {
+                failure = null
+                throw it
+            }
             return inner.order(params)
         }
     }
@@ -74,7 +82,8 @@ class VoucherRepositoryTest {
 
     @Test
     fun `a ticket that couldn't be saved is saved again instead of ordering twice`() = runTest {
-        val store = MemoryStore(failWrites = 1)
+        // The pending record goes through; the ticket's save fails
+        val store = MemoryStore(failWrites = 1, passWrites = 1)
         val backend = CountingBackend()
         val repository = repository(store, backend)
         repository.order(train, 1, "0501234567")
@@ -121,5 +130,52 @@ class VoucherRepositoryTest {
         assertEquals(2 * 60 * 60_000L + 1, VoucherRepository.msUntilNextEdge(far, config, departure))
         // Closed for good
         assertNull(VoucherRepository.msUntilNextEdge(far, config, departure.plusHours(3)))
+    }
+
+    // Sent, then the connection dropped: Israel Rail may have accepted it, so a second tap mustn't order again
+    @Test
+    fun `an order with no answer stays pending and blocks a second one`() = runTest {
+        val store = MemoryStore()
+        val backend = CountingBackend().apply { failure = IOException("connection reset") }
+        val repository = repository(store, backend)
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertTrue((repository.orderState(train).first() as OrderState.Failed).error is OrderMayHaveGoneThroughException)
+        assertEquals(1, store.data.value.pendingOrders.size)
+
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertTrue((repository.orderState(train).first() as OrderState.Failed).error is OrderMayHaveGoneThroughException)
+        assertEquals(1, backend.orders)
+    }
+
+    @Test
+    fun `a rejected order isn't pending, so it can be ordered again`() = runTest {
+        val store = MemoryStore()
+        val backend = CountingBackend().apply { failure = VoucherApiException("rejected", "MAX_PASSENGERS_PER_TRIP_EXCEEDED", 400) }
+        val repository = repository(store, backend)
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertTrue(store.data.value.pendingOrders.isEmpty())
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertTrue(repository.orderState(train).first() is OrderState.Ordered)
+        assertEquals(2, backend.orders)
+    }
+
+    // "Delete all data" while Israel Rail is answering: the ticket and phone mustn't come back after the store was cleared
+    @Test
+    fun `an order that finishes after a data reset writes nothing`() = runTest {
+        val store = MemoryStore()
+        val backend = CountingBackend()
+        val repository = repository(store, backend)
+        backend.onOrder = {
+            repository.reset()
+            store.data.value = VouchersData()
+        }
+        repository.order(train, 1, "0501234567")
+        advanceUntilIdle()
+        assertEquals(VouchersData(), store.data.value)
+        assertEquals(OrderState.Idle, repository.orderState(train).first())
     }
 }

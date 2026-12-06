@@ -52,8 +52,10 @@ class DeviceSyncTest {
         token: String? = "fcm-token",
         migrated: Boolean = true,
         deletion: PendingDeletion = PendingDeletion.None,
+        legacyIdentityPending: () -> Boolean = { false },
     ) = DeviceSync(
         DeviceApi(client, "https://server.test/api/v1/", identities), identities, lastSync, { rides() }, { token }, { true }, { migrated }, { "he" }, "4.0.0", scope, deletion,
+        legacyIdentityPending = { legacyIdentityPending() },
     )
 
     private class Pending(var pending: Boolean = true) : PendingDeletion {
@@ -179,5 +181,25 @@ class DeviceSyncTest {
         val error = runCatching { sync(MemoryIdentities(), { listOf(ride) }, scope = this, token = null).syncNow() }.exceptionOrNull()
         assertTrue(error is java.io.IOException)
         assertTrue(sent.isEmpty())
+    }
+
+    // Delete all data while the keystore couldn't open the RN identity: its registration must still be deleted later
+    @Test
+    fun aDeletionOwedWhileTheRnIdentityIsPendingWaitsForIt() = runTest {
+        val identities = MemoryIdentities(identity = null)
+        val owed = Pending()
+        var legacyPending = true
+        val sync = sync(identities, { emptyList() }, scope = this, migrated = false, deletion = owed, legacyIdentityPending = { legacyPending })
+        sync.syncNow()
+        assertTrue(owed.pending)
+        assertTrue(sent.isEmpty())
+
+        // The next launch imports it
+        identities.identity = identity
+        legacyPending = false
+        sync.syncNow()
+        assertFalse(owed.pending)
+        assertEquals("DELETE", sent.single().first.method)
+        assertNull(identities.identity)
     }
 }

@@ -5,9 +5,16 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.betterrail.data.prefs.ResetMarkers
+import com.betterrail.data.ride.AppLanguages
 
 class ArrivalAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // A "delete all data" that's running, or that the process died in: the alarm goes instead of ringing or re-arming
+        if (intent.action != ACTION_STOP_RINGING && ResetMarkers.isInProgress(context)) {
+            ArrivalAlarmScheduler.cancel(context)
+            return
+        }
         when (intent.action) {
             ACTION_FIRE -> {
                 val train = intent.getIntExtra(EXTRA_TRAIN, -1)
@@ -15,8 +22,8 @@ class ArrivalAlarmReceiver : BroadcastReceiver() {
                 val stop = ArrivalAlarmScheduler.markRang(context, train, fireDate)
                 if (stop != null) {
                     // Start the service right away: the exact alarm only exempts this moment from the
-                    // background foreground-service start restrictions.
-                    ArrivalAlarmService.start(context, stop.title)
+                    // background foreground-service start restrictions. Its texts are in the language of now.
+                    ArrivalAlarmService.start(context, stop.titleIn(AppLanguages.current(context).code))
                 }
             }
 

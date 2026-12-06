@@ -1,5 +1,6 @@
 package com.betterrail.alarm
 
+import android.app.NotificationManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -20,7 +21,11 @@ data class ArrivalAlarmStop(
     val isScheduled: Boolean,
     /** The phone was off when it should have rung, so it never did */
     val missed: Boolean = false,
+    /** [title] in each app language, by code, so it rings in the language of the moment it rings */
+    val titles: Map<String, String> = emptyMap(),
 ) {
+    fun titleIn(language: String) = titles[language] ?: title
+
     /** What became of the alarm, as the app reads it: scheduled, rang or missed */
     val status: String
         get() = when {
@@ -35,6 +40,7 @@ data class ArrivalAlarmStop(
         .put("fireDate", fireDate)
         .put("isScheduled", isScheduled)
         .put("missed", missed)
+        .put("titles", JSONObject(titles))
 
     companion object {
         fun fromJson(obj: JSONObject) = ArrivalAlarmStop(
@@ -43,6 +49,7 @@ data class ArrivalAlarmStop(
             fireDate = obj.getLong("fireDate"),
             isScheduled = obj.getBoolean("isScheduled"),
             missed = obj.optBoolean("missed", false),
+            titles = obj.optJSONObject("titles").toStringMap(),
         )
     }
 }
@@ -57,13 +64,18 @@ data class ArrivalAlarmState(
     val stops: List<ArrivalAlarmStop>,
     /** Kept with the alarm, so a move rings with the sound it was set with */
     val sound: ArrivalAlarmSound = ArrivalAlarmSound.DEFAULT,
+    /** [stopText] in each app language, by code */
+    val stopTexts: Map<String, String> = emptyMap(),
 ) {
+    fun stopTextIn(language: String) = stopTexts[language] ?: stopText
+
     fun toJson(): String = JSONObject()
         .put("rideId", rideId)
         .put("alarmId", alarmId)
         .put("stopText", stopText)
         .put("stops", JSONArray(stops.map { it.toJson() }))
         .put("sound", sound.id)
+        .put("stopTexts", JSONObject(stopTexts))
         .toString()
 
     companion object {
@@ -76,12 +88,15 @@ data class ArrivalAlarmState(
                 stopText = obj.getString("stopText"),
                 stops = (0 until stops.length()).map { ArrivalAlarmStop.fromJson(stops.getJSONObject(it)) },
                 sound = ArrivalAlarmSound.fromId(obj.optString("sound", "")),
+                stopTexts = obj.optJSONObject("stopTexts").toStringMap(),
             )
         } catch (e: Exception) {
             null
         }
     }
 }
+
+private fun JSONObject?.toStringMap(): Map<String, String> = this?.keys()?.asSequence()?.associateWith { getString(it) }.orEmpty()
 
 object ArrivalAlarmStore {
     private const val PREFS = "arrival_alarm"
@@ -139,7 +154,16 @@ object ArrivalAlarmScheduler {
         }
         ArrivalAlarmStore.save(context, null)
         ArrivalAlarmService.stopRinging()
+        // What's left without a ringing service: the fallback alarm notification and the "alarm moved" notices
+        runCatching {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.cancel(ArrivalAlarmService.NOTIFICATION_ID)
+            manager.activeNotifications.filter { it.tag?.startsWith(ALERT_TAG_PREFIX) == true }.forEach { manager.cancel(it.tag, it.id) }
+        }
     }
+
+    /** The tag of the notice that a delay moved the alarm */
+    const val ALERT_TAG_PREFIX = "arrival-alarm-"
 
     // The service reads the sound from the store when the alarm fires.
     @Synchronized

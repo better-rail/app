@@ -161,14 +161,12 @@ object AppModule {
             rides = { recurring.ridesForSync() },
             token = { tokens.token() },
             pushAvailable = { tokens.isAvailable },
-            migrated = {
-                val state = stores.migration.data.first()
-                state.version >= LegacyMigration.VERSION || state.completedStores.containsAll(setOf("recurringRides", LegacyMigration.IDENTITY))
-            },
+            migrated = { LegacyMigration.syncAuthoritative(stores.migration.data.first(), stores.ledger) },
             locale = { AppLanguages.current(context).code },
             appVersion = BuildConfig.VERSION_NAME,
             scope = appScope,
             deletion = markers,
+            legacyIdentityPending = { !LegacyMigration.resolved(stores.migration.data.first(), stores.ledger, LegacyMigration.IDENTITY) },
         )
     }
 }

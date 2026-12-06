@@ -7,6 +7,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.betterrail.R
+import com.betterrail.data.prefs.ResetMarkers
+import com.betterrail.data.recurring.RecurringRidesRepository
+import com.betterrail.data.recurring.reminderTag
 import com.betterrail.data.ride.ArrivalAlarms
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.ride.epochToIsrael
@@ -66,6 +69,7 @@ class PushHandler @Inject constructor(
     private val rides: RideRepository,
     private val alarms: ArrivalAlarms,
     private val routeApi: RouteApi,
+    private val recurring: RecurringRidesRepository,
 ) {
     private val deduplicator = PushDeduplicator()
 
@@ -91,7 +95,7 @@ class PushHandler @Inject constructor(
         val title = data["title"] ?: return
         LiveRideNotifier.postAlert(
             context,
-            tag = "arrival-alarm-$rideId",
+            tag = com.betterrail.alarm.ArrivalAlarmScheduler.ALERT_TAG_PREFIX + rideId,
             channelId = Channels.ALARM_UPDATES,
             title = title,
             body = (if (moved) data["body"] else data["failedBody"]).orEmpty(),
@@ -110,9 +114,11 @@ class PushHandler @Inject constructor(
         }
     }
 
-    private fun postReminder(data: Map<String, String>) {
+    private suspend fun postReminder(data: Map<String, String>) {
         val reminder = RecurringRideReminder.parse(data) ?: return
         val title = data["title"] ?: return
+        // Queued before the rider paused, removed or edited the ride (or deleted all data)
+        if (ResetMarkers.isInProgress(context) || !recurring.runsOn(reminder.recurringRideId, reminder.departureTime())) return
         val open = PendingIntent.getActivity(
             context,
             reminder.recurringRideId.hashCode(),
@@ -128,7 +134,7 @@ class PushHandler @Inject constructor(
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify("recurring-ride-${reminder.recurringRideId}", 0, notification) }
+        runCatching { NotificationManagerCompat.from(context).notify(reminderTag(reminder.recurringRideId), 0, notification) }
             .onFailure { Log.w(TAG, "Couldn't post the reminder", it) }
     }
 

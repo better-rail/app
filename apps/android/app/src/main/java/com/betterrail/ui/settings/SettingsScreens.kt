@@ -61,6 +61,7 @@ import com.betterrail.data.routes.Train
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.AppLocale
+import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.RouteCard
 import com.betterrail.ui.components.SettingRow
 import com.betterrail.ui.components.SettingsDivider
@@ -125,7 +126,11 @@ internal fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean 
                     title = { Text(title, style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = colors.accentText)
+                            Icon(
+                                if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
+                                tint = colors.accentText,
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),

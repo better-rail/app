@@ -118,8 +118,9 @@ object DateFormatting {
             when {
                 count == 1L -> forms[0]
                 count == 2L -> forms[1]
-                count in 3..10 -> forms[2].format(count)
-                else -> forms[3].format(count)
+                // Western digits, as the times beside them (the device locale may write Arabic-Indic ones)
+                count in 3..10 -> forms[2].format(java.util.Locale.US, count)
+                else -> forms[3].format(java.util.Locale.US, count)
             }
         }
         AppLanguage.Russian -> {

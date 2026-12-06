@@ -6,6 +6,7 @@ import com.betterrail.data.cache.QueryOptions
 import com.betterrail.data.cache.QueryState
 import androidx.datastore.core.DataStore
 import com.betterrail.data.prefs.AppStores
+import com.betterrail.data.prefs.PendingVoucherOrder
 import com.betterrail.data.prefs.Voucher
 import com.betterrail.data.prefs.VouchersData
 import com.betterrail.data.telemetry.Analytics
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,6 +76,14 @@ fun trackVoucherFailure(step: String, error: Throwable) {
 /** Booking closed between opening the flow and ordering: the kill switch went off, or the window passed. */
 class BookingClosedException : Exception("Voucher booking is closed for this train")
 
+/** An earlier order for this train may have gone through (no answer came back), so it isn't sent again. */
+class OrderMayHaveGoneThroughException(cause: Throwable? = null) : Exception("An earlier order for this train may have been accepted", cause)
+
+private fun PendingVoucherOrder.isFor(train: VoucherTrain) =
+    trainNumber == train.trainNumber && departureDate == train.departureDate && fromStationId == train.originStationId && toStationId == train.destinationStationId
+
+private fun PendingVoucherOrder.isKept(now: LocalDateTime) = runCatching { LocalDateTime.parse(arrivalAt).plusDays(1).isAfter(now) }.getOrDefault(false)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class VoucherRepository(
@@ -98,6 +108,16 @@ class VoucherRepository(
     private val orders = MutableStateFlow<Map<VoucherTrain, OrderState>>(emptyMap())
     // An order Israel Rail accepted that couldn't be saved yet; saved again instead of ordering twice
     private val unsaved = mutableMapOf<VoucherTrain, Voucher>()
+    // Bumped by "delete all data": an order started before it writes nothing after it
+    private val generation = java.util.concurrent.atomic.AtomicInteger()
+
+    /** "Delete all data" (the store itself is cleared by the reset): what's in memory goes, and in-flight orders write nothing. */
+    fun reset() {
+        generation.incrementAndGet()
+        synchronized(unsaved) { unsaved.clear() }
+        orders.value = emptyMap()
+        expired.value = false
+    }
 
     /** The sign-in expired: the phone step says so when the flow returns to it */
     private val expired = MutableStateFlow(false)
@@ -132,7 +152,8 @@ class VoucherRepository(
         val now = IsraelTime.now()
         runCatching {
             store.updateData { data ->
-                if (data.vouchers.all { isVoucherKept(it, now) }) data else data.copy(vouchers = data.vouchers.filter { isVoucherKept(it, now) })
+                if (data.vouchers.all { isVoucherKept(it, now) } && data.pendingOrders.all { it.isKept(now) }) data
+            else data.copy(vouchers = data.vouchers.filter { isVoucherKept(it, now) }, pendingOrders = data.pendingOrders.filter { it.isKept(now) })
             }
         }
     }
@@ -204,16 +225,31 @@ class VoucherRepository(
     fun order(train: VoucherTrain, passengers: Int, phone: String, now: () -> LocalDateTime = IsraelTime::now) {
         if (orders.value[train] == OrderState.Ordering) return
         orders.update { it + (train to OrderState.Ordering) }
+        val taken = generation.get()
         scope.launch {
             val result = runCatching {
-                synchronized(unsaved) { unsaved[train] }?.let { return@runCatching save(train, it) }
+                synchronized(unsaved) { unsaved[train] }?.let { return@runCatching save(train, it, taken) }
+                // An earlier order's outcome is unknown: Israel Rail's SMS has the answer, so nothing is sent again
+                if (store.data.first().pendingOrders.any { it.isFor(train) && it.isKept(now()) }) throw OrderMayHaveGoneThroughException()
                 if (!FeatureFlags.vouchersEnabled(FeatureFlags.state.value)) throw BookingClosedException()
                 val config = client.fetch(VoucherConfigKey, CONFIG_OPTIONS) { backend.getConfig() }
                 if (!config.isActive || !isVoucherBookable(train.departure, train.arrival, config, now())) throw BookingClosedException()
-                val code = backend.order(OrderVoucherParams(train.trainNumber, train.departureDate, train.originStationId, train.destinationStationId, passengers))
-                save(train, newVoucher(train, code, passengers, phone, System.currentTimeMillis()).also { synchronized(unsaved) { unsaved[train] = it } })
+                // On disk before the request: a process death while it's out leaves the order pending, not forgotten
+                val pending = PendingVoucherOrder(train.trainNumber, train.departureDate, train.originStationId, train.destinationStationId, train.arrivalTime, System.currentTimeMillis())
+                updateIfCurrent(taken) { it.copy(pendingOrders = it.pendingOrders.filterNot { p -> p.isFor(train) } + pending) }
+                val code = try {
+                    backend.order(OrderVoucherParams(train.trainNumber, train.departureDate, train.originStationId, train.destinationStationId, passengers))
+                } catch (e: IOException) {
+                    // Sent, with no answer back: it may have been accepted, so it stays pending
+                    throw OrderMayHaveGoneThroughException(e)
+                } catch (e: Exception) {
+                    if (e !is CancellationException) updateIfCurrent(taken) { it.copy(pendingOrders = it.pendingOrders.filterNot { p -> p.isFor(train) }) }
+                    throw e
+                }
+                save(train, newVoucher(train, code, passengers, phone, System.currentTimeMillis()).also { synchronized(unsaved) { if (generation.get() == taken) unsaved[train] = it } }, taken)
             }
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            if (generation.get() != taken) return@launch
             // Tracked here, so an order that finishes after the rider left the screen still counts
             result.onSuccess { Analytics.track("voucher_booked", mapOf("passengers" to passengers)) }
                 .onFailure { trackVoucherFailure("order", it) }
@@ -221,10 +257,15 @@ class VoucherRepository(
         }
     }
 
-    private suspend fun save(train: VoucherTrain, voucher: Voucher): String {
-        store.updateData { data ->
+    /** A write that a "delete all data" since [taken] cancels */
+    private suspend fun updateIfCurrent(taken: Int, transform: (VouchersData) -> VouchersData) {
+        store.updateData { data -> if (generation.get() == taken) transform(data) else data }
+    }
+
+    private suspend fun save(train: VoucherTrain, voucher: Voucher, taken: Int): String {
+        updateIfCurrent(taken) { data ->
             val kept = data.vouchers.filter { isVoucherKept(it, IsraelTime.now()) && it.confirmationCode != voucher.confirmationCode }
-            data.copy(vouchers = kept + voucher)
+            data.copy(vouchers = kept + voucher, pendingOrders = data.pendingOrders.filterNot { it.isFor(train) })
         }
         synchronized(unsaved) { unsaved.remove(train) }
         client.invalidate { it == VoucherCapacityKey(train.departureDate) }

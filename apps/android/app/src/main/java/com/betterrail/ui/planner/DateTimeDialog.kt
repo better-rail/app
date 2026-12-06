@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,9 +75,10 @@ fun DateTimeDialog(
     val language = currentLanguage()
     val colors = BetterRailTheme.colors
     val today = IsraelTime.now().toLocalDate()
-    var type by remember { mutableStateOf(initialType) }
-    var date by remember { mutableStateOf(initial.toLocalDate()) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    // Saveable, so a draft survives a process death (the time picker's state is saveable on its own)
+    var type by rememberSaveable { mutableStateOf(initialType) }
+    var date by rememberSaveable { mutableStateOf(initial.toLocalDate()) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val timeState = rememberTimePickerState(initial.hour, initial.minute, is24Hour = !use12HourClock())
 
     BasicAlertDialog(onDismissRequest = onDismiss) {

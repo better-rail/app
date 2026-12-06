@@ -121,7 +121,7 @@ class WidgetRestoreReceiver : android.content.BroadcastReceiver() {
         restoreScope.launch {
             try {
                 (context.applicationContext as BetterRailApplication).awaitReady()
-                if (widgetRepository(context).placedWidgets().isNotEmpty()) {
+                if (widgetRepository(context).configuredWidgets().isNotEmpty()) {
                     WidgetUpdates.ensureScheduled(context)
                     WidgetUpdates.refreshNow(context)
                 }
@@ -140,7 +140,9 @@ class WidgetRefreshWorker(context: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result {
         (applicationContext as BetterRailApplication).awaitReady()
         val widgets = widgetRepository(applicationContext)
-        if (widgets.placedWidgets().isEmpty()) {
+        if (widgets.configuredWidgets().isEmpty()) {
+            // Widgets asking for a route (after "delete all data") have nothing to fetch; saving a route schedules again
+            WidgetUpdates.redraw(applicationContext)
             WidgetUpdates.cancelAll(applicationContext)
             return Result.success()
         }

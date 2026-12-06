@@ -64,6 +64,8 @@ import com.betterrail.ui.navigation.LiveSettingsKey
 import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.navigation.RouteListDetailSceneStrategy
 import com.betterrail.ui.navigation.isTwoPaneWindow
+import com.betterrail.ui.navigation.moveRouteList
+import com.betterrail.ui.navigation.openActiveRide
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
@@ -157,7 +159,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     SystemBarIcons(backStack.lastOrNull())
     val twoPane = isTwoPaneWindow()
-    // Closes the whole voucher sheet: after ordering, the phone step is still under the ticket
+    // Closes the whole voucher sheet (every voucher step on top)
     val closeVoucherFlow: () -> Unit = {
         while (backStack.size > 1 && backStack.last().isVoucherKey()) backStack.removeAt(backStack.lastIndex)
     }
@@ -189,15 +191,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 }
                 backStack.add(key)
             }
-            is PendingNavigation.ActiveRide -> {
-                val details = target.key.details
-                val top = backStack.last()
-                // Already showing the ride, live (RN isViewingRideRoute)
-                if (top is ActiveRideKey || (top is RouteDetailsKey && top.departureTime == details.departureTime && top.trainNumbers == details.trainNumbers && top.destinationId == details.destinationId)) return@LaunchedEffect
-                // RN navigates to the ride's modal: back to it if it's open under other screens, else open it
-                val open = backStack.indexOfLast { it is ActiveRideKey }
-                if (open > 0) while (backStack.size > open + 1) backStack.removeAt(backStack.lastIndex) else backStack.add(target.key)
-            }
+            is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
         }
     }
 
@@ -250,6 +244,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                             SelectStationScreen(
                                 key = key,
                                 onClose = { popFrom(key) },
+                                onPicked = { o, d -> key.list?.let { backStack.moveRouteList(it, o, d) } },
                                 onRouteReplaced = { newRoute ->
                                     backStack.remove(key)
                                     key.replacing?.let { replaced ->
@@ -268,17 +263,13 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 stations = stations,
                                 // As system Back: the details beside the list close first
                                 onBack = { if (detailsBeside()) backStack.removeAt(backStack.lastIndex) else popFrom(key) },
-                                onSelectStation = { push(SelectStationKey(it)) },
+                                onSelectStation = { push(SelectStationKey(it, list = key)) },
                                 onOpenRoute = { route ->
                                     val details = RouteDetailsKey(key.originId, key.destinationId, route.departureTime.toString(), route.trainNumbers, route.viaStationId)
                                     // Beside the list, another route replaces the one shown instead of stacking on it
                                     if (twoPane && detailsBeside()) backStack[backStack.lastIndex] = details else push(details)
                                 },
-                                onStationsChanged = { o, d ->
-                                    // The details beside belong to the old stations
-                                    if (detailsBeside()) backStack.removeAt(backStack.lastIndex)
-                                    backStack.replace(key, key.copy(originId = o, destinationId = d))
-                                },
+                                onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
                             )
                         }
                         entry<RouteDetailsKey>(metadata = RouteListDetailSceneStrategy.detail()) { key ->
@@ -349,7 +340,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 phone = key.phone,
                                 stations = stations,
                                 onBack = { popFrom(key) },
-                                onOrdered = { code -> backStack.replace(key, VoucherTicketKey(code)) },
+                                // The ordering steps go: the ticket is all that's left, so Back (predictive too) simply closes it
+                                onOrdered = { code ->
+                                    closeVoucherFlow()
+                                    backStack.add(VoucherTicketKey(code))
+                                },
                                 onSignInExpired = { popFrom(key) },
                             )
                         }

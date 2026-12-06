@@ -3,9 +3,17 @@ package com.betterrail.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.width
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.actionRunCallback
@@ -38,7 +46,7 @@ import java.time.ZonedDateTime
 sealed class BetterRailWidget(private val family: WidgetFamily) : GlanceAppWidget() {
     // Each size gets its own layout, as the RN widget picked one per size
     override val sizeMode = SizeMode.Exact
-    override val previewSizeMode = SizeMode.Responsive(setOf(family.previewSize))
+    override val previewSizeMode = SizeMode.Responsive(family.previewSizes.toSet())
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         (context.applicationContext as BetterRailApplication).awaitReady()
@@ -57,7 +65,7 @@ sealed class BetterRailWidget(private val family: WidgetFamily) : GlanceAppWidge
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val ui = previewUi(context, family, PREVIEW_ORIGIN, PREVIEW_DESTINATION)
-        provideContent { WidgetContent(ui, tap = null, reverse = null) }
+        provideContent { PreviewFrame { WidgetContent(ui, tap = null, reverse = null) } }
     }
 
     override suspend fun onDelete(context: Context, glanceId: GlanceId) {
@@ -98,7 +106,18 @@ class WidgetPreview(private val family: WidgetFamily, private val originId: Stri
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val ui = previewUi(context, family, originId, destinationId)
-        provideContent { WidgetContent(ui, tap = null, reverse = null) }
+        provideContent { PreviewFrame { WidgetContent(ui, tap = null, reverse = null) } }
+    }
+}
+
+/**
+ * Keeps a preview at the width it was composed for: the layouts place columns by padding from both edges, so a
+ * launcher showing it wider would make them overlap. It's centred instead.
+ */
+@Composable
+private fun PreviewFrame(content: @Composable () -> Unit) {
+    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.width(LocalSize.current.width).fillMaxHeight()) { content() }
     }
 }
 

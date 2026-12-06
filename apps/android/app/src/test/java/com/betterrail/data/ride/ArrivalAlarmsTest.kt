@@ -19,7 +19,7 @@ class ArrivalAlarmsTest {
     private val original = ArrivalAlarm("ride", "same-alarm", 7, listOf(AlarmStop(1, NOW - MINUTE)))
     private val delayed = NOW + 600_000
 
-    private class Holder(initial: RideState, var prefsRideId: String? = initial.id) : RideStateHolder {
+    private class Holder(initial: RideState, var prefsRideId: String? = initial.id, var reconcilable: Boolean = true) : RideStateHolder {
         private val lock = Mutex()
         override var value = initial
         override fun update(transform: (RideState) -> RideState) {
@@ -28,6 +28,7 @@ class ArrivalAlarmsTest {
         override suspend fun persist() = Unit
         override suspend fun <T> locked(block: suspend () -> T): T = lock.withLock { block() }
         override fun persistedRideId() = prefsRideId
+        override suspend fun canReconcile() = reconcilable
     }
 
     private class FakeDevice(var alarm: ArrivalAlarmState?) : AlarmDevice {
@@ -161,6 +162,19 @@ class ArrivalAlarmsTest {
     fun aDeviceAlarmTheRideDoesNotKnowIsCancelledOnRefresh() = runTest {
         val holder = Holder(RideState(id = "ride", arrivalAlarm = null))
         val device = FakeDevice(deviceAlarm())
+        alarms(holder, device, "default", this).refresh()
+        assertNull(device.alarm)
+    }
+
+    // The ride store failed to read (or the RN ride isn't imported yet): its defaults know no alarm, yet the device's is real
+    @Test
+    fun anUnloadedRideStateLeavesTheDevicesAlarmAlone() = runTest {
+        val holder = Holder(RideState(id = "ride"), reconcilable = false)
+        val device = FakeDevice(deviceAlarm())
+        alarms(holder, device, "default", this).refresh()
+        assertEquals(deviceAlarm(), device.alarm)
+        // Once the state loads and still doesn't know it, it's an orphan
+        holder.reconcilable = true
         alarms(holder, device, "default", this).refresh()
         assertNull(device.alarm)
     }

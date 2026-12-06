@@ -67,6 +67,7 @@ class BetterRailApplication : Application() {
     @Inject lateinit var vouchers: Lazy<VoucherRepository>
     @Inject lateinit var widgets: Lazy<WidgetRepository>
     @Inject lateinit var userData: Lazy<UserDataRepository>
+    @Inject lateinit var pushHandler: Lazy<com.betterrail.data.push.PushHandler>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -125,6 +126,9 @@ class BetterRailApplication : Application() {
         PerfTrace.section("BR:App.channels") { Channels.ensureAppChannels(this) }
         // Before any activity: AppCompat's own version of this would wipe an upgraded rider's language
         PerfTrace.section("BR:App.locale") { runCatching { AppLocale.claimFrameworkSync(this) } }
+        // Below Android 13: the app's language record goes back to AppCompat, so a language imported in the background
+        // (an upgrade woke the app without a screen) is the first activity's
+        runCatching { AppLocale.restoreOnMainThread(this) }
         scope.launch { screenLaunch.complete(startedForScreen()) }
         ready = scope.async {
             PerfTrace.async("BR:ready") {
@@ -188,12 +192,28 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             ready.await()
-            pushTokens.get().refreshed.collect { deviceSync.get().sync() }
+            // The arrival alarm's server copy carries the token too
+            pushTokens.get().refreshed.collect {
+                deviceSync.get().sync()
+                alarms.get().syncWithServer()
+            }
+        }
+        scope.launch {
+            ready.await()
+            // The language the startup saw: a change from here on redraws what speaks it
+            if (shownDisplay == null) shownDisplay = display()
+            // Pushes a slow startup kept the service from handling in its window
+            val inbox = com.betterrail.data.push.PushInbox(this@BetterRailApplication)
+            for ((key, data, sentAt) in inbox.pending()) {
+                runCatching { pushHandler.get().handle(data, sentAt) }.onFailure { Log.w("BetterRail", "Couldn't replay a push", it) }
+                inbox.remove(key)
+            }
         }
         scope.launch {
             awaitFirstFrame()
-            // Widgets placed before an upgrade (or a force stop) get their schedule and refresh cadence back
-            if (widgets.get().placedWidgets().isNotEmpty()) {
+            // Widgets placed before an upgrade (or a force stop) get their schedule and refresh cadence back; ones that
+            // ask for a route (after "delete all data") have nothing to fetch
+            if (widgets.get().configuredWidgets().isNotEmpty()) {
                 WidgetUpdates.ensureScheduled(this@BetterRailApplication)
                 WidgetUpdates.refreshNow(this@BetterRailApplication)
             }
@@ -210,6 +230,26 @@ class BetterRailApplication : Application() {
     }
 
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
+
+    private fun display() = AppLanguages.current(this) to AppLanguages.use12HourClock(this)
+
+    /**
+     * After a language or clock-format change (in the app, or in Android 13+'s per-app language settings): widgets,
+     * their previews, the notification channels and the live ride redraw in it. The shortcuts follow on resume.
+     */
+    suspend fun onDisplayMaybeChanged() {
+        if (!ready.isCompleted) return
+        val display = display()
+        val changed = shownDisplay != null && shownDisplay != display
+        shownDisplay = display
+        if (!changed) return
+        WidgetUpdates.redraw(this)
+        publishWidgetPreviews()
+        Channels.ensureAppChannels(this)
+        ArrivalAlarmService.createChannel(this)
+        rides.get().controller.rerender()
+        runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
+    }
 
     /**
      * Whether this process is starting to show an activity: it is foreground from the start then, while a push, widget
@@ -232,8 +272,8 @@ class BetterRailApplication : Application() {
     private suspend fun publishWidgetPreviews() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val prefs = getSharedPreferences("widget_previews", MODE_PRIVATE)
-        // Per version and language: the previews speak the app language
-        val published = "${BuildConfig.VERSION_CODE}:${AppLanguages.current(this).code}"
+        // Per version and language: the previews speak the app language. The trailing number marks the preview layout.
+        val published = "${BuildConfig.VERSION_CODE}:${AppLanguages.current(this).code}:2"
         if (prefs.getString("published", null) == published) return
         val manager = GlanceAppWidgetManager(this)
         val done = WidgetFamily.entries.all { family ->
@@ -253,18 +293,16 @@ class BetterRailApplication : Application() {
         scope.launch {
             // On a cold start this repeats what the startup just did, so it waits until the first frame is up
             awaitFirstFrame()
-            // The widgets and shortcuts speak the app language and its clock format
-            val display = AppLanguages.current(this@BetterRailApplication) to AppLanguages.use12HourClock(this@BetterRailApplication)
-            if (shownDisplay != null && shownDisplay != display) {
-                WidgetUpdates.redraw(this@BetterRailApplication)
-                publishWidgetPreviews()
-            }
-            shownDisplay = display
+            // The widgets, shortcuts and notifications speak the app language and its clock format
+            onDisplayMaybeChanged()
             // Also retries a publication the background rate limit refused; an unchanged set isn't sent again
             runCatching { HomeShortcuts.publish(this@BetterRailApplication, AppStores.get(this@BetterRailApplication).favorites.data.first().routes, stations.get()) }
+            // Awaited: the alarm's refresh below must see the ride the notification's receivers left
             rides.get().reloadFromPrefs()
             rides.get().refreshPermissions()
             alarms.get().refresh()
+            // A rotated token the ride's server record didn't get yet
+            runCatching { rides.get().reconcileToken() }
             vouchers.get().prune()
             deviceSync.get().sync(resetRetries = true)
         }

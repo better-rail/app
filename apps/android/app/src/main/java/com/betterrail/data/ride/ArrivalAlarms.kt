@@ -13,6 +13,7 @@ import com.betterrail.alarm.ArrivalAlarmSound
 import com.betterrail.alarm.ArrivalAlarmState
 import com.betterrail.alarm.ArrivalAlarmStop
 import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -47,6 +48,9 @@ interface AlarmDevice {
 interface AlarmTexts {
     fun stopText(): String
     fun stopTitle(route: RouteItem, train: Int): String
+    /** The same texts in every app language, by code, so the alarm rings in the language of the moment */
+    fun stopTexts(): Map<String, String> = emptyMap()
+    fun stopTitles(route: RouteItem, train: Int): Map<String, String> = emptyMap()
 }
 
 /** A move decided before the one the alarm already took is stale: messages and sync answers can arrive out of order. */
@@ -74,8 +78,9 @@ class ArrivalAlarms(
         rideId = alarm.rideId,
         alarmId = alarm.alarmId,
         stopText = texts.stopText(),
-        stops = alarm.stops.map { ArrivalAlarmStop(it.train, texts.stopTitle(route, it.train), it.fireDate, isScheduled = true) },
+        stops = alarm.stops.map { ArrivalAlarmStop(it.train, texts.stopTitle(route, it.train), it.fireDate, isScheduled = true, titles = texts.stopTitles(route, it.train)) },
         sound = ArrivalAlarmSound.fromId(alarm.sound),
+        stopTexts = texts.stopTexts(),
     )
 
     /** Rings `leadMinutes` before each of the `chosen` stops, or the ones the rider chose before. */
@@ -284,6 +289,9 @@ class ArrivalAlarms(
     }
 
     private suspend fun refreshLocked(): String? {
+        // A ride state that failed to load (or whose RN copy isn't imported yet) can't tell an orphan from its own
+        // alarm, so nothing is cancelled or cleared until it can
+        if (!rides.canReconcile()) return null
         val state = rides.value
         val native = device.current()
         // A device alarm the ride doesn't know of (its state write was lost, or the ride ended without the app) can't
@@ -371,14 +379,24 @@ class AndroidAlarmDevice(private val context: Context) : AlarmDevice {
 }
 
 class AndroidAlarmTexts(private val context: Context, private val stations: StationsRepository) : AlarmTexts {
-    private val localized get() = AppLanguages.localized(context)
-    private val language get() = AppLanguages.current(context)
+    private fun resources(language: AppLanguage): Context {
+        val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(language.code)) }
+        return context.createConfigurationContext(config)
+    }
 
-    override fun stopText(): String = localized.getString(R.string.ride_alarmStop)
+    override fun stopText(): String = stopTextIn(AppLanguages.current(context))
 
-    override fun stopTitle(route: RouteItem, train: Int): String {
+    override fun stopTitle(route: RouteItem, train: Int): String = stopTitleIn(route, train, AppLanguages.current(context))
+
+    override fun stopTexts() = AppLanguage.entries.associate { it.code to stopTextIn(it) }
+
+    override fun stopTitles(route: RouteItem, train: Int) = AppLanguage.entries.associate { it.code to stopTitleIn(route, train, it) }
+
+    private fun stopTextIn(language: AppLanguage) = resources(language).getString(R.string.ride_alarmStop)
+
+    private fun stopTitleIn(route: RouteItem, train: Int, language: AppLanguage): String {
         val station = stations[route.trains[train].destinationStationId.toString()]?.name(language).orEmpty()
         val isTransfer = train < route.trains.size - 1
-        return localized.getString(if (isTransfer) R.string.ride_alarmTitleTransfer else R.string.ride_alarmTitle, station)
+        return resources(language).getString(if (isTransfer) R.string.ride_alarmTitleTransfer else R.string.ride_alarmTitle, station)
     }
 }

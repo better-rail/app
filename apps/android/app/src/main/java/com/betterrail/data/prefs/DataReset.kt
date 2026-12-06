@@ -12,6 +12,8 @@ import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.routes.RouteRepository
 import com.betterrail.data.telemetry.Telemetry
 import com.betterrail.data.vouchers.VoucherBackend
+import com.betterrail.data.vouchers.VoucherRepository
+import com.betterrail.liveride.LiveRideNotifier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +34,14 @@ import javax.inject.Singleton
  * ran, and the server's device deletion until it went through. The identity to delete stays in its encrypted store.
  */
 class ResetMarkers(context: Context) : PendingDeletion {
-    private val prefs = context.getSharedPreferences("data_reset", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     var inProgress: Boolean
         get() = prefs.getBoolean(KEY_IN_PROGRESS, false)
-        set(value) = check(prefs.edit().putBoolean(KEY_IN_PROGRESS, value).commit())
+        set(value) {
+            if (value) generation.incrementAndGet()
+            check(prefs.edit().putBoolean(KEY_IN_PROGRESS, value).commit())
+        }
 
     override fun isPending() = prefs.getBoolean(KEY_DEVICE, false)
 
@@ -46,9 +51,24 @@ class ResetMarkers(context: Context) : PendingDeletion {
         prefs.edit().putBoolean(KEY_DEVICE, false).apply()
     }
 
-    private companion object {
-        const val KEY_IN_PROGRESS = "inProgress"
-        const val KEY_DEVICE = "deviceDeletionPending"
+    companion object {
+        private const val PREFS = "data_reset"
+        private const val KEY_IN_PROGRESS = "inProgress"
+        private const val KEY_DEVICE = "deviceDeletionPending"
+
+        /** Bumped when a reset starts: work begun before it (a link, a pin callback, an order) checks it before writing */
+        private val generation = java.util.concurrent.atomic.AtomicInteger()
+
+        fun generation(): Int = generation.get()
+
+        /**
+         * For entry points without the app's startup (receivers, a link, a callback): a reset is running, or was
+         * interrupted and not finished yet, so nothing may write the rider's data or ring for it.
+         */
+        fun isInProgress(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_IN_PROGRESS, false)
+
+        /** Whether work that started at [taken] may still write: no reset began since, and none is running. */
+        fun mayWrite(context: Context, taken: Int): Boolean = generation.get() == taken && !isInProgress(context)
     }
 }
 
@@ -64,6 +84,7 @@ class DataReset @Inject constructor(
     private val rides: RideRepository,
     private val routes: RouteRepository,
     private val vouchers: VoucherBackend,
+    private val voucherRepository: VoucherRepository,
     private val deviceSync: DeviceSync,
     private val widgets: WidgetRepository,
     val markers: ResetMarkers,
@@ -84,25 +105,27 @@ class DataReset @Inject constructor(
 
     private suspend fun run() {
         markers.inProgress = true
-        // The server still holds this device; its deletion is owed until it goes through, under the current identity
-        if (runCatching { stores.deviceIdentity.data.first() }.getOrNull() != null) markers.markDevicePending()
+        // The server's copy goes, whatever identity turns out to hold it: one being created by a sync in flight, the
+        // RN one still waiting for its import, or one the keystore can't read right now (DeviceSync resolves which)
+        markers.markDevicePending()
+        // Orders in flight write nothing from here on
+        voucherRepository.reset()
 
-        // No ride, alarm, auto-start or reminder outlives the data
-        rides.value.id?.let { rides.stopRide(it) } ?: rides.cancelStart()
-        // An alarm the device still holds without a ride (a start abandoned midway) goes too
-        ArrivalAlarmScheduler.cancel(context)
+        // No ride, alarm, auto-start or reminder outlives the data: a start in flight is abandoned or stopped once done
         WorkManager.getInstance(context).cancelAllWorkByTag(AutoStartWorker.WORK_TAG)
+        rides.resetAll()
+        // An alarm the device still holds without a ride (a start abandoned midway) goes too, with its notices
+        ArrivalAlarmScheduler.cancel(context)
+        context.getSharedPreferences("arrival_alarm_moves", Context.MODE_PRIVATE).edit().clear().commit()
+        LiveRideNotifier.cancel(context)
         cancelReminders()
 
+        // The analytics identity first: a properties write in flight must not bring the old ones back after the clear
+        Telemetry.resetIdentity(context)
         stores.routePlan.updateData { RoutePlan() }
         stores.recentSearches.updateData { RecentSearches() }
         stores.favorites.updateData { Favorites() }
         stores.settings.updateData { AppSettings() }
-        // The ride's in-memory state is what persists, so it's reset there
-        rides.update {
-            it.copy(rideCount = 0, arrivalAlarmFullScreenPrompted = false, arrivalAlarm = null, arrivalAlarmStops = null, arrivalAlarmRangStops = emptyList())
-        }
-        rides.persist()
         stores.user.updateData { UserData(disableTelemetry = it.disableTelemetry) }
         stores.vouchers.updateData { VouchersData() }
         stores.recurringRides.updateData { RecurringRidesData() }
@@ -119,7 +142,6 @@ class DataReset @Inject constructor(
 
         routes.forget()
         vouchers.signOut()
-        Telemetry.resetIdentity()
         eraseLegacyData()
 
         markers.inProgress = false
@@ -136,16 +158,25 @@ class DataReset @Inject constructor(
 
     /**
      * The RN app's copies, which the import only ever read: its AsyncStorage database, the device identity in
-     * SecureStore and the RN-only preference keys. The import is marked done, so nothing comes back.
+     * SecureStore (once imported) and the RN-only preference keys. The import is marked done, so nothing comes back.
      */
     private suspend fun eraseLegacyData() {
         val database = context.getDatabasePath("RKStorage")
         for (suffix in listOf("", "-journal", "-wal", "-shm")) File(database.path + suffix).delete()
-        context.getSharedPreferences("SecureStore", Context.MODE_PRIVATE).edit().remove("key_v1-device_identity").commit()
+        // The RN identity is the only credential that can delete the RN app's server registration: while its import is
+        // pending (keystore unavailable), it stays for the import to pick up and the owed deletion to use
+        val identityImported = runCatching { stores.migration.data.first() }.getOrNull()
+            ?.let { it.version >= LegacyMigration.VERSION || LegacyMigration.IDENTITY in it.completedStores } ?: false
+        if (identityImported) context.getSharedPreferences("SecureStore", Context.MODE_PRIVATE).edit().remove("key_v1-device_identity").commit()
         context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE).edit()
             .remove("apiBaseUrl").remove("nativelyStoppedRideId").remove("userLocale").commit()
         stores.migration.updateData {
-            it.copy(version = LegacyMigration.VERSION, completedStores = LegacyMigration.STORES, migratedAt = it.migratedAt.takeIf { at -> at > 0 } ?: System.currentTimeMillis())
+            val done = if (identityImported) LegacyMigration.STORES else LegacyMigration.STORES - LegacyMigration.IDENTITY
+            it.copy(
+                version = if (identityImported) LegacyMigration.VERSION else it.version,
+                completedStores = done,
+                migratedAt = it.migratedAt.takeIf { at -> at > 0 } ?: System.currentTimeMillis(),
+            )
         }
     }
 

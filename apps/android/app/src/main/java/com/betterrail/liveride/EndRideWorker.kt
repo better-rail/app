@@ -68,18 +68,31 @@ class EndRideWorker(context: Context, params: WorkerParameters) : Worker(context
 
         /**
          * Ends the ride on the server, retrying until there's a network. The intent is written down before the work is
-         * enqueued and cleared once WorkManager has persisted it, so a process killed in between enqueues it on the next start.
+         * enqueued and cleared only once WorkManager confirmed it has it, so a failed enqueue or a process killed in
+         * between enqueues it on the next start.
          */
         fun enqueue(context: Context, baseUrl: String, rideId: String): Operation {
+            journal(context, baseUrl, rideId)
+            return enqueueJournaled(context, baseUrl, rideId)
+        }
+
+        /** Writes the end down, for a caller that must have it on disk before it clears the ride */
+        fun journal(context: Context, baseUrl: String, rideId: String) {
+            context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE).edit().putString(rideId, baseUrl).commit()
+        }
+
+        fun enqueueJournaled(context: Context, baseUrl: String, rideId: String): Operation {
             val pending = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
-            pending.edit().putString(rideId, baseUrl).commit()
             val request = OneTimeWorkRequestBuilder<EndRideWorker>()
                 .setInputData(workDataOf(KEY_RIDE_ID to rideId, KEY_BASE_URL to baseUrl))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             val operation = WorkManager.getInstance(context).enqueueUniqueWork("end-ride-$rideId", ExistingWorkPolicy.KEEP, request)
-            operation.result.addListener({ pending.edit().remove(rideId).commit() }, Runnable::run)
+            operation.result.addListener({
+                // A failed enqueue keeps the journal entry for the next start
+                if (runCatching { operation.result.get() }.isSuccess) pending.edit().remove(rideId).commit()
+            }, Runnable::run)
             return operation
         }
 

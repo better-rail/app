@@ -7,7 +7,6 @@
     <string name="widget_configure_description">اختر مسارك لعرض جدول مواعيد القطارات على شاشتك الرئيسية</string>
     <string name="widget_from_label">من محطة</string>
     <string name="widget_to_label">إلى محطة</string>
-    <string name="widget_label_hint">اسم مخصص (اختياري)</string>
     <string name="widget_cancel">إلغاء</string>
     <string name="widget_add">إضافة أداة</string>
     <string name="widget_edit">تعديل الأداة</string>
@@ -15,8 +14,6 @@
     <string name="widget_4x2_description">جدول القطارات</string>
     <string name="widget_4x3_description">جدول القطارات الكامل</string>
     <string name="widget_select_station">اختيار المحطة</string>
-    <string name="widget_search_origin_hint">البحث عن محطة البداية...</string>
-    <string name="widget_search_destination_hint">البحث عن محطة الوصول...</string>
     <string name="widget_advanced_label">متقدم</string>
     <string name="widget_allow_route_reversal">الضغط على اسم المحطة لتبديل الاتجاه</string>
     <string name="widget_max_changes_label">تبديل القطارات</string>
@@ -33,15 +30,11 @@
     <string name="widget_next_train">القطار القادم</string>
     <string name="widget_tomorrow">غدًا</string>
     <string name="widget_platform_number">رصيف %s</string>
-    <string name="widget_platform_default">رصيف --</string>
     <string name="widget_train_number">قطار رقم %s</string>
-    <string name="widget_train_default">قطار ---</string>
     <string name="widget_no_trains">لا توجد قطارات</string>
     <string name="widget_check_schedule">تحقق من جدول المواعيد</string>
     <string name="widget_tap_to_retry">اضغط للمحاولة مرة أخرى</string>
     <string name="widget_connection_error">خطأ في الاتصال</string>
-    <string name="widget_error">خطأ</string>
-    <string name="widget_time_placeholder">--:--</string>
     <string name="widget_upcoming">القطارات القادمة</string>
     <plurals name="widget_upcoming_in_days">
         <item quantity="zero">اليوم</item>
@@ -51,7 +44,6 @@
         <item quantity="many">خلال %d يومًا</item>
         <item quantity="other">خلال %d يوم</item>
     </plurals>
-    <string name="widget_arrival">وصول</string>
     <string name="widget_arrival_caps">وصول</string>
     <string name="widget_platform_caps">رصيف</string>
     <string name="widget_train_no_caps">قطار</string>

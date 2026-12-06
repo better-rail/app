@@ -19,7 +19,27 @@ data class SelectStationKey(
     val acrossPlatformIds: List<String> = emptyList(),
     /** The route details entry a picked change station replaces */
     val replacing: RouteDetailsKey? = null,
+    /** The route list whose header opened the picker; the pick moves that list, not whichever one the planner shows */
+    val list: RouteListKey? = null,
 ) : NavKey
+
+/** The stations a pick for [list] leaves it with. */
+fun RouteListKey.withPick(selection: SelectionType, stationId: String): Pair<String, String> = when (selection) {
+    SelectionType.Origin -> stationId to destinationId
+    else -> originId to stationId
+}
+
+/**
+ * Moves [list] to new stations in place (details opened beside it belong to the old ones and close). Only that entry
+ * changes: another list (a link's, above it) keeps its own stations.
+ */
+fun MutableList<NavKey>.moveRouteList(list: RouteListKey, originId: String, destinationId: String) {
+    if (originId == destinationId || (originId == list.originId && destinationId == list.destinationId)) return
+    val index = lastIndexOf(list)
+    if (index < 0) return
+    if (index == lastIndex - 1 && last() is RouteDetailsKey) removeAt(lastIndex)
+    set(index, list.copy(originId = originId, destinationId = destinationId))
+}
 
 /** `time` is an ISO Israel wall-clock date-time. */
 @Serializable
@@ -93,4 +113,24 @@ sealed interface PendingNavigation {
 
     /** The ride in progress, unless it's already on screen */
     data class ActiveRide(val key: ActiveRideKey) : PendingNavigation
+}
+
+/**
+ * The live ride's notification or link (RN: navigate to the ride's modal). Nothing changes when the ride already shows,
+ * live or as its route details; an open ride screen under other screens comes back, showing this ride (an earlier
+ * ride's screen is replaced); otherwise the ride opens on top.
+ */
+fun MutableList<NavKey>.openActiveRide(target: ActiveRideKey) {
+    val details = target.details
+    fun showsRide(key: NavKey) = key is RouteDetailsKey && key.departureTime == details.departureTime &&
+        key.trainNumbers == details.trainNumbers && key.destinationId == details.destinationId
+    val top = last()
+    if ((top is ActiveRideKey && showsRide(top.details)) || showsRide(top)) return
+    val open = indexOfLast { it is ActiveRideKey }
+    if (open <= 0) {
+        add(target)
+        return
+    }
+    while (size > open + 1) removeAt(lastIndex)
+    set(open, target)
 }

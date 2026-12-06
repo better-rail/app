@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -184,8 +186,9 @@ private fun RecurringRideContent(
     // A one-time ride runs on a date the rider picks: from today, while today's train is still far enough ahead
     val firstOnceDate = if (leadsAhead(departureOn(departureTime, today), now).isNotEmpty()) today else today.plusDays(1)
     val lastOnceDate = today.plusDays(MAX_ONCE_DAYS_AHEAD)
-    var once by remember { mutableStateOf(!initial?.date.isNullOrEmpty()) }
-    var onceDate by remember {
+    // The draft is saveable: after a process death (or the permission prompt's) it's still what the rider picked
+    var once by rememberSaveable { mutableStateOf(!initial?.date.isNullOrEmpty()) }
+    var onceDate by rememberSaveable {
         val opened = LocalDate.parse(openedDate)
         mutableStateOf(if (!initial?.date.isNullOrEmpty() || !opened.isBefore(firstOnceDate)) opened else firstOnceDate)
     }
@@ -195,27 +198,27 @@ private fun RecurringRideContent(
     // The ride a save replaces follows what's picked, so a trip never gets two rides of a kind on one date
     val editing = saved ?: rideToSaveOver(rides, trip, if (once) onceDate.toString() else null)
 
-    var days by remember {
+    var days by rememberSaveable(stateSaver = IntListSaver) {
         val weekday = departureAt.toLocalDate().weekdayIndex()
         // A weekend ride is likely a one-day habit; a weekday one, the workweek
         mutableStateOf(initial?.days?.takeIf { it.isNotEmpty() } ?: if (weekday in WORKWEEK) WORKWEEK else listOf(weekday))
     }
-    var leadMinutes by remember { mutableStateOf(initial?.leadMinutes ?: DEFAULT_LEAD_MINUTES) }
+    var leadMinutes by rememberSaveable { mutableStateOf(initial?.leadMinutes ?: DEFAULT_LEAD_MINUTES) }
     val leadOptions = if (once) leadsAhead(onceDepartureAt, now) else LEAD_MINUTES
     val lead = pickLead(leadOptions, leadMinutes)
 
     // Weekdays without a train at this time can't be picked
     val availability by remember(originId, destinationId, viaStationId, departureTime) { viewModel.dayAvailability(originId, destinationId, departureTime, viaStationId) }
         .collectAsStateWithLifecycle(emptyList())
-    var touchedDays by remember { mutableStateOf(false) }
+    var touchedDays by rememberSaveable { mutableStateOf(false) }
     // A new ride starts without them, unless the rider already changed the days
     LaunchedEffect(availability) {
         if (initial?.days?.isNotEmpty() == true || touchedDays || availability.isEmpty()) return@LaunchedEffect
         days = days.filter { availability.getOrNull(it) != false }
     }
 
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showRemove by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showRemove by rememberSaveable { mutableStateOf(false) }
     var leadMenu by remember { mutableStateOf(false) }
 
     val origin = stations[originId.toString()]
@@ -482,3 +485,5 @@ private fun RideDatePicker(value: LocalDate, min: LocalDate, max: LocalDate, onP
         DatePicker(state)
     }
 }
+
+private val IntListSaver = Saver<List<Int>, IntArray>(save = { it.toIntArray() }, restore = { it.toList() })

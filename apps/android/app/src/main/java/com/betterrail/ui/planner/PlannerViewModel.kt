@@ -1,5 +1,6 @@
 package com.betterrail.ui.planner
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.prefs.UserDataRepository
@@ -37,9 +38,13 @@ class PlannerViewModel @Inject constructor(
     private val userData: UserDataRepository,
     private val stations: StationsRepository,
     private val routes: RouteRepository,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val date = MutableStateFlow<LocalDateTime?>(null)
+    // The picked time and mode survive a process death, as the rider left them (a time since passed means "now")
+    private val date = MutableStateFlow(
+        savedState.get<String>(KEY_DATE)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }?.takeIf { it.isAfter(IsraelTime.now()) },
+    )
     // "Now" as the prefetch keyed it; Find reuses it while it's recent, so the list finds the prefetched search
     private val nowAnchor = MutableStateFlow(IsraelTime.now())
     private var prefetch: Job? = null
@@ -47,8 +52,9 @@ class PlannerViewModel @Inject constructor(
     // list) or the activity only paused (a dialog, a link arriving): coming back to an unchanged planner doesn't search
     // again. Leaving the app clears it.
     private var prefetched: Triple<String, String, LocalDateTime>? = null
-    private val dateType = MutableStateFlow(DateType.Departure)
-    private var backgroundedAt: Long? = null
+    private val dateType = MutableStateFlow(DateType.entries.find { it.value == savedState.get<String>(KEY_DATE_TYPE) } ?: DateType.Departure)
+    // Saved too: a process death in the background still counts toward the hour that resets a picked time
+    private var backgroundedAt: Long? = savedState.get<Long>(KEY_BACKGROUNDED_AT)
 
     val state: StateFlow<PlannerState> = combine(userData.routePlan, date, dateType) { plan, date, type ->
         PlannerState(stations[plan.origin?.id], stations[plan.destination?.id], date, type, loaded = true)
@@ -61,6 +67,8 @@ class PlannerViewModel @Inject constructor(
     )
 
     init {
+        viewModelScope.launch { date.collect { savedState[KEY_DATE] = it?.toString() } }
+        viewModelScope.launch { dateType.collect { savedState[KEY_DATE_TYPE] = it.value } }
         viewModelScope.launch {
             userData.planTime.collect { linked ->
                 val (time, type) = linked ?: return@collect
@@ -88,13 +96,12 @@ class PlannerViewModel @Inject constructor(
      */
     fun requestTime(): LocalDateTime {
         date.value?.let { return it }
-        val now = IsraelTime.now()
-        if (Duration.between(nowAnchor.value, now) >= MAX_ANCHOR_AGE) nowAnchor.value = now
+        nowAnchor.value = refreshedAnchor(nowAnchor.value, IsraelTime.now(), MAX_ANCHOR_AGE)
         return nowAnchor.value
     }
 
     private fun refreshNow(now: LocalDateTime) {
-        if (Duration.between(nowAnchor.value, now) >= NOW_TOLERANCE) nowAnchor.value = now
+        nowAnchor.value = refreshedAnchor(nowAnchor.value, now, NOW_TOLERANCE)
     }
 
     /**
@@ -128,10 +135,18 @@ class PlannerViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        val NOW_TOLERANCE: Duration = Duration.ofMinutes(2)
+    internal companion object {
+        private const val KEY_DATE = "date"
+        private const val KEY_DATE_TYPE = "dateType"
+        private const val KEY_BACKGROUNDED_AT = "backgroundedAt"
+
+        /** "Now" moves on once it's [maxAge] old, or at once when the clock went back past it. */
+        fun refreshedAnchor(anchor: LocalDateTime, now: LocalDateTime, maxAge: Duration): LocalDateTime =
+            if (now.isBefore(anchor) || Duration.between(anchor, now) >= maxAge) now else anchor
+
+        private val NOW_TOLERANCE: Duration = Duration.ofMinutes(2)
         // Beyond what the 30 s timer allows while the planner is open
-        val MAX_ANCHOR_AGE: Duration = Duration.ofMinutes(5)
+        private val MAX_ANCHOR_AGE: Duration = Duration.ofMinutes(5)
     }
 
     fun stopPrefetch() {
@@ -141,6 +156,7 @@ class PlannerViewModel @Inject constructor(
 
     fun onBackground() {
         backgroundedAt = System.currentTimeMillis()
+        savedState[KEY_BACKGROUNDED_AT] = backgroundedAt
     }
 
     /** The app left the foreground: back on the planner, it searches again (RN refetches on app focus). */
@@ -153,5 +169,6 @@ class PlannerViewModel @Inject constructor(
         val since = backgroundedAt ?: return
         if (Duration.ofMillis(System.currentTimeMillis() - since).toHours() >= 1) date.value = null
         backgroundedAt = null
+        savedState.remove<Long>(KEY_BACKGROUNDED_AT)
     }
 }

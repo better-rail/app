@@ -1,6 +1,7 @@
 package com.betterrail.data.migration
 
 import com.betterrail.data.prefs.DeviceIdentity
+import com.betterrail.data.prefs.MemoryLedger
 import com.betterrail.data.prefs.MigrationState
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -89,5 +90,50 @@ class LegacyMigratorTest {
         assertTrue(com.betterrail.data.prefs.isCorruptCiphertext(javax.crypto.AEADBadTagException()))
         assertFalse(com.betterrail.data.prefs.isCorruptCiphertext(java.security.KeyStoreException("busy")))
         assertFalse(com.betterrail.data.prefs.isCorruptCiphertext(java.security.ProviderException("busy")))
+    }
+
+    // A present but malformed root must not be recorded as "nothing to import": an empty ride list would then delete
+    // the device on the server
+    @Test
+    fun anUnreadableRootLeavesItsStoresPendingAndTheDeviceUnsynced() = runTest {
+        val identity = """{"deviceId": "0b9bcfa9-0048-47dc-88f2-39a5cd2d7c5e", "secret": "${"a".repeat(64)}"}"""
+        val sources = FakeSources(SourceRead.Read(mapOf("root" to "{truncated", "appLanguage" to "\"he\"")), identity = SourceRead.Read(identity))
+        val target = FakeTarget()
+        migrator(sources, target).run()
+        assertEquals(0, target.state.version)
+        assertTrue(target.state.completedStores.containsAll(setOf("appFlags", "language", LegacyMigration.IDENTITY)))
+        assertTrue(target.state.completedStores.none { it in LegacyParser.ROOT_STORES.values })
+        assertTrue(target.written.keys.none { it in LegacyParser.ROOT_STORES.values })
+        assertFalse(LegacyMigration.syncAuthoritative(target.state, NoEdits))
+        // Consent can't be read from a pending user store either
+        assertFalse(LegacyMigration.resolved(target.state, NoEdits, "user"))
+
+        sources.asyncStorage = SourceRead.Read(mapOf("root" to root))
+        migrator(sources, target).run()
+        assertEquals(LegacyMigration.VERSION, target.state.version)
+        assertTrue(LegacyMigration.syncAuthoritative(target.state, NoEdits))
+    }
+
+    @Test
+    fun aRidersNativeChoiceResolvesAPendingStoreButADamagedFileBlocksSync() {
+        val pending = MigrationState(completedStores = setOf(LegacyMigration.IDENTITY))
+        val ledger = MemoryLedger()
+        assertFalse(LegacyMigration.syncAuthoritative(pending, ledger))
+        ledger.markEdited("recurringRides")
+        assertTrue(LegacyMigration.syncAuthoritative(pending, ledger))
+        // The rides' file was set aside unreadable: its empty default isn't the rider's
+        val migrated = MigrationState(version = LegacyMigration.VERSION)
+        ledger.markDamaged("recurringRides")
+        assertFalse(LegacyMigration.syncAuthoritative(migrated, ledger))
+        // until the rider changes the rides natively
+        ledger.markEdited("recurringRides")
+        assertTrue(LegacyMigration.syncAuthoritative(migrated, ledger))
+    }
+
+    private object NoEdits : com.betterrail.data.prefs.StoreLedger {
+        override fun isEdited(store: String) = false
+        override fun markEdited(store: String) = Unit
+        override fun isDamaged(store: String) = false
+        override fun markDamaged(store: String) = Unit
     }
 }

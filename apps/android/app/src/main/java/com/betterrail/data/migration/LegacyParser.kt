@@ -30,7 +30,7 @@ import kotlinx.serialization.json.longOrNull
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** Every store parsed from the RN app; a store is null when it was absent or unreadable. */
+/** Every store parsed from the RN app; a store is null when it was absent or unreadable (then it's in [unreadable]). */
 data class LegacySnapshot(
     val routePlan: RoutePlan? = null,
     val recentSearches: RecentSearches? = null,
@@ -41,13 +41,18 @@ data class LegacySnapshot(
     val vouchers: VouchersData? = null,
     val recurringRides: RecurringRidesData? = null,
     val flags: AppFlags = AppFlags(),
-    /** Store names that were present but failed to parse */
-    val failures: List<String> = emptyList(),
+    /**
+     * Stores (by their import name) that were present but couldn't be read: they stay pending, so the importer never
+     * takes them for empty. A present `root` that isn't a JSON object makes every store in it unreadable.
+     */
+    val unreadable: Set<String> = emptySet(),
 )
 
 /**
  * Parses the RN app's AsyncStorage `root` blob and loose keys, mirroring each store's `hydrate*` rules.
- * Lenient: unknown keys are ignored, fields fall back to defaults, and one broken store never blocks the others.
+ * Lenient within a store (unknown keys are ignored, fields fall back to defaults) and one broken store never blocks the
+ * others; but a store that can't be read as a whole, or a list entry that can't be decoded where dropping it would lose
+ * the rider's data (recurring rides, vouchers), makes that store unreadable rather than shorter.
  */
 object LegacyParser {
     // The arrival alarm sounds `settings.ts` accepts
@@ -66,12 +71,18 @@ object LegacyParser {
         israelNowMillis: Long,
         israelNow: LocalDateTime,
     ): LegacySnapshot {
-        val root = rootJson?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: JsonObject(emptyMap())
-        val failures = mutableListOf<String>()
+        val parsedRoot = rootJson?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+        val rootUnreadable = rootJson != null && parsedRoot !is JsonObject
+        val root = parsedRoot as? JsonObject ?: JsonObject(emptyMap())
+        val unreadable = mutableSetOf<String>()
+        if (rootUnreadable) unreadable += ROOT_STORES.values
 
-        fun <T> store(name: String, parser: (JsonObject) -> T): T? {
-            val node = root[name] as? JsonObject ?: return null
-            return runCatching { parser(node) }.onFailure { failures += name }.getOrNull()
+        fun <T> store(key: String, parser: (JsonObject) -> T): T? {
+            val node = root[key]
+            if (node == null || node is JsonNull) return null
+            val name = ROOT_STORES.getValue(key)
+            if (node !is JsonObject) return null.also { unreadable += name }
+            return runCatching { parser(node) }.onFailure { unreadable += name }.getOrNull()
         }
 
         return LegacySnapshot(
@@ -84,9 +95,15 @@ object LegacyParser {
             vouchers = store("vouchers") { parseVouchers(it, israelNowMillis) },
             recurringRides = store("recurringRides") { parseRecurringRides(it, israelNow) },
             flags = parseFlags(plainKeys, nativePrefs),
-            failures = failures,
+            unreadable = unreadable,
         )
     }
+
+    /** The `root` blob's stores, by their key there, with the name the importer and its bookkeeping use */
+    val ROOT_STORES = mapOf(
+        "routePlan" to "routePlan", "recentSearches" to "recentSearches", "favoriteRoutes" to "favorites", "settings" to "settings",
+        "ride" to "ride", "user" to "user", "vouchers" to "vouchers", "recurringRides" to "recurringRides",
+    )
 
     // -- helpers ------------------------------------------------------------
 
@@ -195,18 +212,16 @@ object LegacyParser {
     /** Vouchers are kept a day past arrival, then dropped, as `hydrateVouchersStore` does. */
     fun parseVouchers(node: JsonObject, israelNowMillis: Long): VouchersData {
         val cutoff = israelNowMillis - KEEP_VOUCHER_AFTER_ARRIVAL_MS
-        val vouchers = node["vouchers"].array().orEmpty().mapNotNull { entry ->
-            runCatching { storeJson.decodeFromJsonElement(Voucher.serializer(), entry) }.getOrNull()
-        }
+        // A ticket that can't be decoded fails the store, rather than disappearing from it
+        val vouchers = node["vouchers"].array().orEmpty().map { storeJson.decodeFromJsonElement(Voucher.serializer(), it) }
         return VouchersData(vouchers = vouchers.filter { it.arrivalTime > cutoff }, phone = node["phone"].str() ?: "")
     }
 
     /** One-time rides whose train left are dropped, as `hydrateRecurringRidesStore` does. */
     fun parseRecurringRides(node: JsonObject, israelNow: LocalDateTime): RecurringRidesData {
         val now = israelNow.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
-        val rides = node["rides"].array().orEmpty().mapNotNull { entry ->
-            runCatching { storeJson.decodeFromJsonElement(RecurringRide.serializer(), entry) }.getOrNull()
-        }
+        // A ride that can't be decoded fails the store: a shorter list would sync as the rider removing it
+        val rides = node["rides"].array().orEmpty().map { storeJson.decodeFromJsonElement(RecurringRide.serializer(), it) }
         return RecurringRidesData(rides.filter { ride -> ride.date.isNullOrEmpty() || "${ride.date}T${ride.departureTime}" > now })
     }
 
@@ -221,10 +236,7 @@ object LegacyParser {
             deviceLastSync = value("device_last_sync").orNull(),
             posthogUserProperties = value("posthog_user_properties").orNull(),
             posthogState = value(".posthog-rn.json").orNull(),
-            nativeRideRoute = nativePrefs["rideRoute"],
-            nativeRideId = nativePrefs["rideId"],
-            nativeApiBaseUrl = nativePrefs["apiBaseUrl"],
-            nativelyStoppedRideId = nativePrefs["nativelyStoppedRideId"],
+            // The ride itself stays in those preferences, which the native ride reads; only the locale is imported
             nativeUserLocale = nativePrefs["userLocale"],
         )
     }

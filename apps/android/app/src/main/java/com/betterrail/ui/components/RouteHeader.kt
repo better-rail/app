@@ -65,6 +65,9 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 
 val HeaderGlyph = Color(0xE6D3D3D3)
 
+/** The app has no "Back" string of its own; AppCompat's "Navigate up" is translated into all four languages. */
+val NavigateUpLabel = androidx.appcompat.R.string.abc_action_bar_up_description
+
 /** Pairs this element with the same key on the other screen while NavDisplay transitions between them. */
 @Composable
 fun Modifier.sharedHeaderPart(key: String): Modifier {
@@ -135,7 +138,7 @@ fun RouteHeader(
             ) {
                 IconButton(onClick = onBack) {
                     if (activeRide) Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
-                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = HeaderGlyph)
+                    else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = HeaderGlyph)
                 }
                 Box(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
@@ -192,25 +195,30 @@ private fun StationPills(
             StationPill(destination, language, editable, onDestinationClick, Modifier.weight(1f).graphicsLayer { scaleX = pillScale.value; scaleY = pillScale.value }
                 .semantics { contentDescription = "$destinationLabel: ${destination?.name(language).orEmpty()}" })
         }
-        Surface(
-            onClick = {
-                scope.launch {
-                    pillScale.animateTo(0.94f, tween(175))
-                    pillScale.animateTo(1f, tween(175))
+        val swap = {
+            scope.launch {
+                pillScale.animateTo(0.94f, tween(175))
+                pillScale.animateTo(1f, tween(175))
+            }
+            scope.launch {
+                delay(50)
+                onSwap()
+            }
+            Unit
+        }
+        // It sits between the station pills, which would take a near miss
+        WideTapTarget(34.dp, onClick = swap, enabled = editable) {
+            Surface(
+                onClick = swap,
+                enabled = editable,
+                shape = CircleShape,
+                color = colors.secondary,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).semantics { contentDescription = switchLabel },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    TintedIcon(R.drawable.ic_arrow_left, colors.whiteText, 15.dp, Modifier.rotate(if (rtl) 0f else 180f))
                 }
-                scope.launch {
-                    delay(50)
-                    onSwap()
-                }
-            },
-            enabled = editable,
-            shape = CircleShape,
-            color = colors.secondary,
-            shadowElevation = 3.dp,
-            modifier = Modifier.size(34.dp).semantics { contentDescription = switchLabel },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                TintedIcon(R.drawable.ic_arrow_left, colors.whiteText, 15.dp, Modifier.rotate(if (rtl) 0f else 180f))
             }
         }
     }

@@ -133,7 +133,7 @@ class PrivacyViewModel @Inject constructor(
     private val stores: AppStores,
     private val reset: DataReset,
 ) : AndroidViewModel(app) {
-    /** The same value startup reads (TelemetryConsent), so the switch never disagrees with what's collected */
+    /** The stores' mirror of [com.betterrail.data.telemetry.ConsentRecord], which startup repairs if a write was lost */
     val telemetryDisabled: StateFlow<Boolean> = combine(stores.user.data, stores.appFlags.data, TelemetryConsent::disabled)
         .catch { emit(false) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)

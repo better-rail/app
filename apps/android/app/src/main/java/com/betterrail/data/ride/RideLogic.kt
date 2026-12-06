@@ -1,5 +1,7 @@
 package com.betterrail.data.ride
 
+import kotlinx.coroutines.async
+
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.Train
 import com.betterrail.data.time.IsraelTime
@@ -199,3 +201,18 @@ fun toggleArrivalAlarmStop(stops: List<Int>, train: Int): List<Int>? {
 
 /** The stop that rings next, or the last one once they all rang. */
 fun nextArrivalAlarmStop(stops: List<AlarmStop>, now: Long): AlarmStop = stops.firstOrNull { it.fireDate > now } ?: stops.last()
+
+/**
+ * Runs [request] in [scope], so a caller that gives up (a Stop while the ride starts) can't lose its result: an answer
+ * that arrives after the caller was cancelled goes to [onAbandoned] (which ends the ride the server made).
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+suspend fun <T> requestOutlivingCaller(scope: kotlinx.coroutines.CoroutineScope, request: suspend () -> T, onAbandoned: (T) -> Unit): T {
+    val call = scope.async { request() }
+    try {
+        return call.await()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        call.invokeOnCompletion { error -> if (error == null) onAbandoned(call.getCompleted()) }
+        throw e
+    }
+}

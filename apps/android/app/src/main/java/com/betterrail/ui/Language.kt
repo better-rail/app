@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.os.Handler
 import android.os.LocaleList
+import android.os.Looper
 import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
@@ -14,6 +16,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.LocaleListCompat
+import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.stations.AppLanguage
 
 /** The app language from the current configuration, which follows the per-app locale. */
@@ -32,19 +35,42 @@ fun use12HourClock(): Boolean {
     return currentLanguage() == AppLanguage.English && deviceLanguage == "en" && !DateFormat.is24HourFormat(LocalContext.current)
 }
 
+/** Text in capitals as the app language writes them (the device's locale may case letters differently). */
+@Composable
+@ReadOnlyComposable
+fun String.uppercaseInApp(): String = uppercase(java.util.Locale.forLanguageTag(currentLanguage().code))
+
 object AppLocale {
     /**
-     * Sets the per-app locale before any activity exists. AppCompatDelegate needs a live activity on Android 13+,
-     * so the platform LocaleManager is used there; older versions pick up AppCompat's stored request on first launch.
+     * The legacy import's language, before any activity exists; an earlier choice (the rider's, or the system's per-app
+     * setting on Android 13+) stands. AppCompatDelegate needs the main thread and, below Android 13, only keeps a
+     * request in memory until an activity stores it, so it's posted there and [restoreOnMainThread] repeats it.
      */
     fun setFromApplication(context: Context, code: String) {
-        remember(context, code)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val manager = context.getSystemService(LocaleManager::class.java)
-            if (manager.applicationLocales.isEmpty) manager.applicationLocales = LocaleList.forLanguageTags(code)
-        } else if (AppCompatDelegate.getApplicationLocales().isEmpty) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
+            if (!manager.applicationLocales.isEmpty) return
+            remember(context, code)
+            manager.applicationLocales = LocaleList.forLanguageTags(code)
+            return
         }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!importsLanguage(prefs.getString(KEY, null))) return
+        prefs.edit().putString(KEY, code).commit()
+        Handler(Looper.getMainLooper()).post { restoreOnMainThread(context) }
+    }
+
+    /** Below Android 13 the app's own record is the language: the import only fills it when nothing was chosen. */
+    internal fun importsLanguage(remembered: String?): Boolean = remembered == null
+
+    /**
+     * Android 12 and below: hands AppCompat the app's language each process start (call from Application.onCreate),
+     * so a language a background start imported reaches the first activity, which then stores it.
+     */
+    fun restoreOnMainThread(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        val code = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return
+        if (AppCompatDelegate.getApplicationLocales().isEmpty) AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
     }
 
     /**
@@ -84,6 +110,8 @@ object AppLocale {
     /** Applies the per-app locale; AppCompat recreates the activity, so no restart is needed. */
     fun set(context: Context, language: AppLanguage) {
         remember(context, language.code)
+        // The rider's own choice: a retried legacy import must not replace it
+        AppStores.get(context).ledger.markEdited("language")
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.code))
     }
 
@@ -92,12 +120,22 @@ object AppLocale {
      * below, AppCompat only applies it to activities, so the choice is also kept here.
      */
     fun chosen(context: Context): AppLanguage? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.getSystemService(LocaleManager::class.java)?.applicationLocales?.takeUnless { it.isEmpty }?.let { return AppLanguage.fromLocale(it[0].language) }
-        }
-        AppCompatDelegate.getApplicationLocales()[0]?.let { return AppLanguage.fromLocale(it.language) }
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let(AppLanguage::fromCode)
+        val framework = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java) else null
+        val code = chosenLanguageCode(
+            frameworkKeepsLocale = framework != null,
+            framework = framework?.applicationLocales?.takeUnless { it.isEmpty }?.get(0)?.language,
+            appCompat = { AppCompatDelegate.getApplicationLocales()[0]?.language },
+            remembered = { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) },
+        ) ?: return null
+        return AppLanguage.fromLocale(code)
     }
+
+    /**
+     * Android 13+ keeps the per-app locale itself, so its answer is final there: none means the rider picked the
+     * system language, even when an older choice is still remembered here.
+     */
+    internal fun chosenLanguageCode(frameworkKeepsLocale: Boolean, framework: String?, appCompat: () -> String?, remembered: () -> String?): String? =
+        if (frameworkKeepsLocale) framework else appCompat() ?: remembered()
 
     private fun remember(context: Context, code: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, code).apply()

@@ -99,6 +99,8 @@ fun SelectStationScreen(
     key: SelectStationKey,
     onClose: () -> Unit,
     onRouteReplaced: (RouteDetailsKey) -> Unit,
+    /** The stations picked, for the route list that opened the picker */
+    onPicked: (originId: String, destinationId: String) -> Unit = { _, _ -> },
     viewModel: SelectStationViewModel = hiltViewModel<SelectStationViewModel, SelectStationViewModel.Factory>(
         key = key.toString(),
         creationCallback = { it.create(key) },
@@ -135,8 +137,9 @@ fun SelectStationScreen(
                 if (replacement != null) onRouteReplaced(replacement)
                 else snackbar.showSnackbar(context.getString(R.string.routeDetails_noRouteViaStation))
             } else {
-                viewModel.station(id)?.let { viewModel.pick(it) }
+                val picked = viewModel.station(id)?.let { viewModel.pick(it) }
                 onClose()
+                picked?.let { (o, d) -> onPicked(o, d) }
             }
         }
     }
@@ -187,7 +190,13 @@ fun SelectStationScreen(
                             language = language,
                             stationName = { viewModel.station(it)?.name(language).orEmpty() },
                             imageUri = { viewModel.station(it)?.imageUri },
-                            onPick = { route -> scope.launch { viewModel.pickFavorite(route); onClose() } },
+                            onPick = { route ->
+                                scope.launch {
+                                    val (o, d) = viewModel.pickFavorite(route)
+                                    onClose()
+                                    if (key.list != null) onPicked(o, d)
+                                }
+                            },
                             onRename = viewModel::renameFavorite,
                             onDelete = viewModel::deleteFavorite,
                             onReorder = viewModel::reorderFavorites,
@@ -462,8 +471,9 @@ private fun FavoriteRouteBox(
 ) {
     val colors = BetterRailTheme.colors
     var menu by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    // Saveable: an open rename (and its text) or delete prompt survives a process death
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val press = remember { PressPosition() }
     val shape = RoundedCornerShape(6.dp)
     Box(
@@ -517,7 +527,7 @@ private fun FavoriteRouteBox(
         }
     }
     if (renaming) {
-        var text by remember { mutableStateOf(route.label.orEmpty()) }
+        var text by rememberSaveable { mutableStateOf(route.label.orEmpty()) }
         AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.favorites_renamePromptTitle)) },

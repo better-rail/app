@@ -135,6 +135,12 @@ private const val SEGMENT_SCALE = 100
 private const val SEPARATOR = " · "
 
 /**
+ * Orders what reads the ride and posts its notification against what ends it, in every process path (a push, the
+ * notification's Stop receiver, the stale timer): a stop either happens first (nothing is posted) or cancels what was.
+ */
+object LiveRideLock
+
+/**
  * Port of live-ride-controller.ts: turns the ride's route and a push (or the ride's start) into the live ride
  * notification. Pure apart from its [bridge] and [store], so it runs the same from the app, a push or a test.
  */
@@ -145,33 +151,57 @@ class LiveRideController(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     fun start(route: RouteItem) {
-        store.saveRoute(route)
-        val time = now()
-        val nextStationId = findClosestStationInRoute(route, time)
-        val train = getTrainFromStationId(route, nextStationId)
-        val status = getRideStatus(route, train, nextStationId, now = time)
-        render(route, LiveRideState(LiveStatus.of(status), train?.delay ?: 0, nextStationId))
+        synchronized(LiveRideLock) {
+            store.saveRoute(route)
+            val time = now()
+            val nextStationId = findClosestStationInRoute(route, time)
+            val train = getTrainFromStationId(route, nextStationId)
+            val status = getRideStatus(route, train, nextStationId, now = time)
+            render(route, LiveRideState(LiveStatus.of(status), train?.delay ?: 0, nextStationId))
+        }
     }
 
     /** Applies a `live-ride` push sent at `sentAt` to the stored route; ignored once the ride is over, or when stale. */
     fun processIncomingPush(data: Map<String, String>, sentAt: Long) {
-        if (data["type"] != "live-ride") return
-        val route = store.route() ?: return
-        if (!shouldAcceptLiveUpdate(sentAt, store.startedAt(), store.lastUpdateAt())) return
-        store.acceptUpdate(sentAt)
-        val state = LiveRideState(
-            status = LiveStatus.parse(data["status"]),
-            delay = data["delay"]?.toDoubleOrNull()?.toInt() ?: 0,
-            nextStationId = data["nextStationId"]?.toDoubleOrNull()?.toInt() ?: 0,
-            rawStatus = data["status"],
-            platform = data["platform"]?.toDoubleOrNull()?.toInt()?.takeIf { it != 0 },
-        )
-        render(route, state, parseAlert(data["alert"] ?: data["notifee"]))
+        synchronized(LiveRideLock) {
+            if (data["type"] != "live-ride") return
+            val route = store.route() ?: return
+            if (!shouldAcceptLiveUpdate(sentAt, store.startedAt(), store.lastUpdateAt())) return
+            store.acceptUpdate(sentAt)
+            val state = LiveRideState(
+                status = LiveStatus.parse(data["status"]),
+                delay = data["delay"]?.toDoubleOrNull()?.toInt() ?: 0,
+                nextStationId = data["nextStationId"]?.toDoubleOrNull()?.toInt() ?: 0,
+                rawStatus = data["status"],
+                platform = data["platform"]?.toDoubleOrNull()?.toInt()?.takeIf { it != 0 },
+            )
+            render(route, state, parseAlert(data["alert"] ?: data["notifee"]))
+        }
+    }
+
+    // The last state shown, so a language change can redraw the same ride in the new language
+    @Volatile private var lastState: LiveRideState? = null
+
+    /** Redraws the ride's notification in the current language (after a language change); nothing without a ride. */
+    fun rerender() {
+        synchronized(LiveRideLock) {
+            val route = store.route() ?: return
+            val state = lastState ?: run {
+                val time = now()
+                val nextStationId = findClosestStationInRoute(route, time)
+                val train = getTrainFromStationId(route, nextStationId)
+                LiveRideState(LiveStatus.of(getRideStatus(route, train, nextStationId, now = time)), train?.delay ?: 0, nextStationId)
+            }
+            render(route, state)
+        }
     }
 
     fun stop() {
-        store.clear()
-        runCatching { bridge.cancel() }
+        synchronized(LiveRideLock) {
+            lastState = null
+            store.clear()
+            runCatching { bridge.cancel() }
+        }
     }
 
     private data class Alert(val title: String?, val body: String?)
@@ -185,6 +215,7 @@ class LiveRideController(
     }
 
     private fun render(route: RouteItem, state: LiveRideState, alert: Alert? = null) {
+        lastState = state
         val (currentIndex, totalStations) = rideProgress(route, state.nextStationId)
         val isArrived = state.status == LiveStatus.Arrived
         val minutes = targetDate(route, state)?.let { minutesUntil(it, now()) }

@@ -3,6 +3,7 @@ package com.betterrail.data.telemetry
 import android.content.Context
 import android.util.Log
 import com.betterrail.BuildConfig
+import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.prefs.AppFlags
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.UserData
@@ -30,6 +31,38 @@ import java.util.UUID
 /** The rider's telemetry choice (RN: `user.disableTelemetry` when set, else the legacy `telemetry_disabled` key). */
 object TelemetryConsent {
     fun disabled(user: UserData, flags: AppFlags): Boolean = user.disableTelemetry ?: (flags.telemetryDisabled == true)
+
+    /**
+     * The choice startup acts on: the recorded one once there is one, else the stores' once both consent-bearing stores
+     * were imported (their defaults before that would read as consent). Null while it isn't known.
+     */
+    fun decide(recorded: Boolean?, user: UserData?, flags: AppFlags?, imported: Boolean): Boolean? =
+        recorded ?: if (user == null || flags == null || !imported) null else disabled(user, flags)
+}
+
+/**
+ * The rider's telemetry choice as the app last decided it, the one authority both early crash reporting and the later
+ * SDK start read: written synchronously before any SDK changes, by the Privacy switch (explicit) or once from the
+ * imported RN choice. Absent until a choice is known.
+ */
+object ConsentRecord {
+    data class Choice(val disabled: Boolean, val explicit: Boolean)
+
+    private const val PREFS = "telemetry"
+    private const val KEY_KNOWN = "consentKnown"
+    private const val KEY_DISABLED = "disabled"
+    private const val KEY_EXPLICIT = "explicit"
+
+    fun read(context: Context): Choice? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_KNOWN, false)) return null
+        return Choice(prefs.getBoolean(KEY_DISABLED, true), prefs.getBoolean(KEY_EXPLICIT, false))
+    }
+
+    fun write(context: Context, disabled: Boolean, explicit: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_KNOWN, true).putBoolean(KEY_DISABLED, disabled).putBoolean(KEY_EXPLICIT, explicit).commit()
+    }
 }
 
 /**
@@ -40,16 +73,14 @@ object TelemetryConsent {
 object Telemetry {
     private const val TAG = "Telemetry"
     private const val PREFS = "telemetry"
-    private const val KEY_KNOWN = "consentKnown"
-    private const val KEY_DISABLED = "disabled"
     private const val KEY_FLAGS = "flags"
+    private const val KEY_RESET_PENDING = "posthogResetPending"
     private const val POSTHOG_HOST = "https://eu.i.posthog.com"
 
     private val sentryConfigured get() = !BuildConfig.DEBUG && BuildConfig.SENTRY_DSN.isNotBlank()
     private val posthogConfigured get() = !BuildConfig.DEBUG && BuildConfig.POSTHOG_API_KEY.isNotBlank()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile private var posthogStarted = false
     private val consent = ConsentGate()
     /** The RN app's PostHog id, until the rider deletes their data */
     @Volatile private var legacyId: UUID? = null
@@ -60,8 +91,7 @@ object Telemetry {
      * On the first launch (no record yet) it waits for [start], which reads the choice after the legacy import.
      */
     fun startCrashReporting(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_KNOWN, false) && !prefs.getBoolean(KEY_DISABLED, true)) initSentry(context)
+        if (ConsentRecord.read(context)?.disabled == false) initSentry(context)
     }
 
     private fun initSentry(context: Context) {
@@ -79,28 +109,39 @@ object Telemetry {
         }
     }
 
-    /** After the legacy import: reads the choice, starts what it allows, and publishes the last known feature flags. */
+    /**
+     * After the legacy import: takes the choice from [ConsentRecord] once one exists, else from the imported stores
+     * (only once both consent-bearing stores were imported), starts what it allows, and publishes the last known flags.
+     */
     suspend fun start(context: Context, stores: AppStores, locale: String) {
         // A Privacy switch change while the choice is read below wins over what was read
         val decision = consent.snapshot()
         publishCachedFlags(context)
+        val recorded = ConsentRecord.read(context)
         val user = runCatching { stores.user.data.first() }.getOrNull()
         val flags = runCatching { stores.appFlags.data.first() }.getOrNull()
-        if (user == null || flags == null) {
-            // An unreadable choice leaves everything off this launch
-            Log.w(TAG, "Couldn't read the telemetry choice; analytics and crash reports stay off")
+        val migration = runCatching { stores.migration.data.first() }.getOrNull()
+        val imported = migration != null && LegacyMigration.resolved(migration, stores.ledger, "user") &&
+            LegacyMigration.resolved(migration, stores.ledger, "appFlags")
+        val disabled = TelemetryConsent.decide(recorded?.disabled, user, flags, imported)
+        // The switch shows the stores; a process death between the record and their writes leaves them behind it
+        if (recorded != null && user != null && flags != null && TelemetryConsent.disabled(user, flags) != recorded.disabled) {
+            writeStores(stores, enabled = !recorded.disabled)
+        }
+        if (disabled == null) {
+            // No choice known yet (the import is pending or unreadable): everything stays off and nothing is recorded
+            Log.w(TAG, "The telemetry choice isn't known yet; analytics and crash reports stay off")
             consent.applyIfCurrent(decision) {
                 Sentry.close()
                 Analytics.disable()
             }
             return
         }
-        val disabled = TelemetryConsent.disabled(user, flags)
-        properties = StoredUserProperties(stores, scope, flags.posthogUserProperties as? JsonObject).also(Analytics::useProperties)
+        properties = StoredUserProperties(stores, scope, flags?.posthogUserProperties as? JsonObject).also(Analytics::useProperties)
         runCatching { stores.settings.data.first() }.getOrNull()?.let { AnalyticsProperties.sendLaunchProperties(context, it) }
 
         val applied = consent.applyIfCurrent(decision) {
-            recordChoice(context, disabled)
+            if (recorded == null) ConsentRecord.write(context, disabled, explicit = false)
             if (BuildConfig.DEBUG) {
                 Analytics.disable()
                 return@applyIfCurrent
@@ -113,7 +154,7 @@ object Telemetry {
             }
             initSentry(context)
             Sentry.setTag("user_locale", locale)
-            legacyId = legacyDistinctId(flags.posthogState as? JsonObject)
+            legacyId = legacyDistinctId(flags?.posthogState as? JsonObject)
             if (posthogConfigured) startPostHog(context) else Analytics.disable()
         }
         if (!applied) Log.i(TAG, "The telemetry choice changed during startup; the switch's choice stands")
@@ -123,29 +164,24 @@ object Telemetry {
         }
     }
 
+    @Volatile private var lifecycle: PostHogLifecycle? = null
+
+    private fun posthog(context: Context): PostHogLifecycle = lifecycle ?: synchronized(this) {
+        lifecycle ?: PostHogLifecycle(AndroidPostHogSdk(context), PrefsFlag(context, KEY_RESET_PENDING)).also { lifecycle = it }
+    }
+
+    private val posthogStarted get() = lifecycle?.started == true
+
     private fun startPostHog(context: Context) {
-        if (posthogStarted) return
-        val config = PostHogAndroidConfig(BuildConfig.POSTHOG_API_KEY, POSTHOG_HOST).apply {
-            sendFeatureFlagEvent = false
-            captureScreenViews = false
-            captureApplicationLifecycleEvents = false
-            captureDeepLinks = false
-            captureElementInteractions = false
-            captureRageClicks = false
-            captureDeadClicks = false
-            capturePushNotificationSubscriptions = false
-            capturePushNotificationOpened = false
-            sessionReplay = false
-            surveys = false
-            // The RN app's id, so the person stays the same across the upgrade; dropped once the rider deletes their data
-            getAnonymousId = { generated -> legacyId ?: generated }
+        if (posthogStarted) {
+            Analytics.enable()
+            Analytics.attach(PostHogSink)
+            return
         }
-        runCatching { PostHogAndroid.setup(context, config) }.onFailure {
-            Log.w(TAG, "PostHog setup failed", it)
+        if (!posthog(context).start()) {
             Analytics.disable()
             return
         }
-        posthogStarted = true
         PostHog.onFeatureFlags { loaded -> onFlagsLoaded(context, loaded) }
         Analytics.enable()
         Analytics.attach(PostHogSink)
@@ -153,40 +189,72 @@ object Telemetry {
         Analytics.cachedUserProperties().takeIf { it.isNotEmpty() }?.let(PostHogSink::setPersonProperties)
     }
 
+    private class AndroidPostHogSdk(private val context: Context) : PostHogSdk {
+        override fun setup(): Boolean {
+            val config = PostHogAndroidConfig(BuildConfig.POSTHOG_API_KEY, POSTHOG_HOST).apply {
+                sendFeatureFlagEvent = false
+                captureScreenViews = false
+                captureApplicationLifecycleEvents = false
+                captureDeepLinks = false
+                captureElementInteractions = false
+                captureRageClicks = false
+                captureDeadClicks = false
+                capturePushNotificationSubscriptions = false
+                capturePushNotificationOpened = false
+                sessionReplay = false
+                surveys = false
+                // The RN app's id, so the person stays the same across the upgrade; dropped once the rider deletes their data
+                getAnonymousId = { generated -> legacyId ?: generated }
+            }
+            return runCatching { PostHogAndroid.setup(context, config) }.onFailure { Log.w(TAG, "PostHog setup failed", it) }.isSuccess
+        }
+
+        override fun optIn() = PostHog.optIn()
+        override fun optOut() = PostHog.optOut()
+        override fun close() = PostHog.close()
+        override fun reset() = PostHog.reset()
+    }
+
+    private class PrefsFlag(context: Context, private val key: String) : PersistedFlag {
+        private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        override fun get() = prefs.getBoolean(key, false)
+        override fun set(value: Boolean) {
+            prefs.edit().putBoolean(key, value).commit()
+        }
+    }
+
     /**
      * The privacy switch (RN settings-privacy-screen). Opting out stops both SDKs at once; opting in starts them. The
-     * stores are written here, outside the screen, so leaving Privacy can't drop the change.
+     * record is on disk before anything changes, so the next launch can't take an older choice; the stores follow.
      */
     fun setEnabled(context: Context, stores: AppStores, enabled: Boolean) = consent.change {
-        recordChoice(context, !enabled)
-        scope.launch {
-            stores.user.updateData { it.copy(disableTelemetry = !enabled) }
-            stores.appFlags.updateData { it.copy(telemetryDisabled = if (enabled) null else true) }
-        }
+        ConsentRecord.write(context, !enabled, explicit = true)
+        writeStores(stores, enabled)
         if (BuildConfig.DEBUG) return@change
         if (enabled) {
             initSentry(context)
             if (posthogConfigured) {
-                if (posthogStarted) runCatching { PostHog.optIn() } else startPostHog(context)
-                Analytics.enable()
-                if (posthogStarted) Analytics.attach(PostHogSink)
+                startPostHog(context)
             }
         } else {
-            if (posthogStarted) runCatching {
-                PostHog.optOut()
-                PostHog.close()
-            }
-            posthogStarted = false
+            lifecycle?.stop()
             Analytics.disable()
             Sentry.close()
         }
     }
 
+    private fun writeStores(stores: AppStores, enabled: Boolean) {
+        scope.launch {
+            stores.user.updateData { it.copy(disableTelemetry = !enabled) }
+            stores.appFlags.updateData { it.copy(telemetryDisabled = if (enabled) null else true) }
+        }
+    }
+
     /** After "delete all data": a fresh analytics identity, without the RN app's id or the cached person properties. */
-    fun resetIdentity() {
+    fun resetIdentity(context: Context) {
         legacyId = null
         properties?.clear()
-        if (posthogStarted) runCatching { PostHog.reset() }
+        posthog(context).resetIdentity()
     }
 
     /** RN QueryCache onError: an expected "no routes" isn't reported, and network failures group as one warning. */
@@ -246,10 +314,6 @@ object Telemetry {
         return id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     }
 
-    private fun recordChoice(context: Context, disabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_KNOWN, true).putBoolean(KEY_DISABLED, disabled).apply()
-    }
-
     private object PostHogSink : AnalyticsSink {
         override fun capture(event: String, properties: Map<String, Any>) {
             PostHog.capture(event = event, properties = properties)
@@ -265,22 +329,31 @@ object Telemetry {
 
         override fun all(): Map<String, String> = synchronized(cache) { cache.toMap() }
 
+        // Bumped by a data deletion: a write taken before it must not bring the old properties back
+        private var generation = 0
+
         override fun merge(updates: Map<String, String>): Map<String, String> {
-            val (changed, snapshot) = synchronized(cache) {
+            val (changed, snapshot, taken) = synchronized(cache) {
                 val changed = updates.filter { (key, value) -> cache[key] != value }
                 cache.putAll(changed)
-                changed to cache.toMap()
+                Triple(changed, cache.toMap(), generation)
             }
             if (changed.isNotEmpty()) {
                 scope.launch {
                     runCatching {
-                        stores.appFlags.updateData { it.copy(posthogUserProperties = JsonObject(snapshot.mapValues { (_, v) -> JsonPrimitive(v) })) }
+                        stores.appFlags.updateData { flags ->
+                            if (synchronized(cache) { generation } != taken) flags
+                            else flags.copy(posthogUserProperties = JsonObject(snapshot.mapValues { (_, v) -> JsonPrimitive(v) }))
+                        }
                     }
                 }
             }
             return changed
         }
 
-        fun clear() = synchronized(cache) { cache.clear() }
+        fun clear() = synchronized(cache) {
+            cache.clear()
+            generation++
+        }
     }
 }

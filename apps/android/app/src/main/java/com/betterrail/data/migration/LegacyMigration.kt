@@ -2,9 +2,16 @@ package com.betterrail.data.migration
 
 import android.content.Context
 import android.util.Log
+import com.betterrail.data.prefs.AppFlags
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.DeviceIdentity
+import com.betterrail.data.prefs.Favorites
 import com.betterrail.data.prefs.MigrationState
+import com.betterrail.data.prefs.RecentSearches
+import com.betterrail.data.prefs.StoreLedger
+import com.betterrail.data.prefs.RecurringRidesData
+import com.betterrail.data.prefs.UserData
+import com.betterrail.data.prefs.VouchersData
 import com.betterrail.data.prefs.storeJson
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.AppLocale
@@ -21,7 +28,10 @@ interface LegacySourceReader {
     fun deviceIdentity(): SourceRead<String>
 }
 
-/** Where the importer writes; each store is written whole and recorded as done only once its write succeeded. */
+/**
+ * Where the importer writes; each store is recorded as done only once its write succeeded. A store the rider already
+ * changed natively keeps their data (see [com.betterrail.data.prefs.TrackedStore.import]).
+ */
 interface MigrationTarget {
     suspend fun state(): MigrationState
     suspend fun write(store: String, snapshot: LegacySnapshot, identity: DeviceIdentity?, applyLanguage: (String) -> Unit)
@@ -31,8 +41,8 @@ interface MigrationTarget {
 
 /**
  * Imports the React Native app's data, store by store. A store is recorded as done only after its write succeeded,
- * and the import completes only when every store is done; a source that failed to read (not one that's simply absent)
- * leaves its stores pending for the next launch. Legacy data is only ever read.
+ * and the import completes only when every store is done; a source that failed to read (not one that's simply absent),
+ * or a store in it that couldn't be read, stays pending for the next launch. Legacy data is only ever read.
  */
 class LegacyMigrator(
     private val sources: LegacySourceReader,
@@ -47,7 +57,12 @@ class LegacyMigrator(
         val report = linkedMapOf<String, String>()
 
         val asyncStorage = sources.asyncStorage()
-        report["asyncStorage"] = asyncStorage::class.simpleName.orEmpty()
+        // Literal names: class names don't survive R8 in the persisted report
+        report["asyncStorage"] = when (asyncStorage) {
+            is SourceRead.Read -> "read"
+            is SourceRead.Absent -> "absent"
+            is SourceRead.Failed -> "failed"
+        }
         if (asyncStorage !is SourceRead.Failed) {
             val plain = (asyncStorage as? SourceRead.Read)?.value.orEmpty()
             val now = israelNow()
@@ -59,17 +74,20 @@ class LegacyMigrator(
                 israelNow = now,
             )
             for (store in pending - LegacyMigration.IDENTITY) {
+                if (store in snapshot.unreadable) {
+                    report["unreadable.$store"] = "pending"
+                    continue
+                }
                 runCatching {
                     target.write(store, snapshot, null, applyLanguage)
                     target.markDone(store)
-                }.onFailure { report["failed.$store"] = it::class.simpleName.orEmpty() }
+                }.onFailure { report["failed.$store"] = if (it is java.io.IOException) "io" else "error" }
             }
             report["favorites"] = (snapshot.favorites?.routes?.size ?: 0).toString()
             report["recentSearches"] = (snapshot.recentSearches?.entries?.size ?: 0).toString()
             report["routePlan"] = (snapshot.routePlan?.let { it.origin != null && it.destination != null } ?: false).toString()
             report["settings"] = (snapshot.settings != null).toString()
             report["language"] = ((snapshot.flags.appLanguage ?: snapshot.flags.nativeUserLocale) != null).toString()
-            if (snapshot.failures.isNotEmpty()) report["unparsedStores"] = snapshot.failures.joinToString(",")
         }
 
         if (LegacyMigration.IDENTITY in pending) {
@@ -102,6 +120,40 @@ class LegacyMigrator(
     }
 }
 
+/**
+ * How a retried import combines with a store the rider already changed natively: lists gain the RN entries they don't
+ * have (the rider can't have removed them natively, they were never shown), single values keep the rider's.
+ */
+object ImportMerge {
+    fun favorites(current: Favorites, imported: Favorites) = Favorites(current.routes + imported.routes.filter { r -> current.routes.none { it.id == r.id } })
+
+    fun recentSearches(current: RecentSearches, imported: RecentSearches) =
+        RecentSearches(current.entries + imported.entries.filter { e -> current.entries.none { it.id == e.id } })
+
+    fun vouchers(current: VouchersData, imported: VouchersData) = VouchersData(
+        vouchers = current.vouchers + imported.vouchers.filter { v -> current.vouchers.none { it.confirmationCode == v.confirmationCode } },
+        phone = current.phone.ifEmpty { imported.phone },
+        pendingOrders = current.pendingOrders,
+    )
+
+    fun recurringRides(current: RecurringRidesData, imported: RecurringRidesData) =
+        RecurringRidesData(current.rides + imported.rides.filter { r -> current.rides.none { it.id == r.id } })
+
+    /** The rider's own Privacy choice wins over the RN one */
+    fun user(current: UserData, imported: UserData) = UserData(disableTelemetry = current.disableTelemetry ?: imported.disableTelemetry)
+
+    fun flags(current: AppFlags, imported: AppFlags) = AppFlags(
+        appLanguage = current.appLanguage ?: imported.appLanguage,
+        telemetryDisabled = current.telemetryDisabled ?: imported.telemetryDisabled,
+        lastInAppReview = current.lastInAppReview ?: imported.lastInAppReview,
+        appInstallDate = current.appInstallDate ?: imported.appInstallDate,
+        deviceLastSync = current.deviceLastSync ?: imported.deviceLastSync,
+        posthogUserProperties = current.posthogUserProperties ?: imported.posthogUserProperties,
+        posthogState = current.posthogState ?: imported.posthogState,
+        nativeUserLocale = current.nativeUserLocale ?: imported.nativeUserLocale,
+    )
+}
+
 /** The app's entry point to the import: idempotent, versioned, and awaitable from any entry point without an Activity. */
 object LegacyMigration {
     const val VERSION = 1
@@ -112,9 +164,22 @@ object LegacyMigration {
     private const val TAG = "LegacyMigration"
     private val mutex = Mutex()
 
+    /** Imported, or made the rider's own by a native change since */
+    fun resolved(state: MigrationState, ledger: StoreLedger, store: String) =
+        state.version >= VERSION || store in state.completedStores || (store != IDENTITY && ledger.isEdited(store))
+
+    /**
+     * Whether the saved recurring rides and identity are the rider's, so the device's state may replace the server's
+     * (or delete it when empty): not while either import is pending, nor while the rides' file was set aside unreadable.
+     */
+    fun syncAuthoritative(state: MigrationState, ledger: StoreLedger) =
+        resolved(state, ledger, "recurringRides") && resolved(state, ledger, IDENTITY) && !ledger.isDamaged("recurringRides")
+
     /** Runs the import if it hasn't completed; callers wait for a run in progress. Call off the main thread. */
     suspend fun ensureMigrated(context: Context) = mutex.withLock {
         val stores = AppStores.get(context)
+        // An earlier import copied the RN ride into the flags; the live copy is the preferences', so this one goes
+        runCatching { stores.appFlags.updateData { if (it.hasRideCopy) it.withoutRideCopy() else it } }
         if (stores.migration.data.first().version >= VERSION) return@withLock
         val result = runCatching {
             LegacyMigrator(
@@ -139,17 +204,20 @@ private class DataStoreMigrationTarget(private val stores: AppStores) : Migratio
 
     override suspend fun write(store: String, snapshot: LegacySnapshot, identity: DeviceIdentity?, applyLanguage: (String) -> Unit) {
         when (store) {
-            "routePlan" -> snapshot.routePlan?.let { v -> stores.routePlan.updateData { v } }
-            "recentSearches" -> snapshot.recentSearches?.let { v -> stores.recentSearches.updateData { v } }
-            "favorites" -> snapshot.favorites?.let { v -> stores.favorites.updateData { v } }
-            "settings" -> snapshot.settings?.let { v -> stores.settings.updateData { v } }
-            "ride" -> snapshot.ride?.let { v -> stores.ride.updateData { v } }
-            "user" -> snapshot.user?.let { v -> stores.user.updateData { v } }
-            "vouchers" -> snapshot.vouchers?.let { v -> stores.vouchers.updateData { v } }
-            "recurringRides" -> snapshot.recurringRides?.let { v -> stores.recurringRides.updateData { v } }
-            "appFlags" -> stores.appFlags.updateData { snapshot.flags }
-            "language" -> (snapshot.flags.appLanguage ?: snapshot.flags.nativeUserLocale?.takeIf { it in setOf("he", "en", "ar", "ru") })
-                ?.let(applyLanguage)
+            "routePlan" -> snapshot.routePlan?.let { stores.routePlan.import(it) }
+            "recentSearches" -> snapshot.recentSearches?.let { stores.recentSearches.import(it, ImportMerge::recentSearches) }
+            "favorites" -> snapshot.favorites?.let { stores.favorites.import(it, ImportMerge::favorites) }
+            "settings" -> snapshot.settings?.let { stores.settings.import(it) }
+            "ride" -> snapshot.ride?.let { stores.ride.import(it) }
+            "user" -> snapshot.user?.let { stores.user.import(it, ImportMerge::user) }
+            "vouchers" -> snapshot.vouchers?.let { stores.vouchers.import(it, ImportMerge::vouchers) }
+            "recurringRides" -> snapshot.recurringRides?.let { stores.recurringRides.import(it, ImportMerge::recurringRides) }
+            // Bookkeeping, not the rider's: what the app wrote since is kept, the import fills the rest
+            "appFlags" -> stores.appFlags.updateData { ImportMerge.flags(it, snapshot.flags) }
+            // A language the rider picked natively in the meantime stands
+            "language" -> if (!stores.ledger.isEdited("language")) {
+                (snapshot.flags.appLanguage ?: snapshot.flags.nativeUserLocale?.takeIf { it in setOf("he", "en", "ar", "ru") })?.let(applyLanguage)
+            }
             LegacyMigration.IDENTITY -> identity?.let { id -> stores.deviceIdentity.updateData { id } }
         }
     }

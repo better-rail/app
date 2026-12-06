@@ -3,9 +3,14 @@ package com.betterrail.ui.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -55,6 +60,9 @@ class RouteListDetailSceneStrategy(private val twoPane: Boolean) : SceneStrategy
     }
 }
 
+// About the photo header's top under its 75% black gradient
+private val EmptyPaneStatusScrim = Color(0xFF2B2B2B)
+
 /** Keyed by the list, so opening or switching a route swaps only the detail pane. */
 private class RouteListDetailScene(
     private val list: NavEntry<NavKey>,
@@ -72,7 +80,13 @@ private class RouteListDetailScene(
                 Box(Modifier.weight(0.42f).fillMaxHeight()) { list.Content() }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(colors.separator))
                 // Drawn directly: an entry popped from the scene has already lost its view model, so it can't fade out
-                Box(Modifier.weight(0.58f).fillMaxHeight().background(colors.background)) { detail?.Content() }
+                Box(Modifier.weight(0.58f).fillMaxHeight().background(colors.background)) {
+                    detail?.Content()
+                    // The list's photo header sets light status icons for the whole bar; an empty light pane gets a matching dark strip
+                    if (detail == null && !colors.isDark) {
+                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(EmptyPaneStatusScrim))
+                    }
+                }
             }
         }
     }

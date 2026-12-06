@@ -100,30 +100,43 @@ private class EncryptedJsonSerializer<T>(
 class AppStores private constructor(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private fun <T> store(name: String, serializer: Serializer<T>): DataStore<T> = DataStoreFactory.create(
+    val ledger: StoreLedger = PrefsStoreLedger(context)
+
+    /**
+     * [ledgerName] marks a store the rider owns: an unreadable file is set aside and recorded rather than silently
+     * replaced. Caches and bookkeeping (no name) are just replaced with their defaults.
+     */
+    private fun <T> store(file: String, serializer: Serializer<T>, ledgerName: String? = null): DataStore<T> = DataStoreFactory.create(
         serializer = serializer,
-        corruptionHandler = ReplaceFileCorruptionHandler { serializer.defaultValue },
+        corruptionHandler = ReplaceFileCorruptionHandler { error ->
+            if (ledgerName != null) setAside(context.dataStoreFile("$file.json"), ledgerName, ledger, error)
+            serializer.defaultValue
+        },
         scope = scope,
-        produceFile = { context.dataStoreFile("$name.json") },
+        produceFile = { context.dataStoreFile("$file.json") },
     )
 
-    private inline fun <reified T> json(name: String, default: T, serializer: KSerializer<T>) =
-        store(name, JsonSerializer(serializer, default))
+    private fun <T> json(file: String, default: T, serializer: KSerializer<T>) = store(file, JsonSerializer(serializer, default))
 
-    val settings = json("settings", AppSettings(), AppSettings.serializer())
-    val routePlan = json("route_plan", RoutePlan(), RoutePlan.serializer())
-    val recentSearches = json("recent_searches", RecentSearches(), RecentSearches.serializer())
-    val favorites = json("favorites", Favorites(), Favorites.serializer())
-    val ride = json("ride", RideData(), RideData.serializer())
-    val user = json("user", UserData(), UserData.serializer())
-    val vouchers = json("vouchers", VouchersData(), VouchersData.serializer())
-    val recurringRides = json("recurring_rides", RecurringRidesData(), RecurringRidesData.serializer())
+    /** A store the rider owns, under its legacy-import name */
+    private fun <T> owned(file: String, name: String, default: T, serializer: KSerializer<T>) =
+        TrackedStore(store(file, JsonSerializer(serializer, default), ledgerName = name), name, ledger)
+
+    val settings = owned("settings", "settings", AppSettings(), AppSettings.serializer())
+    val routePlan = owned("route_plan", "routePlan", RoutePlan(), RoutePlan.serializer())
+    val recentSearches = owned("recent_searches", "recentSearches", RecentSearches(), RecentSearches.serializer())
+    val favorites = owned("favorites", "favorites", Favorites(), Favorites.serializer())
+    val ride = owned("ride", "ride", RideData(), RideData.serializer())
+    val user = owned("user", "user", UserData(), UserData.serializer())
+    val vouchers = owned("vouchers", "vouchers", VouchersData(), VouchersData.serializer())
+    val recurringRides = owned("recurring_rides", "recurringRides", RecurringRidesData(), RecurringRidesData.serializer())
     val appFlags = json("app_flags", AppFlags(), AppFlags.serializer())
     val migration = json("migration", MigrationState(), MigrationState.serializer())
     val widgetSchedules = json("widget_schedules", com.betterrail.widget.WidgetSchedules(), com.betterrail.widget.WidgetSchedules.serializer())
     val deviceIdentity: DataStore<DeviceIdentity?> = store(
         "device_identity",
         EncryptedJsonSerializer(DeviceIdentity.serializer().nullable, null, "better_rail_device_identity"),
+        ledgerName = "deviceIdentity",
     )
 
     companion object {

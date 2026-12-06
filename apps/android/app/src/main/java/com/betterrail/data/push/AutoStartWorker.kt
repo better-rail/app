@@ -14,6 +14,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.betterrail.BetterRailApplication
+import com.betterrail.data.prefs.ResetMarkers
 import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.ride.epochToIsrael
@@ -57,9 +58,13 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val route = routes.find { it.trainNumbers == trainNumbers }?.copy(viaStationId = via) ?: return Result.success()
         // Work that waited out the ride (no network, a long backoff) has nothing left to start
         if (isRouteInThePast(route.arrivalTime, route.delay, IsraelTime.now())) return Result.success()
-        // The rider may have removed or paused the ride (or deleted all data) since the push
+        // The rider may have removed, paused or edited the ride (or deleted all data) since the push. Read as saved: a
+        // one-time ride whose train left a minute ago is this very ride, not an expired one
         val recurringId = data["recurringRideId"]
-        if (dependencies.recurring().ridesForSync().none { it.id == recurringId && it.enabled }) return Result.success()
+        if (ResetMarkers.isInProgress(applicationContext) || !dependencies.recurring().runsOn(recurringId, departure)) return Result.success()
+        // One start per occurrence, also after this work finished: a redelivered push mustn't start a ride the rider stopped
+        val occurrences = AutoStartOccurrences(applicationContext)
+        if (!occurrences.claim("$recurringId-${data["departureAt"]}", until = route.arrivalTime)) return Result.success()
         val rideId = dependencies.rides().startInBackground(route)
         Log.i(TAG, if (rideId != null) "Auto-started the ride" else "A ride is already running, or the start failed")
         if (rideId != null) Analytics.track("recurring_ride_auto_started", mapOf("platform" to "android"))
@@ -83,5 +88,22 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
             val name = "auto-start-${data["recurringRideId"]}-${data["departureAt"]}"
             WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
         }
+    }
+}
+
+/** The auto-start occurrences already handled, kept until a day past their train's arrival. */
+class AutoStartOccurrences(context: Context) {
+    private val prefs = context.getSharedPreferences("auto_start_occurrences", Context.MODE_PRIVATE)
+
+    /** True for the first claim of an occurrence; later ones (a redelivered push) are refused. */
+    @Synchronized
+    fun claim(key: String, until: java.time.LocalDateTime): Boolean {
+        val now = IsraelTime.now()
+        val editor = prefs.edit()
+        prefs.all.forEach { (k, v) -> if ((v as? String)?.let { runCatching { java.time.LocalDateTime.parse(it) }.getOrNull() }?.isBefore(now) != false) editor.remove(k) }
+        val fresh = !prefs.contains(key) || prefs.getString(key, null)?.let { java.time.LocalDateTime.parse(it).isBefore(now) } == true
+        if (fresh) editor.putString(key, until.plusDays(1).toString())
+        editor.commit()
+        return fresh
     }
 }

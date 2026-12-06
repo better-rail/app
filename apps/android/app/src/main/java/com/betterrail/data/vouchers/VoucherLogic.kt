@@ -124,6 +124,7 @@ fun voucherError(error: Throwable): VoucherError {
 /** Analytics-safe failure category; free-text server messages are dropped. */
 fun voucherErrorReason(error: Throwable): String {
     if (error is BookingClosedException) return "booking_closed"
+    if (error is OrderMayHaveGoneThroughException) return "outcome_unknown"
     if (error is IOException) return "connection"
     val api = error as? VoucherApiException
     if (api?.status == 401) return "session_expired"

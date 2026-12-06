@@ -46,9 +46,7 @@ data class RideState(
     val pendingArrivalAlarmRemoval: String? = null,
     /** The rider was already asked to let the alarm take over the lock screen */
     val arrivalAlarmFullScreenPrompted: Boolean = false,
-) {
-    fun isRouteActive(route: RouteItem) = isSameRoute(this.route, route)
-}
+)
 
 /** In-process signals between the notification's receivers and the ride repository. */
 object RideEvents {

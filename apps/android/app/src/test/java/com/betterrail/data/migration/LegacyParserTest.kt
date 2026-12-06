@@ -1,6 +1,7 @@
 package com.betterrail.data.migration
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -44,7 +45,7 @@ class LegacyParserTest {
         assertEquals(1, s.settings?.maxChanges)
         assertEquals(3, s.ride?.rideCount)
         assertEquals(true, s.user?.disableTelemetry)
-        assertTrue(s.failures.isEmpty())
+        assertTrue(s.unreadable.isEmpty())
     }
 
     @Test
@@ -103,22 +104,29 @@ class LegacyParserTest {
         assertNull(s.favorites)
         assertEquals(0, s.vouchers?.vouchers?.size)
         assertEquals(1, s.recentSearches?.entries?.size)
+        // Present but not a store: pending, not empty
+        assertEquals(setOf("favorites"), s.unreadable)
+        // A null store is simply absent
+        assertTrue(parse("""{"favoriteRoutes": null}""").unreadable.isEmpty())
     }
 
     @Test
     fun unreadableRootStillReadsLooseKeys() {
         val s = parse("{not json", plain = mapOf("appLanguage" to "\"he\"", "telemetry_disabled" to "true"))
         assertNull(s.settings)
+        // Every store in it stays pending, so none of them is taken for empty (an empty ride list would delete the device)
+        assertEquals(LegacyParser.ROOT_STORES.values.toSet(), s.unreadable)
         assertEquals("he", s.flags.appLanguage)
         assertEquals(true, s.flags.telemetryDisabled)
         assertNull(parse(null, plain = mapOf("appLanguage" to "\"fr\"")).flags.appLanguage)
     }
 
     @Test
-    fun keepsNativePreferencesAsTheyAre() {
-        val s = parse(null, native = mapOf("userLocale" to "ar", "rideId" to "abc"))
+    fun importsOnlyTheLocaleFromNativePreferences() {
+        val s = parse(null, native = mapOf("userLocale" to "ar", "rideId" to "abc", "rideRoute" to "{}"))
         assertEquals("ar", s.flags.nativeUserLocale)
-        assertEquals("abc", s.flags.nativeRideId)
+        // The ride stays in the preferences the native ride reads; no second copy
+        assertFalse(s.flags.hasRideCopy)
     }
 
     @Test
@@ -126,7 +134,7 @@ class LegacyParserTest {
         fun voucher(code: String, arrival: Long) =
             """{"confirmationCode": "$code", "trainNumber": 1, "departureDate": "2026-12-01", "departureTime": ${arrival - 1000}, "arrivalTime": $arrival, "fromStationId": 680, "toStationId": 3700, "passengers": 1, "phone": "", "createdAt": 1}"""
         val day = 24 * 60 * 60 * 1000L
-        val s = parse("""{"vouchers": {"vouchers": [${voucher("old", nowMillis - day - 1)}, ${voucher("recent", nowMillis - day + 60_000)}, {"broken": true}], "phone": "050"}}""")
+        val s = parse("""{"vouchers": {"vouchers": [${voucher("old", nowMillis - day - 1)}, ${voucher("recent", nowMillis - day + 60_000)}], "phone": "050"}}""")
         assertEquals(listOf("recent"), s.vouchers?.vouchers?.map { it.confirmationCode })
         assertEquals("050", s.vouchers?.phone)
     }
@@ -151,5 +159,16 @@ class LegacyParserTest {
         assertEquals("""{"deviceId":"x"}""", SecureStoreReader.decrypt(item!!, key) { Base64.getDecoder().decode(it) })
         assertNull(SecureStoreReader.parseItem("""{"ct": "a", "iv": "b", "tlen": 64}"""))
         assertNull(SecureStoreReader.parseItem("""{"ct": "a", "iv": "b", "tlen": 128, "scheme": "hybrid"}"""))
+    }
+
+    // An entry that can't be decoded must not shorten the list: a shorter ride list syncs as the rider removing rides
+    @Test
+    fun anUndecodableRideOrTicketLeavesItsStoreUnreadable() {
+        val ride = """{"id": "weekly", "originId": 680, "destinationId": 3700, "departureTime": "07:00", "days": [0], "leadMinutes": 10, "mode": "notify", "enabled": true}"""
+        val s = parse("""{"recurringRides": {"rides": [$ride, {"id": "broken"}]}, "vouchers": {"vouchers": [{"broken": true}]}, "settings": {}}""")
+        assertNull(s.recurringRides)
+        assertNull(s.vouchers)
+        assertEquals(setOf("recurringRides", "vouchers"), s.unreadable)
+        assertEquals(listOf("weekly"), parse("""{"recurringRides": {"rides": [$ride]}}""").recurringRides?.rides?.map { it.id })
     }
 }

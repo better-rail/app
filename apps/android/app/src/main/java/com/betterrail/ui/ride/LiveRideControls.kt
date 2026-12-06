@@ -160,16 +160,18 @@ private fun StopButton(loading: Boolean, onClick: () -> Unit) {
         }
         disabled = false
     }
+    val label = stringResource(R.string.ride_stopRide)
     Surface(
         onClick = onClick,
         enabled = !disabled,
         shape = CircleShape,
         color = BetterRailTheme.colors.stop,
-        modifier = Modifier.size(42.5.dp),
+        // Labelled while it shows the spinner too
+        modifier = Modifier.size(42.5.dp).semantics { contentDescription = label },
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else TintedIcon(R.drawable.ic_stop_rect, Color.White, 17.5.dp, contentDescription = stringResource(R.string.ride_stopRide))
+            else TintedIcon(R.drawable.ic_stop_rect, Color.White, 17.5.dp)
         }
     }
 }
@@ -263,7 +265,8 @@ fun AlarmResultDialog(result: EnableAlarmResult, leadMinutes: Int, onDismiss: ()
         EnableAlarmResult.EnabledWithoutFullScreen ->
             Triple(R.string.ride_alarmFullScreenTitle, stringResource(R.string.ride_alarmFullScreenMessage), { SystemSettings.fullScreenAlarm(context) })
         EnableAlarmResult.Failed -> Triple(null, stringResource(R.string.ride_alarmFailed), null)
-        EnableAlarmResult.Enabled -> return onDismiss()
+        // Nothing to tell (the view model doesn't report it)
+        EnableAlarmResult.Enabled -> return
     }
     AlertDialog(
         onDismissRequest = onDismiss,

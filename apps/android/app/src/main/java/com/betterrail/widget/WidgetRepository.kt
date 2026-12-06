@@ -60,6 +60,9 @@ class WidgetRepository @Inject constructor(
         }
     }
 
+    /** Placed widgets that have a route: only these need schedules fetched (one asking for a route doesn't) */
+    suspend fun configuredWidgets(): List<Pair<Int, WidgetFamily>> = placedWidgets().filter { (id, _) -> runCatching { configs.get(id) }.getOrNull() != null }
+
     private fun israelNow(): ZonedDateTime = ZonedDateTime.now(IsraelTime.zone)
 
     private fun keyFor(config: WidgetConfig, now: ZonedDateTime): String {

@@ -1,5 +1,6 @@
 package com.betterrail.ui.components
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,7 @@ import com.betterrail.R
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.uppercaseInApp
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 
@@ -57,7 +59,6 @@ fun RouteCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    shouldShowDashedLine: Boolean = true,
     previewBackground: Color? = null,
     /** The live ride is on this route's trains: the card turns green */
     isActiveRide: Boolean = false,
@@ -75,7 +76,7 @@ fun RouteCard(
     val showRouteBadge = isOvertaken || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
     val crowded = !route.isCancelled && listOf(showRouteBadge, route.delay > 0, stops > 0).count { it } > 1
     // "12:08 PM" needs the room the dashed lines take at the default font size
-    val showDashedLine = shouldShowDashedLine && !crowded && !twelveHour
+    val showDashedLine = !crowded && !twelveHour
 
     val shape = RoundedCornerShape(8.dp)
     val background = previewBackground ?: when {
@@ -202,15 +203,18 @@ private fun TrainInfoHeader(route: RouteItem) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.routeDetails_platform).uppercase(), style = skin.label(11f, FontWeight.SemiBold), color = if (train.originPlatformChanged) colors.destroy else colors.dim, letterSpacing = 0.5.sp)
-            Text(" ${train.originPlatform}", style = skin.label(12f, FontWeight.Bold), color = changed)
-        }
+        // Platform 0 is one not assigned yet (RN showed "0" and hid the train number instead)
         if (train.originPlatform > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.routeDetails_trainNo).uppercase(), style = skin.label(11f, FontWeight.SemiBold), color = colors.dim, letterSpacing = 0.5.sp)
-                Text(" ${train.trainNumber}", style = skin.label(12f, FontWeight.Bold), color = colors.text)
+                Text(stringResource(R.string.routeDetails_platform).uppercaseInApp(), style = skin.label(11f, FontWeight.SemiBold), color = if (train.originPlatformChanged) colors.destroy else colors.dim, letterSpacing = 0.5.sp)
+                Text(" ${train.originPlatform}", style = skin.label(12f, FontWeight.Bold), color = changed)
             }
+        } else {
+            Spacer(Modifier)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.routeDetails_trainNo).uppercaseInApp(), style = skin.label(11f, FontWeight.SemiBold), color = colors.dim, letterSpacing = 0.5.sp)
+            Text(" ${train.trainNumber}", style = skin.label(12f, FontWeight.Bold), color = colors.text)
         }
     }
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))

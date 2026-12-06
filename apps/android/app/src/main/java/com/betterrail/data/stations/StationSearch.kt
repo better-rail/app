@@ -47,7 +47,7 @@ class StationSearch(private val stations: List<Station>) {
 
     fun search(query: String): List<Station> {
         if (query.isBlank()) return stations
-        val searcher = BitapSearcher(query.lowercase())
+        val searcher = BitapSearcher(query.lowercase(java.util.Locale.ROOT))
         val scored = ArrayList<Pair<Int, Double>>()
         records.forEachIndexed { index, record ->
             var total = 1.0
@@ -116,7 +116,7 @@ class StationSearch(private val stations: List<Station>) {
 
         /** The match score (0 = exact), or null when the text doesn't match. */
         fun searchIn(rawText: String): Double? {
-            val text = rawText.lowercase()
+            val text = rawText.lowercase(java.util.Locale.ROOT)
             if (pattern == text) return 0.0
             var total = 0.0
             var hasMatch = false

@@ -1,5 +1,6 @@
 package com.betterrail.ui.settings
 
+import com.betterrail.ui.uppercaseInApp
 import com.betterrail.data.telemetry.Analytics
 
 import android.content.Context
@@ -246,14 +247,16 @@ private fun RecurringRideCard(ride: RecurringRide, stations: StationsRepository,
                         Text(destination?.name(language).orEmpty(), style = text(14.5f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                val switchLabel = stringResource(R.string.recurringRides_title)
                 Switch(
                     checked = ride.enabled,
                     onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = switchLabel },
                     colors = SwitchDefaults.colors(checkedTrackColor = BetterRailTheme.colors.primary, checkedThumbColor = Color.White),
                 )
             }
             Column(Modifier.alpha(paused)) {
-                Text(stringResource(R.string.routes_departure).uppercase(), style = text(11f, FontWeight.Bold, Color(0xFFFF9999)).copy(letterSpacing = 0.5.sp))
+                Text(stringResource(R.string.routes_departure).uppercaseInApp(), style = text(11f, FontWeight.Bold, Color(0xFFFF9999)).copy(letterSpacing = 0.5.sp))
                 Text(DateFormatting.clockTime(ride.departureTime, twelveHour), style = text(34f, FontWeight.Bold).copy(lineHeight = 40.sp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val meta = text(12f, FontWeight.Bold, Color(0xFFB6B9BA))

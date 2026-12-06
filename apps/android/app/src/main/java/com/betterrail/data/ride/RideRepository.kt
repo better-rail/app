@@ -8,6 +8,7 @@ import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.liveride.EndRideWorker
 import com.betterrail.liveride.LiveRideNotifier
 import androidx.work.await
+import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.RideData
 import com.betterrail.data.push.PushTokens
@@ -52,6 +53,11 @@ interface RideStateHolder {
     suspend fun <T> locked(block: suspend () -> T): T
     /** The active ride's id as the notification's receivers see it, which can change outside the lock */
     fun persistedRideId(): String?
+    /**
+     * Whether the persisted ride state is the rider's (it loaded, and the RN ride was imported or replaced natively),
+     * so an alarm it doesn't know of is really an orphan. Retries a failed read.
+     */
+    suspend fun canReconcile(): Boolean = true
 }
 
 /** Something the UI should tell the rider about. */
@@ -89,9 +95,14 @@ class RideRepository @Inject constructor(
 
     override val value: RideState get() = state.value
 
+    // The stored ride state was read; until then nothing is written over it (a failed read left defaults in memory)
+    @Volatile private var persistedLoaded = false
+
     init {
         // One writer, in order: each change to the persisted part is written after the one before it
-        scope.launch { state.map { it.persisted() }.distinctUntilChanged().drop(1).collect { data -> stores.ride.updateData { data } } }
+        scope.launch {
+            state.map { it.persisted() }.distinctUntilChanged().drop(1).collect { data -> if (persistedLoaded) stores.ride.updateData { data } }
+        }
     }
 
     override fun update(transform: (RideState) -> RideState) {
@@ -102,7 +113,36 @@ class RideRepository @Inject constructor(
     }
 
     override suspend fun persist() {
-        stores.ride.updateData { state.value.persisted() }
+        if (persistedLoaded) stores.ride.updateData { state.value.persisted() }
+    }
+
+    /** "Delete all data" replaces the stored state whether or not it could be read */
+    suspend fun persistReset() {
+        persistedLoaded = true
+        persist()
+    }
+
+    override suspend fun canReconcile(): Boolean {
+        if (!persistedLoaded) loadPersisted()
+        if (!persistedLoaded) return false
+        val migration = runCatching { stores.migration.data.first() }.getOrNull() ?: return false
+        return LegacyMigration.resolved(migration, stores.ledger, "ride")
+    }
+
+    /** Reads the stored ride state into memory; a failed read leaves [persistedLoaded] false for a later retry. */
+    private suspend fun loadPersisted() {
+        val data = runCatching { stores.ride.data.first() }.onFailure { Log.w(TAG, "Couldn't read the ride state: ${it.javaClass.simpleName}") }.getOrNull() ?: return
+        update {
+            it.copy(
+                rideCount = data.rideCount,
+                arrivalAlarm = data.arrivalAlarm,
+                arrivalAlarmStops = data.arrivalAlarmStops,
+                arrivalAlarmRangStops = data.arrivalAlarmRangStops,
+                pendingArrivalAlarmRemoval = data.pendingArrivalAlarmRemoval,
+                arrivalAlarmFullScreenPrompted = data.arrivalAlarmFullScreenPrompted,
+            )
+        }
+        persistedLoaded = true
     }
 
     override suspend fun <T> locked(block: suspend () -> T): T = lifecycle.withLock { block() }
@@ -114,38 +154,47 @@ class RideRepository @Inject constructor(
     /** Loads the ride once per process, after the legacy import. Safe to call from any entry point. */
     suspend fun initialize() = initLock.withLock {
         if (initialized) return@withLock
-        // Listening before the prefs are read, so a Stop from the notification during startup isn't missed
-        RideEvents.addStopListener { state.value.id?.let { id -> stopRideAsync(id) } }
+        // Listening before the prefs are read, so a Stop from the notification during startup isn't missed. The stop
+        // re-reads the ride under the lock, so a Stop landing between the read below and its publication still ends it.
+        RideEvents.addStopListener { scope.launch { locked { stopIfStoppedOutside() } } }
         // Server ends a killed process wrote down but never handed to WorkManager
         EndRideWorker.recoverPending(context)
-        val data = runCatching { stores.ride.data.first() }.getOrDefault(RideData())
-        val id = prefs.rideId
-        val route = id?.let { prefs.route() }
-        if (id != null && route == null) {
-            // An id without its route can be neither shown nor stopped, so its server ride ends here
-            prefs.clear()
-            if (!RideEvents.isLocalRide(id)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, id)
+        locked {
+            val id = prefs.rideId
+            val route = id?.let { prefs.route() }
+            if (id != null && route == null) {
+                // An id without its route can be neither shown nor stopped, so its server ride ends here
+                prefs.clear()
+                if (!RideEvents.isLocalRide(id)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, id)
+            }
+            update { it.copy(id = id.takeIf { route != null }, route = route) }
         }
-        update {
-            it.copy(
-                id = id.takeIf { route != null },
-                route = route,
-                rideCount = data.rideCount,
-                arrivalAlarm = data.arrivalAlarm,
-                arrivalAlarmStops = data.arrivalAlarmStops,
-                arrivalAlarmRangStops = data.arrivalAlarmRangStops,
-                pendingArrivalAlarmRemoval = data.pendingArrivalAlarmRemoval,
-                arrivalAlarmFullScreenPrompted = data.arrivalAlarmFullScreenPrompted,
-            )
-        }
+        loadPersisted()
         refreshPermissions()
         scope.launch { pushTokens.refreshed.collect { reconcileToken() } }
+        // A token that rotated offline reaches the ride's server record once there's a network again
+        runCatching {
+            context.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    if (prefs.pendingToken != null) scope.launch { reconcileToken() }
+                }
+            })
+        }
         initialized = true
         scope.launch { reconcileToken() }
     }
 
-    /** Hands a rotated push token to the active ride's server record; kept until the server has it. */
-    private suspend fun reconcileToken() {
+    /** The notification's Stop cleared the ride's prefs without the app: the app's copy follows. Holding the lock. */
+    private suspend fun stopIfStoppedOutside() {
+        val id = state.value.id ?: return
+        if (prefs.rideId == null) stopLocked(id)
+    }
+
+    /**
+     * Hands a rotated push token to the active ride's server record; kept until the server has it, and retried on every
+     * foreground and token event until then.
+     */
+    suspend fun reconcileToken() {
         prefs.pendingToken ?: return
         val id = state.value.id
         // Without a ride, the next ride starts with the current token anyway
@@ -158,15 +207,13 @@ class RideRepository @Inject constructor(
     }
 
     /** The ride as the notification's receivers left it, e.g. after a push started one while the app was closed. */
-    fun reloadFromPrefs() {
-        scope.launch {
-            locked {
-                val id = prefs.rideId
-                val route = id?.let { prefs.route() }
-                val current = state.value
-                if (id == null && current.id != null) stopLocked(current.id)
-                else if (id != null && route != null && id != current.id) update { it.copy(id = id, route = route) }
-            }
+    suspend fun reloadFromPrefs() {
+        locked {
+            val id = prefs.rideId
+            val route = id?.let { prefs.route() }
+            val current = state.value
+            if (id == null && current.id != null) stopLocked(current.id)
+            else if (id != null && route != null && id != current.id) update { it.copy(id = id, route = route) }
         }
     }
 
@@ -228,7 +275,7 @@ class RideRepository @Inject constructor(
 
     /** Stops the current ride, then starts this one (the "start a new ride" choice). */
     fun replaceRide(rideId: String, route: RouteItem) {
-        scope.launch {
+        startJob = scope.launch {
             if (!permissionsAllowStart()) return@launch
             locked {
                 stopLocked(rideId)
@@ -276,7 +323,10 @@ class RideRepository @Inject constructor(
     private suspend fun begin(route: RouteItem): String {
         val token = if (backend.needsPushToken) pushTokens.token() else null
         val requestedAt = System.currentTimeMillis()
-        val rideId = backend.startRide(route, token, AppLanguages.current(context).code)
+        // Out of the caller's hands once sent: a Stop meanwhile ends whatever ride the server answers with
+        val rideId = requestOutlivingCaller(scope, { backend.startRide(route, token, AppLanguages.current(context).code) }) { id ->
+            if (!RideEvents.isLocalRide(id)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, id)
+        }
         // Stopped while the request was out: the server's ride ends instead of being shown
         if (!currentCoroutineContext().isActive) {
             if (!RideEvents.isLocalRide(rideId)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, rideId)
@@ -295,6 +345,28 @@ class RideRepository @Inject constructor(
     }
 
     suspend fun stopRide(rideId: String) = locked { stopLocked(rideId) }
+
+    /**
+     * "Delete all data": a start in flight is abandoned (a ride the server made is ended), or, holding the lock (a
+     * background start), finishes first and is stopped here; then every trace of a ride goes.
+     */
+    suspend fun resetAll() {
+        startJob?.cancel()
+        locked {
+            state.value.id?.let { stopLocked(it) }
+            // A ride the receivers still hold without the app having it
+            prefs.rideId?.let { id -> if (!RideEvents.isLocalRide(id)) EndRideWorker.enqueue(context, RidePrefs.API_BASE_URL, id) }
+            controller.stop()
+            prefs.pendingToken = null
+            update {
+                it.copy(
+                    loading = false, id = null, route = null, rideCount = 0, arrivalAlarm = null, arrivalAlarmStops = null,
+                    arrivalAlarmRangStops = emptyList(), pendingArrivalAlarmRemoval = null, arrivalAlarmFullScreenPrompted = false,
+                )
+            }
+            persistReset()
+        }
+    }
 
     fun stopRideAsync(rideId: String) {
         scope.launch { stopRide(rideId) }

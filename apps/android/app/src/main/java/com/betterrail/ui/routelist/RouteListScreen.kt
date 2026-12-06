@@ -111,7 +111,6 @@ fun RouteListScreen(
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val rideRoute = rideViewModel.ride.collectAsStateWithLifecycle().value.route
-    val plan by viewModel.plannedRoute.collectAsStateWithLifecycle(initialValue = key.originId to key.destinationId)
     val colors = BetterRailTheme.colors
     val language = currentLanguage()
     val context = LocalContext.current
@@ -137,12 +136,6 @@ fun RouteListScreen(
     // A website link to a trip opens its route details once the day loads
     LaunchedEffect(Unit) { viewModel.openTrip.collect(onOpenRoute) }
 
-    // A station picked from the header (or a swap) moves the list to the new pair
-    LaunchedEffect(plan) {
-        val (o, d) = plan
-        if (o != null && d != null && o != d && (o != key.originId || d != key.destinationId)) onStationsChanged(o, d)
-    }
-
     Column(Modifier.fillMaxSize().background(colors.background)) {
         RouteHeader(
             origin = origin,
@@ -154,7 +147,9 @@ fun RouteListScreen(
             onDestinationClick = { onSelectStation(SelectionType.Destination) },
             onSwap = {
                 haptics.perform(HapticFeedbackType.Confirm)
-                viewModel.switchDirection()
+                // This list's own stations swap (and the planner follows), whatever the planner held since
+                viewModel.switchDirection(key.originId, key.destinationId)
+                onStationsChanged(key.destinationId, key.originId)
             },
         ) {
             IconButton(onClick = {
@@ -298,7 +293,7 @@ private fun RouteList(
             data.forEachIndexed { index, item ->
                 when (item) {
                     is RouteListItem.DateHeader -> {
-                        val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language), loading = false) }
+                        val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language)) }
                         // Later days pin their date over the list; today's scrolls away
                         if (item.date == today) item(key = "date-${item.date}", contentType = "date") { content() }
                         else stickyHeader(key = "date-${item.date}", contentType = "date") { content() }
@@ -382,7 +377,7 @@ private fun navigationBarsBottom() = with(LocalDensity.current) {
 }
 
 @Composable
-private fun DateHeader(text: String, loading: Boolean) {
+private fun DateHeader(text: String) {
     val colors = BetterRailTheme.colors
     Row(
         Modifier.fillMaxWidth().height(DATE_HEADER_HEIGHT).background(colors.background),
@@ -390,7 +385,6 @@ private fun DateHeader(text: String, loading: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = BetterRailTheme.skin.heading(16f, FontWeight.Normal), color = colors.accentText)
-        if (loading) LoadingIndicator(Modifier.padding(start = 8.dp).size(24.dp), color = colors.accentText)
     }
 }
 
@@ -495,8 +489,9 @@ private fun WarningBanner(warning: com.betterrail.data.routes.RouteListWarning, 
 /** The share sheet text the RN app builds in `route-share-helpers.ts`. */
 fun shareRoute(context: Context, route: RouteItem, originName: String?, destinationName: String?, language: AppLanguage, twelveHour: Boolean) {
     val arrow = if (language.isRtl) "←" else "→"
+    val unknown = context.getString(R.string.routeDetails_unknown)
     val text = listOf(
-        "🚆 ${originName ?: "Unknown Station"} $arrow ${destinationName ?: "Unknown Station"}",
+        "🚆 ${originName ?: unknown} $arrow ${destinationName ?: unknown}",
         "",
         "📅 ${route.departureTime.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))}",
         "${context.getString(R.string.routes_departsAt)} ${DateFormatting.time(route.departureTime, twelveHour)}",

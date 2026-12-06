@@ -76,4 +76,13 @@ class AppLinksTest {
         assertEquals(listOf("favorite-gone"), HomeShortcuts.orphanedPins(listOf("favorite-f6", "favorite-gone", "other"), favorites))
         assertEquals(listOf("favorite-f1"), HomeShortcuts.orphanedPins(listOf("favorite-f1"), emptyList()))
     }
+
+    // Exported links: an arbitrary family value must not reach analytics
+    @Test
+    fun aWidgetLinksFamilyIsLimitedToTheKnownKinds() {
+        assertEquals("wide", (AppLinks.parse("betterrail://modern_widget2x2?originId=3700&destinationId=4600&family=wide") as AppLink.WidgetRoute).family)
+        assertEquals("compact", (AppLinks.parse("betterrail://modern_widget2x2?originId=3700&destinationId=4600&family=%3Cjunk%3E") as AppLink.WidgetRoute).family)
+        assertEquals(null, (AppLinks.parse("widget://open?originId=3700&destinationId=4600&family=junk") as AppLink.WidgetRoute).family)
+        assertEquals("small", (AppLinks.parse("widget://route?originId=3700&destinationId=4600&family=small") as AppLink.WidgetRoute).family)
+    }
 }

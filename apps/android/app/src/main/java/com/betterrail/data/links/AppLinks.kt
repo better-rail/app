@@ -32,20 +32,23 @@ object AppLinks {
     /** The Android widgets' link hosts, by widget kind (RN ANDROID_WIDGET_TYPE_FAMILIES). */
     private val FAMILIES = mapOf("modern_widget2x2" to "compact", "modern_widget4x2" to "wide", "modern_widget4x3" to "large")
 
+    /** The families RN's links carry (RN widget-helpers: Android's and iOS's) */
+    private val KNOWN_FAMILIES = FAMILIES.values + setOf("small", "medium", "extraLargePortrait")
+
     /**
      * `betterrail://modern_widget4x2?originId=…&destinationId=…`, `widget://…` and `betterrail://liveactivity`; anything
      * else, or a widget link without two valid stations, is null.
      */
     fun parse(url: String): AppLink? {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        val host = uri.rawAuthority?.lowercase().orEmpty()
+        val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT) ?: return null
+        val host = uri.rawAuthority?.lowercase(java.util.Locale.ROOT).orEmpty()
         val isWidget = scheme == "widget" || (scheme == "betterrail" && WIDGET_HOST.matches(host))
         val isLive = scheme == "liveactivity" || (scheme == "betterrail" && host == "liveactivity")
         return when {
             isWidget -> {
                 val params = query(uri.rawQuery)
-                route(params["originId"], params["destinationId"]) { o, d -> AppLink.WidgetRoute(o, d, params["family"]?.takeIf { it.isNotBlank() } ?: FAMILIES[host]) }
+                route(params["originId"], params["destinationId"]) { o, d -> AppLink.WidgetRoute(o, d, params["family"]?.takeIf { it in KNOWN_FAMILIES } ?: FAMILIES[host]) }
             }
             isLive -> AppLink.LiveRide
             else -> null

@@ -4,34 +4,37 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.betterrail.alarm.ArrivalAlarmScheduler
+import com.betterrail.data.ride.LiveRideLock
 import com.betterrail.data.ride.RideEvents
 
 class LiveRideActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_STOP) return
 
-        LiveRideNotifier.cancel(context)
-        ArrivalAlarmScheduler.cancel(context)
-
         val prefs = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE)
-        val rideId = prefs.getString("rideId", null)
-        val baseUrl = prefs.getString("apiBaseUrl", null)
-            ?.trim()
-            ?.takeUnless { it.isEmpty() }
-            ?: DEFAULT_API_BASE_URL
-        prefs.edit()
-            .remove("rideRoute")
-            .remove("rideId")
-            .putString("nativelyStoppedRideId", rideId)
-            .commit()
+        // Under the lock a push posts under, so one being handled now can't bring the notification back
+        val (rideId, baseUrl) = synchronized(LiveRideLock) {
+            LiveRideNotifier.cancel(context)
+            ArrivalAlarmScheduler.cancel(context)
+            val rideId = prefs.getString("rideId", null)
+            val baseUrl = prefs.getString("apiBaseUrl", null)?.trim()?.takeUnless { it.isEmpty() } ?: DEFAULT_API_BASE_URL
+            // A debug build's local ride never reached the server. The end is written down before the ride is cleared,
+            // so a process death in between still ends it on the next start
+            if (!rideId.isNullOrBlank() && !RideEvents.isLocalRide(rideId)) EndRideWorker.journal(context, baseUrl, rideId)
+            prefs.edit()
+                .remove("rideRoute")
+                .remove("rideId")
+                .putString("nativelyStoppedRideId", rideId)
+                .commit()
+            rideId to baseUrl
+        }
 
         RideEvents.notifyStopRequested()
 
-        // A debug build's local ride never reached the server
         if (!rideId.isNullOrBlank() && !RideEvents.isLocalRide(rideId)) {
             // The broadcast stays alive until WorkManager has the work, as a notification tap may have started the process
             val pending = goAsync()
-            EndRideWorker.enqueue(context, baseUrl, rideId).result.addListener({ pending.finish() }, Runnable::run)
+            EndRideWorker.enqueueJournaled(context, baseUrl, rideId).result.addListener({ pending.finish() }, Runnable::run)
         }
     }
 

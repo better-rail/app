@@ -24,6 +24,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
 
+/** The tag of a recurring ride's reminder notification */
+fun reminderTag(recurringRideId: String) = "recurring-ride-$recurringRideId"
+
 /** The most rides the server keeps per device (`MAX_RECURRING_RIDES`). */
 const val MAX_RECURRING_RIDES = 10
 
@@ -46,6 +49,16 @@ private val MINUTE_KEY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM
 /** Whether a one-time ride's train already left, on Israel's clock. */
 fun isPastOneTimeRide(ride: RecurringRide, now: LocalDateTime = IsraelTime.now()): Boolean =
     !ride.date.isNullOrEmpty() && "${ride.date}T${ride.departureTime}" <= now.format(MINUTE_KEY)
+
+/**
+ * Whether a push's occurrence (its departure, Israel time) is one the saved ride still runs on: its one date, or one of
+ * its weekdays and not a date the rider skipped. A push queued before a pause, removal or edit fails this.
+ */
+fun isScheduledOccurrence(ride: RecurringRide, departure: LocalDateTime): Boolean {
+    if (!ride.enabled) return false
+    val date = departure.toLocalDate()
+    return if (!ride.date.isNullOrEmpty()) ride.date == date.toString() else date.weekdayIndex() in ride.days && date.toString() !in ride.skipDates
+}
 
 // -- Which weekdays have a train at the ride's time (day-availability.ts) ----
 
@@ -79,11 +92,19 @@ data class DateHasTrainKey(val originId: String, val destinationId: String, val 
 /** The device's recurring rides (RN `useRecurringRidesStore`), and the timetable checks their sheet makes. */
 @Singleton
 class RecurringRidesRepository @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val stores: AppStores,
     private val routeApi: RouteApi,
     private val client: QueryClient,
 ) {
     val rides: Flow<List<RecurringRide>> = stores.recurringRides.data.map { it.rides }.catch { emit(emptyList()) }
+
+    /**
+     * Whether the ride still runs on this occurrence, read as saved: a one-time ride whose train just left still counts
+     * (its reminder or auto-start is for this very train), where [ridesForSync] would already have dropped it.
+     */
+    suspend fun runsOn(recurringRideId: String?, departure: LocalDateTime): Boolean =
+        stores.recurringRides.data.first().rides.any { it.id == recurringRideId && isScheduledOccurrence(it, departure) }
 
     /**
      * The rides to sync, read so a failure throws instead of reading as "no rides" (which would delete the device),
@@ -102,10 +123,20 @@ class RecurringRidesRepository @Inject constructor(
         else RecurringRidesData(rides.map { if (it.id == ride.id) ride else it })
     }
 
-    suspend fun setEnabled(id: String, enabled: Boolean) =
+    suspend fun setEnabled(id: String, enabled: Boolean) {
         stores.recurringRides.updateData { data -> data.copy(rides = data.rides.map { if (it.id == id) it.copy(enabled = enabled) else it }) }
+        if (!enabled) cancelReminder(id)
+    }
 
-    suspend fun remove(id: String) = stores.recurringRides.updateData { data -> data.copy(rides = data.rides.filterNot { it.id == id }) }
+    suspend fun remove(id: String) {
+        stores.recurringRides.updateData { data -> data.copy(rides = data.rides.filterNot { it.id == id }) }
+        cancelReminder(id)
+    }
+
+    /** A reminder already in the shade for a ride that was paused or removed */
+    private fun cancelReminder(id: String) {
+        runCatching { androidx.core.app.NotificationManagerCompat.from(context).cancel(reminderTag(id), 0) }
+    }
 
     /** Drops one-time rides whose train left; unchanged when there are none, so nothing re-syncs. */
     suspend fun pruneExpired() = stores.recurringRides.updateData { data ->

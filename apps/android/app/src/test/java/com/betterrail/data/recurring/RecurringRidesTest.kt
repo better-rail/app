@@ -76,4 +76,17 @@ class RecurringRidesTest {
         assertFalse(hasTrainAround(listOf(departure.minusMinutes(6), departure.plusMinutes(20)), departure))
         assertFalse(hasTrainAround(emptyList(), departure))
     }
+
+    // A reminder or auto-start queued before the rider paused, skipped or changed the ride
+    @Test
+    fun aPushIsOnlyForAnOccurrenceTheRideStillRunsOn() {
+        val sunday = LocalDateTime.of(2026, 12, 6, 7, 39)
+        assertTrue(isScheduledOccurrence(ride("weekly"), sunday))
+        assertFalse(isScheduledOccurrence(ride("weekly").copy(enabled = false), sunday))
+        assertFalse(isScheduledOccurrence(ride("weekly").copy(skipDates = listOf("2026-12-06")), sunday))
+        assertFalse(isScheduledOccurrence(ride("weekly").copy(days = listOf(1, 2)), sunday))
+        // A one-time ride whose train left a minute ago still runs on its own date
+        assertTrue(isScheduledOccurrence(once("once", "2026-12-06"), sunday))
+        assertFalse(isScheduledOccurrence(once("once", "2026-12-07"), sunday))
+    }
 }

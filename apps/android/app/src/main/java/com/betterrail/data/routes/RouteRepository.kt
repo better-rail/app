@@ -149,15 +149,6 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
             }
         }
 
-    /** The requested day's routes, through a change station when given (RN's website trip query). */
-    suspend fun dayRoutes(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): List<RouteItem> {
-        if (viaStationId == null) {
-            val key = RouteSearchKey(originId, destinationId, time)
-            return client.fetch(key, SEARCH_OPTIONS, searchFetcher(key)).routes
-        }
-        return client.fetch(RouteDayKey(originId, destinationId, time, viaStationId), DAY_OPTIONS) { getRoutes(originId, destinationId, time, viaStationId) }
-    }
-
     suspend fun routeVia(originId: String, destinationId: String, departure: LocalDateTime, viaStationId: String): RouteItem? {
         val key = ChangeStationKey(originId, destinationId, departure, viaStationId)
         return client.fetch(key, CHANGE_STATION_OPTIONS) { replacement(key) }

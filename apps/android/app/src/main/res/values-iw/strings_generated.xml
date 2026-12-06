@@ -387,6 +387,7 @@
     <string name="voucher_soldOut" formatted="false">אזלו השוברים לרכבת זו</string>
     <plurals name="voucher_booked">
         <item quantity="one">הוזמן שובר · נוסע אחד</item>
+        <item quantity="two">הוזמן שובר · %1$s נוסעים</item>
         <item quantity="other">הוזמן שובר · %1$s נוסעים</item>
     </plurals>
     <string name="voucher_show" formatted="false">הצגת השובר</string>
@@ -412,6 +413,7 @@
     <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">הגעת למגבלת כמות השוברים שאפשר להזמין במספר הנייד שהזנת.</string>
     <plurals name="voucher_forPassengers">
         <item quantity="one">עבור נוסע אחד</item>
+        <item quantity="two">עבור %1$s נוסעים</item>
         <item quantity="other">עבור %1$s נוסעים</item>
     </plurals>
     <string name="voucher_phoneTitle" formatted="false">מה מספר הנייד?</string>

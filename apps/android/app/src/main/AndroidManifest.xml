@@ -19,6 +19,8 @@
     <application
         android:name=".BetterRailApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -156,6 +158,15 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Android 13+: the app language changed in the system settings. The system sends it to this app explicitly,
+             which reaches a receiver that isn't exported -->
+        <receiver
+            android:name=".LocaleChangedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_LOCALE_CHANGED" />
             </intent-filter>
         </receiver>
         <activity

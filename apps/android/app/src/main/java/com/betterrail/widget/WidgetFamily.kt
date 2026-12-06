@@ -23,6 +23,15 @@ enum class WidgetFamily(
     Wide("wide", "modern_widget4x2", "widget_wide", DpSize(340.dp, 170.dp), "com.betterrail.widget.modern.compact4x2", WidgetLayout.Wide),
     Large("large", "modern_widget4x3", "widget_large", DpSize(340.dp, 340.dp), "com.betterrail.widget.modern.compact4x3", WidgetLayout.Large);
 
+    /**
+     * Sizes around [previewSize] for the launcher's previews: it lays a preview out at its own cell size and picks the
+     * largest of these that fits. Eight widths by two heights, within RemoteViews' limit of 16.
+     */
+    val previewSizes: List<DpSize>
+        get() = listOf(0.8f, 1f).flatMap { h ->
+            listOf(0.8f, 0.87f, 0.94f, 1f, 1.05f, 1.1f, 1.15f, 1.2f).map { w -> DpSize(previewSize.width * w, previewSize.height * h) }
+        }
+
     /** An action of the RN widget's own tap targets, e.g. `ACTION_ROUTE_REVERSAL`. */
     fun legacyAction(name: String) = "$legacyActionPrefix.$name"
 

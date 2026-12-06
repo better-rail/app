@@ -236,10 +236,5 @@ class RouteListViewModel @AssistedInject constructor(
 
     fun setMaxChanges(value: Int?) = viewModelScope.launch { userData.updateSettings { it.copy(maxChanges = value) } }
 
-    fun switchDirection() = viewModelScope.launch { userData.switchDirection() }
-
-    /** The planner's stations, so the list follows a station picked from its header. */
-    val plannedRoute = kotlinx.coroutines.flow.flow {
-        userData.routePlan.collect { emit(it.origin?.id to it.destination?.id) }
-    }
+    fun switchDirection(originId: String, destinationId: String) = viewModelScope.launch { userData.setRoute(destinationId, originId) }
 }

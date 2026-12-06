@@ -93,7 +93,6 @@ import com.betterrail.ui.ride.RideExistsDialog
 import com.betterrail.ui.ride.RideViewModel
 import com.betterrail.ui.ride.StartRideButton
 import com.betterrail.ui.ride.AlarmResultDialog
-import com.betterrail.data.ride.EnableAlarmResult
 import com.betterrail.data.ride.epochToIsrael
 import com.betterrail.data.recurring.isPastOneTimeRide
 import androidx.compose.ui.layout.onSizeChanged
@@ -142,7 +141,7 @@ fun RouteDetailsScreen(
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
-    var alarmResult by remember { mutableStateOf<Pair<EnableAlarmResult, Int>?>(null) }
+    val alarmResult by rideViewModel.alarmResult.collectAsStateWithLifecycle()
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
     val origin = stations[key.originId]
@@ -345,11 +344,8 @@ fun RouteDetailsScreen(
                     ride.id?.let(rideViewModel::stopRide) ?: rideViewModel.cancelStart()
                     if (activeRide) onBack()
                 },
-                onEnableAlarm = { minutes -> rideViewModel.enableAlarm(minutes) { alarmResult = it to minutes } },
-                onToggleAlarmStop = { train ->
-                    val lead = ride.arrivalAlarm?.leadMinutes
-                    rideViewModel.toggleAlarmStop(train) { result -> if (lead != null && result != null) alarmResult = result to lead }
-                },
+                onEnableAlarm = { minutes -> rideViewModel.enableAlarm(minutes) },
+                onToggleAlarmStop = { train -> rideViewModel.toggleAlarmStop(train, ride.arrivalAlarm?.leadMinutes) },
                 onTurnOffAlarm = { rideViewModel.disableAlarm() },
             )
           }
@@ -398,7 +394,7 @@ fun RouteDetailsScreen(
             onDismiss = { showPermissions = false },
         )
     }
-    alarmResult?.let { (result, lead) -> AlarmResultDialog(result, lead) { alarmResult = null } }
+    alarmResult?.let { AlarmResultDialog(it.result, it.leadMinutes, rideViewModel::dismissAlarmResult) }
     if (showRideExists && route != null) {
         RideExistsDialog(
             onStartNew = {

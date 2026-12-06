@@ -155,13 +155,15 @@ class DeviceSync(
     private val rides: suspend () -> List<RecurringRide>,
     private val token: suspend () -> String?,
     private val pushAvailable: () -> Boolean,
-    /** Both the RN app's rides and its identity are imported; until then there's nothing safe to sync */
+    /** The saved rides and identity are the rider's (imported or changed natively, not set aside); until then nothing syncs */
     private val migrated: suspend () -> Boolean,
     private val locale: () -> String,
     private val appVersion: String,
     private val scope: CoroutineScope,
     /** "Delete all data" asked the server to forget this device; set until it has */
     private val deletion: PendingDeletion = PendingDeletion.None,
+    /** The RN identity's import hasn't succeeded yet (keystore unavailable): it may hold the registration to delete */
+    private val legacyIdentityPending: suspend () -> Boolean = { false },
 ) {
     private val queue = Mutex()
     private var retryAttempt = 0
@@ -170,12 +172,18 @@ class DeviceSync(
     suspend fun syncNow() {
         if (deletion.isPending()) {
             // The identity in store is still the one to delete; nothing registers again until the server let it go
-            if (identities.peek() != null) api.delete()
+            if (identities.peek() != null) {
+                api.delete()
+            } else if (legacyIdentityPending()) {
+                // Owed until the RN identity is imported and its registration deleted with it
+                Log.i(TAG, "The device deletion waits for the RN identity's import")
+                return
+            }
             lastSync.set(null)
             deletion.done()
         }
         if (!migrated()) {
-            Log.i(TAG, "The legacy import isn't complete, so the device isn't synced yet")
+            Log.i(TAG, "The saved rides aren't authoritative yet (import pending or file set aside), so the device isn't synced")
             return
         }
         val current = rides()

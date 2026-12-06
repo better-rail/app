@@ -1,5 +1,7 @@
 package com.betterrail.ui.planner
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.betterrail.ui.components.WideTapTarget
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.animation.core.Animatable
 import com.betterrail.PerfTrace
@@ -224,7 +226,7 @@ fun PlannerScreen(
                 modifier = Modifier.padding(bottom = 3.dp),
             )
 
-            FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp))
+            FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
             SwappingCard(swap, upper = true, station = swap.stationFor(upper = true, state.origin, state.destination), language, onClick = {
                 onSelectStation(swap.typeFor(upper = true))
             })
@@ -248,7 +250,7 @@ fun PlannerScreen(
                 }
             }
 
-            FieldLabel(stringResource(R.string.plan_destination), Modifier.padding(bottom = 4.dp))
+            FieldLabel(stringResource(R.string.plan_destination), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
             SwappingCard(swap, upper = false, station = swap.stationFor(upper = false, state.origin, state.destination), language, onClick = {
                 onSelectStation(swap.typeFor(upper = false))
             })
@@ -264,12 +266,16 @@ fun PlannerScreen(
                 modifier = Modifier.padding(bottom = 24.dp),
             ) {
                 if (!isNow) {
-                    IconButton(onClick = {
+                    val reset = {
                         haptics.perform(HapticFeedbackType.ContextClick)
                         Analytics.track("reset_date_press")
                         viewModel.resetDate()
-                    }, modifier = Modifier.size(24.dp)) {
-                        TintedIcon(R.drawable.ic_reset_time_android, colors.text, 22.dp, contentDescription = stringResource(R.string.plan_resetTime))
+                    }
+                    // A near miss would open the date picker under it
+                    WideTapTarget(24.dp, onClick = reset) {
+                        IconButton(onClick = reset, modifier = Modifier.size(24.dp)) {
+                            TintedIcon(R.drawable.ic_reset_time_android, colors.text, 22.dp, contentDescription = stringResource(R.string.plan_resetTime))
+                        }
                     }
                 }
             }
@@ -367,7 +373,9 @@ private fun SwappingCard(
             }
             .zIndex(if (upper) 1f else 0f),
     ) {
-        StationCard(name = station?.name(language), imageUri = station?.imageUri, onClick = onClick)
+        // The cards trade places by transform only, so each says what it picks rather than leaning on the label above it
+        val label = stringResource(if (swap.typeFor(upper) == SelectionType.Origin) R.string.plan_origin else R.string.plan_destination)
+        StationCard(name = station?.name(language), imageUri = station?.imageUri, onClick = onClick, label = label)
     }
 }
 

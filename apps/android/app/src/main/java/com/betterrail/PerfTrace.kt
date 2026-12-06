@@ -6,11 +6,15 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Named trace sections (prefixed "BR:") that :macrobenchmark and Perfetto read; free when tracing is off. */
+/**
+ * Named trace sections (prefixed "BR:") that :macrobenchmark and Perfetto read. Only the benchmark build has them
+ * ([BuildConfig.PERF_MARKERS]); everywhere else each call is a constant-false branch R8 removes.
+ */
 object PerfTrace {
     private val cookies = AtomicInteger()
 
     inline fun <T> section(name: String, block: () -> T): T {
+        if (!BuildConfig.PERF_MARKERS) return block()
         Trace.beginSection(name)
         try {
             return block()
@@ -20,17 +24,20 @@ object PerfTrace {
     }
 
     fun beginAsync(name: String): Int {
+        if (!BuildConfig.PERF_MARKERS) return 0
         val cookie = cookies.incrementAndGet()
         if (Build.VERSION.SDK_INT >= 29) Trace.beginAsyncSection(name, cookie)
         return cookie
     }
 
     fun endAsync(name: String, cookie: Int) {
+        if (!BuildConfig.PERF_MARKERS) return
         if (Build.VERSION.SDK_INT >= 29) Trace.endAsyncSection(name, cookie)
     }
 
     /** For suspending work, which can resume on another thread */
     suspend inline fun <T> async(name: String, block: suspend () -> T): T {
+        if (!BuildConfig.PERF_MARKERS) return block()
         val cookie = beginAsync(name)
         try {
             return block()
@@ -63,6 +70,8 @@ object PerfTrace {
     @Volatile private var typed: Pair<String, Int>? = null
 
     fun queryTyped(text: String) {
+        // Holds the query only while tracing for the benchmark
+        if (!BuildConfig.PERF_MARKERS) return
         typed?.let { endAsync(KEYSTROKE, it.second) }
         typed = text to beginAsync(KEYSTROKE)
     }
@@ -79,6 +88,7 @@ object PerfTrace {
     /** The timetable request until its response headers arrive (OkHttp thread). */
     object HttpInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
+            if (!BuildConfig.PERF_MARKERS) return chain.proceed(chain.request())
             val name = if ("timetable" in chain.request().url.encodedPath) "BR:http.timetable" else "BR:http.other"
             return section(name) { chain.proceed(chain.request()) }
         }

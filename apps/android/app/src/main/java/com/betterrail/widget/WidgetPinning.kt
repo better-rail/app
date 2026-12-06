@@ -3,11 +3,15 @@ package com.betterrail.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
-import androidx.glance.appwidget.GlanceAppWidgetManager
+import android.util.SizeF
+import android.widget.RemoteViews
+import androidx.glance.appwidget.compose
 import com.betterrail.BetterRailApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,13 +50,24 @@ object WidgetPinning {
                 .putExtra(WidgetConfigActivity.EXTRA_PREFILL_DESTINATION_ID, destinationId.orEmpty())
             PendingIntent.getActivity(context, requestCode, configure, flags)
         }
+        val target = ComponentName(context, family.receiver)
         return runCatching {
-            val preview = if (complete) WidgetPreview(family, originId!!, destinationId!!) else null
-            GlanceAppWidgetManager(context).requestPinGlanceAppWidget(family.receiver, preview = preview, previewSize = family.previewSize, successCallback = callback)
+            val extras = Bundle()
+            if (complete) extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, previewViews(context, family, originId!!, destinationId!!))
+            manager.requestPinAppWidget(target, extras, callback)
         }.recoverCatching {
             // A preview the launcher can't take still pins
-            manager.requestPinAppWidget(android.content.ComponentName(context, family.receiver), null, callback)
+            manager.requestPinAppWidget(target, null, callback)
         }.getOrDefault(false)
+    }
+
+    /** The route's preview in each of the family's preview sizes, for the launcher to pick the one that fits its cells. */
+    private suspend fun previewViews(context: Context, family: WidgetFamily, originId: String, destinationId: String): RemoteViews {
+        val preview = WidgetPreview(family, originId, destinationId)
+        // A RemoteViews keyed by size needs Android 12
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return preview.compose(context, size = family.previewSize)
+        val sizes = family.previewSizes.mapTo(ArrayList()) { SizeF(it.width.value, it.height.value) }
+        return preview.compose(context, options = Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, sizes) })
     }
 
     /** The widget families on the home screen (RN getInstalledWidgets). */
@@ -77,6 +92,8 @@ class WidgetPinReceiver : BroadcastReceiver() {
         val origin = intent.getStringExtra(WidgetConfigActivity.EXTRA_PREFILL_ORIGIN_ID).orEmpty()
         val destination = intent.getStringExtra(WidgetConfigActivity.EXTRA_PREFILL_DESTINATION_ID).orEmpty()
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || origin.isEmpty() || destination.isEmpty() || origin == destination) return
+        // Asked for before a "delete all data" that's still running: the new widget asks for its route instead
+        if (com.betterrail.data.prefs.ResetMarkers.isInProgress(context)) return
         val pending = goAsync()
         scope.launch {
             try {

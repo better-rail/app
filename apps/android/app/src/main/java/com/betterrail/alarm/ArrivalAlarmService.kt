@@ -27,6 +27,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.betterrail.R
+import com.betterrail.data.ride.AppLanguages
 import com.betterrail.liveride.SemanticColorCompat
 import com.betterrail.notifications.Channels
 import com.betterrail.ui.Feedback
@@ -60,7 +61,9 @@ class ArrivalAlarmService : Service() {
         val state = ArrivalAlarmStore.load(this)
         val title = intent?.getStringExtra(EXTRA_TITLE)
         if (state == null || title == null) {
-            // Cancelled between the start and now: a foreground start must still reach startForeground, or the app crashes
+            // Cancelled between the start and now: a foreground start must still reach startForeground, or the app
+            // crashes; on a first alarm its channel may not exist yet
+            createChannel(this)
             runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(this, title.orEmpty(), state?.stopText.orEmpty()), foregroundType()) }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -68,7 +71,7 @@ class ArrivalAlarmService : Service() {
         }
 
         // Within 5 seconds of the start, and before anything that could be slow.
-        if (!startInForeground(title, state.stopText)) {
+        if (!startInForeground(title, state.stopTextIn(AppLanguages.current(this).code))) {
             // Keep the fallback notification up until the rider stops it.
             isStopped = true
             stopSelf()
@@ -253,7 +256,7 @@ class ArrivalAlarmService : Service() {
                 // The system refused the start (background limits): show the alarm silently rather than lose it
                 Log.w(TAG, "Couldn't start the alarm service", e)
                 createChannel(context)
-                val stopText = ArrivalAlarmStore.load(context)?.stopText.orEmpty()
+                val stopText = ArrivalAlarmStore.load(context)?.stopTextIn(AppLanguages.current(context).code).orEmpty()
                 runCatching { (context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, buildNotification(context, title, stopText)) }
             }
         }
@@ -305,12 +308,14 @@ class ArrivalAlarmService : Service() {
 
         fun createChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            // A service's context isn't in the per-app language below Android 13
+            val localized = AppLanguages.localized(context)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                context.getString(R.string.arrival_alarm_channel_name),
+                localized.getString(R.string.arrival_alarm_channel_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = context.getString(R.string.arrival_alarm_channel_description)
+                description = localized.getString(R.string.arrival_alarm_channel_description)
                 // The service plays the sound and vibration, which the channel would otherwise duplicate.
                 setSound(null, null)
                 enableVibration(false)

@@ -1,5 +1,6 @@
 package com.betterrail.ui.ride
 
+import com.betterrail.data.ride.canStartRide
 import android.Manifest
 import android.app.Activity
 import android.os.Build
@@ -90,7 +91,7 @@ fun LivePermissionsSheet(
             add(Triple(stringResource(R.string.ride_notificationPermissionLiveUpdates), permissions.canPromoteOngoing, { SystemSettings.liveUpdates(context) }))
         }
     }
-    val canStart = permissions?.granted == true && permissions.canScheduleExactAlarms
+    val canStart = canStartRide(permissions)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = BetterRailTheme.colors.formSheet) {
         Column(

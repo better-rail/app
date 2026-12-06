@@ -1,5 +1,6 @@
 package com.betterrail.ui.voucher
 
+import com.betterrail.ui.uppercaseInApp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,11 +123,11 @@ fun VoucherHero(
                 Column {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column {
-                            Text(stringResource(R.string.routes_departure).uppercase(), style = heroStyle(12f, FontWeight.SemiBold, Pinky).copy(letterSpacing = 0.4.sp))
+                            Text(stringResource(R.string.routes_departure).uppercaseInApp(), style = heroStyle(12f, FontWeight.SemiBold, Pinky).copy(letterSpacing = 0.4.sp))
                             Text(DateFormatting.time(departure, twelveHour), style = heroStyle(40f, FontWeight.ExtraBold, shadow = true).copy(lineHeight = 44.sp))
                         }
                         Column(Modifier.padding(bottom = 4.dp)) {
-                            Text(stringResource(R.string.routes_arrival).uppercase(), style = heroStyle(12f, FontWeight.SemiBold, Muted).copy(letterSpacing = 0.4.sp))
+                            Text(stringResource(R.string.routes_arrival).uppercaseInApp(), style = heroStyle(12f, FontWeight.SemiBold, Muted).copy(letterSpacing = 0.4.sp))
                             Text(DateFormatting.time(arrival, twelveHour), style = heroStyle(26f, FontWeight.Bold, Muted).copy(lineHeight = 30.sp))
                         }
                     }

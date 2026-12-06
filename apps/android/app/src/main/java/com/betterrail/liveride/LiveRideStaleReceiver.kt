@@ -26,7 +26,11 @@ class LiveRideStaleReceiver : BroadcastReceiver() {
             tracker = intent.getStringExtra(EXTRA_TRACKER) ?: "dot",
             trackerLabel = intent.getStringExtra(EXTRA_TRACKER_LABEL),
         )
-        LiveRideNotifier.showProgress(context, content, staleUntil)
+        // A Stop since the timer was set: the ride is gone, so nothing is posted again
+        synchronized(com.betterrail.data.ride.LiveRideLock) {
+            val active = context.getSharedPreferences(context.packageName + "_preferences", Context.MODE_PRIVATE).getString("rideId", null) != null
+            if (active && LiveRideNotifier.isShowing(context)) LiveRideNotifier.showProgress(context, content, staleUntil)
+        }
     }
 
     companion object {
