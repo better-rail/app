@@ -116,8 +116,7 @@ private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
 private const val PUSH_MS = 450
-// Longer than the RN push's 83 ms: Compose animates on the main thread, so a slow first frame would swallow a short fade
-private const val PUSH_FADE_MS = 200
+private const val PUSH_FADE_MS = 83
 
 // Android's fast_out_extra_slow_in, the curve the RN push used
 private val EmphasizedEasing = PathEasing(
@@ -209,7 +208,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                     sharedTransitionScope = this@SharedTransitionLayout,
                     // Route list and details side by side on a tablet or an unfolded foldable
                     sceneStrategies = remember(twoPane) { listOf(RouteListDetailSceneStrategy(twoPane)) },
-                    // Modelled on the RN app's Android push (react-native-screens default on Android 13+): a fade with a 10% drift.
+                    // The RN app's Android push (react-native-screens default on Android 13+): a quick fade with a 10% drift.
                     // The drift follows the layout direction, so Hebrew drifts in from the left.
                     transitionSpec = {
                         fadeIn(tween(PUSH_FADE_MS, delayMillis = 50, easing = LinearEasing)) +
