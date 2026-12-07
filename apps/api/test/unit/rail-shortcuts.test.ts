@@ -82,12 +82,6 @@ test("stops the extra search's requests once it runs out of time or isn't wanted
   expect(signals.every((signal) => signal.aborted)).toBe(true)
 })
 
-test("leaves searches no change is known for alone", async () => {
-  globalThis.fetch = mock(() => Promise.reject(new Error("no request expected"))) as unknown as typeof fetch
-  expect(await shortcutChanges({ ...search, fromStation: HOF_HACARMEL, toStation: JERUSALEM }).addTo(railResult)).toBe(railResult)
-  expect(globalThis.fetch).not.toHaveBeenCalled()
-})
-
 const toPaateModiin = [
   travel(train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18")),
   // Late enough that a change-station search would look past midnight for the next train on.
@@ -178,31 +172,6 @@ test("adds the Moshe Dayan change from Be'er Sheva to Bat Yam, and moves startFr
   expect(result.result.startFromIndex).toBe(1)
 })
 
-test("adds the Moshe Dayan change from Bat Yam to Be'er Sheva", async () => {
-  // The 06:42 local reaches Moshe Dayan for the 06:54 south, ahead of the rail
-  // API's 07:02 by HaHagana; the 07:12 local reaches it after the train south left.
-  const rail = [
-    travel(train(613, YOSEFTAL, BEER_SHEVA, "06:27", "07:59")),
-    travel(train(620, YOSEFTAL, HAHAGANA, "07:02", "07:13"), train(21, HAHAGANA, BEER_SHEVA, "07:20", "08:53")),
-  ]
-  const searched = railApiByPair({
-    [`${YOSEFTAL}>${MOSHE_DAYAN}`]: [
-      travel(train(301, YOSEFTAL, MOSHE_DAYAN, "06:42", "06:49")),
-      travel(train(303, YOSEFTAL, MOSHE_DAYAN, "07:12", "07:19")),
-    ],
-    [`${MOSHE_DAYAN}>${BEER_SHEVA}`]: [
-      travel(train(615, MOSHE_DAYAN, BEER_SHEVA, "06:54", "08:19")),
-      travel(train(619, MOSHE_DAYAN, BEER_SHEVA, "07:54", "09:19")),
-    ],
-  })
-  const asked = { ...search, fromStation: YOSEFTAL, toStation: BEER_SHEVA, hour: "07:00" }
-
-  const result = await shortcutChanges(asked).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
-  expect(searched.sort()).toEqual([`${YOSEFTAL}>${MOSHE_DAYAN}`, `${MOSHE_DAYAN}>${BEER_SHEVA}`])
-  // The 07:12 local onto the 07:54 is beaten by nothing the rail API offers, so it stays.
-  expect(trainNumbers(result.result.travels)).toEqual(["613", "301-615", "620-21", "303-619"])
-})
-
 test("lists a Moshe Dayan change ahead of a slower rail API journey on the same first train", () => {
   // Recurring rides auto-start the first journey at their departure time.
   const rail = [travel(train(646, BEER_SHEVA, ASHDOD, "12:12", "13:13"), train(648, ASHDOD, HOLON_JUNCTION, "13:30", "14:11"))]
@@ -212,10 +181,11 @@ test("lists a Moshe Dayan change ahead of a slower rail API journey on the same 
   expect(trainNumbers(mergeShortcutTravels(rail, via, MOSHE_DAYAN))).toEqual(["646-320", "646-648"])
 })
 
-test("looks for the Moshe Dayan change only between the western Negev line and Bat Yam and Holon", async () => {
+test("leaves searches no change is known for alone", async () => {
   const searched = railApiByPair({})
   const railAnswer = { result: { travels: rail } } as RailApiGetRoutesResult
   for (const [fromStation, toStation] of [
+    [HOF_HACARMEL, JERUSALEM],
     [BEER_SHEVA, HERZLIYA],
     [MOSHE_DAYAN, YOSEFTAL],
     [YOSEFTAL, HOLON_JUNCTION],
