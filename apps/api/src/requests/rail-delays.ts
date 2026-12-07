@@ -1,0 +1,50 @@
+import type { RailApiGetRoutesResult, Train } from "../types/rail-response"
+
+/**
+ * The rail API used to give each train's live delay as `trainPosition.calcDiffMinutes`. Since December 2026 it sends
+ * `trainPosition: null` and instead lists delays by station in `etaDiffTimes`. Every app version, and the ride
+ * tracker, still read `calcDiffMinutes`, so the server fills it in from `etaDiffTimes`.
+ *
+ * `etaDiffTimes` covers only some stations of the train's run, roughly from where the train is now onward, and often
+ * skips the rider's boarding station. The delay there is taken from:
+ * - the boarding station's own entry, when it has one;
+ * - otherwise the closest station before it on the run, which is the train's latest delay on its way there;
+ * - otherwise the closest station after it, once the train has already left.
+ */
+
+/** The delay in whole minutes at `train`'s boarding station, by its `etaDiffTimes`, or undefined when none is on its run. */
+export const delayAtOrigin = ({ etaDiffTimes, routeStations, orignStation }: Train): number | undefined => {
+  if (!Array.isArray(etaDiffTimes) || etaDiffTimes.length === 0) return undefined
+  const run = (routeStations ?? []).map((station) => station.stationId)
+  const at = run.indexOf(orignStation)
+  // The boarding station, then back along the run, then onward (the whole run when it isn't on it).
+  for (const id of [orignStation, ...run.slice(0, Math.max(at, 0)).reverse(), ...run.slice(at + 1)]) {
+    const delay = etaDiffTimes.find((entry) => entry?.stationId === id)?.difMin
+    // Rounded: the apps decode it as an integer (the iOS widget's `calcDiffMinutes: Int?`).
+    if (typeof delay === "number" && Number.isFinite(delay)) return Math.round(delay)
+  }
+  return undefined
+}
+
+/** `train` with `trainPosition.calcDiffMinutes` from its `etaDiffTimes`, unless the rail API gave it one. */
+const withDelay = (train: Train): Train => {
+  if (typeof train.trainPosition?.calcDiffMinutes === "number") return train
+  const delay = delayAtOrigin(train)
+  if (delay === undefined) return train
+  return { ...train, trainPosition: { ...train.trainPosition, calcDiffMinutes: delay } }
+}
+
+/** `result` with each train's delay where the rail API lists it only in `etaDiffTimes`. */
+export const withTrainDelays = <T extends RailApiGetRoutesResult | undefined>(result: T): T => {
+  const travels = result?.result?.travels
+  if (!result || !Array.isArray(travels)) return result
+  return {
+    ...result,
+    result: {
+      ...result.result,
+      travels: travels.map((travel) =>
+        Array.isArray(travel?.trains) ? { ...travel, trains: travel.trains.map(withDelay) } : travel,
+      ),
+    },
+  }
+}

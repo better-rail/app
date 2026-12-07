@@ -7,7 +7,7 @@ import type { RailTimetableSearch } from "./rail-api"
  * an hour, and one it hasn't cached takes 7–13 seconds out of the Tel Aviv stations (requests/rail-api.ts
  * `INTERACTIVE_SEARCH_TIMING`), so a pair nobody searched lately was slow every time.
  *
- * An answer carries each train's live delay (`trainPosition.calcDiffMinutes`), and lists the whole day whatever hour
+ * An answer carries each train's live delay (`etaDiffTimes`, requests/rail-delays.ts), and lists the whole day whatever hour
  * was asked (the website even asks every search at noon). So how old an answer may be depends on its trains, not on the
  * search: while one of them is about to leave or on its way, its delay is what a rider looks for, so the answer must be
  * about as fresh as the rail API's own; when none is, the delays rarely exist yet. Each answer is stored once, with
