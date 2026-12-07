@@ -119,8 +119,8 @@ android {
         applicationId = "com.betterrail"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // EAS's remote Android versionCode (222, read 2026-12-07) + 1; must stay above every RN build on Play
-        versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 223
+        // Above 223, the first native build on Play; must stay above every RN build on Play
+        versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 224
         versionName = "3.0.0"
         buildConfigField("boolean", "PUSH_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "POSTHOG_API_KEY", quoted(telemetryValue("betterRail.posthogApiKey")))
