@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+import java.util.UUID
 
 plugins {
     alias(libs.plugins.android.application)
@@ -39,6 +40,29 @@ val telemetry = Properties().apply { if (telemetryFile.exists()) telemetryFile.i
 fun telemetryValue(name: String): String = (findProperty(name) as String?) ?: telemetry.getProperty(name) ?: ""
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// Play upload key (the one EAS signs com.betterrail with): -PbetterRail.release<Name>, BETTER_RAIL_RELEASE_<NAME> or the
+// gitignored release-signing/release-signing.properties. A relative storeFile resolves against release-signing/.
+val releaseSigningDir = rootProject.file("release-signing")
+val releaseSigningFile = releaseSigningDir.resolve("release-signing.properties")
+val releaseSigningProps = Properties().apply { if (releaseSigningFile.exists()) releaseSigningFile.inputStream().use { load(it) } }
+val releaseSigning = mapOf(
+    "storeFile" to "STORE_FILE",
+    "storePassword" to "STORE_PASSWORD",
+    "keyAlias" to "KEY_ALIAS",
+    "keyPassword" to "KEY_PASSWORD",
+).mapValues { (key, env) ->
+    (findProperty("betterRail.release" + key.replaceFirstChar { it.uppercase() }) as String?)
+        ?: providers.environmentVariable("BETTER_RAIL_RELEASE_$env").orNull
+        ?: releaseSigningProps.getProperty(key)
+}
+val releaseKeystore = releaseSigning["storeFile"]?.let { releaseSigningDir.resolve(it) }
+val releaseSigningProblem = when {
+    releaseSigning.values.any { it.isNullOrEmpty() } ->
+        "missing " + releaseSigning.filterValues { it.isNullOrEmpty() }.keys.joinToString()
+    releaseKeystore?.isFile != true -> "keystore not found at $releaseKeystore"
+    else -> null
+}
+
 android {
     namespace = "com.betterrail"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -49,9 +73,9 @@ android {
         applicationId = "com.betterrail"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // Must stay above the RN app's highest Play build (157 today) so the native app installs over it
-        versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 100000
-        versionName = "4.0.0-compose"
+        // EAS's remote Android versionCode (222, read 2026-12-07) + 1; must stay above every RN build on Play
+        versionCode = (findProperty("betterRail.versionCode") as String?)?.toInt() ?: 223
+        versionName = "3.0.0"
         buildConfigField("boolean", "PUSH_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "POSTHOG_API_KEY", quoted(telemetryValue("betterRail.posthogApiKey")))
         buildConfigField("String", "SENTRY_DSN", quoted(telemetryValue("betterRail.sentryDsn")))
@@ -68,6 +92,15 @@ android {
     bundle {
         language {
             enableSplit = false
+        }
+    }
+
+    if (releaseSigningProblem == null) {
+        signingConfigs.create("release") {
+            storeFile = releaseKeystore
+            storePassword = releaseSigning["storePassword"]
+            keyAlias = releaseSigning["keyAlias"]
+            keyPassword = releaseSigning["keyPassword"]
         }
     }
 
@@ -99,6 +132,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Without the upload key the release tasks fail (below); never the debug key
+            signingConfig = signingConfigs.findByName("release")
         }
         // Release code (R8, not debuggable) signed with the debug key, installable next to the other builds
         create("qa") {
@@ -273,11 +308,41 @@ androidComponents {
             doFirst { throw GradleException(message) }
         }
     }
+    onVariants(selector().withBuildType("release")) { variant ->
+        val capitalized = variant.name.replaceFirstChar { it.uppercase() }
+        if (releaseSigningProblem != null) {
+            val message = "Release signing isn't set up ($releaseSigningProblem). Put the Play upload key in " +
+                "apps/android/release-signing/ or set the betterRail.release* properties (see README)."
+            tasks.matching { it.name == "pre${capitalized}Build" }.configureEach { doFirst { throw GradleException(message) } }
+        }
+        // The id Sentry matches the uploaded R8 mapping by (what the Sentry Gradle plugin does); see README
+        val uuidTask = tasks.register<SentryProguardUuid>("generate${capitalized}SentryProguardUuid") {
+            uuidFile.set(layout.buildDirectory.file("outputs/sentry/${variant.name}/proguard-uuid.txt"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(uuidTask, SentryProguardUuid::output)
+    }
     onVariants(selector().withBuildType("benchmark")) { variant ->
         if (benchmarkWithoutAppProfile) return@onVariants
         variant.sources.baselineProfiles?.addStaticSourceDirectory("src/main/generated/baselineProfiles")
         variant.experimentalProperties.put("android.experimental.art-profile-r8-rewriting", true)
         variant.experimentalProperties.put("android.experimental.r8.dex-startup-optimization", true)
+    }
+}
+
+/** A fresh id per build in assets/sentry-debug-meta.properties, plus a copy for `sentry-cli upload-proguard --uuid`. */
+abstract class SentryProguardUuid : DefaultTask() {
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:OutputFile abstract val uuidFile: RegularFileProperty
+
+    init {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun write() {
+        val uuid = UUID.randomUUID().toString()
+        output.get().asFile.resolve("sentry-debug-meta.properties").writeText("io.sentry.ProguardUuids=$uuid\n")
+        uuidFile.get().asFile.writeText("$uuid\n")
     }
 }
 

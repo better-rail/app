@@ -12,6 +12,40 @@ cd apps/android
 
 JDK 21 and the Android SDK (platform 37.2) are required; `local.properties` points at the SDK.
 
+## Release
+
+Play builds are signed with the RN app's upload key (EAS's `com.betterrail` production keystore), so they install as an
+update over it. Put the key in the gitignored `release-signing/` folder (chmod 700, files 600):
+
+- `release-signing/upload-keystore.jks`
+- `release-signing/release-signing.properties` with `storeFile=upload-keystore.jks`, `storePassword`, `keyAlias`, `keyPassword`
+
+On CI, set the same four as Gradle properties (`betterRail.releaseStoreFile`, `betterRail.releaseStorePassword`,
+`betterRail.releaseKeyAlias`, `betterRail.releaseKeyPassword`) or environment variables (`BETTER_RAIL_RELEASE_STORE_FILE`,
+`…_STORE_PASSWORD`, `…_KEY_ALIAS`, `…_KEY_PASSWORD`); a relative store path resolves against `release-signing/`. Without
+them every release task fails; nothing falls back to the debug key. Release also needs `app/google-services.json` (with the
+`com.betterrail` client) and `telemetry.properties`.
+
+```sh
+./gradlew :app:bundleRelease                                 # -PbetterRail.versionCode=<n> to override the default
+```
+
+- AAB: `app/build/outputs/bundle/release/app-release.aab` (upload this to Play)
+- R8 mapping: `app/build/outputs/mapping/release/mapping.txt` (Play also gets it inside the AAB)
+- Sentry mapping id: `app/build/outputs/sentry/release/proguard-uuid.txt`, new on every build and packaged as
+  `assets/sentry-debug-meta.properties`
+
+`versionCode` must be higher than any build already on Play, including the RN app's. EAS keeps its own counter
+(`appVersionSource: remote`), so use one above `eas build:version:get -p android`, and after uploading a native build
+raise EAS's counter to that code (`eas build:version:set -p android`) so an EAS build can't reuse it.
+
+Upload the mapping to Sentry for the build you upload to Play, or its stack traces stay obfuscated:
+
+```sh
+npx @sentry/cli upload-proguard --org better-rail --project <project> \
+  --uuid "$(cat app/build/outputs/sentry/release/proguard-uuid.txt)" app/build/outputs/mapping/release/mapping.txt
+```
+
 ## Generated sources
 
 `scripts/generate.ts` reads the RN sources and writes the output below. Text output (strings, Kotlin, `stations.json`) is checked in; the binary copies (station photos, fonts, art, icons) are gitignored, so run the generator once after cloning:
