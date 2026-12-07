@@ -4,6 +4,7 @@ import { config } from "../config"
 import { egressFetch } from "../utils/egress"
 import { logNames, logger } from "../logs"
 import { cachedTimetable } from "./rail-cache"
+import { withTrainDelays } from "./rail-delays"
 
 /**
  * The Israel Railways API — the data source the server used before the GTFS
@@ -258,5 +259,5 @@ export const searchTimetableOnRailApi = async (
       return result
     })
   }
-  return withStartFromIndex(result, search)
+  return withTrainDelays(withStartFromIndex(result, search))
 }
