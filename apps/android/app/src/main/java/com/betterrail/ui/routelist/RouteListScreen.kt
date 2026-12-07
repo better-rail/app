@@ -35,6 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -252,8 +253,9 @@ private fun RouteList(
     // Opens on the train closest to the requested time
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex, initialFirstVisibleItemScrollOffset = with(density) { 16.dp.roundToPx() })
-    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, listState) else emptyList()
-    val showHourIndex = hourEntries.size >= 4 && density.fontScale <= 1.3f
+    val topRoute = rememberTopRouteIndex(data, listState)
+    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute) else emptyList()
+    val showHourIndex = hourEntries.size >= 4 && density.fontScale <= HOUR_INDEX_MAX_FONT_SCALE
     val showHeader = ui.settings.showRouteCardHeader
     val now = rememberClock()
     val twelveHour = use12HourClock()
@@ -286,7 +288,7 @@ private fun RouteList(
             contentPadding = PaddingValues(
                 top = 16.dp,
                 start = 12.dp,
-                end = if (showHourIndex) 30.dp else 12.dp,
+                end = if (showHourIndex) 28.dp else 12.dp,
                 bottom = 12.dp + navigationBarsBottom(),
             ),
         ) {
@@ -342,15 +344,20 @@ private fun RouteList(
             }
         }
         if (showHourIndex) {
+            val topHour = remember(data, topRoute) {
+                derivedStateOf { (data.getOrNull(topRoute.value) as? RouteListItem.Route)?.route?.trains?.get(0)?.departureTime?.hour ?: -1 }
+            }
+            // Keeps the date header in view when jumping to the first train of a day
+            fun jumpTarget(entry: HourIndexEntry) = if (entry.index > 0 && data[entry.index - 1] is RouteListItem.DateHeader) entry.index - 1 else entry.index
             HourIndexBar(
                 entries = hourEntries,
-                data = data,
-                listState = listState,
+                topHour = topHour,
                 onSelect = { entry ->
-                    val target = if (entry.index > 0 && data[entry.index - 1] is RouteListItem.DateHeader) entry.index - 1 else entry.index
+                    val target = jumpTarget(entry)
                     listState.requestScrollToItem(target, scrollOffsetFor(target))
                 },
-                modifier = Modifier.align(Alignment.CenterEnd),
+                // Centred in the list above the navigation bar, as RN
+                modifier = Modifier.fillMaxSize().padding(bottom = navigationBarsBottom()),
             )
         }
     }
