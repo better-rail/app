@@ -1,4 +1,6 @@
+import { metrics } from "@sentry/cloudflare"
 import type { RailApiGetRoutesResult, Train } from "../types/rail-response"
+import { israelEpoch } from "../utils/israel-time"
 
 /**
  * The rail API used to give each train's live delay as `trainPosition.calcDiffMinutes`. Since December 2026 it sends
@@ -47,4 +49,24 @@ export const withTrainDelays = <T extends RailApiGetRoutesResult | undefined>(re
       ),
     },
   }
+}
+
+/**
+ * The share of `result`'s trains on the way at `now` (between the rider's boarding and alighting) that have a delay, or
+ * undefined when none is. About half of them do on a normal day, since an on-time train often lists no delay.
+ */
+export const liveDelayShare = (result: RailApiGetRoutesResult | undefined, now = Date.now()): number | undefined => {
+  const trains = (result?.result?.travels ?? []).flatMap((travel) => travel?.trains ?? [])
+  const onTheWay = trains.filter((train) => israelEpoch(train.departureTime) <= now && now <= israelEpoch(train.arrivalTime))
+  if (onTheWay.length === 0) return undefined
+  return onTheWay.filter((train) => typeof train.trainPosition?.calcDiffMinutes === "number").length / onTheWay.length
+}
+
+/**
+ * Sends `liveDelayShare` to Sentry as the `rail.live_delay_share` metric, which a Sentry monitor alerts on when it
+ * drops to about 0: the rail API stopped sending delays, or moved them again. Nothing is sent while no train runs.
+ */
+export const reportLiveDelayShare = (result: RailApiGetRoutesResult | undefined) => {
+  const share = liveDelayShare(result)
+  if (share !== undefined) metrics.distribution("rail.live_delay_share", share, { unit: "ratio" })
 }

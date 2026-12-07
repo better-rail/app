@@ -10,7 +10,7 @@ import {
   withStartFromIndex,
 } from "../requests/rail-api"
 import { cachedTimetable } from "../requests/rail-cache"
-import { withTrainDelays } from "../requests/rail-delays"
+import { reportLiveDelayShare, withTrainDelays } from "../requests/rail-delays"
 import { paateModiinChanges } from "../requests/rail-shortcuts"
 import { searchViaOnRailApi } from "../requests/rail-via"
 import { RailApiGetRoutesResult } from "../types/rail-response"
@@ -93,7 +93,9 @@ const atCacheFriendlyHour = async (
     else logger.warn(logNames.railApi.afterLastTrainFailed, { status: asAsked.status, search })
   }
   if (reply.status !== 200) return reply
-  return { status: 200, body: withTrainDelays(withStartFromIndex(reply.body as RailApiGetRoutesResult, search)) }
+  const body = withTrainDelays(withStartFromIndex(reply.body as RailApiGetRoutesResult, search))
+  reportLiveDelayShare(body)
+  return { status: 200, body }
 }
 
 // Legacy GET `…/timetable/searchTrainLuzForDateTime` (old clients): the upstream
