@@ -1,6 +1,18 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import com.android.build.api.artifact.SingleArtifact
+import groovy.json.JsonSlurper
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.Properties
 import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
@@ -61,6 +73,36 @@ val releaseSigningProblem = when {
         "missing " + releaseSigning.filterValues { it.isNullOrEmpty() }.keys.joinToString()
     releaseKeystore?.isFile != true -> "keystore not found at $releaseKeystore"
     else -> null
+}
+
+// Every release build uploads its R8 mapping to Sentry (see README). Token: -PbetterRail.sentryAuthToken, SENTRY_AUTH_TOKEN
+// or a logged-in `sentry` CLI; resolved only when a release task runs.
+val skipSentryUpload = findProperty("betterRail.skipSentryUpload") == "true"
+val sentryUploadDryRun = findProperty("betterRail.sentryUploadDryRun") == "true"
+fun sentrySetting(name: String, default: String) = (findProperty("betterRail.$name") as String?)?.takeIf { it.isNotBlank() } ?: default
+val sentryToken: String? by lazy {
+    (findProperty("betterRail.sentryAuthToken") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: providers.environmentVariable("SENTRY_AUTH_TOKEN").orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: sentryCliToken()
+}
+
+/** `sentry auth token` of the first `sentry` CLI found that's logged in (-PbetterRail.sentryCli=<path>|none); never logged. */
+fun sentryCliToken(): String? {
+    val home = System.getProperty("user.home")
+    val configured = findProperty("betterRail.sentryCli") as String?
+    if (configured == "none") return null
+    val candidates = configured?.let { listOf(it) } ?: listOf("sentry", "$home/.local/bin/sentry", "/opt/homebrew/bin/sentry", "/usr/local/bin/sentry")
+    for (cli in candidates) {
+        try {
+            val process = ProcessBuilder(cli, "auth", "token").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val out = process.inputStream.bufferedReader().readText().trim()
+            if (!process.waitFor(60, TimeUnit.SECONDS)) process.destroyForcibly()
+            else if (process.exitValue() == 0 && out.isNotEmpty() && out.none { it.isWhitespace() }) return out
+        } catch (_: java.io.IOException) {
+            // Not installed at this path
+        }
+    }
+    return null
 }
 
 android {
@@ -315,11 +357,57 @@ androidComponents {
                 "apps/android/release-signing/ or set the betterRail.release* properties (see README)."
             tasks.matching { it.name == "pre${capitalized}Build" }.configureEach { doFirst { throw GradleException(message) } }
         }
-        // The id Sentry matches the uploaded R8 mapping by (what the Sentry Gradle plugin does); see README
+        // The id Sentry matches the uploaded R8 mapping by (what the Sentry Gradle plugin does); see README.
+        // Order: R8 mapping -> id -> assets -> AAB/APK -> upload, so the artifact and the upload share one id.
+        val mapping = variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE)
         val uuidTask = tasks.register<SentryProguardUuid>("generate${capitalized}SentryProguardUuid") {
+            this.mapping.set(mapping)
             uuidFile.set(layout.buildDirectory.file("outputs/sentry/${variant.name}/proguard-uuid.txt"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(uuidTask, SentryProguardUuid::output)
+
+        val bundleTask = "bundle$capitalized"
+        val assembleTask = "assemble$capitalized"
+        val upload = tasks.register<UploadSentryMapping>("uploadSentryMapping$capitalized") {
+            group = "publishing"
+            description = "Uploads the ${variant.name} R8 mapping to Sentry under the id packaged in the app"
+            this.mapping.set(mapping)
+            uuidFile.set(uuidTask.flatMap { it.uuidFile })
+            sentryUrl.set(sentrySetting("sentryUrl", "https://us.sentry.io").trimEnd('/'))
+            org.set(sentrySetting("sentryOrg", "better-rail"))
+            sentryProject.set(sentrySetting("sentryProject", "android"))
+            dryRun.set(sentryUploadDryRun)
+            token.set(provider { sentryToken })
+            bundle.set(variant.artifacts.get(SingleArtifact.BUNDLE))
+            apkDir.set(variant.artifacts.get(SingleArtifact.APK))
+            mustRunAfter(bundleTask, assembleTask)
+        }
+        // The artifacts this run builds must carry the uploaded id; run on its own, every artifact on disk must
+        val projectPath = project.path
+        gradle.taskGraph.whenReady {
+            val builtBundle = hasTask("$projectPath:$bundleTask")
+            val builtApk = hasTask("$projectPath:$assembleTask")
+            upload.configure {
+                checkBundle.set(builtBundle || !builtApk)
+                checkApk.set(builtApk || !builtBundle)
+            }
+        }
+        if (skipSentryUpload) {
+            tasks.matching { it.name == "pre${capitalized}Build" }.configureEach {
+                doFirst { logger.warn("Not uploading the R8 mapping to Sentry (betterRail.skipSentryUpload=true)") }
+            }
+        } else {
+            tasks.matching { it.name == bundleTask || it.name == assembleTask }.configureEach { finalizedBy(upload) }
+            // Fails before R8 runs rather than after a build whose crashes couldn't be read
+            tasks.matching { it.name == "pre${capitalized}Build" }.configureEach {
+                doFirst {
+                    if (sentryToken == null && !sentryUploadDryRun) throw GradleException(
+                        "No Sentry token to upload the R8 mapping with: set SENTRY_AUTH_TOKEN (or -PbetterRail.sentryAuthToken), " +
+                            "run `sentry auth login`, or pass -PbetterRail.skipSentryUpload=true for a build that won't ship.",
+                    )
+                }
+            }
+        }
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->
         if (benchmarkWithoutAppProfile) return@onVariants
@@ -329,20 +417,111 @@ androidComponents {
     }
 }
 
-/** A fresh id per build in assets/sentry-debug-meta.properties, plus a copy for `sentry-cli upload-proguard --uuid`. */
+/**
+ * A fresh id in assets/sentry-debug-meta.properties (and [uuidFile]) whenever R8 writes a new mapping; while the mapping
+ * is unchanged the id is too, so the artifact on disk, its mapping and the id always belong together.
+ */
 abstract class SentryProguardUuid : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val mapping: RegularFileProperty
     @get:OutputDirectory abstract val output: DirectoryProperty
     @get:OutputFile abstract val uuidFile: RegularFileProperty
-
-    init {
-        outputs.upToDateWhen { false }
-    }
 
     @TaskAction
     fun write() {
         val uuid = UUID.randomUUID().toString()
         output.get().asFile.resolve("sentry-debug-meta.properties").writeText("io.sentry.ProguardUuids=$uuid\n")
         uuidFile.get().asFile.writeText("$uuid\n")
+    }
+}
+
+/**
+ * Uploads [mapping] to Sentry as `proguard/<id>.txt` in a zip. Not via sentry-cli: its chunked upload fails on the ~90 MB
+ * mapping ("unsupported object file format"), the zip endpoint takes it. The token is never logged.
+ */
+abstract class UploadSentryMapping : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val mapping: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val uuidFile: RegularFileProperty
+    @get:Input abstract val sentryUrl: Property<String>
+    @get:Input abstract val org: Property<String>
+    @get:Input abstract val sentryProject: Property<String>
+    @get:Input abstract val dryRun: Property<Boolean>
+    @get:Internal abstract val token: Property<String>
+    @get:Internal abstract val bundle: RegularFileProperty
+    @get:Internal abstract val apkDir: DirectoryProperty
+    @get:Internal abstract val checkBundle: Property<Boolean>
+    @get:Internal abstract val checkApk: Property<Boolean>
+
+    @TaskAction
+    fun upload() {
+        val mappingFile = mapping.get().asFile
+        val uuid = UUID.fromString(uuidFile.get().asFile.readText().trim()).toString()
+        // The AAB/APK must carry the id the mapping goes up under (see checkBundle/checkApk)
+        val artifacts = buildList {
+            if (checkBundle.getOrElse(true)) bundle.get().asFile.takeIf { it.isFile }?.let { add(it to "base/assets/sentry-debug-meta.properties") }
+            if (checkApk.getOrElse(true)) apkDir.get().asFile.listFiles { f -> f.extension == "apk" }?.forEach {
+                add(it to "assets/sentry-debug-meta.properties")
+            }
+        }
+        for ((file, entry) in artifacts) {
+            val packaged = ZipFile(file).use { zip -> zip.getEntry(entry)?.let { zip.getInputStream(it).reader().readText() } }
+                ?.substringAfter("io.sentry.ProguardUuids=")?.trim()
+            if (packaged != uuid) {
+                throw GradleException("$file carries Sentry id $packaged, but this build's mapping is $uuid: rebuild it (bundleRelease)")
+            }
+        }
+
+        val zip = File(temporaryDir, "proguard.zip")
+        ZipOutputStream(zip.outputStream().buffered()).use { out ->
+            out.setLevel(Deflater.BEST_COMPRESSION)
+            out.putNextEntry(ZipEntry("proguard/$uuid.txt"))
+            mappingFile.inputStream().use { it.copyTo(out) }
+            out.closeEntry()
+        }
+        val url = "${sentryUrl.get()}/api/0/projects/${org.get()}/${sentryProject.get()}/files/dsyms/"
+        val summary = "mapping ${mappingFile.length()} bytes (zip ${zip.length()}) as id $uuid to ${org.get()}/${sentryProject.get()}"
+        if (dryRun.get()) {
+            logger.lifecycle("Sentry dry run: would POST $summary at $url; checked ${artifacts.map { it.first.name }}; " +
+                "token ${if (token.orNull != null) "available" else "MISSING"}")
+            return
+        }
+        val auth = token.orNull ?: throw GradleException("No Sentry token to upload the R8 mapping with (see README)")
+
+        val boundary = "----betterrail${UUID.randomUUID()}"
+        val head = "--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"proguard.zip\"\r\n" +
+            "Content-Type: application/zip\r\n\r\n"
+        val body = HttpRequest.BodyPublishers.concat(
+            HttpRequest.BodyPublishers.ofString(head),
+            HttpRequest.BodyPublishers.ofFile(zip.toPath()),
+            HttpRequest.BodyPublishers.ofString("\r\n--$boundary--\r\n"),
+        )
+        val request = HttpRequest.newBuilder(URI(url))
+            .timeout(Duration.ofMinutes(10))
+            .header("Authorization", "Bearer $auth")
+            .header("Content-Type", "multipart/form-data; boundary=$boundary")
+            .POST(body)
+            .build()
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build()
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+        if (response.statusCode() != 201) {
+            throw GradleException("Sentry rejected the R8 mapping upload (HTTP ${response.statusCode()}): ${response.body().take(2000)}")
+        }
+        fun find(json: String) = (JsonSlurper().parseText(json) as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+            .firstOrNull { it["debugId"]?.toString().equals(uuid, ignoreCase = true) }
+        // An identical file already stored under this id comes back as 201 with an empty list; then look it up
+        val file = find(response.body()) ?: run {
+            val lookup = client.send(
+                HttpRequest.newBuilder(URI("$url?debug_id=$uuid")).timeout(Duration.ofMinutes(1))
+                    .header("Authorization", "Bearer $auth").GET().build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            if (lookup.statusCode() != 200) throw GradleException("Couldn't confirm the upload of $uuid (HTTP ${lookup.statusCode()})")
+            find(lookup.body())
+        } ?: throw GradleException("Sentry doesn't list id $uuid after the upload: ${response.body().take(2000)}")
+        val size = (file["size"] as? Number)?.toLong()
+        if (file["symbolType"] != "proguard" || size != mappingFile.length()) {
+            throw GradleException("Sentry stored id $uuid as ${file["symbolType"]} of $size bytes, expected proguard of ${mappingFile.length()}")
+        }
+        logger.lifecycle("Uploaded the R8 $summary (Sentry file ${file["id"]})")
     }
 }
 

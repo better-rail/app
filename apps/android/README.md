@@ -32,19 +32,27 @@ them every release task fails; nothing falls back to the debug key. Release also
 
 - AAB: `app/build/outputs/bundle/release/app-release.aab` (upload this to Play)
 - R8 mapping: `app/build/outputs/mapping/release/mapping.txt` (Play also gets it inside the AAB)
-- Sentry mapping id: `app/build/outputs/sentry/release/proguard-uuid.txt`, new on every build and packaged as
-  `assets/sentry-debug-meta.properties`
+- Sentry mapping id: `app/build/outputs/sentry/release/proguard-uuid.txt`, packaged as `assets/sentry-debug-meta.properties`;
+  a new one whenever R8 writes a new mapping (or this build script changes)
 
 `versionCode` must be higher than any build already on Play, including the RN app's. EAS keeps its own counter
 (`appVersionSource: remote`), so use one above `eas build:version:get -p android`, and after uploading a native build
 raise EAS's counter to that code (`eas build:version:set -p android`) so an EAS build can't reuse it.
 
-Upload the mapping to Sentry for the build you upload to Play, or its stack traces stay obfuscated:
+### R8 mapping in Sentry
 
-```sh
-npx @sentry/cli upload-proguard --org better-rail --project <project> \
-  --uuid "$(cat app/build/outputs/sentry/release/proguard-uuid.txt)" app/build/outputs/mapping/release/mapping.txt
-```
+`bundleRelease` and `assembleRelease` end with `:app:uploadSentryMappingRelease`, which zips the mapping as
+`proguard/<id>.txt` and posts it to Sentry's debug-files endpoint (sentry-cli's chunked upload fails on a mapping this
+size). It fails the build on any answer other than Sentry storing a proguard file with that id and the mapping's size,
+and when the AAB/APK it checks doesn't carry that id. Run on its own, it uploads the current mapping and checks every
+AAB/APK on disk.
+
+- Token: `SENTRY_AUTH_TOKEN` or `-PbetterRail.sentryAuthToken`, else `sentry auth token` from a logged-in `sentry` CLI
+  (`-PbetterRail.sentryCli=<path>`, or `none` to require the variable). Without one the release build fails before R8.
+- `-PbetterRail.skipSentryUpload=true`: no upload and no token needed, for builds that won't ship.
+- `-PbetterRail.sentryUploadDryRun=true`: everything except the POST.
+- `betterRail.sentryUrl` (`https://us.sentry.io`), `betterRail.sentryOrg` (`better-rail`), `betterRail.sentryProject`
+  (`android`).
 
 ## Generated sources
 
