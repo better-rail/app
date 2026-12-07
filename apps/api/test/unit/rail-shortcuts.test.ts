@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import { mergePaateModiinTravels, paateModiinChanges } from "../../src/requests/rail-shortcuts"
+import { mergeShortcutTravels, shortcutChanges } from "../../src/requests/rail-shortcuts"
 import type { RailTimetableSearch } from "../../src/requests/rail-api"
 import { searchTravels } from "../../src/requests/route-api"
-import type { RailApiRouteItem, Train } from "../../src/types/rail-response"
+import type { RailApiGetRoutesResult, RailApiRouteItem, Train } from "../../src/types/rail-response"
 
 const DATE = "2026-11-23"
 const JERUSALEM = 680
@@ -17,7 +17,8 @@ const train = (trainNumber: number, from: number, to: number, departure: string,
     destinationStation: to,
     departureTime: `${DATE}T${departure}:00`,
     arrivalTime: `${DATE}T${arrival}:00`,
-  }) as Train
+    stopStations: [],
+  }) as unknown as Train
 
 const travel = (...trains: Train[]) =>
   ({ departureTime: trains[0].departureTime, arrivalTime: trains[trains.length - 1].arrivalTime, trains }) as RailApiRouteItem
@@ -54,12 +55,12 @@ afterEach(() => {
 
 test("adds the Pa'ate Modi'in change and keeps the rail API journey it beats", () => {
   // Apps look up a saved ride on the 09:56 by its exact trains, so it has to stay.
-  expect(trainNumbers(mergePaateModiinTravels(rail, viaPaateModiin))).toEqual(["728-110", "558-110"])
+  expect(trainNumbers(mergeShortcutTravels(rail, viaPaateModiin, PAATE_MODIIN))).toEqual(["728-110", "558-110"])
 })
 
 test("returns the rail API's answer as is when the extra search runs out of time", async () => {
   globalThis.fetch = mock(() => new Promise<Response>(() => {})) as unknown as typeof fetch
-  expect(await paateModiinChanges(search, { budgetMs: 50 }).addTo(railResult)).toBe(railResult)
+  expect(await shortcutChanges(search, { budgetMs: 50 }).addTo(railResult)).toBe(railResult)
 })
 
 test("stops the extra search's requests once it runs out of time or isn't wanted", async () => {
@@ -69,24 +70,16 @@ test("stops the extra search's requests once it runs out of time or isn't wanted
     return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))
   }) as unknown as typeof fetch
 
-  await paateModiinChanges(search, { budgetMs: 50 }).addTo(railResult)
+  await shortcutChanges(search, { budgetMs: 50 }).addTo(railResult)
   expect(signals).toHaveLength(2)
   expect(signals.every((signal) => signal.aborted)).toBe(true)
 
   signals.length = 0
-  const unwanted = paateModiinChanges(search)
+  const unwanted = shortcutChanges(search)
   await Bun.sleep(5)
   unwanted.cancel()
   expect(signals).toHaveLength(2)
   expect(signals.every((signal) => signal.aborted)).toBe(true)
-})
-
-test("leaves searches from anywhere but Jerusalem-Yitzhak Navon alone", async () => {
-  globalThis.fetch = mock(() => Promise.reject(new Error("no request expected"))) as unknown as typeof fetch
-  expect(await paateModiinChanges({ ...search, fromStation: HOF_HACARMEL, toStation: JERUSALEM }).addTo(railResult)).toBe(
-    railResult,
-  )
-  expect(globalThis.fetch).not.toHaveBeenCalled()
 })
 
 const toPaateModiin = [
@@ -110,7 +103,7 @@ const railApi = () => {
 
 test("starts the extra search before the rail API's own answer comes in", async () => {
   const searched = railApi()
-  paateModiinChanges(search)
+  shortcutChanges(search)
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(searched).toHaveLength(2)
 })
@@ -127,4 +120,77 @@ test("a ride lookup finds a ride on a Pa'ate Modi'in change, without looking int
   const searched = railApi()
   expect(trainNumbers(await lookUpRide([558, 110]))).toEqual(["728-110", "558-110"])
   expect(searched).toHaveLength(3)
+})
+
+// The Moshe Dayan change, from the December 8, 2026 timetable. Once an hour the
+// Be'er Sheva-Herzliya train runs from Moshe Dayan straight to HaHagana, past Bat
+// Yam and Holon, and a local leaves Moshe Dayan for them a few minutes after it.
+const BEER_SHEVA = 7320
+const MOSHE_DAYAN = 9800
+const YOSEFTAL = 4680
+const HOLON_JUNCTION = 4640
+const HAHAGANA = 4900
+const ASHDOD = 5800
+const HERZLIYA = 3500
+
+type Pair = `${number}>${number}`
+/** Answers each rail API search by its exact stations, and records the pairs searched. */
+const railApiByPair = (answers: Record<Pair, RailApiRouteItem[]>) => {
+  const searched: Pair[] = []
+  globalThis.fetch = mock(async (_url: string, init?: RequestInit) => {
+    const { fromStation, toStation } = JSON.parse(String(init?.body)) as RailTimetableSearch
+    const pair: Pair = `${fromStation}>${toStation}`
+    searched.push(pair)
+    return Response.json({ result: { travels: answers[pair] ?? [] } })
+  }) as unknown as typeof fetch
+  return searched
+}
+
+test("adds the Moshe Dayan change from Be'er Sheva to Bat Yam, and moves startFromIndex past it", async () => {
+  // The rail API offers the 06:40 by Lod (a change at HaHagana) and the 07:34; the
+  // 07:12 skips Bat Yam, but changes at Moshe Dayan onto the 08:43 local.
+  const rail = [
+    travel(train(24, BEER_SHEVA, HAHAGANA, "06:40", "08:10"), train(621, HAHAGANA, YOSEFTAL, "08:20", "08:27")),
+    travel(train(628, BEER_SHEVA, YOSEFTAL, "07:34", "09:02")),
+  ]
+  const searched = railApiByPair({
+    [`${BEER_SHEVA}>${MOSHE_DAYAN}`]: [
+      travel(train(626, BEER_SHEVA, MOSHE_DAYAN, "07:12", "08:36")),
+      travel(train(628, BEER_SHEVA, MOSHE_DAYAN, "07:34", "08:55")),
+    ],
+    [`${MOSHE_DAYAN}>${YOSEFTAL}`]: [
+      travel(train(314, MOSHE_DAYAN, YOSEFTAL, "08:43", "08:48")),
+      travel(train(628, MOSHE_DAYAN, YOSEFTAL, "08:55", "09:02")),
+    ],
+  })
+  const asked = { ...search, fromStation: BEER_SHEVA, toStation: YOSEFTAL, hour: "07:20" }
+
+  const result = await shortcutChanges(asked).addTo({ result: { travels: rail, startFromIndex: 0 } } as RailApiGetRoutesResult)
+  expect(searched.sort()).toEqual([`${BEER_SHEVA}>${MOSHE_DAYAN}`, `${MOSHE_DAYAN}>${YOSEFTAL}`])
+  expect(trainNumbers(result.result.travels)).toEqual(["24-621", "626-314", "628"])
+  // The travel before the first leaving at 07:20 or later, now the 07:12.
+  expect(result.result.startFromIndex).toBe(1)
+})
+
+test("lists a Moshe Dayan change ahead of a slower rail API journey on the same first train", () => {
+  // Recurring rides auto-start the first journey at their departure time.
+  const rail = [travel(train(646, BEER_SHEVA, ASHDOD, "12:12", "13:13"), train(648, ASHDOD, HOLON_JUNCTION, "13:30", "14:11"))]
+  const via = [
+    travel(train(646, BEER_SHEVA, MOSHE_DAYAN, "12:12", "13:36"), train(320, MOSHE_DAYAN, HOLON_JUNCTION, "13:43", "13:56")),
+  ]
+  expect(trainNumbers(mergeShortcutTravels(rail, via, MOSHE_DAYAN))).toEqual(["646-320", "646-648"])
+})
+
+test("leaves searches no change is known for alone", async () => {
+  const searched = railApiByPair({})
+  const railAnswer = { result: { travels: rail } } as RailApiGetRoutesResult
+  for (const [fromStation, toStation] of [
+    [HOF_HACARMEL, JERUSALEM],
+    [BEER_SHEVA, HERZLIYA],
+    [MOSHE_DAYAN, YOSEFTAL],
+    [YOSEFTAL, HOLON_JUNCTION],
+  ]) {
+    expect(await shortcutChanges({ ...search, fromStation, toStation }).addTo(railAnswer)).toBe(railAnswer)
+  }
+  expect(searched).toEqual([])
 })

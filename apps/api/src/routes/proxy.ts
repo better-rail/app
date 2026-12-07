@@ -11,7 +11,7 @@ import {
 } from "../requests/rail-api"
 import { cachedTimetable } from "../requests/rail-cache"
 import { reportLiveDelayShare, withTrainDelays } from "../requests/rail-delays"
-import { paateModiinChanges } from "../requests/rail-shortcuts"
+import { shortcutChanges } from "../requests/rail-shortcuts"
 import { searchViaOnRailApi } from "../requests/rail-via"
 import { RailApiGetRoutesResult } from "../types/rail-response"
 
@@ -111,7 +111,7 @@ export const proxySearchTrainRequest = async (req: ProxyRequest): Promise<Reply>
       scheduleType: scheduleType === "1" ? "ByDeparture" : "ByArrival",
       languageId: languageId as string,
     }
-    const shortcuts = paateModiinChanges(search, { cached: true })
+    const shortcuts = shortcutChanges(search, { cached: true })
 
     const fetchAt = async (hour: string, timing: RailRequestTiming) => {
       const response = await railApiFetch("/rjpa/api/v1/timetable/searchTrainForMobile", {
@@ -197,7 +197,7 @@ const toTimetableSearch = (body: any): RailTimetableSearch => ({
 /** A timetable search proxied upstream, with the changes the rail API misses added (requests/rail-shortcuts.ts). */
 export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> => {
   const search = toTimetableSearch(req.body)
-  const shortcuts = paateModiinChanges(search, { cached: true })
+  const shortcuts = shortcutChanges(search, { cached: true })
   const systemType = (req.body as { systemType?: unknown } | undefined)?.systemType
   const ask = (hour: string, timing: RailRequestTiming) =>
     cachedTimetable(

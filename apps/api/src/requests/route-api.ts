@@ -4,27 +4,28 @@ import { config } from "../config"
 import { RouteItem, Station } from "../types/rail"
 import { RailRequestTiming, RailTimetableSearch, searchTimetableOnRailApi } from "./rail-api"
 import { searchViaOnRailApi } from "./rail-via"
-import { RIDE_LOOKUP_SHORTCUT_BUDGET_MS, paateModiinChanges } from "./rail-shortcuts"
+import { RIDE_LOOKUP_SHORTCUT_BUDGET_MS, shortcutChanges } from "./rail-shortcuts"
 import { routeDurationInMs } from "../utils/date-utils"
 import { israelDateAndHour, israelEpoch } from "../utils/israel-time"
 import { LanguageCode, railApiLocales } from "../locales/i18n"
 import { isEqual } from "lodash"
 
 /**
- * The rail API's travels with the Pa'ate Modi'in changes added: every caller
- * looks up a ride already chosen (live rides, auto-start), which may be on one.
+ * The rail API's travels with the changes it misses added (requests/rail-shortcuts.ts):
+ * every caller looks up a ride already chosen (live rides, auto-start), which may
+ * be on one.
  *
  * Given the ride's `trains`, the extra search runs only when the rail API's own
  * answer lacks them. A live ride looks its route up every minute, and most rides
- * from Jerusalem-Yitzhak Navon are on trains the rail API offers, so the two
- * extra requests would be spent on every tick for nothing. A ride on a Pa'ate
- * Modi'in change pays for the searches one after the other, the second getting
+ * on those routes are on trains the rail API offers, so the two extra requests
+ * would be spent on every tick for nothing. A ride on one of the added changes
+ * pays for the searches one after the other, the second getting
  * what the first left of the lookup's budget (`LookupBudget`).
  */
 const searchTimetableWithShortcuts = async (railSearch: RailTimetableSearch, budget: LookupBudget, trains?: number[]) => {
   const startedAt = Date.now()
   if (!trains) {
-    const shortcuts = paateModiinChanges(railSearch, { budgetMs: RIDE_LOOKUP_SHORTCUT_BUDGET_MS, timing: budget.timing })
+    const shortcuts = shortcutChanges(railSearch, { budgetMs: RIDE_LOOKUP_SHORTCUT_BUDGET_MS, timing: budget.timing })
     const railResult = await searchTimetableOnRailApi(railSearch, { timing: budget.timing }).catch((error) => {
       shortcuts.cancel()
       throw error
@@ -33,26 +34,31 @@ const searchTimetableWithShortcuts = async (railSearch: RailTimetableSearch, bud
   }
 
   const railResult = await searchTimetableOnRailApi(railSearch, { timing: budget.timing })
-  const hasRide = railResult?.result?.travels?.some((travel) => isEqual(travel.trains.map((train) => train.trainNumber), trains))
+  const hasRide = railResult?.result?.travels?.some((travel) =>
+    isEqual(
+      travel.trains.map((train) => train.trainNumber),
+      trains,
+    ),
+  )
   if (hasRide) return railResult
   // What the main search left of the whole lookup's budget.
   const shortcutBudgetMs = Math.min(RIDE_LOOKUP_SHORTCUT_BUDGET_MS, budget.totalMs - (Date.now() - startedAt))
   if (shortcutBudgetMs <= 0) return railResult
-  return paateModiinChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing }).addTo(railResult)
+  return shortcutChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing }).addTo(railResult)
 }
 
 /** How long a lookup may take, by who waits on it. */
 export type LookupBudget = {
   /** The deadlines of each rail API request. */
   timing: RailRequestTiming
-  /** The whole lookup, the Pa'ate Modi'in search included. */
+  /** The whole lookup, the change-station search included. */
   totalMs: number
 }
 
 /**
  * Starting a ride (`POST /ride`): the app waits 30 seconds for it. An uncached rail API search takes up to 13
  * seconds out of the Tel Aviv stations (requests/rail-api.ts `INTERACTIVE_SEARCH_TIMING`), so each request gets 15,
- * and the Pa'ate Modi'in search, which follows the main one, only what is left of 25.
+ * and the change-station search, which follows the main one, only what is left of 25.
  */
 export const RIDE_START_BUDGET: LookupBudget = { timing: { timeoutMs: 15_000 }, totalMs: 25_000 }
 
