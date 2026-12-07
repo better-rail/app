@@ -1,7 +1,9 @@
 package com.betterrail.data.ride
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.betterrail.alarm.ArrivalAlarmScheduler
@@ -238,7 +240,10 @@ class RideRepository @Inject constructor(
     fun refreshPermissions() = synchronized(permissionLock) {
         val notifications = NotificationManagerCompat.from(context)
         val promoted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            runCatching { context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications() }.getOrDefault(false)
+            val allowed = runCatching { context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications() }.getOrDefault(false)
+            // Some Android 16 phones (e.g. TCL on 16.0) have no Live Updates page, so nothing the rider could turn on
+            val hasPage = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).resolveActivity(context.packageManager) != null
+            liveUpdatesState(allowed, hasPage)
         } else {
             null
         }

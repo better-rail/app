@@ -16,6 +16,13 @@
     <!-- Firebase's AAR merges it; the RN app removed it too -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
+    <!-- To tell whether this phone has a Live Updates settings page -->
+    <queries>
+        <intent>
+            <action android:name="android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BetterRailApplication"
         android:allowBackup="false"

@@ -27,11 +27,10 @@ object SystemSettings {
         )
     }
 
-    /** Android 16's Live Updates switch; devices without the page get the app's notification settings. */
+    /** Android 16's Live Updates switch; the sheet offers it only where the page exists. */
     fun liveUpdates(context: Context) {
-        val promotion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
-            runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }.isSuccess
-        if (!promotion) notifications(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        open(context, Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     }
 
     /** Whichever of exact alarms or notifications the alarm is missing. */

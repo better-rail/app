@@ -1,6 +1,8 @@
 package com.betterrail.data.ride
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,5 +14,12 @@ class CanStartRideTest {
         assertFalse(canStartRide(NotificationPermissionState(granted = false, canScheduleExactAlarms = true)))
         assertFalse(canStartRide(NotificationPermissionState(granted = true, canScheduleExactAlarms = false)))
         assertFalse(canStartRide(null))
+    }
+
+    @Test
+    fun liveUpdatesRowIsHiddenOnlyWhenItCannotBeTurnedOn() {
+        assertEquals(true, liveUpdatesState(allowed = true, hasSettingsPage = false))
+        assertEquals(false, liveUpdatesState(allowed = false, hasSettingsPage = true))
+        assertNull(liveUpdatesState(allowed = false, hasSettingsPage = false))
     }
 }

@@ -22,10 +22,13 @@ data class ArrivalAlarm(
 @Serializable
 data class NotificationPermissionState(
     val granted: Boolean,
-    /** Live Updates (Android 16+); null where the system has none */
+    /** Live Updates (Android 16+); null where the rider can't turn it on (see [liveUpdatesState]) */
     val canPromoteOngoing: Boolean? = null,
     val canScheduleExactAlarms: Boolean,
 )
+
+/** Live Updates as the permission sheet shows it: null (no row) when it's off and the phone has no page to turn it on. */
+fun liveUpdatesState(allowed: Boolean, hasSettingsPage: Boolean): Boolean? = if (allowed || hasSettingsPage) allowed else null
 
 /** A manual ride start needs the live ride's notifications and exact alarms; unknown counts as not allowed. */
 fun canStartRide(permissions: NotificationPermissionState?): Boolean = permissions?.granted == true && permissions.canScheduleExactAlarms
