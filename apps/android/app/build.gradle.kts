@@ -45,6 +45,10 @@ val upgradeTestFile = rootProject.file("upgrade-test.properties")
 val upgradeTestProps = Properties().apply { if (upgradeTestFile.exists()) upgradeTestFile.inputStream().use { load(it) } }
 fun upgradeValue(name: String, default: String? = null): String? = (findProperty(name) as String?) ?: upgradeTestProps.getProperty(name) ?: default
 
+// Pre-upload check (-PbetterRail.releaseLike=true): the qa build (R8, not debuggable) as com.betterrail, so it gets the
+// production Firebase client and can start a real live ride. Debug-signed: it can't install over a Play install.
+val releaseLike = findProperty("betterRail.releaseLike") == "true"
+
 // PostHog key and Sentry DSN: Gradle properties (-P or ~/.gradle/gradle.properties) or the gitignored telemetry.properties.
 // Debug builds never get them, so nothing is sent from a development build.
 val telemetryFile = rootProject.file("telemetry.properties")
@@ -180,7 +184,7 @@ android {
         // Release code (R8, not debuggable) signed with the debug key, installable next to the other builds
         create("qa") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".composerel"
+            if (!releaseLike) applicationIdSuffix = ".composerel"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }

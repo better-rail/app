@@ -105,6 +105,22 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # never uninstall fir
 
 `-Pksp.incremental=false` avoids a KSP snapshot error when switching between this and the normal debug build.
 
+## Pre-upload check: a real live ride on a minified build
+
+The qa build is R8-minified like release, but its package (`com.betterrail.composerel`) has no Firebase client, so it
+can't get a push token and can't start a live ride. Before uploading to Play, build it as `com.betterrail` instead, which
+picks up the production Firebase client, and start a real ride:
+
+```sh
+./gradlew :app:assembleQa -PbetterRail.releaseLike=true -Pksp.incremental=false
+adb -s <emulator> install app/build/outputs/apk/qa/app-qa.apk
+```
+
+Use a device or emulator (with Google Play services) without a Play-installed Better Rail: the APK is debug-signed, so it
+can't install over one. Open a train leaving within the hour, start the ride, and check logcat for `I Push: Push
+live-ride`; stop it and check for `I EndRide: DELETE /ride 200`. It doesn't cover what only Play's build has: the Play
+app-signing certificate (Firebase API-key restrictions by SHA-1) and the uploaded AAB itself.
+
 ## Analytics, feature flags and crash reports
 
 PostHog (EU) and Sentry run only in release/QA builds that were given a key: set `betterRail.posthogApiKey` and
