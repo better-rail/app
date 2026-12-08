@@ -131,7 +131,11 @@ function generateStrings() {
   }
 
   const lines = (locale: keyof typeof locales) => {
-    const out = [`<?xml version="1.0" encoding="utf-8"?>`, `<!-- GENERATED from apps/mobile/src/i18n/${locale}.json -->`, "<resources>"]
+    const out = [
+      `<?xml version="1.0" encoding="utf-8"?>`,
+      `<!-- GENERATED from apps/mobile/src/i18n/${locale}.json -->`,
+      "<resources>",
+    ]
     for (const [path, value] of trees[locale]) {
       // A key only another locale has would be an unused extra translation (lint fails release builds on it)
       if (!trees.en.has(path)) continue
@@ -208,7 +212,15 @@ const timeFontLiteral = (font?: { family: string; size: number; letterSpacing?: 
 function generateThemes() {
   const unknown = shippedThemeIds.filter((id) => !accentThemeIds.includes(id))
   if (unknown.length) throw new Error(`Unknown themes ${unknown}`)
-  const lines = [header, "package com.betterrail.generated", "", "import androidx.compose.ui.graphics.Color", "import com.betterrail.R", "import com.betterrail.ui.theme.*", ""]
+  const lines = [
+    header,
+    "package com.betterrail.generated",
+    "",
+    "import androidx.compose.ui.graphics.Color",
+    "import com.betterrail.R",
+    "import com.betterrail.ui.theme.*",
+    "",
+  ]
   lines.push("val generatedAccentThemes: Map<String, ThemeDefinition> = mapOf(")
   for (const id of shippedThemeIds) {
     const def = getThemeDefinition(id)
@@ -233,7 +245,12 @@ function generateThemes() {
     lines.push(`        buttonFont = ${fontLiteral(def.buttonFont)},`)
     lines.push("    ),")
   }
-  lines.push(")", "", `val generatedAccentThemeIds: List<String> = listOf(${shippedThemeIds.map((id) => `"${id}"`).join(", ")})`, "")
+  lines.push(
+    ")",
+    "",
+    `val generatedAccentThemeIds: List<String> = listOf(${shippedThemeIds.map((id) => `"${id}"`).join(", ")})`,
+    "",
+  )
   mkdirSync(kotlinGen, { recursive: true })
   writeFileSync(join(kotlinGen, "AccentThemes.kt"), lines.join("\n"))
   console.log(`themes: ${shippedThemeIds.length}`)
@@ -252,7 +269,15 @@ function generateIslandPlatforms() {
     .join("\n")
   writeFileSync(
     join(kotlinGen, "IslandPlatforms.kt"),
-    [header, "package com.betterrail.generated", "", "val generatedIslandPlatforms: Map<String, List<Pair<Int, Int>>> = mapOf(", entries, ")", ""].join("\n"),
+    [
+      header,
+      "package com.betterrail.generated",
+      "",
+      "val generatedIslandPlatforms: Map<String, List<Pair<Int, Int>>> = mapOf(",
+      entries,
+      ")",
+      "",
+    ].join("\n"),
   )
 }
 
@@ -277,7 +302,9 @@ function copyAssets() {
   const drawables = join(res, "drawable-nodpi")
   resetDir(drawables)
   const shippedArt = ["classic", "tel-aviv", "jerusalem", "haifa"]
-  for (const file of readdirSync(join(mobile, "assets/backgrounds")).filter((f) => shippedArt.some((t) => f.startsWith(`${t}-`)))) {
+  for (const file of readdirSync(join(mobile, "assets/backgrounds")).filter((f) =>
+    shippedArt.some((t) => f.startsWith(`${t}-`)),
+  )) {
     cpSync(join(mobile, "assets/backgrounds", file), join(drawables, `theme_bg_${file.replace(/-/g, "_")}`))
   }
   for (const file of readdirSync(join(mobile, "assets/theme-swatches")).filter((f) => !f.includes("@"))) {
@@ -329,7 +356,8 @@ function copyNativeResources() {
   const native = join(mobile, "android-native/res")
   const raw = join(res, "raw")
   resetDir(raw)
-  for (const file of readdirSync(join(native, "raw")).filter((f) => f.startsWith("alarm_"))) cpSync(join(native, "raw", file), join(raw, file))
+  for (const file of readdirSync(join(native, "raw")).filter((f) => f.startsWith("alarm_")))
+    cpSync(join(native, "raw", file), join(raw, file))
 
   for (const dpi of ["mdpi", "hdpi", "xhdpi", "xxhdpi"]) {
     resetDir(join(res, `drawable-${dpi}`))
@@ -338,14 +366,26 @@ function copyNativeResources() {
   mkdirSync(join(res, "drawable-anydpi-v24"), { recursive: true })
   cpSync(join(native, "drawable-anydpi-v24/notification_icon.xml"), join(res, "drawable-anydpi-v24/notification_icon.xml"))
   mkdirSync(join(res, "drawable"), { recursive: true })
-  const vectors = ["arrival_alarm_icon", "progress_end_icon", "progress_tracker_dot", "progress_tracker_dot_delayed", "progress_tracker_transfer"]
+  const vectors = [
+    "arrival_alarm_icon",
+    "progress_end_icon",
+    "progress_tracker_dot",
+    "progress_tracker_dot_delayed",
+    "progress_tracker_transfer",
+  ]
   for (const name of vectors) cpSync(join(native, `drawable/${name}.xml`), join(res, `drawable/${name}.xml`))
   // The voucher passenger stepper's Material icons
   for (const name of ["add", "remove"]) cpSync(join(mobile, `assets/${name}.xml`), join(res, `drawable/ic_${name}.xml`))
 
   const unusedWidgetStrings = new Set([
-    "widget_label_hint", "widget_search_origin_hint", "widget_search_destination_hint", "widget_platform_default",
-    "widget_train_default", "widget_error", "widget_time_placeholder", "widget_arrival",
+    "widget_label_hint",
+    "widget_search_origin_hint",
+    "widget_search_destination_hint",
+    "widget_platform_default",
+    "widget_train_default",
+    "widget_error",
+    "widget_time_placeholder",
+    "widget_arrival",
   ])
   // The alarm channel's strings, and the home-screen widget's (prefixed `widget_`; station names come from stations.json)
   for (const folder of ["values", "values-iw", "values-ar", "values-ru"]) {
@@ -379,7 +419,9 @@ function copyNativeResources() {
 
 /** aapt rejects several non-positional substitutions in one string ("%dh %dm"), so they're numbered. */
 function positionalFormats(text: string): string {
-  return text.replace(/>([^<]*)</g, (_, inner: string) => `>${numberFormats(inner)}<`).replace(/^([^<]*)$/, (inner) => numberFormats(inner))
+  return text
+    .replace(/>([^<]*)</g, (_, inner: string) => `>${numberFormats(inner)}<`)
+    .replace(/^([^<]*)$/, (inner) => numberFormats(inner))
 }
 
 function numberFormats(text: string): string {
