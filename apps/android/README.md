@@ -35,9 +35,26 @@ them every release task fails; nothing falls back to the debug key. Release also
 - Sentry mapping id: `app/build/outputs/sentry/release/proguard-uuid.txt`, packaged as `assets/sentry-debug-meta.properties`;
   a new one whenever R8 writes a new mapping (or this build script changes)
 
-`versionCode` must be higher than any build already on Play, including the RN app's. EAS keeps its own counter
-(`appVersionSource: remote`), so use one above `eas build:version:get -p android`, and after uploading a native build
-raise EAS's counter to that code (`eas build:version:set -p android`) so an EAS build can't reuse it.
+`versionCode` must be higher than any build already on Play, including the RN app's. EAS owns the counter
+(`appVersionSource: remote`): store builds take the next one from EAS (below). For a build by hand, use one above
+`eas build:version:get -p android`, and after uploading it raise EAS's counter to that code (`eas build:version:set -p
+android`) so an EAS build can't reuse it.
+
+### EAS Build
+
+The `production` profile in `apps/mobile/eas.json` builds this project for Android (iOS stays the RN app), so the store
+release workflow (`eas build --platform all --profile production --auto-submit`) ships it to Play's internal track. The
+steps are in `apps/mobile/.eas/build/native-android.yml`: JDK 21 and platform 37.2 if the image lacks them, the
+generator, then `bundleRelease` with EAS's next `versionCode` (`versionName` stays the one in `app/build.gradle.kts`)
+and the `com.betterrail` upload keystore from EAS credentials. It needs these EAS environment variables (production):
+
+- `GOOGLE_SERVICES_JSON`: the RN build's Firebase file (it has the `com.betterrail` client)
+- `EXPO_PUBLIC_POSTHOG_API_KEY`: the RN app's PostHog key, which this app shares
+- `ANDROID_SENTRY_DSN`: the DSN of Sentry project `android`
+- `SENTRY_AUTH_TOKEN`: uploads the R8 mapping; it needs access to project `android`
+
+The licensed fonts come from `apps/mobile/assets/fonts/licensed/` (the release workflow puts them there) or this app's
+`app/licensed-fonts/licensed/`; the build fails without them, like the RN one.
 
 ### R8 mapping in Sentry
 
