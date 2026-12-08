@@ -26,6 +26,22 @@ test("persists and restores the color scheme preference", () => {
   expect(useSettingsStore.getState().colorScheme).toBe("automatic")
 })
 
+test("persists and restores the planner style", () => {
+  expect(useSettingsStore.getState().plannerStyle).toBe("classic")
+
+  useSettingsStore.getState().setPlannerStyle("photos")
+  const snapshot = getSettingsSnapshot(useSettingsStore.getState())
+  resetSettingsStore()
+  hydrateSettingsStore(snapshot)
+  expect(useSettingsStore.getState().plannerStyle).toBe("photos")
+
+  hydrateSettingsStore({ plannerStyle: "bogus" })
+  expect(useSettingsStore.getState().plannerStyle).toBe("classic")
+
+  hydrateSettingsStore({})
+  expect(useSettingsStore.getState().plannerStyle).toBe("classic")
+})
+
 test("counts train searches and persists the count", () => {
   useSettingsStore.getState().recordTrainSearch()
   useSettingsStore.getState().recordTrainSearch()

@@ -16,6 +16,8 @@ import { useQuery } from "react-query"
 import { head, isEmpty } from "lodash"
 import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
 import { UpcomingVoucherChip } from "./upcoming-voucher-chip"
+import { GlassView } from "expo-glass-effect"
+import { isLiquidGlassSupported } from "@/utils/liquid-glass"
 
 const TRAIN_ICON = require("../../../assets/train.ios.png")
 const SPARKLES_ICON = require("../../../assets/sparkles.png")
@@ -25,7 +27,13 @@ const SETTINGS_ICON = require("../../../assets/settings.png")
 // DEBUG: force-show the "new" badge regardless of its normal display conditions. Set back to false before shipping.
 const DEBUG_FORCE_NEW_BADGE = false
 
-export function PlannerScreenHeader() {
+interface PlannerScreenHeaderProps {
+  /** "photos" floats the icons in glass circles over a photo */
+  variant?: "classic" | "photos"
+}
+
+export function PlannerScreenHeader({ variant = "classic" }: PlannerScreenHeaderProps) {
+  const isPhotos = variant === "photos"
   const { origin, destination } = useRoutePlanStore(useShallow((s) => ({ origin: s.origin, destination: s.destination })))
   const {
     route: rideRoute,
@@ -134,7 +142,7 @@ export function PlannerScreenHeader() {
             activeOpacity={0.8}
             accessibilityLabel={translate("routes.updates")}
           >
-            <Image source={UPDATES_ICON} style={[styles.headerIconImage]} />
+            <HeaderIcon source={UPDATES_ICON} isPhotos={isPhotos} />
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -143,11 +151,25 @@ export function PlannerScreenHeader() {
           activeOpacity={0.8}
           accessibilityLabel={translate("settings.title")}
         >
-          <Image source={SETTINGS_ICON} style={styles.headerIconImage} />
+          <HeaderIcon source={SETTINGS_ICON} isPhotos={isPhotos} />
         </TouchableOpacity>
       </View>
     </>
   )
+}
+
+function HeaderIcon({ source, isPhotos }: { source: number; isPhotos: boolean }) {
+  if (!isPhotos) return <Image source={source} style={styles.headerIconImage} />
+
+  const icon = <Image source={source} style={styles.photoIconImage} />
+  if (isLiquidGlassSupported) {
+    return (
+      <GlassView glassEffectStyle="clear" style={styles.photoIconCircle}>
+        {icon}
+      </GlassView>
+    )
+  }
+  return <View style={[styles.photoIconCircle, styles.photoIconFallback]}>{icon}</View>
 }
 
 const styles = StyleSheet.create((theme, rt) => {
@@ -167,6 +189,26 @@ const styles = StyleSheet.create((theme, rt) => {
       marginStart: theme.spacing[3],
       tintColor: theme.colors.accentText,
       opacity: 0.7,
+      transform: rt.rtl ? [{ rotateY: "180deg" }] : undefined,
+    },
+    photoIconCircle: {
+      width: headerIconSize + 18,
+      height: headerIconSize + 18,
+      borderRadius: (headerIconSize + 18) / 2,
+      marginStart: theme.spacing[2],
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "hidden",
+    },
+    photoIconFallback: {
+      backgroundColor: "rgba(0, 0, 0, 0.35)",
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: "rgba(255, 255, 255, 0.35)",
+    },
+    photoIconImage: {
+      width: headerIconSize * 0.85,
+      height: headerIconSize * 0.85,
+      tintColor: theme.colors.palette.white,
       transform: rt.rtl ? [{ rotateY: "180deg" }] : undefined,
     },
     liveButtonImage: {
