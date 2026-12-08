@@ -55,6 +55,7 @@ struct BetterRailLiveActivity: Widget {
         }
         .widgetURL(deepLinkURL(context.attributes.trainNumbers))
         .keylineTint(tintColor(context: context))
+        .compactMarginsFollowingIsland()
     }
   }
 }
@@ -71,8 +72,8 @@ struct BetterRailLiveActivity: Widget {
 // Apple asks for content that fits a 28 pt circle. On an iPhone 18 Pro showing three
 // activities, the narrow layouts above sat against the rounded ends and were clipped by
 // the curve. Centring in the 28 pt circle wasn't enough either, because the hardware puts
-// the circle partly past the pill's end, so in this mode each view keeps its content in the
-// inner part of the slot (see `limitedWidthCompactSlot(outerEdge:)`).
+// the circle partly past the pill's end, so in this mode each view keeps its content on the
+// camera side of the slot (see `limitedWidthCompactSlot(outerEdge:)`).
 
 struct CompactLeadingView: View {
   var vm: ActivityViewModel
@@ -88,6 +89,7 @@ struct CompactLeadingView: View {
           ring(size: 18).padding(.horizontal, 4)
           ring(size: 16).padding(.horizontal, 2)
         }
+        .compactOuterMargin(outerEdge: .leading)
       }
     }
   }
@@ -120,6 +122,7 @@ struct CompactTrailingView: View {
           label(showUnit: true).padding(.horizontal, 3)
           label(showUnit: false).padding(.horizontal, 3)
         }
+        .compactOuterMargin(outerEdge: .trailing)
       }
     }
     .lineLimit(1)
@@ -146,28 +149,100 @@ struct CompactTrailingView: View {
   }
 }
 
-/// How far the visible part of a limited-width compact slot starts from its outer edge.
+/// The width of a limited-width compact view's content, kept against the camera-side edge
+/// of its slot.
 ///
-/// Apple sizes each compact view of a limited-width island to a 28 pt circle, but an
-/// iPhone 18 Pro showing several activities centres that circle only ~10.7 pt from the
-/// pill's rounded end, so the slot hangs past the end and anything within ~5.3 pt of the
-/// end is cut off (measured on hardware, build 84 and later). The usable part is the inner
-/// ~19 pt of the slot, from 9 pt in to its camera-side edge. The simulator places the slot
-/// fully inside the pill, so this clipping doesn't reproduce there.
-private let limitedWidthOuterInset: CGFloat = 9
+/// The island clips each compact view to its slot, and the slot can be wider than the view
+/// asks for. A narrower view gets aligned within the slot by the widget's layout direction,
+/// so with a Hebrew app on an English phone it landed against the outer edge and was cut
+/// (the iPhone 18 Pro simulator reproduces this with two activities).
+private let limitedWidthContentWidth: CGFloat = 19
+/// Extra room between the content and the camera-side edge, which separates the ring from
+/// the minutes when the system puts both slots next to each other.
+private let limitedWidthInnerGap: CGFloat = 2
 private let limitedWidthSlotSize: CGFloat = 28
 
 private extension View {
-  /// Centres the content in the part of a 28 pt limited-width slot that stays visible, i.e.
-  /// away from the pill's rounded end. `outerEdge` is the slot's side facing that end:
-  /// `.leading` for the compact leading view, `.trailing` for the compact trailing one.
-  /// It follows the layout direction, as the island's compact slots do.
+  /// Replaces the outer content margin that `compactMarginsFollowingIsland()` removes.
+  func compactOuterMargin(outerEdge: HorizontalEdge) -> some View {
+    modifier(CompactOuterMargin(outerEdge: outerEdge))
+  }
+
+  /// Keeps the content in the part of a limited-width slot that stays visible, i.e. against
+  /// the edge away from the pill's rounded end. `outerEdge` is the slot's side facing that
+  /// end: `.leading` for the compact leading view, `.trailing` for the compact trailing one.
   func limitedWidthCompactSlot(outerEdge: HorizontalEdge) -> some View {
-    let visibleWidth = limitedWidthSlotSize - limitedWidthOuterInset
-    return frame(idealWidth: visibleWidth, maxWidth: visibleWidth, idealHeight: limitedWidthSlotSize, maxHeight: limitedWidthSlotSize)
-      .padding(outerEdge == .leading ? .leading : .trailing, limitedWidthOuterInset)
+    modifier(LimitedWidthCompactSlot(outerEdge: outerEdge))
   }
 }
+
+/// The island orders its compact slots in the system language's direction, while the widget
+/// lays out in Better Rail's own language (iOS Settings → Better Rail → Language). With an
+/// English phone and a Hebrew app they disagree, so edges are mapped to the island's.
+///
+/// The view fills its whole slot and places the content itself (see `limitedWidthContentWidth`).
+private struct LimitedWidthCompactSlot: ViewModifier {
+  let outerEdge: HorizontalEdge
+  @Environment(\.layoutDirection) private var layoutDirection
+
+  func body(content: Content) -> some View {
+    // The camera-side edge, in the widget's own layout direction.
+    let innerIsLeading = widgetEdge(outerEdge == .leading ? .trailing : .leading, in: layoutDirection) == .leading
+    return content
+      .frame(width: limitedWidthContentWidth)
+      .padding(innerIsLeading ? .leading : .trailing, limitedWidthInnerGap)
+      .frame(
+        minWidth: 0, idealWidth: limitedWidthSlotSize, maxWidth: .infinity,
+        idealHeight: limitedWidthSlotSize, maxHeight: limitedWidthSlotSize,
+        alignment: innerIsLeading ? .leading : .trailing
+      )
+  }
+}
+
+/// The system's default compact content margins (7 pt on the pill's outer ends) follow the
+/// widget's direction, so a Hebrew app on an English phone got them on the camera side instead,
+/// which also spread the limited-width slots apart. That case sets them itself.
+private let compactOuterMarginLength: CGFloat = 7
+private let compactMarginsMismatchIsland = systemLayoutDirection.map { system in
+  // The localization the widget resolved to, which can differ from the first preferred language.
+  let widgetIsRTL = Locale.Language(identifier: Bundle.main.preferredLocalizations.first ?? "en").characterDirection == .rightToLeft
+  return system != (widgetIsRTL ? .rightToLeft : .leftToRight)
+} ?? false
+
+private extension DynamicIsland {
+  func compactMarginsFollowingIsland() -> DynamicIsland {
+    guard compactMarginsMismatchIsland else { return self }
+    return contentMargins(.horizontal, 0, for: .compactLeading)
+      .contentMargins(.horizontal, 0, for: .compactTrailing)
+  }
+}
+
+private struct CompactOuterMargin: ViewModifier {
+  let outerEdge: HorizontalEdge
+  @Environment(\.layoutDirection) private var layoutDirection
+
+  func body(content: Content) -> some View {
+    if compactMarginsMismatchIsland {
+      content.padding(widgetEdge(outerEdge, in: layoutDirection) == .leading ? .leading : .trailing, compactOuterMarginLength)
+    } else {
+      content
+    }
+  }
+}
+
+/// Maps an edge of the island's layout to the widget's own layout direction.
+private func widgetEdge(_ islandEdge: HorizontalEdge, in layoutDirection: LayoutDirection) -> HorizontalEdge {
+  if (systemLayoutDirection ?? layoutDirection) == layoutDirection { return islandEdge }
+  return islandEdge == .leading ? .trailing : .leading
+}
+
+/// The system language's direction, read from the global domain because the extension's own
+/// preferred languages follow Better Rail's per-app language.
+private let systemLayoutDirection: LayoutDirection? = {
+  let languages = CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
+  guard let language = languages?.first else { return nil }
+  return Locale.Language(identifier: language).characterDirection == .rightToLeft ? .rightToLeft : .leftToRight
+}()
 
 /// Passes `isDynamicIslandLimitedInWidth` to its content. The value only exists on iOS 27+,
 /// where the island can render compact views with a reduced width.
