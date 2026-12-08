@@ -2,9 +2,10 @@ import PostHog, { PostHogOptions } from "posthog-react-native"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import {
   ensurePosthogPropertiesHydrated,
-  getCachedPosthogProperties,
+  resetSentPosthogProperties,
   setCachedPosthogProperties,
   setCachedPosthogProperty,
+  takeUnsentPosthogProperties,
 } from "./posthog-user-properties"
 import { IS_E2E } from "@/config/e2e"
 
@@ -49,20 +50,26 @@ export const setAnalyticsUserProperties = (properties: Record<string, string>) =
   setCachedPosthogProperties(properties)
 }
 
-export const syncAnalyticsUserProperties = (properties: Record<string, string>) => {
-  const changed = setCachedPosthogProperties(properties)
-  if (Object.keys(changed).length > 0) posthog.setPersonProperties(changed)
+// Sends only the person properties that changed since the last $set, across launches
+const flushPersonProperties = async () => {
+  await ensurePosthogPropertiesHydrated()
+  const unsent = takeUnsentPosthogProperties()
+  if (Object.keys(unsent).length > 0) posthog.setPersonProperties(unsent)
 }
 
-export const identifyPosthogUser = async () => {
-  await ensurePosthogPropertiesHydrated()
-  const props = getCachedPosthogProperties()
-  posthog.identify(undefined, props)
+export const syncAnalyticsUserProperties = (properties: Record<string, string>) => {
+  setCachedPosthogProperties(properties)
+  flushPersonProperties()
 }
+
+export const identifyPosthogUser = flushPersonProperties
 
 export const setAnalyticsCollectionEnabled = async (enabled: boolean) => {
   if (enabled) {
     await posthog.optIn()
+    // $set events were dropped while opted out
+    resetSentPosthogProperties()
+    flushPersonProperties()
   } else {
     await posthog.optOut()
   }
