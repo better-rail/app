@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.BetterRail" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- The system splash is the planner's empty page (no icon), held until the first frame shows the loaded planner -->
+    <style name="Theme.BetterRail.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="postSplashScreenTheme">@style/Theme.BetterRail</item>
+    </style>
+
+    <!-- Android 13+ persists one of these for a rider who forces dark mode (SplashThemes): their names must stay stable.
+         Only dark ones: the remembered splash is also every other screen's, such as the dark alarm screen's -->
+    <style name="Theme.BetterRail.Starting.Dark">
+        <item name="windowSplashScreenBackground">@color/page_default_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+    </style>
+    <style name="Theme.BetterRail.Starting.TelAviv.Dark" parent="Theme.BetterRail.Starting.Dark">
+        <item name="windowSplashScreenBackground">@color/page_tel_aviv_dark</item>
+    </style>
+    <style name="Theme.BetterRail.Starting.Jerusalem.Dark" parent="Theme.BetterRail.Starting.Dark">
+        <item name="windowSplashScreenBackground">@color/page_jerusalem_dark</item>
+    </style>
+    <style name="Theme.BetterRail.Starting.Haifa.Dark" parent="Theme.BetterRail.Starting.Dark">
+        <item name="windowSplashScreenBackground">@color/page_haifa_dark</item>
+    </style>
+
+    <!-- No starting window for the alarm screen where Android honours it; a tap on its notification still gets one -->
+    <style name="Theme.BetterRail.Alarm" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

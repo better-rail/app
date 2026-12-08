@@ -1,0 +1,469 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/src/i18n/en.json -->
+<resources>
+    <string name="common_cancel" formatted="false">Cancel</string>
+    <string name="common_add" formatted="false">Add</string>
+    <string name="common_select" formatted="false">Select</string>
+    <string name="common_ok" formatted="false">OK</string>
+    <string name="common_done" formatted="false">Done</string>
+    <string name="common_set" formatted="false">Set</string>
+    <string name="common_delete" formatted="false">Delete</string>
+    <string name="common_close" formatted="false">Close</string>
+    <string name="common_new" formatted="false">New</string>
+    <string name="common_relax" formatted="false">Don\'t forget to breath, please.</string>
+    <string name="common_save" formatted="false">Save</string>
+    <string name="common_next" formatted="false">Next</string>
+    <string name="common_dismiss" formatted="false">Dismiss</string>
+    <string name="common_areYouSure" formatted="false">Are you sure?</string>
+    <string name="common_tryAgain" formatted="false">Try Again</string>
+    <string name="common_error" formatted="false">Error</string>
+    <string name="common_allow" formatted="false">Allow</string>
+    <string name="common_toStationName">to %1$s</string>
+    <string name="plan_title" formatted="false">Trip Plan</string>
+    <string name="plan_selectStation" formatted="false">Select Station</string>
+    <string name="plan_origin" formatted="false">From</string>
+    <string name="plan_destination" formatted="false">To</string>
+    <string name="plan_leaveAt" formatted="false">Leave At</string>
+    <string name="plan_arriveAt" formatted="false">Arrive At</string>
+    <string name="plan_now" formatted="false">Now</string>
+    <string name="plan_find" formatted="false">Find Routes</string>
+    <string name="plan_resetTime" formatted="false">Reset Time</string>
+    <string name="plan_switchStations" formatted="false">Flip stations</string>
+    <string name="plan_switchStationsHint" formatted="false">A shortcut to flip the origin station with the destination station</string>
+    <string name="plan_trainFromToStation">Train No. %1$s from %2$s to %3$s</string>
+    <string name="plan_rideTo">Ride to %1$s</string>
+    <string name="plan_trainStation">%1$s Train Station</string>
+    <string name="selectStation_placeholder" formatted="false">Search Stations</string>
+    <string name="selectStation_instructions" formatted="false">Search for train stations using the search bar above.</string>
+    <string name="selectStation_recentSearches" formatted="false">Recently Searched</string>
+    <string name="selectStation_hide" formatted="false">Hide</string>
+    <string name="trainTypes_train" formatted="false">Train</string>
+    <string name="trainTypes_doubleDecker" formatted="false">Double-decker</string>
+    <string name="trainTypes_electric" formatted="false">Electric</string>
+    <string name="trainTypes_singleDecker" formatted="false">Single-decker</string>
+    <string name="trainTypes_tbd" formatted="false">TBD</string>
+    <string name="routes_departure" formatted="false">Departure</string>
+    <string name="routes_arrival" formatted="false">Arrival</string>
+    <string name="routes_noChange" formatted="false">Direct</string>
+    <string name="routes_oneChange" formatted="false">1 Change</string>
+    <string name="routes_changes" formatted="false">Changes</string>
+    <string name="routes_delayTime" formatted="false">min delay</string>
+    <string name="routes_cancelled" formatted="false">Cancelled</string>
+    <string name="routes_departsAt" formatted="false">Departs at</string>
+    <string name="routes_arrivesAt" formatted="false">Arrives at</string>
+    <string name="routes_noTrainsFound" formatted="false">No trains were found for this route in the upcoming days</string>
+    <string name="routes_sameStationsMessage" formatted="false">Choose different origin and destination stations</string>
+    <string name="routes_noInternetConnection" formatted="false">It looks like your device is not currently connected to the internet.\nPlease check your network connection and try again.</string>
+    <string name="routes_routesError" formatted="false">An error occurred while attempting to load routes from Israel Railways</string>
+    <string name="routes_updates" formatted="false">Updates from Israel Railways</string>
+    <string name="routes_updatesError" formatted="false">An error occurred while attempting to load updates from Israel Railways</string>
+    <string name="routes_shortRoute" formatted="false">Short Route</string>
+    <string name="routes_shortRouteCompact" formatted="false">Fast</string>
+    <string name="routes_betterToWait" formatted="false">Better to Wait</string>
+    <string name="routes_maxBackwardsDate" formatted="false">Cannot go back more than 3 days</string>
+    <string name="routes_routeDetails" formatted="false">Route Details</string>
+    <string name="routes_routeActions" formatted="false">Actions</string>
+    <string name="routes_hourIndex" formatted="false">Jump to hour</string>
+    <string name="routes_copyRoute" formatted="false">Copy</string>
+    <string name="routes_share" formatted="false">Share Details</string>
+    <string name="routes_routeCopied" formatted="false">Copied to clipboard</string>
+    <string name="routes_addedToCalendar" formatted="false">Added to calendar</string>
+    <string name="routes_slowTrainsFilterTitle" formatted="false">Slow Trains</string>
+    <string name="routes_filter" formatted="false">Filter</string>
+    <string name="routes_filtersActive">Filter, %1$s active</string>
+    <string name="routes_stationHours" formatted="false">Station Hours</string>
+    <string name="routes_hideSlowTrains" formatted="false">Hide Slow Trains</string>
+    <string name="routes_slowTrainsDescription" formatted="false">Slow trains are trains whose route and travel time are significantly longer than other trains.</string>
+    <string name="routes_changesFilterTitle" formatted="false">Train Changes</string>
+    <string name="routes_changesNoLimit" formatted="false">No Limit</string>
+    <string name="routes_changesDirectOnly" formatted="false">Direct Trains Only</string>
+    <string name="routes_changesUpToOne" formatted="false">Up to 1 Change</string>
+    <string name="routes_noDirectTrainsFound" formatted="false">No direct trains were found, but there are trains with changes.</string>
+    <string name="routes_noOneChangeTrainsFound" formatted="false">No trains with up to 1 change were found, but there are trains with more changes.</string>
+    <string name="routes_showAllTrains" formatted="false">Show All Trains</string>
+    <string name="routes_onlySlowTrainsFound" formatted="false">Only slow trains match your filters.</string>
+    <string name="routes_showSlowTrains" formatted="false">Show Slow Trains</string>
+    <string name="routes_trainInfoPromptTitle" formatted="false">Route Appearance</string>
+    <string name="routes_trainInfoPromptDescription" formatted="false">Add the platform and train number to the route card.</string>
+    <string name="routes_trainInfoPromptShow" formatted="false">Advanced</string>
+    <string name="routes_trainInfoPromptDefault" formatted="false">Default</string>
+    <string name="routes_trainInfoPromptFootnote" formatted="false">You can change this later in the app settings</string>
+    <string name="routeDetails_platform" formatted="false">Platform</string>
+    <string name="routeDetails_unknown" formatted="false">Unknown</string>
+    <string name="routeDetails_trainNo" formatted="false">Train No.</string>
+    <string name="routeDetails_changeAt" formatted="false">"Change at "</string>
+    <string name="routeDetails_noRouteViaStation" formatted="false">No route changes at this station</string>
+    <string name="routeDetails_changeStation" formatted="false">Change at a different station</string>
+    <string name="routeDetails_changeStationHint" formatted="false">Pick another station to change trains at</string>
+    <string name="routeDetails_trainStartsHere" formatted="false">Train starts here</string>
+    <string name="routeDetails_trainStartsHereInfoTitle" formatted="false">Changing where the train starts</string>
+    <string name="routeDetails_trainStartsHereInfo" formatted="false">In general, we recommend changing where your next train starts its trip (marked “Train starts here”).\nIt usually waits at the platform before leaving, so you can board early, find a seat and wait inside.</string>
+    <string name="routeDetails_samePlatform" formatted="false">Same platform</string>
+    <string name="routeDetails_acrossPlatform" formatted="false">Across the platform</string>
+    <string name="routeDetails_platformStay" formatted="false">Stay at Platform</string>
+    <string name="routeDetails_platformChange" formatted="false">Switch to Platform</string>
+    <string name="routeDetails_waitingTime">Wait around %1$s</string>
+    <string name="routeDetails_minutes" formatted="false">min</string>
+    <string name="routeDetails_unsafeChange" formatted="false">This change isn\'t guaranteed</string>
+    <string name="routeDetails_missedChange" formatted="false">With current delays, you may miss the next train. It sometimes waits for a late train</string>
+    <string name="routeDetails_connectionStillAtStation" formatted="false">The next train is still at the station</string>
+    <string name="routeDetails_connectionLeft" formatted="false">The next train has left the station</string>
+    <string name="routeDetails_lastStop" formatted="false">Last Stop</string>
+    <string name="routeDetails_trainCancelled" formatted="false">Train Cancelled</string>
+    <string name="routeDetails_trainCancelledText" formatted="false">According to Israel Railways, this train has been cancelled. Please choose a different route.</string>
+    <string name="routeDetails_routeChanged" formatted="false">Route Changed</string>
+    <string name="routeDetails_skippedStationText">The train will not stop at %1$s.</string>
+    <string name="routeDetails_lastStopChangedText">The train\'s last stop has changed to %1$s.</string>
+    <string name="routeDetails_routeWarning" formatted="false">Long Route Warning</string>
+    <string name="routeDetails_routeWarningText" formatted="false">There are shorter train routes around the departure time.</string>
+    <string name="routeDetails_overtakenWarning" formatted="false">Better to Wait</string>
+    <string name="routeDetails_overtakenWarningText">The %1$s train arrives at %2$s, before this one.</string>
+    <string name="routeDetails_overtakenWarningLink">Go to the %1$s train</string>
+    <string name="routeDetails_addToCalendar" formatted="false">Add to Calendar</string>
+    <string name="routeDetails_showAllStations" formatted="false">Show Full Route</string>
+    <string name="routeDetails_hideAllStations" formatted="false">Hide Full Route</string>
+    <string name="routeDetails_noCalendarAccessTitle" formatted="false">Calendar access disabled</string>
+    <string name="routeDetails_noCalendarAccessMessage" formatted="false">To add the ride to your calendar, open your device settings and grant access to your calendar.</string>
+    <string name="routeDetails_noPlatformSet" formatted="false">Platform not assigned</string>
+    <string name="routeDetails_wheelchairAccessible" formatted="false">Wheelchair accessible</string>
+    <string name="routeDetails_bicyclesAllowed" formatted="false">Bicycles allowed</string>
+    <string name="routeDetails_carsCount">%1$s cars</string>
+    <string name="routeDetails_seatsCount">%1$s seats</string>
+    <string name="routeDetails_trainInformation" formatted="false">Train information</string>
+    <string name="routeDetails_noTrainDetails" formatted="false">Train details are not available yet for this train.</string>
+    <string name="routeDetails_noWagonInformationAvailable" formatted="false">No wagon information available</string>
+    <string name="settings_title" formatted="false">Settings</string>
+    <string name="settings_language" formatted="false">App Language</string>
+    <string name="settings_uiSettings" formatted="false">Appearance</string>
+    <string name="settings_live" formatted="false">Better Rail Live</string>
+    <string name="settings_colorScheme" formatted="false">Color Scheme</string>
+    <string name="settings_colorSchemeAutomatic" formatted="false">Automatic</string>
+    <string name="settings_colorSchemeLight" formatted="false">Light</string>
+    <string name="settings_colorSchemeDark" formatted="false">Dark</string>
+    <string name="settings_accentTheme" formatted="false">Theme</string>
+    <string name="settings_accentThemeDefault" formatted="false">Classic</string>
+    <string name="settings_accentThemeNeon" formatted="false">Neon</string>
+    <string name="settings_accentThemeTelAviv" formatted="false">Tel Aviv</string>
+    <string name="settings_accentThemeJerusalem" formatted="false">Jerusalem</string>
+    <string name="settings_accentThemeHaifa" formatted="false">Haifa</string>
+    <string name="settings_accentThemeBeerSheva" formatted="false">Be\'er Sheva</string>
+    <string name="settings_accentThemePixel" formatted="false">16-Bit</string>
+    <string name="settings_accentThemeNewspaper" formatted="false">Newspaper</string>
+    <string name="settings_accentThemeRetro" formatted="false">Retro</string>
+    <string name="settings_timeFontPixel" formatted="false">Pixel</string>
+    <string name="settings_timeFontPrint" formatted="false">Print</string>
+    <string name="settings_timeFontBoard" formatted="false">Board</string>
+    <string name="settings_themeBackground" formatted="false">Background Pattern</string>
+    <string name="settings_timeFont" formatted="false">Time Font</string>
+    <string name="settings_timeFontStandard" formatted="false">Standard</string>
+    <string name="settings_timeFontLed" formatted="false">LED</string>
+    <string name="settings_routeCard" formatted="false">Route Card</string>
+    <string name="settings_showRouteCardHeader" formatted="false">Show Train Info</string>
+    <string name="settings_routeList" formatted="false">Route List</string>
+    <string name="settings_showHourIndex" formatted="false">Hour Scrubber</string>
+    <string name="settings_about" formatted="false">About</string>
+    <string name="settings_share" formatted="false">Share App</string>
+    <string name="settings_widget" formatted="false">Widget Guide</string>
+    <string name="settings_addWidget" formatted="false">Add Widget to Home Screen</string>
+    <string name="settings_addWidgetManualTitle" formatted="false">Add the widget manually</string>
+    <string name="settings_addWidgetManualMessage" formatted="false">Touch and hold an empty area of your home screen, tap Widgets, find Better Rail and drag the widget to your home screen.</string>
+    <string name="settings_chooseWidgetSize" formatted="false">Choose Widget Size</string>
+    <string name="settings_widgetSizeWide" formatted="false">Wide (4×2)</string>
+    <string name="settings_widgetSizeLarge" formatted="false">Large (4×3)</string>
+    <string name="settings_widgetSizeCompact" formatted="false">Compact (2×2)</string>
+    <string name="settings_widgetWideDesc" formatted="false">Multi-Train Schedule</string>
+    <string name="settings_widgetLargeDesc" formatted="false">Full Train Schedule</string>
+    <string name="settings_widgetCompactDesc" formatted="false">Single Departure Time</string>
+    <string name="settings_widgetPreviewNextTrain" formatted="false">NEXT TRAIN</string>
+    <string name="settings_widgetPreviewArrival" formatted="false">ARRIVAL</string>
+    <string name="settings_widgetPreviewUpcoming" formatted="false">UPCOMING</string>
+    <string name="settings_widgetPreviewPlatform">Platform %1$s</string>
+    <string name="settings_widgetPreviewTrain">Train %1$s</string>
+    <string name="settings_widgetPreviewDepart" formatted="false">DEPART</string>
+    <string name="settings_widgetPreviewArrive" formatted="false">ARRIVE</string>
+    <string name="settings_widgetPreviewDuration" formatted="false">DURATION</string>
+    <string name="settings_widgetPreviewPlatformHeader" formatted="false">PLATFORM</string>
+    <string name="settings_widgetPreviewTrainHeader" formatted="false">TRAIN</string>
+    <string name="settings_widgetPreviewDurationMin">%1$s min</string>
+    <string name="settings_shareMessage" formatted="false">The Israel Railways alternative app</string>
+    <string name="settings_rateIOS" formatted="false">Rate Better Rail</string>
+    <string name="settings_rateAndroid" formatted="false">Rate Better Rail</string>
+    <string name="settings_imageAttribution" formatted="false">Image Attributions</string>
+    <string name="settings_privacy" formatted="false">Privacy</string>
+    <string name="settings_privacyPolicy" formatted="false">Privacy Policy</string>
+    <string name="settings_privacyPolicyLink" formatted="false">https://better-rail.co.il/en/privacy-policy</string>
+    <string name="settings_disableTelemetry" formatted="false">Disable Telemetry</string>
+    <string name="settings_feedback" formatted="false">Send Feedback</string>
+    <string name="settings_feedbackMailError" formatted="false">Could not open the mail app. You can reach us at feedback@better-rail.co.il</string>
+    <string name="settings_languageChangeAlertTitle" formatted="false">Language Change</string>
+    <string name="settings_languageChangeAlertMessage" formatted="false">The app will restart to apply the changes</string>
+    <string name="settings_tipJar" formatted="false">Tip Jar</string>
+    <string name="settings_tipJarTitle" formatted="false">Better Rail relies on your support to fund its development</string>
+    <string name="settings_tipJarSubtitle" formatted="false">If you love using Better Rail, please consider supporting the app by sending a tip.</string>
+    <string name="settings_generousTip" formatted="false">"🙂  Generous Tip"</string>
+    <string name="settings_amazingTip" formatted="false">"😃  Amazing Tip"</string>
+    <string name="settings_massiveTip" formatted="false">"😍  Massive Tip"</string>
+    <string name="settings_hugeTip" formatted="false">"🤯  Huge Tip"</string>
+    <string name="settings_totalTips" formatted="false">Total Tips</string>
+    <string name="settings_thankYou" formatted="false">Thank You</string>
+    <string name="settings_thankYouText" formatted="false">"We appreciate this donation from the bottom of our hearts. \n\n Enjoy the ride! \nGuy, Matan &amp; Danny"</string>
+    <string name="settings_testflightMessage" formatted="false">The app has been installed via TestFlight.\nIn order to send a tip, you\'ll need to download the app from the App Store.</string>
+    <string name="settings_purchaseCancelled" formatted="false">Purchase cancelled</string>
+    <string name="settings_purchaseFailed" formatted="false">Purchase failed</string>
+    <string name="settings_purchasesUnavailable" formatted="false">Tips can\'t be sent right now. It looks like in-app purchases are turned off on this device.</string>
+    <string name="settings_supportBetterRail" formatted="false">Support Better Rail</string>
+    <string name="settings_supportLinkError" formatted="false">Could not open the support page.</string>
+    <string name="settings_aboutText" formatted="false">Better Rail is an open source app that aims to make Israel Railways schedules more accessible to the public.</string>
+    <string name="settings_facebook" formatted="false">Facebook</string>
+    <string name="settings_sourceCode" formatted="false">Source Code</string>
+    <string name="settings_deleteAllData" formatted="false">Delete Local Data</string>
+    <string name="settings_deleteAllDataConfirm" formatted="false">Are you sure you want to delete the local app data? This action cannot be undone.</string>
+    <string name="favorites_title" formatted="false">Favorite Routes</string>
+    <string name="favorites_reorderHandle" formatted="false">Drag to reorder</string>
+    <string name="favorites_reorder" formatted="false">Reorder</string>
+    <string name="favorites_empty" formatted="false">No Favorites</string>
+    <string name="favorites_emptyDescription" formatted="false">You can add a favorite from the routes screen</string>
+    <string name="favorites_added" formatted="false">Added to Favorites</string>
+    <string name="favorites_favoriteMenuTitle" formatted="false">Favorite route options</string>
+    <string name="favorites_addLabel" formatted="false">Add Label</string>
+    <string name="favorites_changeLabel" formatted="false">Change Label</string>
+    <string name="favorites_renamePromptTitle" formatted="false">Route Label</string>
+    <string name="favorites_renamePromptPlaceholder" formatted="false">Enter a name for the route...</string>
+    <string name="favorites_delete" formatted="false">Remove</string>
+    <string name="favorites_fromStation">From %1$s</string>
+    <string name="favorites_toStation">To %1$s</string>
+    <string name="profileCodes_passengerProfile" formatted="false">Profile</string>
+    <string name="profileCodes_dataSource" formatted="false">Data retrieved from Israel Railways</string>
+    <string name="profileCodes_general" formatted="false">General</string>
+    <string name="profileCodes_studentRegular" formatted="false">Student</string>
+    <string name="profileCodes_studentExtended" formatted="false">Student Extended</string>
+    <string name="profileCodes_seniorCitizen" formatted="false">Senior Woman (62–66)</string>
+    <string name="profileCodes_disabled" formatted="false">Disabled</string>
+    <string name="profileCodes_youth" formatted="false">Youth</string>
+    <string name="profileCodes_socialSecurity" formatted="false">Social Security</string>
+    <string name="profileCodes_visuallyImpaired" formatted="false">Visually Impaired</string>
+    <string name="profileCodes_nationalService" formatted="false">National Service</string>
+    <string name="profileCodes_police" formatted="false">Police</string>
+    <string name="profileCodes_prisonService" formatted="false">Prison Service</string>
+    <string name="profileCodes_terrorVictims" formatted="false">Victims of Hostilities</string>
+    <string name="profileCodes_visuallyImpairedEscort" formatted="false">Escort (Visually Impaired)</string>
+    <string name="profileCodes_zahavKav" formatted="false">Zahav Kav (67+)</string>
+    <string name="profileCodes_young" formatted="false">Young Adult (18–26)</string>
+    <string name="profileCodes_peripheryResident" formatted="false">Periphery Resident</string>
+    <string name="profileCodes_dischargedSoldier" formatted="false">Discharged Soldier</string>
+    <string name="fares_title" formatted="false">Ticket fares</string>
+    <string name="fares_singleRide" formatted="false">Single ride</string>
+    <string name="fares_dailyPass" formatted="false">Daily pass</string>
+    <string name="fares_monthlyPass" formatted="false">Monthly pass</string>
+    <string name="fares_free" formatted="false">Free</string>
+    <string name="fares_monthlyOnlyDiscount" formatted="false">The discount for this profile applies to the monthly pass only.</string>
+    <string name="fares_topUpDiscount" formatted="false">The discount is applied when topping up RavKav stored value, not when buying a ticket.</string>
+    <string name="fares_unavailable" formatted="false">Fares aren\'t available right now.</string>
+    <string name="fares_connectionError" formatted="false">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="fares_noFareForRoute" formatted="false">No fare found for this route.</string>
+    <string name="modals_noTrainsFoundForRequestedDate">No trains found for %1$s</string>
+    <string name="modals_showingTrainsForDate">Showing trains for %1$s</string>
+    <string name="modals_noTrainsFoundForDate" formatted="false">No trains found for the requested date</string>
+    <string name="modals_foundTrainsAtDate" formatted="false">"Showing trains departing at "</string>
+    <string name="modals_noTrainsFoundForHour" formatted="false">No trains found at the requested time</string>
+    <string name="modals_foundTrainsAtHour" formatted="false">Trains available at different times on the selected date</string>
+    <string name="widgetOnboarding_homeWidgets" formatted="false">Home Screen Widgets</string>
+    <string name="widgetOnboarding_widgetDescription" formatted="false">Beautiful widgets for checking the upcoming train schedule.</string>
+    <string name="widgetOnboarding_widgetGuide" formatted="false">Here\'s a quick set up guide with a few tips on how to get the full benefit from them.</string>
+    <string name="widgetOnboarding_howToAdd" formatted="false">Adding Widgets</string>
+    <string name="widgetOnboarding_addStep1" formatted="false">1. From the Home Screen, touch and hold a widget or an empty area until the apps jiggle.</string>
+    <string name="widgetOnboarding_addStep2" formatted="false">2. Tap the Add button (+) in the upper-left corner.</string>
+    <string name="widgetOnboarding_addStep3" formatted="false">3. Select Better Rail from the list, the desired widget size and press \"Add Widget\".</string>
+    <string name="widgetOnboarding_configuring" formatted="false">Configuring Widgets</string>
+    <string name="widgetOnboarding_configStep1" formatted="false">1. Touch and hold a widget to open the quick actions menu.</string>
+    <string name="widgetOnboarding_configStep2" formatted="false">2. Tap Edit Widget.</string>
+    <string name="widgetOnboarding_configStep3" formatted="false">3. Select the stations for the widget, then tap outside the widget to exit.</string>
+    <string name="widgetOnboarding_stacking" formatted="false">Creating Stacks</string>
+    <string name="widgetOnboarding_stackingIntro" formatted="false">In order to display 2 routes inside one widget (i.e. riding to work and back), you can create a widget stack.</string>
+    <string name="widgetOnboarding_stackingStep1" formatted="false">1. Touch and hold an area on your Home Screen until the apps jiggle.</string>
+    <string name="widgetOnboarding_stackingStep2" formatted="false">2. Drag a widget on top of another widget.</string>
+    <string name="widgetOnboarding_stackingStep3" formatted="false">3. Inside the stack you can scroll between the two widgets.</string>
+    <string name="widgetOnboarding_stackingStep4" formatted="false">Tip: You can view the full train scheduale quickly by tapping on the widget.</string>
+    <string name="ride_changeStationBlockedTitle" formatted="false">Ride in progress</string>
+    <string name="ride_changeStationBlockedMessage" formatted="false">Stop the ride to change where you switch trains.</string>
+    <string name="ride_live" formatted="false">Live</string>
+    <string name="ride_chipInMinutes">%1$sm</string>
+    <string name="ride_chipNow" formatted="false">Now</string>
+    <string name="ride_chipDelay">+%1$sm</string>
+    <string name="ride_chipOnTime" formatted="false">On time</string>
+    <string name="ride_chipNoSignal" formatted="false">No signal</string>
+    <string name="ride_startRide" formatted="false">Start Ride</string>
+    <string name="ride_startNewRide" formatted="false">Start New Ride</string>
+    <string name="ride_stopRide" formatted="false">Stop Ride</string>
+    <string name="ride_activatingRide" formatted="false">Starting ride...</string>
+    <string name="ride_rideInFutureAlert" formatted="false">You can start a new ride only from an hour before the train\'s departure time.</string>
+    <string name="ride_rideInPastAlert" formatted="false">This ride has ended.</string>
+    <string name="ride_trainArriving" formatted="false">Train arrives at the destination</string>
+    <string name="ride_getOff" formatted="false">Get off the train</string>
+    <string name="ride_arrivingIn">Arriving in %1$s min</string>
+    <string name="ride_arrivingInHours">Arriving in %1$s</string>
+    <string name="ride_arrivingInHoursAndMinutes">Arriving in %1$s %2$sm</string>
+    <string name="ride_arrivingAt">Arriving at %1$s</string>
+    <string name="ride_arrived" formatted="false">You have arrived</string>
+    <string name="ride_departsIn">Train departs in %1$s min</string>
+    <string name="ride_departsInHours">Train departs in %1$s</string>
+    <string name="ride_departsInHoursAndMinutes">Train departs in %1$s %2$sm</string>
+    <string name="ride_departsNow" formatted="false">Train departs now</string>
+    <string name="ride_hoursOne" formatted="false">1h</string>
+    <string name="ride_hoursTwo" formatted="false">2h</string>
+    <string name="ride_hoursCount">%1$sh</string>
+    <string name="ride_chipInHours">%1$sh</string>
+    <string name="ride_chipInHoursAndMinutes">%1$sh %2$sm</string>
+    <string name="ride_trainInfo">Train %1$s to %2$s · Platform %3$s</string>
+    <string name="ride_getOffNextStop" formatted="false">Get off at the next stop</string>
+    <string name="ride_getOffInStops">Get off in %1$s stops</string>
+    <string name="ride_greeting" formatted="false">Thanks for riding with Better Rail</string>
+    <string name="ride_rideExistsTitle" formatted="false">An active ride exists</string>
+    <string name="ride_rideExistsMessage" formatted="false">Starting a new ride will cancel the current one</string>
+    <string name="ride_liveActivitiesDisabledTitle" formatted="false">Live Activities disabled</string>
+    <string name="ride_liveActivitiesDisabledMessage" formatted="false">To start a ride, please open your device settings and enable Live Activities.</string>
+    <string name="ride_notificationsDisabledTitle" formatted="false">Notifications disabled</string>
+    <string name="ride_notificationsDisabledMessage" formatted="false">To start a ride, please open your device settings and enable notifications.</string>
+    <string name="ride_alarmDisabledTitle" formatted="false">Alarm notifications disabled</string>
+    <string name="ride_alarmDisabledMessage" formatted="false">To notify you when to get off the train more accurately, please open your device settings and enable alarm notifications.</string>
+    <string name="ride_connectionIssues" formatted="false">Connection issues</string>
+    <string name="ride_error" formatted="false">An error occurred while starting the ride - please try to start a new ride.</string>
+    <string name="ride_notificationPermission1" formatted="false">To receive real-time updates on your train\'s progress, please allow us to send you notifications.</string>
+    <string name="ride_notificationPermission2" formatted="false">We only send relevant alerts and avoid unnecessary notifications.</string>
+    <string name="ride_notificationPermission3" formatted="false">Notifications</string>
+    <string name="ride_notificationPermission4" formatted="false">Exact Notifications</string>
+    <string name="ride_notificationPermissionLiveUpdates" formatted="false">Live Updates</string>
+    <string name="ride_alarmButton" formatted="false">Arrival alarm</string>
+    <string name="ride_alarmMenuTitle" formatted="false">The alarm time adjusts automatically for delays. You\'ll get a silent notification for each change.</string>
+    <string name="ride_alarmLeadOption">%1$s minutes before arrival</string>
+    <string name="ride_alarmTurnOff" formatted="false">Turn Off Alarm</string>
+    <string name="ride_alarmSetFor">Alarm at %1$s</string>
+    <string name="ride_alarmTitle">Approaching %1$s</string>
+    <string name="ride_alarmTitleTransfer">Approaching your transfer at %1$s</string>
+    <string name="ride_alarmStopsTitle" formatted="false">Ring before</string>
+    <string name="ride_alarmStop" formatted="false">Stop</string>
+    <string name="ride_alarmTooLateTitle" formatted="false">Arriving too soon</string>
+    <string name="ride_alarmTooLateMessage">The train arrives in less than %1$s minutes. Pick a shorter time.</string>
+    <string name="ride_alarmDeniedTitle" formatted="false">Alarms are off</string>
+    <string name="ride_alarmDeniedMessage" formatted="false">To ring before your stop, allow Better Rail to schedule alarms in Settings.</string>
+    <string name="ride_alarmDeniedMessageAndroid" formatted="false">To ring before your stop, allow Better Rail to set alarms and send notifications in Settings.</string>
+    <string name="ride_alarmNoUpdatesTitle" formatted="false">The alarm won\'t follow delays</string>
+    <string name="ride_alarmNoUpdatesMessage" formatted="false">Allow notifications in Settings so the alarm can move when the train is late, even while Better Rail is closed.</string>
+    <string name="ride_alarmFullScreenTitle" formatted="false">Show the alarm on the lock screen?</string>
+    <string name="ride_alarmFullScreenMessage" formatted="false">The alarm rings either way. Allow full-screen notifications so it also fills the screen while your phone is locked.</string>
+    <string name="ride_alarmFailed" formatted="false">Couldn\'t set the alarm. Please try again.</string>
+    <string name="paywall_betterCommute" formatted="false">Make your commute better.</string>
+    <string name="paywall_intro" formatted="false">Supercharge your train travels and support the app development.</string>
+    <string name="paywall_tryFree" formatted="false">Try free for 14 days.</string>
+    <string name="paywall_afterTrial" formatted="false">Afterwards, it\'s less than a cup of coffee ☕️</string>
+    <string name="paywall_annual" formatted="false">Annual</string>
+    <string name="paywall_year" formatted="false">year</string>
+    <string name="paywall_monthly" formatted="false">Monthly</string>
+    <string name="paywall_month" formatted="false">month</string>
+    <string name="paywall_monthlyPrice">%1$s/month</string>
+    <string name="paywall_yearlyPrice">%1$s/year</string>
+    <string name="paywall_liveActivity" formatted="false">Better Rail Live</string>
+    <string name="paywall_liveActivityDetail" formatted="false">Real-Time updates for your train ride.</string>
+    <string name="paywall_widgets" formatted="false">Widgets</string>
+    <string name="paywall_widgetsDetail" formatted="false">View the train schedule on your homescreen.</string>
+    <string name="paywall_appleWatchApp" formatted="false">Apple Watch App</string>
+    <string name="paywall_appleWatchAppDetail" formatted="false">Train scheduale right from your wrist.</string>
+    <string name="paywall_appIcons" formatted="false">App Icons</string>
+    <string name="paywall_appIconsDetail" formatted="false">Spruce up your homescreen with 3 alternate app icons.</string>
+    <string name="paywall_supportProject" formatted="false">Support the project</string>
+    <string name="paywall_supportProjectDetail" formatted="false">Directly support our ability to keep adding fun new features.</string>
+    <string name="paywall_startFreeTrial" formatted="false">Start 14 days free trial</string>
+    <string name="paywall_afterTrialPrice">then %1$s / %2$s</string>
+    <string name="paywall_cancelAnytime" formatted="false">Cancel anytime</string>
+    <string name="forceUpdate_title" formatted="false">Update Required</string>
+    <string name="forceUpdate_description" formatted="false">A new version of Better Rail is available. Please update to continue using the app.</string>
+    <string name="forceUpdate_button" formatted="false">Update Now</string>
+    <string name="voucher_titleTo" formatted="false">Jerusalem travel voucher</string>
+    <string name="voucher_titleFrom" formatted="false">Jerusalem travel voucher</string>
+    <string name="voucher_orderTitle" formatted="false">Voucher order</string>
+    <string name="voucher_book" formatted="false">Order a voucher</string>
+    <string name="voucher_seatsAvailable">%1$s seats available</string>
+    <string name="voucher_almostSoldOut">Almost sold out · %1$s seats left</string>
+    <string name="voucher_soldOut" formatted="false">No vouchers left for this train</string>
+    <plurals name="voucher_booked">
+        <item quantity="one">Voucher booked · 1 passenger</item>
+        <item quantity="other">Voucher booked · %1$s passengers</item>
+    </plurals>
+    <string name="voucher_show" formatted="false">Show voucher</string>
+    <string name="voucher_passengers" formatted="false">How many passengers?</string>
+    <string name="voucher_addPassenger" formatted="false">Add a passenger</string>
+    <string name="voucher_removePassenger" formatted="false">Remove a passenger</string>
+    <string name="voucher_phoneHint" formatted="false">Israel Railways will text you a verification code</string>
+    <string name="voucher_invalidPhone" formatted="false">Enter a valid phone number</string>
+    <string name="voucher_sendCode" formatted="false">Send code</string>
+    <string name="voucher_codeTitle" formatted="false">Enter the code</string>
+    <string name="voucher_codeSentTo">Israel Railways sent a 5-digit code to %1$s</string>
+    <string name="voucher_changeNumber" formatted="false">Change number</string>
+    <string name="voucher_resend" formatted="false">I didn\'t get it, send it again</string>
+    <string name="voucher_resendIn">Send again in %1$ss</string>
+    <string name="voucher_codeResent" formatted="false">Code sent again</string>
+    <string name="voucher_noneLeftForPhone" formatted="false">This number has already ordered the maximum vouchers for this train.</string>
+    <string name="voucher_orderVouchers" formatted="false">Order vouchers</string>
+    <string name="voucher_codeExpired" formatted="false">The code has expired. Send a new one and try again.</string>
+    <string name="voucher_genericError" formatted="false">Something went wrong. Please try again.</string>
+    <string name="voucher_connectionError" formatted="false">Couldn\'t reach Israel Railways. Check your connection and try again.</string>
+    <string name="voucher_errors_INVALID_OTP" formatted="false">The verification code is incorrect.</string>
+    <string name="voucher_errors_OTP_NOT_FOUND" formatted="false">This code can\'t be used anymore. Send a new one and try again.</string>
+    <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">You\'ve reached the voucher limit for this mobile number.</string>
+    <plurals name="voucher_forPassengers">
+        <item quantity="one">For 1 passenger</item>
+        <item quantity="other">For %1$s passengers</item>
+    </plurals>
+    <string name="voucher_phoneTitle" formatted="false">What\'s your mobile number?</string>
+    <string name="voucher_upTo">You can order up to %1$s vouchers for this train</string>
+    <string name="voucher_cancelHint" formatted="false">To cancel, use the link in Israel Railways\' SMS</string>
+    <string name="voucher_trainOnDate">Train %1$s · %2$s</string>
+    <string name="voucher_privacyNote" formatted="false">Your details are sent directly to Israel Railways</string>
+    <string name="voucher_removeCancelled" formatted="false">Already cancelled? Remove it from the app</string>
+    <string name="voucher_removeTitle" formatted="false">Remove this voucher?</string>
+    <string name="voucher_removeMessage" formatted="false">Only remove it if you cancelled it with the link in Israel Railways\' SMS. It\'s removed from this device only.</string>
+    <string name="voucher_remove" formatted="false">Remove</string>
+    <string name="recurringRides_menuAction" formatted="false">Auto Start Ride</string>
+    <string name="recurringRides_title" formatted="false">Auto Start</string>
+    <string name="recurringRides_routeSummary">%1$s · %2$s → %3$s</string>
+    <string name="recurringRides_days" formatted="false">Days</string>
+    <string name="recurringRides_once" formatted="false">Once</string>
+    <string name="recurringRides_weekly" formatted="false">Weekly</string>
+    <string name="recurringRides_date" formatted="false">Date</string>
+    <string name="recurringRides_onceNote" formatted="false">The ride starts once, then this auto-start is removed.</string>
+    <string name="recurringRides_noTrainOnDate">No train around %1$s on this date</string>
+    <string name="recurringRides_tooLate" formatted="false">This train leaves too soon to start automatically. Pick another date.</string>
+    <string name="recurringRides_remindMe" formatted="false">Start ride</string>
+    <string name="recurringRides_minutesBefore">%1$s min before</string>
+    <string name="recurringRides_save" formatted="false">Turn On Auto Start</string>
+    <string name="recurringRides_update" formatted="false">Save</string>
+    <string name="recurringRides_remove" formatted="false">Delete Auto Start</string>
+    <string name="recurringRides_saved" formatted="false">Auto start is on</string>
+    <string name="recurringRides_limitReached">You can auto start up to %1$s rides.</string>
+    <string name="recurringRides_notificationsOff" formatted="false">Notifications are off</string>
+    <string name="recurringRides_notificationsOffMessage" formatted="false">Auto start is saved, but it needs notifications. Allow them for Better Rail in Settings.</string>
+    <string name="recurringRides_settingsTitle" formatted="false">Auto Start</string>
+    <string name="recurringRides_settingsDescription" formatted="false">To add a ride, open a route and choose “Auto Start Ride” from its menu.</string>
+    <string name="recurringRides_hourBefore" formatted="false">1 hour before</string>
+    <string name="recurringRides_menuEdit" formatted="false">Edit Auto Start</string>
+    <string name="recurringRides_removeConfirm" formatted="false">Delete this auto start?</string>
+    <string name="recurringRides_chooseDay" formatted="false">Choose at least one day</string>
+    <string name="recurringRides_skipNote" formatted="false">Days without a train at this time are skipped.</string>
+    <string name="recurringRides_editHint" formatted="false">Edits the days and start time</string>
+    <string name="recurringRides_emptyTitle" formatted="false">Add a recurring ride</string>
+    <string name="recurringRides_emptyBody" formatted="false">Open a route and choose “Auto Start Ride” from the ⋯ menu at the top of the screen. Set the time and days, and the ride will start automatically before the train leaves.</string>
+    <string name="recurringRides_dayUnavailableTitle">No train on %1$s</string>
+    <string name="recurringRides_dayUnavailableMessage">This route has no train around %1$s on that day, so the ride can’t start by itself then.</string>
+    <string name="alarmSound_title" formatted="false">Alarm Sound</string>
+    <string name="alarmSound_settingsRow" formatted="false">Alarm Sound</string>
+    <string name="alarmSound_playing" formatted="false">Playing</string>
+    <string name="alarmSound_names_default" formatted="false">Default</string>
+    <string name="alarmSound_names_road" formatted="false">Achinu HaNahag</string>
+    <string name="alarmSound_names_wedding" formatted="false">Hava Nagila</string>
+    <string name="alarmSound_names_sleepy" formatted="false">Yonatan HaKatan</string>
+    <string name="alarmSound_names_snooze" formatted="false">Runaway Train</string>
+    <string name="alarmSound_names_morning" formatted="false">Good Morning</string>
+    <string name="alarmSound_names_cancan" formatted="false">Piano</string>
+    <string name="alarmSound_names_squeaky" formatted="false">Farts</string>
+    <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
+</resources>

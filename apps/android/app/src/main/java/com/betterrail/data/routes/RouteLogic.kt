@@ -1,0 +1,289 @@
+package com.betterrail.data.routes
+
+import com.betterrail.data.time.IsraelTime
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.math.abs
+
+// ---------------------------------------------------------------------------
+// Duration flags (route-duration-flags.ts)
+// ---------------------------------------------------------------------------
+
+private const val MINUTE_MS = 60_000L
+
+/**
+ * Flags are relative to the routes compared against, so compute them over every route on display.
+ * The comparisons' inputs are computed once per route (one zone conversion each instead of one per pair); the
+ * comparisons themselves are the same as [findOvertakingRoute], `isMuchLonger` and `isMuchShorter` of the RN app.
+ */
+fun withDurationFlags(routes: List<RouteItem>): List<RouteItem> {
+    val n = routes.size
+    if (n == 0) return emptyList()
+    // Israel instants of each route's first train departure, as seconds + nanos
+    val firstSecond = LongArray(n)
+    val firstNano = IntArray(n)
+    // Duration.toMillis of the route's elapsed Israel time
+    val durationMs = LongArray(n)
+    val exchange = BooleanArray(n)
+    // Wall-clock departure/arrival for the overtaking check, compared as LocalDateTime (as findOvertakingRoute does)
+    val departure = arrayOfNulls<LocalDateTime>(n)
+    val arrival = arrayOfNulls<LocalDateTime>(n)
+    val trainCount = IntArray(n)
+    val cancelled = BooleanArray(n)
+    for (i in 0 until n) {
+        val route = routes[i]
+        val first = route.trains[0].departureTime.atZone(IsraelTime.zone).toInstant()
+        firstSecond[i] = first.epochSecond
+        firstNano[i] = first.nano
+        durationMs[i] = route.durationMillis
+        exchange[i] = route.isExchange
+        departure[i] = route.departureTime
+        arrival[i] = route.arrivalTime
+        trainCount[i] = route.trains.size
+        cancelled[i] = route.isCancelled
+    }
+    return List(n) { i ->
+        var longer = false
+        var shorter = false
+        for (j in 0 until n) {
+            if (longer && shorter) break
+            // isOneHourDifference: |Duration.between(a, b).toMillis()| <= 59 min (toMillis truncates toward zero)
+            val seconds = firstSecond[j] - firstSecond[i]
+            // Over an hour apart either way (also keeps the nanosecond product below from overflowing)
+            if (seconds > 3_600 || seconds < -3_600) continue
+            val nanos = seconds * NANOS_PER_SECOND + (firstNano[j] - firstNano[i])
+            if (abs(nanos) / NANOS_PER_MILLI > 59 * MINUTE_MS) continue
+            // A change against a direct train only needs 15 minutes to count, so riders pick the comfortable journey
+            if (!longer) longer = durationMs[i] - durationMs[j] >= (if (exchange[i] && !exchange[j]) 15 else 30) * MINUTE_MS
+            if (!shorter) shorter = durationMs[j] - durationMs[i] >= (if (!exchange[i] && exchange[j]) 15 else 30) * MINUTE_MS
+        }
+        // findOvertakingRoute over the cached fields: same conditions, same order, so the same tie winner
+        var best = -1
+        val di = departure[i]!!
+        val ai = arrival[i]!!
+        for (j in 0 until n) {
+            val dj = departure[j]!!
+            val aj = arrival[j]!!
+            val overtakes = j != i &&
+                routes[j] !== routes[i] &&
+                !cancelled[j] &&
+                trainCount[j] <= trainCount[i] &&
+                dj >= di &&
+                aj <= ai &&
+                (dj > di || aj < ai)
+            if (overtakes && (best < 0 || aj < arrival[best]!! || (aj == arrival[best] && dj < departure[best]!!))) {
+                best = j
+            }
+        }
+        val other = if (best >= 0) routes[best] else null
+        routes[i].copy(
+            isMuchLonger = longer,
+            isMuchShorter = shorter,
+            overtakenBy = other?.let { OvertakingRoute(it.departureTime, it.arrivalTime, it.trainNumbers) },
+        )
+    }
+}
+
+private const val NANOS_PER_SECOND = 1_000_000_000L
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** A later train that gets there sooner, with no more changes: waiting for it beats taking this one. */
+fun findOvertakingRoute(route: RouteItem, others: List<RouteItem>): OvertakingRoute? {
+    var best: RouteItem? = null
+    for (other in others) {
+        val overtakes = other !== route &&
+            !other.isCancelled &&
+            other.trains.size <= route.trains.size &&
+            other.departureTime >= route.departureTime &&
+            other.arrivalTime <= route.arrivalTime &&
+            (other.departureTime > route.departureTime || other.arrivalTime < route.arrivalTime)
+        val current = best
+        if (overtakes && (current == null || other.arrivalTime < current.arrivalTime ||
+                (other.arrivalTime == current.arrivalTime && other.departureTime < current.departureTime))
+        ) {
+            best = other
+        }
+    }
+    return best?.let { OvertakingRoute(it.departureTime, it.arrivalTime, it.trainNumbers) }
+}
+
+// ---------------------------------------------------------------------------
+// Search (search-routes.ts)
+// ---------------------------------------------------------------------------
+
+/** An empty timetable is an expected outcome; request failures must remain errors. */
+class RoutesNotFoundException : Exception("Not found")
+
+/** Looks up to three days ahead when the requested day has no trains. */
+suspend fun searchRoutes(
+    getRoutes: suspend (LocalDateTime) -> List<RouteItem>,
+    requestedTime: LocalDateTime,
+): RouteSearchResult {
+    for (dayOffset in 0 until 4) {
+        val resolvedTime = requestedTime.plusDays(dayOffset.toLong())
+        val routes = getRoutes(resolvedTime)
+        if (routes.isEmpty()) continue
+        val resultType = when {
+            dayOffset > 0 -> ResultType.DifferentDate
+            else -> {
+                val closest = routes.minByOrNull { abs(IsraelTime.between(requestedTime, it.departureTime).toMillis()) }
+                if (closest != null && abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90) {
+                    ResultType.DifferentHour
+                } else {
+                    ResultType.Normal
+                }
+            }
+        }
+        return RouteSearchResult(routes, requestedTime, resolvedTime, resultType)
+    }
+    throw RoutesNotFoundException()
+}
+
+// ---------------------------------------------------------------------------
+// Route list data (route-list-query.ts, settings.ts)
+// ---------------------------------------------------------------------------
+
+sealed interface RouteListItem {
+    data class DateHeader(val date: LocalDate) : RouteListItem
+    data class Route(val route: RouteItem) : RouteListItem
+}
+
+fun upsertRouteResult(results: List<RouteSearchResult>, result: RouteSearchResult): List<RouteSearchResult> =
+    (results.filter { it.requestedTime != result.requestedTime } + result).sortedBy { it.requestedTime }
+
+fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> {
+    // Adjacent service days can both include the same after-midnight departure
+    val byId = LinkedHashMap<String, RouteItem>()
+    results.flatMap { it.routes }.forEach { byId[it.id] = it }
+    // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
+    val routes = withDurationFlags(byId.values.toList()).sortedBy { it.departureTime }
+    val data = ArrayList<RouteListItem>()
+    var previous: LocalDate? = null
+    for (route in routes) {
+        val date = route.trains[0].departureTime.toLocalDate()
+        if (date != previous) data += RouteListItem.DateHeader(date)
+        data += RouteListItem.Route(route)
+        previous = date
+    }
+    return data
+}
+
+/**
+ * [organizeRouteResults] memoised by the identity of the results: a list's first frame, each of its collectors and its
+ * fetch-status changes reuse one computation, and a fetch can compute it ahead of the list. Results are immutable, so
+ * the same objects always organize the same way; a refetch or a live patch brings new objects and a new computation.
+ * Concurrent requests for the same results share one computation.
+ */
+class OrganizedLists(
+    private val capacity: Int,
+    private val organize: (List<RouteSearchResult>) -> List<RouteListItem> = ::organizeRouteResults,
+) {
+    class Entry internal constructor(val key: List<RouteSearchResult>, compute: () -> List<RouteListItem>) {
+        private val lazyItems = lazy(compute)
+        val items: List<RouteListItem> get() = lazyItems.value
+        val isComputed: Boolean get() = lazyItems.isInitialized()
+    }
+
+    // Least recently used first
+    private val entries = ArrayDeque<Entry>()
+
+    // Called holding the lock; a hit becomes the most recently used
+    private fun find(results: List<RouteSearchResult>): Entry? {
+        val index = entries.indexOfFirst { e -> e.key.size == results.size && e.key.indices.all { e.key[it] === results[it] } }
+        if (index < 0) return null
+        return entries.removeAt(index).also { entries.addLast(it) }
+    }
+
+    /** The rows if already organized; never computes (for the main thread). */
+    fun peek(results: List<RouteSearchResult>): List<RouteListItem>? = synchronized(entries) { find(results)?.takeIf { it.isComputed }?.items }
+
+    /** The entry for these results, added (not yet computed) if missing. */
+    fun entryFor(results: List<RouteSearchResult>): Entry = synchronized(entries) {
+        find(results) ?: Entry(results.toList()) { organize(results) }.also {
+            entries.addLast(it)
+            while (entries.size > capacity) entries.removeFirst()
+        }
+    }
+
+    operator fun get(results: List<RouteSearchResult>): List<RouteListItem> = entryFor(results).items
+
+    fun clear() = synchronized(entries) { entries.clear() }
+
+    val size: Int get() = synchronized(entries) { entries.size }
+}
+
+/** Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. */
+fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChanges: Int?): List<RouteListItem> {
+    if (!hideSlowTrains && maxChanges == null) return data
+    val result = ArrayList<RouteListItem>()
+    var pendingHeader: RouteListItem.DateHeader? = null
+    for (item in data) {
+        when (item) {
+            is RouteListItem.DateHeader -> pendingHeader = item
+            is RouteListItem.Route -> {
+                val route = item.route
+                val slow = hideSlowTrains && (route.isMuchLonger || route.overtakenBy != null)
+                val tooManyChanges = maxChanges != null && route.trains.size - 1 > maxChanges
+                if (!slow && !tooManyChanges) {
+                    pendingHeader?.let { result += it }
+                    pendingHeader = null
+                    result += item
+                }
+            }
+        }
+    }
+    return result
+}
+
+/** The row to open the list on: the train closest to the requested time, or its date header when it's the day's first. */
+fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {
+    val routes = data.filterIsInstance<RouteListItem.Route>()
+    if (routes.isEmpty()) return null
+    val closest = routes.minByOrNull { item ->
+        val t = if (dateType == DateType.Departure) item.route.trains.first().departureTime else item.route.trains.last().arrivalTime
+        abs(IsraelTime.between(time, t).toMillis())
+    } ?: return null
+    val index = data.indexOf(closest)
+    // The first train of a later day must never hide the date that tells it apart from today
+    return if (index > 0 && data[index - 1] is RouteListItem.DateHeader) index - 1 else index
+}
+
+data class RouteListWarning(val requestedTime: LocalDateTime, val routesDate: LocalDateTime, val type: ResultType)
+
+fun routeListWarning(results: List<RouteSearchResult>): RouteListWarning? {
+    val result = results.firstOrNull { it.resultType != ResultType.Normal && it.routes.isNotEmpty() } ?: return null
+    return RouteListWarning(result.requestedTime, result.routes[0].trains[0].departureTime, result.resultType)
+}
+
+/**
+ * Merges fresh live data (delays, platforms, cancellations) into matching routes, keeping list-relative flags. Routes
+ * whose live data is unchanged stay the same objects, and with nothing changed the same list comes back.
+ */
+fun patchRoutes(routes: List<RouteItem>, fresh: List<RouteItem>): List<RouteItem> {
+    val byId = fresh.associateBy { it.id }
+    var changed = false
+    val patched = routes.map { route ->
+        val live = byId[route.id] ?: return@map route
+        if (live.delay == route.delay && live.isCancelled == route.isCancelled && live.trains == route.trains) return@map route
+        changed = true
+        route.copy(delay = live.delay, isCancelled = live.isCancelled, trains = live.trains)
+    }
+    return if (changed) patched else routes
+}
+
+/** The route leaving at `departure` on these trains, used to refresh route details; train numbers repeat daily. */
+fun findSelectedRoute(routes: List<RouteItem>, departure: LocalDateTime, trainNumbers: List<Int>): RouteItem? =
+    routes.firstOrNull { it.departureTime == departure && it.trainNumbers == trainNumbers }
+
+/**
+ * Merges a refresh into the route on screen: live data from `fresh`, the list's flags kept, and the
+ * "better to wait" recommendation re-checked against the refreshed day so a cancelled or slower target drops out.
+ */
+fun refreshRoute(current: RouteItem?, fresh: RouteItem?, day: List<RouteItem>): RouteItem? {
+    if (fresh == null) return current
+    val merged = if (current != null) current.copy(delay = fresh.delay, isCancelled = fresh.isCancelled, trains = fresh.trains) else fresh
+    return if (merged.overtakenBy != null || fresh.overtakenBy != null) merged.copy(overtakenBy = findOvertakingRoute(merged, day)) else merged
+}
+
+fun isRouteInThePast(arrivalTime: LocalDateTime, delay: Int, now: LocalDateTime): Boolean =
+    now.isAfter(arrivalTime.plusMinutes(delay.toLong()))

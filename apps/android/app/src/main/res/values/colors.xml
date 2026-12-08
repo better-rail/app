@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#F2F2F7</color>
+
+    <!-- Each theme's dark page background (AccentThemes), for the system splash; SplashThemesTest keeps them in sync -->
+    <color name="page_default_dark">#1C1C1E</color>
+    <color name="page_tel_aviv_dark">#161512</color>
+    <color name="page_jerusalem_dark">#1B1712</color>
+    <color name="page_haifa_dark">#11191B</color>
+    <!-- ArrivalAlarmActivity's BACKGROUND_TOP -->
+    <color name="alarm_background_top">#0D2550</color>
+</resources>

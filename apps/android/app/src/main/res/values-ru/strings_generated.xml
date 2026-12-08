@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from apps/mobile/src/i18n/ru.json -->
+<resources>
+    <string name="common_cancel" formatted="false">Отменить</string>
+    <string name="common_add" formatted="false">Добавить</string>
+    <string name="common_select" formatted="false">Выбрать</string>
+    <string name="common_ok" formatted="false">ОК</string>
+    <string name="common_done" formatted="false">Готово</string>
+    <string name="common_set" formatted="false">Выбрать</string>
+    <string name="common_delete" formatted="false">Удалить</string>
+    <string name="common_close" formatted="false">Закрыть</string>
+    <string name="common_new" formatted="false">Новый</string>
+    <string name="common_relax" formatted="false">Спокойствие, только спокойствие!</string>
+    <string name="common_save" formatted="false">Сохранить</string>
+    <string name="common_next" formatted="false">Продолжить</string>
+    <string name="common_dismiss" formatted="false">Отклонить</string>
+    <string name="common_areYouSure" formatted="false">Вы уверены?</string>
+    <string name="common_tryAgain" formatted="false">Попробуйте еще раз</string>
+    <string name="common_error" formatted="false">ошибка</string>
+    <string name="common_toStationName">к %1$s</string>
+    <string name="plan_title" formatted="false">Поездка</string>
+    <string name="plan_selectStation" formatted="false">Выбрать станцию</string>
+    <string name="plan_origin" formatted="false">Откуда</string>
+    <string name="plan_destination" formatted="false">Куда</string>
+    <string name="plan_leaveAt" formatted="false">Отправление</string>
+    <string name="plan_arriveAt" formatted="false">Прибытие</string>
+    <string name="plan_now" formatted="false">Сейчас</string>
+    <string name="plan_find" formatted="false">Найти маршруты</string>
+    <string name="plan_resetTime" formatted="false">сбросить время</string>
+    <string name="plan_switchStations" formatted="false">Перевернуть станции</string>
+    <string name="plan_switchStationsHint" formatted="false">Ярлык для перестановки исходной станции со станцией назначения</string>
+    <string name="plan_trainFromToStation">Поезд № %1$s из %2$s в %3$s</string>
+    <string name="plan_rideTo">Поездка в %1$s</string>
+    <string name="plan_trainStation">%1$s станция</string>
+    <string name="selectStation_placeholder" formatted="false">Поиск остановки</string>
+    <string name="selectStation_instructions" formatted="false">Поиск железнодорожных станций с помощью строки поиска выше.</string>
+    <string name="selectStation_recentSearches" formatted="false">Недавние запросы</string>
+    <string name="selectStation_hide" formatted="false">Скрыть</string>
+    <string name="trainTypes_train" formatted="false">Поезд</string>
+    <string name="trainTypes_doubleDecker" formatted="false">Двухэтажный</string>
+    <string name="trainTypes_electric" formatted="false">Электрический</string>
+    <string name="trainTypes_singleDecker" formatted="false">Одноэтажный</string>
+    <string name="trainTypes_tbd" formatted="false">неизвестно</string>
+    <string name="routes_departure" formatted="false">Отправление</string>
+    <string name="routes_arrival" formatted="false">Прибытие</string>
+    <string name="routes_noChange" formatted="false">Без пересадок</string>
+    <string name="routes_oneChange" formatted="false">1 пересадка</string>
+    <string name="routes_changes" formatted="false">Пересадки</string>
+    <string name="routes_delayTime" formatted="false">минут отставание</string>
+    <string name="routes_cancelled" formatted="false">Отменён</string>
+    <string name="routes_departsAt" formatted="false">Отправляется в</string>
+    <string name="routes_arrivesAt" formatted="false">Прибывает в</string>
+    <string name="routes_noInternetConnection" formatted="false">Похоже, что ваше устройство в настоящее время не подключено к Интернету\nПожалуйста, проверьте соединение с сетью и попробуйте еще раз.</string>
+    <string name="routes_routesError" formatted="false">Произошла ошибка при попытке загрузить маршруты с Израильских железных дорог</string>
+    <string name="routes_updates" formatted="false">Обновления из поезда</string>
+    <string name="routes_updatesError" formatted="false">Произошла ошибка при загрузке обновлений от Железных дорог Израиля</string>
+    <string name="routes_shortRoute" formatted="false">короткий маршрут</string>
+    <string name="routes_shortRouteCompact" formatted="false">быстрый</string>
+    <string name="routes_betterToWait" formatted="false">Лучше подождать</string>
+    <string name="routes_maxBackwardsDate" formatted="false">Нельзя вернуться более чем на 3 дня</string>
+    <string name="routes_routeDetails" formatted="false">Детали маршрута</string>
+    <string name="routes_routeActions" formatted="false">Действия</string>
+    <string name="routes_hourIndex" formatted="false">Перейти к часу</string>
+    <string name="routes_copyRoute" formatted="false">Копировать</string>
+    <string name="routes_share" formatted="false">Поделиться деталями поездки</string>
+    <string name="routes_routeCopied" formatted="false">Скопирован</string>
+    <string name="routes_addedToCalendar" formatted="false">Добавлено в календарь</string>
+    <string name="routes_slowTrainsFilterTitle" formatted="false">Медленные поезда</string>
+    <string name="routes_filter" formatted="false">Фильтр</string>
+    <string name="routes_filtersActive">Фильтр, активных: %1$s</string>
+    <string name="routes_stationHours" formatted="false">Часы работы</string>
+    <string name="routes_hideSlowTrains" formatted="false">Скрыть медленные поезда</string>
+    <string name="routes_slowTrainsDescription" formatted="false">Медленные поезда — это поезда, у которых маршрут и время в пути значительно длиннее, чем у других.</string>
+    <string name="routes_changesFilterTitle" formatted="false">Пересадки</string>
+    <string name="routes_changesNoLimit" formatted="false">Без ограничений</string>
+    <string name="routes_changesDirectOnly" formatted="false">Только прямые поезда</string>
+    <string name="routes_changesUpToOne" formatted="false">Не более 1 пересадки</string>
+    <string name="routes_noDirectTrainsFound" formatted="false">Прямых поездов не найдено, но есть поезда с пересадками.</string>
+    <string name="routes_noOneChangeTrainsFound" formatted="false">Поездов с не более чем 1 пересадкой не найдено, но есть поезда с большим числом пересадок.</string>
+    <string name="routes_showAllTrains" formatted="false">Показать все поезда</string>
+    <string name="routes_onlySlowTrainsFound" formatted="false">Под ваши фильтры подходят только медленные поезда.</string>
+    <string name="routes_showSlowTrains" formatted="false">Показать медленные поезда</string>
+    <string name="routes_trainInfoPromptTitle" formatted="false">Информация о поездке</string>
+    <string name="routes_trainInfoPromptDescription" formatted="false">Добавьте номер платформы и номер поезда в карточку маршрута.</string>
+    <string name="routes_trainInfoPromptShow" formatted="false">Расширенные</string>
+    <string name="routes_trainInfoPromptDefault" formatted="false">По умолчанию</string>
+    <string name="routes_trainInfoPromptFootnote" formatted="false">Это можно изменить позже в настройках приложения</string>
+    <string name="routeDetails_platform" formatted="false">Платформа</string>
+    <string name="routeDetails_unknown" formatted="false">Неизвестный</string>
+    <string name="routeDetails_trainNo" formatted="false">Поезд номер</string>
+    <string name="routeDetails_changeAt" formatted="false">"Пересадка на "</string>
+    <string name="routeDetails_noRouteViaStation" formatted="false">Нет маршрута с пересадкой на этой станции</string>
+    <string name="routeDetails_changeStation" formatted="false">Пересадка на другой станции</string>
+    <string name="routeDetails_changeStationHint" formatted="false">Выберите другую станцию для пересадки</string>
+    <string name="routeDetails_trainStartsHere" formatted="false">Поезд отправляется отсюда</string>
+    <string name="routeDetails_trainStartsHereInfoTitle" formatted="false">Пересадка там, откуда отправляется поезд</string>
+    <string name="routeDetails_trainStartsHereInfo" formatted="false">Обычно мы советуем пересаживаться там, где ваш следующий поезд начинает маршрут (отметка «Поезд отправляется отсюда»).\nКак правило, он стоит на платформе до отправления — можно сесть заранее, занять место и ждать внутри.</string>
+    <string name="routeDetails_samePlatform" formatted="false">Та же платформа</string>
+    <string name="routeDetails_acrossPlatform" formatted="false">По другую сторону платформы</string>
+    <string name="routeDetails_platformStay" formatted="false">Остаться на платформе</string>
+    <string name="routeDetails_platformChange" formatted="false">Перейти на платформу</string>
+    <string name="routeDetails_waitingTime">Время ожидания %1$s</string>
+    <string name="routeDetails_minutes" formatted="false">минут</string>
+    <string name="routeDetails_unsafeChange" formatted="false">Это изменение не гарантировано</string>
+    <string name="routeDetails_missedChange" formatted="false">Из-за задержки вы можете не успеть на следующий поезд. Иногда он ждёт опаздывающий поезд</string>
+    <string name="routeDetails_connectionStillAtStation" formatted="false">Следующий поезд ещё на станции</string>
+    <string name="routeDetails_connectionLeft" formatted="false">Следующий поезд уже ушёл со станции</string>
+    <string name="routeDetails_lastStop" formatted="false">Последняя остановка</string>
+    <string name="routeDetails_trainCancelled" formatted="false">Поезд отменён</string>
+    <string name="routeDetails_trainCancelledText" formatted="false">По данным Железных дорог Израиля, этот поезд отменён. Пожалуйста, выберите другой маршрут.</string>
+    <string name="routeDetails_routeChanged" formatted="false">Маршрут изменён</string>
+    <string name="routeDetails_skippedStationText">Поезд не будет останавливаться на станции %1$s.</string>
+    <string name="routeDetails_lastStopChangedText">Конечная станция поезда изменена на %1$s.</string>
+    <string name="routeDetails_routeWarning" formatted="false">Предупреждение о длинном маршруте</string>
+    <string name="routeDetails_routeWarningText" formatted="false">Во время отправления есть более короткие маршруты поездов.</string>
+    <string name="routeDetails_overtakenWarning" formatted="false">Лучше подождать следующий поезд</string>
+    <string name="routeDetails_overtakenWarningText">Поезд в %1$s прибывает в %2$s, раньше этого.</string>
+    <string name="routeDetails_overtakenWarningLink">Перейти к поезду в %1$s</string>
+    <string name="routeDetails_addToCalendar" formatted="false">Добавить в календарь</string>
+    <string name="routeDetails_showAllStations" formatted="false">Показать все станции маршрута</string>
+    <string name="routeDetails_hideAllStations" formatted="false">Скрыть все станции маршрута</string>
+    <string name="routeDetails_noCalendarAccessTitle" formatted="false">Доступ к календарю отключен</string>
+    <string name="routeDetails_noCalendarAccessMessage" formatted="false">Чтобы добавить маршрут в календарь, откройте настройки устройства и включите доступ к календарю.</string>
+    <string name="routeDetails_noPlatformSet" formatted="false">Нет пирс набора</string>
+    <string name="routeDetails_wheelchairAccessible" formatted="false">Доступно для инвалидных колясок</string>
+    <string name="routeDetails_bicyclesAllowed" formatted="false">Разрешены велосипеды</string>
+    <string name="routeDetails_carsCount">%1$s вагонов</string>
+    <string name="routeDetails_seatsCount">%1$s мест</string>
+    <string name="routeDetails_trainInformation" formatted="false">Информация о поезде</string>
+    <string name="routeDetails_noTrainDetails" formatted="false">Подробности о поезде пока недоступны.</string>
+    <string name="routeDetails_noWagonInformationAvailable" formatted="false">Информация о вагонах недоступна</string>
+    <string name="settings_title" formatted="false">Настройки</string>
+    <string name="settings_language" formatted="false">Язык приложения</string>
+    <string name="settings_uiSettings" formatted="false">Настройки интерфейса</string>
+    <string name="settings_live" formatted="false">Better Rail Live</string>
+    <string name="settings_colorScheme" formatted="false">Цветовая схема</string>
+    <string name="settings_colorSchemeAutomatic" formatted="false">Автоматически</string>
+    <string name="settings_colorSchemeLight" formatted="false">Светлая</string>
+    <string name="settings_colorSchemeDark" formatted="false">Тёмная</string>
+    <string name="settings_accentTheme" formatted="false">Тема</string>
+    <string name="settings_accentThemeDefault" formatted="false">Классика</string>
+    <string name="settings_accentThemeNeon" formatted="false">Неон</string>
+    <string name="settings_accentThemeTelAviv" formatted="false">Тель-Авив</string>
+    <string name="settings_accentThemeJerusalem" formatted="false">Иерусалим</string>
+    <string name="settings_accentThemeHaifa" formatted="false">Хайфа</string>
+    <string name="settings_accentThemeBeerSheva" formatted="false">Беэр-Шева</string>
+    <string name="settings_accentThemePixel" formatted="false">16 бит</string>
+    <string name="settings_accentThemeNewspaper" formatted="false">Газета</string>
+    <string name="settings_accentThemeRetro" formatted="false">Ретро</string>
+    <string name="settings_timeFontPixel" formatted="false">Пиксели</string>
+    <string name="settings_timeFontPrint" formatted="false">Печать</string>
+    <string name="settings_timeFontBoard" formatted="false">Табло</string>
+    <string name="settings_themeBackground" formatted="false">Фоновый узор</string>
+    <string name="settings_timeFont" formatted="false">Шрифт времени</string>
+    <string name="settings_timeFontStandard" formatted="false">Обычный</string>
+    <string name="settings_timeFontLed" formatted="false">LED</string>
+    <string name="settings_routeCard" formatted="false">Карточка поездки</string>
+    <string name="settings_showRouteCardHeader" formatted="false">Показать заголовок карточки маршрута</string>
+    <string name="settings_routeList" formatted="false">Список маршрутов</string>
+    <string name="settings_showHourIndex" formatted="false">Прокрутка по часам</string>
+    <string name="settings_about" formatted="false">О приложении</string>
+    <string name="settings_share" formatted="false">Поделиться</string>
+    <string name="settings_widget" formatted="false">Руководство по виджетам</string>
+    <string name="settings_addWidget" formatted="false">Добавить виджет на главный экран</string>
+    <string name="settings_addWidgetManualTitle" formatted="false">Добавьте виджет вручную</string>
+    <string name="settings_addWidgetManualMessage" formatted="false">Нажмите и удерживайте пустое место на главном экране, выберите «Виджеты», найдите Better Rail и перетащите виджет на главный экран.</string>
+    <string name="settings_chooseWidgetSize" formatted="false">Выберите размер виджета</string>
+    <string name="settings_widgetSizeWide" formatted="false">Широкий (4×2)</string>
+    <string name="settings_widgetSizeLarge" formatted="false">Большой (4×3)</string>
+    <string name="settings_widgetSizeCompact" formatted="false">Компактный (2×2)</string>
+    <string name="settings_widgetWideDesc" formatted="false">Расписание ближайших поездов</string>
+    <string name="settings_widgetLargeDesc" formatted="false">Полное расписание поездов</string>
+    <string name="settings_widgetCompactDesc" formatted="false">Время ближайшего отправления</string>
+    <string name="settings_widgetPreviewNextTrain" formatted="false">БЛИЖАЙШИЙ</string>
+    <string name="settings_widgetPreviewArrival" formatted="false">ВРЕМЯ</string>
+    <string name="settings_widgetPreviewUpcoming" formatted="false">СЛЕДУЮЩИЕ</string>
+    <string name="settings_widgetPreviewPlatform">Платформа %1$s</string>
+    <string name="settings_widgetPreviewTrain">Поезд %1$s</string>
+    <string name="settings_widgetPreviewDepart" formatted="false">ОТПР.</string>
+    <string name="settings_widgetPreviewArrive" formatted="false">ПРИБ.</string>
+    <string name="settings_widgetPreviewDuration" formatted="false">В ПУТИ</string>
+    <string name="settings_widgetPreviewPlatformHeader" formatted="false">ПЛАТФ.</string>
+    <string name="settings_widgetPreviewTrainHeader" formatted="false">ПОЕЗД</string>
+    <string name="settings_widgetPreviewDurationMin">%1$s мин</string>
+    <string name="settings_shareMessage" formatted="false">Альтернативное приложение для Израильских Железных Дорог</string>
+    <string name="settings_rateIOS" formatted="false">Оценить Better Rail</string>
+    <string name="settings_rateAndroid" formatted="false">Оценить Better Rail</string>
+    <string name="settings_imageAttribution" formatted="false">Правообладатели фотографий</string>
+    <string name="settings_privacy" formatted="false">конфиденциальность</string>
+    <string name="settings_privacyPolicy" formatted="false">Политика конфиденциальности</string>
+    <string name="settings_privacyPolicyLink" formatted="false">https://better-rail.co.il/en/privacy-policy</string>
+    <string name="settings_disableTelemetry" formatted="false">Отключить телеметрию</string>
+    <string name="settings_feedback" formatted="false">Обратная связь</string>
+    <string name="settings_feedbackMailError" formatted="false">Не удалось открыть почтовое приложение. Вы можете написать нам на feedback@better-rail.co.il</string>
+    <string name="settings_languageChangeAlertTitle" formatted="false">Смена языка</string>
+    <string name="settings_languageChangeAlertMessage" formatted="false">Приложение перезагрузится чтобы применить новые настройки</string>
+    <string name="settings_supportBetterRail" formatted="false">Поддержать Better Rail</string>
+    <string name="settings_supportLinkError" formatted="false">Не удалось открыть страницу поддержки.</string>
+    <string name="settings_aboutText" formatted="false">Better Rail это приложение с открытым исходным кодом, целью которого является сделать расписания Израильских Железных Дорог более доступными для общественности.</string>
+    <string name="settings_facebook" formatted="false">Facebook</string>
+    <string name="settings_sourceCode" formatted="false">Исходный код</string>
+    <string name="settings_deleteAllData" formatted="false">Удалить все данные</string>
+    <string name="settings_deleteAllDataConfirm" formatted="false">Вы уверены, что хотите удалить все локальные данные приложения? Это действие нельзя отменить.</string>
+    <string name="settings_purchaseCancelled" formatted="false">Покупка отменена</string>
+    <string name="settings_purchaseFailed" formatted="false">Ошибка покупки</string>
+    <string name="settings_purchasesUnavailable" formatted="false">Сейчас нельзя отправить чаевые. Похоже, встроенные покупки отключены на этом устройстве.</string>
+    <string name="favorites_title" formatted="false">Избранное</string>
+    <string name="favorites_reorderHandle" formatted="false">Перетащите, чтобы изменить порядок</string>
+    <string name="favorites_reorder" formatted="false">Изменить порядок</string>
+    <string name="favorites_empty" formatted="false">Нет избранных маршрутов</string>
+    <string name="favorites_emptyDescription" formatted="false">Добавить маршрут в избранное можно из экрана маршрутов</string>
+    <string name="favorites_added" formatted="false">Добавлен в избранное</string>
+    <string name="favorites_favoriteMenuTitle" formatted="false">Настройки избранного маршрута</string>
+    <string name="favorites_addLabel" formatted="false">Добавить ярлык</string>
+    <string name="favorites_changeLabel" formatted="false">Изменить ярлык</string>
+    <string name="favorites_renamePromptTitle" formatted="false">Ярлык маршрута</string>
+    <string name="favorites_renamePromptPlaceholder" formatted="false">Введите имя маршрута...</string>
+    <string name="favorites_delete" formatted="false">Удалить</string>
+    <string name="favorites_fromStation">Откуда %1$s</string>
+    <string name="favorites_toStation">Куда %1$s</string>
+    <string name="profileCodes_passengerProfile" formatted="false">Профиль</string>
+    <string name="profileCodes_dataSource" formatted="false">Данные получены от Израильских Железных Дорог</string>
+    <string name="profileCodes_general" formatted="false">Стандартный</string>
+    <string name="profileCodes_studentRegular" formatted="false">Студент</string>
+    <string name="profileCodes_studentExtended" formatted="false">Студент - расширенный</string>
+    <string name="profileCodes_seniorCitizen" formatted="false">Женщина 62–66</string>
+    <string name="profileCodes_disabled" formatted="false">Инвалид</string>
+    <string name="profileCodes_youth" formatted="false">Подросток</string>
+    <string name="profileCodes_socialSecurity" formatted="false">Льготник Битуах Леуми</string>
+    <string name="profileCodes_visuallyImpaired" formatted="false">Слабовидящий</string>
+    <string name="profileCodes_nationalService" formatted="false">Национальная служба</string>
+    <string name="profileCodes_police" formatted="false">Полиция</string>
+    <string name="profileCodes_prisonService" formatted="false">Служба тюрем</string>
+    <string name="profileCodes_terrorVictims" formatted="false">Пострадавшие от терактов</string>
+    <string name="profileCodes_visuallyImpairedEscort" formatted="false">Сопровождающий слабовидящего</string>
+    <string name="profileCodes_zahavKav" formatted="false">Захав Кав (67+)</string>
+    <string name="profileCodes_young" formatted="false">Молодёжь (18–26)</string>
+    <string name="profileCodes_peripheryResident" formatted="false">Житель периферии</string>
+    <string name="profileCodes_dischargedSoldier" formatted="false">Демобилизованный солдат</string>
+    <string name="fares_title" formatted="false">Стоимость проезда</string>
+    <string name="fares_singleRide" formatted="false">Разовая поездка</string>
+    <string name="fares_dailyPass" formatted="false">Дневной проездной</string>
+    <string name="fares_monthlyPass" formatted="false">Месячный проездной</string>
+    <string name="fares_free" formatted="false">Бесплатно</string>
+    <string name="fares_monthlyOnlyDiscount" formatted="false">Скидка для этого профиля действует только на месячный проездной.</string>
+    <string name="fares_topUpDiscount" formatted="false">Скидка применяется при загрузке электронного кошелька Рав-Кав, а не при покупке билета.</string>
+    <string name="fares_unavailable" formatted="false">Цены сейчас недоступны.</string>
+    <string name="fares_connectionError" formatted="false">Не удалось связаться с сервером. Проверьте подключение и попробуйте снова.</string>
+    <string name="fares_noFareForRoute" formatted="false">Цена для этого маршрута не найдена.</string>
+    <string name="modals_noTrainsFoundForRequestedDate">Поезда не найдены — %1$s</string>
+    <string name="modals_showingTrainsForDate">Показаны поезда — %1$s</string>
+    <string name="modals_noTrainsFoundForDate" formatted="false">Нет поездов на указанную дату</string>
+    <string name="modals_foundTrainsAtDate" formatted="false">"Отображены поезда на "</string>
+    <string name="modals_noTrainsFoundForHour" formatted="false">Поезда не найдены в указанное время</string>
+    <string name="modals_foundTrainsAtHour" formatted="false">Есть поезда в разное время на выбранную дату</string>
+    <string name="widgetOnboarding_homeWidgets" formatted="false">Home Screen Widgets</string>
+    <string name="widgetOnboarding_widgetDescription" formatted="false">Beautiful widgets for checking the upcoming train schedule.</string>
+    <string name="widgetOnboarding_widgetGuide" formatted="false">Here\'s a quick set up guide with a few tips on how to get the full benefit from them.</string>
+    <string name="widgetOnboarding_howToAdd" formatted="false">Adding Widgets</string>
+    <string name="widgetOnboarding_addStep1" formatted="false">1. From the Home Screen, touch and hold a widget or an empty area until the apps jiggle.</string>
+    <string name="widgetOnboarding_addStep2" formatted="false">2. Tap the Add button (+) in the upper-left corner.</string>
+    <string name="widgetOnboarding_addStep3" formatted="false">3. Select Better Rail from the list, select the desired widget size and press \"Add Widget \".</string>
+    <string name="widgetOnboarding_configuring" formatted="false">Configuring Widgets</string>
+    <string name="widgetOnboarding_configStep1" formatted="false">1. Touch and hold a widget to open the quick actions menu.</string>
+    <string name="widgetOnboarding_configStep2" formatted="false">2. Tap Edit Widget.</string>
+    <string name="widgetOnboarding_configStep3" formatted="false">3. Select the stations for the widget, then tap outside the widget to exit.</string>
+    <string name="widgetOnboarding_stacking" formatted="false">Creating Stacks</string>
+    <string name="widgetOnboarding_stackingIntro" formatted="false">In order to display 2 routes inside one widget (i.e. riding to work and back), you can create a widget stack.</string>
+    <string name="widgetOnboarding_stackingStep1" formatted="false">1. Touch and hold an area on your Home Screen until the apps jiggle.</string>
+    <string name="widgetOnboarding_stackingStep2" formatted="false">2. Drag a widget on top of another widget.</string>
+    <string name="widgetOnboarding_stackingStep3" formatted="false">3. Inside the stack you can scroll between the two widgets.</string>
+    <string name="widgetOnboarding_stackingStep4" formatted="false">Tip: You can view the full train scheduale quickly by tapping on the widget.</string>
+    <string name="ride_changeStationBlockedTitle" formatted="false">Поездка активна</string>
+    <string name="ride_changeStationBlockedMessage" formatted="false">Завершите поездку, чтобы изменить станцию пересадки.</string>
+    <string name="ride_live" formatted="false">Live</string>
+    <string name="ride_chipInMinutes">%1$s м</string>
+    <string name="ride_chipInHours">%1$s ч</string>
+    <string name="ride_chipInHoursAndMinutes">%1$s ч %2$s м</string>
+    <string name="ride_chipNow" formatted="false">Сейчас</string>
+    <string name="ride_chipDelay">+%1$s м</string>
+    <string name="ride_chipOnTime" formatted="false">Вовремя</string>
+    <string name="ride_chipNoSignal" formatted="false">Нет связи</string>
+    <string name="ride_startRide" formatted="false">начать поездку</string>
+    <string name="ride_startNewRide" formatted="false">Начать новую поездку</string>
+    <string name="ride_stopRide" formatted="false">Остановить поездку</string>
+    <string name="ride_arrivingIn">Прибытие через %1$s мин</string>
+    <string name="ride_arrivingInHours">Прибытие через %1$s</string>
+    <string name="ride_arrivingInHoursAndMinutes">Прибытие через %1$s %2$s мин</string>
+    <string name="ride_arrived" formatted="false">Вы прибыли в пункт назначения</string>
+    <string name="ride_departsIn">Отправление через %1$s мин</string>
+    <string name="ride_departsInHours">Отправление через %1$s</string>
+    <string name="ride_departsInHoursAndMinutes">Отправление через %1$s %2$s мин</string>
+    <string name="ride_departsNow" formatted="false">Поезд отправляется сейчас</string>
+    <string name="ride_hoursOne" formatted="false">1 ч</string>
+    <string name="ride_hoursTwo" formatted="false">2 ч</string>
+    <string name="ride_hoursCount">%1$s ч</string>
+    <string name="ride_trainInfo">Поезд %1$s до %2$s · платформа %3$s</string>
+    <string name="ride_getOffNextStop" formatted="false">Выходите на следующей остановке</string>
+    <string name="ride_getOffInStops">Выходите через %1$s ост.</string>
+    <string name="ride_getOff" formatted="false">Выходить</string>
+    <string name="ride_activatingRide" formatted="false">Отправляемся в путь...</string>
+    <string name="ride_greeting" formatted="false">Спасибо за поездку с Better Rail!</string>
+    <string name="ride_connectionIssues" formatted="false">Проблемы со связью</string>
+    <string name="ride_rideInFutureAlert" formatted="false">Начать новую поездку можно только за час до отправления поезда.</string>
+    <string name="ride_rideInPastAlert" formatted="false">Эта поездка закончилась.</string>
+    <string name="ride_rideExistsTitle" formatted="false">Активная поездка существует</string>
+    <string name="ride_rideExistsMessage" formatted="false">Начало новой поездки отменит текущую.</string>
+    <string name="ride_liveActivitiesDisabledTitle" formatted="false">Live Activities отменен</string>
+    <string name="ride_liveActivitiesDisabledMessage" formatted="false">Откройте настройки и включите Live Activities чтобы иметь возможность начать поездку</string>
+    <string name="ride_notificationsDisabledTitle" formatted="false">Уведомления отключены</string>
+    <string name="ride_notificationsDisabledMessage" formatted="false">Чтобы начать поездку, откройте настройки своего устройства и включите уведомления.</string>
+    <string name="ride_alarmDisabledTitle" formatted="false">Уведомления о тревогах отключены</string>
+    <string name="ride_alarmDisabledMessage" formatted="false">Чтобы точнее уведомить вас о том, когда нужно сойти с поезда, откройте настройки устройства и включите тревожные уведомления.</string>
+    <string name="ride_error" formatted="false">Произошла ошибка при запуске поездки. Повторите попытку.</string>
+    <string name="ride_notificationPermission1" formatted="false">Чтобы информировать вас в реальном времени о ходе поезда, пожалуйста, разрешите нам отправлять вам уведомления.</string>
+    <string name="ride_notificationPermission2" formatted="false">Мы используем эффективный механизм уведомлений и не отправляем ненужные уведомления.</string>
+    <string name="ride_notificationPermission3" formatted="false">Уведомления</string>
+    <string name="ride_notificationPermission4" formatted="false">Точные уведомления</string>
+    <string name="ride_notificationPermissionLiveUpdates" formatted="false">Живые обновления</string>
+    <string name="ride_alarmButton" formatted="false">Сигнал о прибытии</string>
+    <string name="ride_alarmMenuTitle" formatted="false">Время сигнала автоматически меняется с учётом задержек. При каждом изменении вы получите уведомление без звука.</string>
+    <string name="ride_alarmLeadOption">За %1$s мин. до прибытия</string>
+    <string name="ride_alarmTurnOff" formatted="false">Выключить сигнал</string>
+    <string name="ride_alarmSetFor">Сигнал в %1$s</string>
+    <string name="ride_alarmTitle">Подъезжаем к станции %1$s</string>
+    <string name="ride_alarmTitleTransfer">Подъезжаем к пересадке на станции %1$s</string>
+    <string name="ride_alarmStopsTitle" formatted="false">Сигнал перед</string>
+    <string name="ride_alarmStop" formatted="false">Стоп</string>
+    <string name="ride_alarmTooLateTitle" formatted="false">Поезд скоро прибывает</string>
+    <string name="ride_alarmTooLateMessage">Поезд прибудет менее чем через %1$s мин. Выберите меньшее время.</string>
+    <string name="ride_alarmDeniedTitle" formatted="false">Сигналы отключены</string>
+    <string name="ride_alarmDeniedMessage" formatted="false">Чтобы подать сигнал перед вашей станцией, разрешите Better Rail ставить будильники в Настройках.</string>
+    <string name="ride_alarmDeniedMessageAndroid" formatted="false">Чтобы подать сигнал перед вашей станцией, разрешите Better Rail ставить будильники и отправлять уведомления в Настройках.</string>
+    <string name="ride_alarmNoUpdatesTitle" formatted="false">Сигнал не будет учитывать задержки</string>
+    <string name="ride_alarmNoUpdatesMessage" formatted="false">Разрешите уведомления в Настройках, чтобы сигнал сдвигался при задержке поезда, даже когда Better Rail закрыт.</string>
+    <string name="ride_alarmFullScreenTitle" formatted="false">Показывать сигнал на экране блокировки?</string>
+    <string name="ride_alarmFullScreenMessage" formatted="false">Сигнал прозвучит в любом случае. Разрешите полноэкранные уведомления, чтобы он также появлялся на весь экран, когда телефон заблокирован.</string>
+    <string name="ride_alarmFailed" formatted="false">Не удалось включить сигнал. Попробуйте ещё раз.</string>
+    <string name="forceUpdate_title" formatted="false">Требуется обновление</string>
+    <string name="forceUpdate_description" formatted="false">Доступна новая версия Better Rail. Пожалуйста, обновите приложение, чтобы продолжить.</string>
+    <string name="forceUpdate_button" formatted="false">Обновить</string>
+    <string name="voucher_titleTo" formatted="false">Ваучер на поездку в Иерусалим</string>
+    <string name="voucher_titleFrom" formatted="false">Ваучер на поездку из Иерусалима</string>
+    <string name="voucher_orderTitle" formatted="false">Заказ ваучера</string>
+    <string name="voucher_book" formatted="false">Заказать ваучер</string>
+    <string name="voucher_seatsAvailable">Свободных мест: %1$s</string>
+    <string name="voucher_almostSoldOut">Ваучеры почти закончились · мест: %1$s</string>
+    <string name="voucher_soldOut" formatted="false">На этот поезд ваучеров не осталось</string>
+    <plurals name="voucher_booked">
+        <item quantity="one">Ваучер заказан · пассажиров: %1$s</item>
+        <item quantity="few">Ваучер заказан · пассажиров: %1$s</item>
+        <item quantity="many">Ваучер заказан · пассажиров: %1$s</item>
+        <item quantity="other">Ваучер заказан · пассажиров: %1$s</item>
+    </plurals>
+    <string name="voucher_show" formatted="false">Показать ваучер</string>
+    <string name="voucher_passengers" formatted="false">Сколько пассажиров?</string>
+    <string name="voucher_addPassenger" formatted="false">Добавить пассажира</string>
+    <string name="voucher_removePassenger" formatted="false">Убрать пассажира</string>
+    <string name="voucher_phoneHint" formatted="false">«Израильские железные дороги» пришлют код подтверждения в SMS</string>
+    <string name="voucher_invalidPhone" formatted="false">Введите правильный номер телефона</string>
+    <string name="voucher_sendCode" formatted="false">Отправить код</string>
+    <string name="voucher_codeTitle" formatted="false">Введите код</string>
+    <string name="voucher_codeSentTo">«Израильские железные дороги» отправили 5-значный код на номер %1$s</string>
+    <string name="voucher_changeNumber" formatted="false">Изменить номер</string>
+    <string name="voucher_resend" formatted="false">Не получен, вышлите снова</string>
+    <string name="voucher_resendIn">Повторная отправка через %1$s с</string>
+    <string name="voucher_codeResent" formatted="false">Код подтверждения отправлен повторно</string>
+    <string name="voucher_noneLeftForPhone" formatted="false">На этот номер уже заказано максимальное число ваучеров на этот поезд.</string>
+    <string name="voucher_orderVouchers" formatted="false">Заказать ваучеры</string>
+    <string name="voucher_codeExpired" formatted="false">Срок действия кода истёк. Отправьте новый код и попробуйте снова.</string>
+    <string name="voucher_genericError" formatted="false">Что-то пошло не так. Попробуйте снова.</string>
+    <string name="voucher_connectionError" formatted="false">Не удалось связаться с «Израильскими железными дорогами». Проверьте подключение и попробуйте снова.</string>
+    <string name="voucher_errors_INVALID_OTP" formatted="false">Неправильный код подтверждения.</string>
+    <string name="voucher_errors_OTP_NOT_FOUND" formatted="false">Этот код больше нельзя использовать. Отправьте новый код и попробуйте снова.</string>
+    <string name="voucher_errors_MAX_PASSENGERS_PER_TRIP_EXCEEDED" formatted="false">Достигнут лимит ваучеров для этого номера мобильного.</string>
+    <plurals name="voucher_forPassengers">
+        <item quantity="one">Пассажиров: %1$s</item>
+        <item quantity="few">Пассажиров: %1$s</item>
+        <item quantity="many">Пассажиров: %1$s</item>
+        <item quantity="other">Пассажиров: %1$s</item>
+    </plurals>
+    <string name="voucher_phoneTitle" formatted="false">Ваш номер мобильного?</string>
+    <string name="voucher_upTo">На этот поезд можно заказать ваучеров: до %1$s</string>
+    <string name="voucher_cancelHint" formatted="false">Чтобы отменить, воспользуйтесь ссылкой в SMS от «Израильских железных дорог»</string>
+    <string name="voucher_trainOnDate">Поезд %1$s · %2$s</string>
+    <string name="voucher_privacyNote" formatted="false">Ваши данные передаются напрямую «Израильским железным дорогам»</string>
+    <string name="voucher_removeCancelled" formatted="false">Уже отменили? Удалите ваучер из приложения</string>
+    <string name="voucher_removeTitle" formatted="false">Удалить этот ваучер?</string>
+    <string name="voucher_removeMessage" formatted="false">Удаляйте, только если вы отменили ваучер по ссылке в SMS от «Израильских железных дорог». Он будет удалён только с этого устройства.</string>
+    <string name="voucher_remove" formatted="false">Удалить</string>
+    <string name="recurringRides_menuAction" formatted="false">Автозапуск поездки</string>
+    <string name="recurringRides_title" formatted="false">Автозапуск</string>
+    <string name="recurringRides_routeSummary">%1$s · %2$s → %3$s</string>
+    <string name="recurringRides_days" formatted="false">Дни</string>
+    <string name="recurringRides_once" formatted="false">Один раз</string>
+    <string name="recurringRides_weekly" formatted="false">Каждую неделю</string>
+    <string name="recurringRides_date" formatted="false">Дата</string>
+    <string name="recurringRides_onceNote" formatted="false">Поездка начнётся один раз, после чего автозапуск будет удалён.</string>
+    <string name="recurringRides_noTrainOnDate">В этот день нет поезда около %1$s</string>
+    <string name="recurringRides_tooLate" formatted="false">Поезд отправляется слишком скоро для автозапуска. Выберите другую дату.</string>
+    <string name="recurringRides_remindMe" formatted="false">Запускать поездку</string>
+    <string name="recurringRides_minutesBefore">За %1$s мин</string>
+    <string name="recurringRides_save" formatted="false">Включить автозапуск</string>
+    <string name="recurringRides_update" formatted="false">Сохранить</string>
+    <string name="recurringRides_remove" formatted="false">Удалить автозапуск</string>
+    <string name="recurringRides_saved" formatted="false">Автозапуск включён</string>
+    <string name="recurringRides_limitReached">Автозапуск доступен не более чем для %1$s поездок.</string>
+    <string name="recurringRides_notificationsOff" formatted="false">Уведомления выключены</string>
+    <string name="recurringRides_notificationsOffMessage" formatted="false">Автозапуск сохранён, но ему нужны уведомления. Разрешите их для Better Rail в настройках.</string>
+    <string name="recurringRides_settingsTitle" formatted="false">Автозапуск</string>
+    <string name="recurringRides_settingsDescription" formatted="false">Чтобы добавить поездку, откройте маршрут и выберите «Автозапуск поездки» в меню.</string>
+    <string name="recurringRides_hourBefore" formatted="false">За 1 час</string>
+    <string name="recurringRides_menuEdit" formatted="false">Изменить автозапуск</string>
+    <string name="recurringRides_removeConfirm" formatted="false">Удалить этот автозапуск?</string>
+    <string name="recurringRides_chooseDay" formatted="false">Выберите хотя бы один день</string>
+    <string name="recurringRides_skipNote" formatted="false">Дни без поезда в это время пропускаются.</string>
+    <string name="recurringRides_editHint" formatted="false">Изменить дни и время запуска</string>
+    <string name="recurringRides_emptyTitle" formatted="false">Добавьте регулярную поездку</string>
+    <string name="recurringRides_emptyBody" formatted="false">Откройте маршрут и выберите «Автозапуск поездки» в меню ⋯ вверху экрана. Укажите время и дни, и поездка начнётся автоматически перед отправлением поезда.</string>
+    <string name="recurringRides_dayUnavailableTitle">Нет поезда: %1$s</string>
+    <string name="recurringRides_dayUnavailableMessage">На этом маршруте нет поезда около %1$s в этот день, поэтому поездка не сможет запуститься сама.</string>
+    <string name="alarmSound_title" formatted="false">Звук будильника</string>
+    <string name="alarmSound_settingsRow" formatted="false">Звук будильника</string>
+    <string name="alarmSound_playing" formatted="false">Воспроизводится</string>
+    <string name="alarmSound_names_default" formatted="false">По умолчанию</string>
+    <string name="alarmSound_names_road" formatted="false">Наш брат-водитель</string>
+    <string name="alarmSound_names_wedding" formatted="false">Хава нагила</string>
+    <string name="alarmSound_names_sleepy" formatted="false">Маленький Йонатан</string>
+    <string name="alarmSound_names_snooze" formatted="false">Поезд-беглец</string>
+    <string name="alarmSound_names_morning" formatted="false">Доброе утро</string>
+    <string name="alarmSound_names_cancan" formatted="false">Пианино</string>
+    <string name="alarmSound_names_squeaky" formatted="false">Пуки</string>
+    <string name="common_allow" formatted="false">Разрешить</string>
+    <string name="ride_arrivingAt">Прибытие в %1$s</string>
+    <string name="ride_trainArriving" formatted="false">Поезд прибывает в пункт назначения</string>
+    <string name="routes_noTrainsFound" formatted="false">Поездов по этому маршруту в ближайшие дни не найдено</string>
+    <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
+    <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
+</resources>
