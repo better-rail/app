@@ -52,6 +52,8 @@ export const setAnalyticsUserProperties = (properties: Record<string, string>) =
 
 // Sends only the person properties that changed since the last $set, across launches
 const flushPersonProperties = async () => {
+  // A disabled client drops the $set, so leave the properties unsent
+  if (posthog.isDisabled) return
   await ensurePosthogPropertiesHydrated()
   const unsent = takeUnsentPosthogProperties()
   if (Object.keys(unsent).length > 0) posthog.setPersonProperties(unsent)
