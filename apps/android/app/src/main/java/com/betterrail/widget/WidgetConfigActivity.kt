@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
@@ -53,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringArrayResource
@@ -217,19 +217,19 @@ private fun WidgetConfigScreen(
         return
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.widget_configure_title), style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
-                    navigationIcon = {
-                        IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.widget_cancel), tint = colors.accentText) }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
-                )
-                HorizontalDivider(color = colors.separator)
-            }
+            TopAppBar(
+                title = { Text(stringResource(R.string.widget_configure_title), style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.widget_cancel), tint = colors.accentText) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
+                scrollBehavior = scrollBehavior,
+            )
         },
         bottomBar = {
             Row(

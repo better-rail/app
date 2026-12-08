@@ -23,7 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -39,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -118,25 +118,25 @@ class SettingsViewModel @Inject constructor(
 @Composable
 internal fun SettingsScaffold(title: String, onBack: () -> Unit, close: Boolean = false, content: @Composable () -> Unit) {
     val colors = BetterRailTheme.colors
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(title, style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
-                                tint = colors.accentText,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
-                )
-                HorizontalDivider(color = colors.separator)
-            }
+            TopAppBar(
+                title = { Text(title, style = BetterRailTheme.skin.heading(19f, FontWeight.Normal)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
+                            tint = colors.accentText,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {

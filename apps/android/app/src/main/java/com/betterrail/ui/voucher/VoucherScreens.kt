@@ -1,5 +1,6 @@
 package com.betterrail.ui.voucher
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -153,7 +154,9 @@ private fun VoucherScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = BetterRailTheme.colors
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.background,
         topBar = {
             TopAppBar(
@@ -170,6 +173,7 @@ private fun VoucherScaffold(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.accentText),
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
