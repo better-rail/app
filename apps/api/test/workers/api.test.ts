@@ -256,6 +256,48 @@ describe("rides", () => {
     expect(await runDurableObjectAlarm(stub)).toBe(false)
   })
 
+  it("survives the ride being ended while its last tick's push is still in flight", async () => {
+    const startedAt = Date.now()
+    departureOffsetSec = israelServiceClock(startedAt).offsetSec + 90
+    await seedFeed(makeFeed({ departureOffsetSec, serviceDate }))
+    const { body } = await startRide()
+    expect(body.success).toBe(true)
+    const rideId = body.rideId!
+    const stub = env.RIDES.getByName(rideId)
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    setClock(startedAt + 45_000)
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(outbound).toHaveLength(1)
+
+    // Hold the arrival push open, the way the rider's app ends the ride the moment it gets it.
+    // Flags polled on each side's own timers, not shared promises: a promise resolved from the Durable
+    // Object would resume the test inside the object's I/O context (and the other way around).
+    const recordPush = globalThis.fetch
+    const waitFor = async (done: () => boolean) => {
+      while (!done()) await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    let pushStarted = false
+    let pushReleased = false
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      pushStarted = true
+      await waitFor(() => pushReleased)
+      return recordPush(input, init)
+    }) as typeof fetch
+
+    setClock(startedAt + (90 + 21 * 60) * 1000)
+    const tick = runDurableObjectAlarm(stub)
+    await waitFor(() => pushStarted)
+    const ended = await SELF.fetch(`${api}/ride`, jsonInit("DELETE", { rideId }))
+    expect(await ended.json()).toEqual({ success: true })
+    pushReleased = true
+
+    // The tick finishes without throwing, and nothing writes the ended ride back or re-arms it.
+    expect(await tick).toBe(true)
+    expect(outbound[1].body.aps.event).toBe("end")
+    expect(await runDurableObjectAlarm(stub)).toBe(false)
+  })
+
   it("drops a ride still tracked long after its train arrived, without pushing anything", async () => {
     const startedAt = Date.now()
     const { body } = await startRide()
