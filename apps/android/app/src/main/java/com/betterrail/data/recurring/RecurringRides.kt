@@ -58,6 +58,18 @@ fun isExpiredOneTimeRide(ride: RecurringRide, now: LocalDateTime = IsraelTime.no
     isPastOneTimeRide(ride, now.minusHours(ONE_TIME_RIDE_KEEP_HOURS))
 
 /**
+ * The rides after adding `ride`, or replacing the one with its id. At the limit, one-time rides whose train left make
+ * room, earliest first, as the sheet doesn't count them; a ride that still doesn't fit is left out.
+ */
+fun ridesAfterSave(rides: List<RecurringRide>, ride: RecurringRide, now: LocalDateTime = IsraelTime.now()): List<RecurringRide> {
+    val kept = rides.filterNot { isExpiredOneTimeRide(it, now) }
+    if (kept.any { it.id == ride.id }) return kept.map { if (it.id == ride.id) ride else it }
+    val departed = kept.filter { isPastOneTimeRide(it, now) }.sortedBy { "${it.date}T${it.departureTime}" }
+    val evicted = departed.take((kept.size + 1 - MAX_RECURRING_RIDES).coerceAtLeast(0)).map { it.id }.toSet()
+    return (kept.filterNot { it.id in evicted } + ride).take(MAX_RECURRING_RIDES)
+}
+
+/**
  * Whether a push's occurrence (its departure, Israel time) is one the saved ride still runs on: its one date, or one of
  * its weekdays and not a date the rider skipped. A push queued before a pause, removal or edit fails this.
  */
@@ -123,12 +135,7 @@ class RecurringRidesRepository @Inject constructor(
     }
 
     /** Adds the ride, or replaces the one with its id. */
-    suspend fun save(ride: RecurringRide) = stores.recurringRides.updateData { data ->
-        // A one-time ride whose train left doesn't hold a place against the limit
-        val rides = data.rides.filterNot { isExpiredOneTimeRide(it) }
-        if (rides.none { it.id == ride.id }) RecurringRidesData((rides + ride).take(MAX_RECURRING_RIDES))
-        else RecurringRidesData(rides.map { if (it.id == ride.id) ride else it })
-    }
+    suspend fun save(ride: RecurringRide) = stores.recurringRides.updateData { data -> RecurringRidesData(ridesAfterSave(data.rides, ride)) }
 
     suspend fun setEnabled(id: String, enabled: Boolean) {
         stores.recurringRides.updateData { data -> data.copy(rides = data.rides.map { if (it.id == id) it.copy(enabled = enabled) else it }) }

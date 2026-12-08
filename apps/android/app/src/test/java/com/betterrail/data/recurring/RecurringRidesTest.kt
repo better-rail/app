@@ -49,6 +49,19 @@ class RecurringRidesTest {
         assertFalse(isPastOneTimeRide(ride("weekly"), LocalDateTime.of(2027, 1, 1, 0, 0)))
     }
 
+    // The sheet lets a save through once a one-time ride's train left; the save must not then drop the new ride
+    @Test
+    fun aDepartedOneTimeRideMakesRoomForANewRide() {
+        val at = LocalDateTime.of(2026, 11, 17, 9, 0)
+        val rides = (1..8).map { ride("weekly$it") } + once("left", "2026-11-17") + once("later", "2026-11-18")
+        val saved = ridesAfterSave(rides, ride("new"), at)
+        assertEquals(MAX_RECURRING_RIDES, saved.size)
+        assertTrue(saved.any { it.id == "new" })
+        assertFalse(saved.any { it.id == "left" })
+        // With room to spare, a departed ride stays for its in-flight pushes
+        assertTrue(ridesAfterSave(rides.drop(1), ride("new"), at).any { it.id == "left" })
+    }
+
     // Thursday 12 Nov 2026, 15:00
     private val now = LocalDateTime.of(2026, 11, 12, 15, 0)
 
