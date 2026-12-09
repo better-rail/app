@@ -68,6 +68,12 @@ data class OvertakingRoute(
     val trainNumbers: List<Int>,
 )
 
+/**
+ * The stations an open station's trains run between when a picked station is closed at these hours (the night line),
+ * e.g. Tel Aviv Savidor for Tel Aviv HaShalom. One or both differ from the picked ones.
+ */
+data class AlternativeStations(val originId: String, val destinationId: String)
+
 data class RouteItem(
     val departureTime: LocalDateTime,
     val arrivalTime: LocalDateTime,
@@ -80,6 +86,8 @@ data class RouteItem(
     val overtakenBy: OvertakingRoute? = null,
     /** Change station the rider picked */
     val viaStationId: String? = null,
+    /** Set on another station's trains the search added for hours the picked stations have none */
+    val alternative: AlternativeStations? = null,
 ) {
     val isExchange: Boolean get() = trains.size > 1
     val durationMinutes: Long get() = IsraelTime.between(departureTime, arrivalTime).toMinutes()
