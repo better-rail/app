@@ -130,22 +130,26 @@ function AlternativeGroup({
   const headerId = `${id}-header`
   const { title, subtitle } = alternativeHeader(locale, asked, stations)
 
+  // A solid banner in the buttons' blue, so the station it names is the first thing seen in the box: as a line of
+  // text it went unnoticed. The frame in the same blue makes banner and cards one unit; its 2px plus 4px of padding
+  // keeps the cards within 6px of the regular ones' edges, so the times still line up. The subtitle's 95% white is
+  // as faint as it gets and still passes AA on the blue.
   return (
     <section
       data-alternative-group
       aria-labelledby={titleId}
-      className="flex flex-col gap-2 rounded-card border border-brand/20 bg-brand-soft p-2"
+      className="flex flex-col rounded-[16px] border-2 border-brand-fill bg-brand-soft"
     >
-      <div id={headerId} className="flex items-start gap-2.5 px-2 pb-0.5 pt-1.5">
-        <MoonStar className="mt-0.5 size-4 shrink-0 text-brand-text" aria-hidden="true" />
-        <div className="min-w-0 leading-snug">
-          <h3 id={titleId} className="text-[15px] font-bold text-text">
+      <div id={headerId} className="flex items-start gap-2.5 rounded-t-[14px] bg-brand-fill px-4 py-3 text-white">
+        <MoonStar className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <h3 id={titleId} className="text-[18px] font-bold leading-6">
             {title}
           </h3>
-          <p className="text-[13.5px] text-text-2">{subtitle}</p>
+          <p className="mt-0.5 text-[14px] leading-snug text-white/95">{subtitle}</p>
         </div>
       </div>
-      <ul className="flex flex-col gap-2">{children(headerId)}</ul>
+      <ul className="flex flex-col gap-2 px-1 py-2">{children(headerId)}</ul>
     </section>
   )
 }
