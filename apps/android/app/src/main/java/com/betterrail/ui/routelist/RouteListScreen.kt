@@ -62,12 +62,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.betterrail.ui.rememberHaptics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
@@ -77,11 +81,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.ride.isOnRideTrains
 import com.betterrail.ui.ride.RideViewModel
 import com.betterrail.R
+import com.betterrail.data.routes.AlternativeStations
+import com.betterrail.data.routes.ReplacedStations
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteListItem
 import com.betterrail.data.routes.ResultType
+import com.betterrail.data.routes.endsAlternativeGroup
 import com.betterrail.data.routes.initialScrollIndex
 import com.betterrail.data.routes.isRouteInThePast
+import com.betterrail.data.routes.replacedStations
+import com.betterrail.data.routes.scrollAnchor
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
@@ -117,6 +126,7 @@ import com.betterrail.ui.voucher.VouchersViewModel
 import com.betterrail.ui.voucher.voucherTitle
 
 private val DATE_HEADER_HEIGHT = 40.dp
+private val ALTERNATIVE_CORNER = 16.dp
 
 @Composable
 fun RouteListScreen(
@@ -228,7 +238,9 @@ fun RouteListScreen(
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
                 ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, rideRoute, stations, onOpenRoute, onShare = { route ->
-                    shareLink = RouteShareLink.make(route, key.originId, key.destinationId, language, stations::get)
+                    // Another station's train is shared with the stations it runs between
+                    val alternative = route.alternative
+                    shareLink = RouteShareLink.make(route, alternative?.originId ?: key.originId, alternative?.destinationId ?: key.destinationId, language, stations::get)
                 })
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
@@ -285,9 +297,12 @@ private fun RouteList(
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
     val stickyOffset = with(density) { DATE_HEADER_HEIGHT.roundToPx() }
     val topPadding = with(density) { 16.dp.roundToPx() }
+    // Another station's trains share a tinted container per run; opaque, so the theme's art doesn't show through
+    val alternativeTint = colors.primary.copy(alpha = if (colors.isDark) 0.22f else 0.12f).compositeOver(colors.background)
     // The target row sits at the very top of the list, below a later day's pinned date header
     fun scrollOffsetFor(index: Int): Int {
-        val item = data.getOrNull(index)
+        // A run's header is on its first train's day
+        val item = data.getOrNull(index).let { if (it is RouteListItem.AlternativeHeader) data.getOrNull(index + 1) else it }
         val underSticky = item is RouteListItem.Route && item.route.trains[0].departureTime.toLocalDate().let { it != today && it >= searchedDay }
         return topPadding - if (underSticky) stickyOffset else 0
     }
@@ -318,7 +333,7 @@ private fun RouteList(
                 bottom = 12.dp + navigationBarsBottom(),
             ),
         ) {
-            data.forEach { item ->
+            data.forEachIndexed { index, item ->
                 when (item) {
                     is RouteListItem.DateHeader -> {
                         val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language)) }
@@ -326,12 +341,21 @@ private fun RouteList(
                         if (item.date == today || item.date < searchedDay) item(key = "date-${item.date}", contentType = "date") { content() }
                         else stickyHeader(key = "date-${item.date}", contentType = "date") { content() }
                     }
+                    is RouteListItem.AlternativeHeader -> {
+                        // A run always starts with its first train, which keys the header
+                        val first = (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.id ?: index.toString()
+                        item(key = "alternative-$first", contentType = "alternative") {
+                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, alternativeTint, Modifier.animateItem())
+                        }
+                    }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
                         val route = item.route
+                        val alternative = route.alternative
                         // Composed from the first long press on, so its dismiss animation still plays
                         var menu by remember { mutableStateOf<Boolean?>(null) }
                         val press = remember { PressPosition() }
-                        Box(Modifier.animateItem().padding(bottom = 12.dp).trackPress(press)) {
+                        val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, last = endsAlternativeGroup(data, index))
+                        Box(Modifier.animateItem().then(placement).trackPress(press)) {
                             RouteCard(
                                 route = route,
                                 twelveHour = twelveHour,
@@ -378,8 +402,8 @@ private fun RouteList(
                     if (departure == null || departure.toLocalDate() < searchedDay) -1 else departure.hour
                 }
             }
-            // Keeps the date header in view when jumping to the first train of a day
-            fun jumpTarget(entry: HourIndexEntry) = if (entry.index > 0 && data[entry.index - 1] is RouteListItem.DateHeader) entry.index - 1 else entry.index
+            // Keeps the date header (and a run's header) in view when jumping to the first train of a day (or of a run)
+            fun jumpTarget(entry: HourIndexEntry) = scrollAnchor(data, entry.index)
             HourScroller(
                 data = data,
                 listState = listState,
@@ -483,6 +507,52 @@ private fun DateHeader(text: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = BetterRailTheme.skin.heading(16f, FontWeight.Normal), color = colors.accentText)
+    }
+}
+
+/** A train's slice of its run's container: the header draws the top, and the run's last train the rounded bottom. */
+private fun Modifier.alternativeSegment(tint: Color, last: Boolean): Modifier = this
+    .padding(bottom = if (last) 12.dp else 0.dp)
+    .background(tint, if (last) RoundedCornerShape(bottomStart = ALTERNATIVE_CORNER, bottomEnd = ALTERNATIVE_CORNER) else RectangleShape)
+    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+
+/**
+ * Tops the container of a run of another station's trains: which station they leave from or go to, and that the
+ * picked one has no trains at these hours, so the rider never takes them for trains from the station they picked.
+ */
+@Composable
+private fun AlternativeRunHeader(
+    alternative: AlternativeStations,
+    originId: String,
+    destinationId: String,
+    stations: StationsRepository,
+    language: AppLanguage,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val colors = BetterRailTheme.colors
+    val unknown = stringResource(R.string.routeDetails_unknown)
+    fun name(id: String) = stations[id]?.name(language) ?: unknown
+    val (title, subtitle) = when (replacedStations(originId, destinationId, alternative)) {
+        ReplacedStations.Origin ->
+            stringResource(R.string.routes_alternativeTrainsFrom, name(alternative.originId)) to
+                stringResource(R.string.routes_alternativeNoTrainsFrom, name(originId))
+        ReplacedStations.Destination ->
+            stringResource(R.string.routes_alternativeTrainsTo, name(alternative.destinationId)) to
+                stringResource(R.string.routes_alternativeNoTrainsTo, name(destinationId))
+        ReplacedStations.Both ->
+            stringResource(R.string.routes_alternativeTrainsFromTo, name(alternative.originId), name(alternative.destinationId)) to
+                stringResource(R.string.routes_alternativeNoTrainsBetween)
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(tint, RoundedCornerShape(topStart = ALTERNATIVE_CORNER, topEnd = ALTERNATIVE_CORNER))
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+    ) {
+        Text(title, color = colors.accentText, style = BetterRailTheme.skin.label(15f, FontWeight.Bold))
+        Text(subtitle, color = colors.label, style = BetterRailTheme.skin.label(13f))
     }
 }
 

@@ -80,7 +80,7 @@ fun rememberTopRouteIndex(data: List<RouteListItem>, listState: LazyListState): 
             val kind = when (data.getOrNull(it.index)) {
                 is RouteListItem.Route -> RowKind.Route
                 is RouteListItem.DateHeader -> RowKind.DateHeader
-                null -> RowKind.Other
+                is RouteListItem.AlternativeHeader, null -> RowKind.Other
             }
             VisibleRow(it.index, it.offset, it.size, kind)
         }
