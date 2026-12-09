@@ -375,7 +375,7 @@ function RoutesPage() {
   const differentHour =
     resultType === "normal" &&
     (search.arrive
-      ? arrivalTarget !== undefined && !arrivalTarget.alternative && minutesBetween(arrivalTarget.arrivalTime, requested) >= 90
+      ? arrivalTarget !== undefined && minutesBetween(arrivalTarget.arrivalTime, requested) >= 90
       : isDifferentHour(routes, requested))
   // What the live region says. A failed load is left to the error card's alert; a background refresh keeps the text,
   // so it is not read out again every interval.

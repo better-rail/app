@@ -232,6 +232,13 @@ class AlternativeRoutesTest {
     }
 
     @Test
+    fun `different-hour warning when even another station's closest train is far from the asked time`() = runTest {
+        val requested = at(2, 0)
+        val farRoutes = mergeAlternativeRoutes(listOf(trip(at(6, 0), 35, 101)), listOf(night(at(4, 21), 30, 201)))
+        assertEquals(ResultType.DifferentHour, searchRoutes({ farRoutes }, requested).resultType)
+    }
+
+    @Test
     fun `alternative trains alone don't count as the day's trains`() = runTest {
         val requested = at(2, 0)
         val tomorrow = trip(day.plusDays(1).atTime(6, 0), 35, 111)

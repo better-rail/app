@@ -242,4 +242,9 @@ describe("isDifferentHour with alternative trips", () => {
   test("still speaks up when the closest is an asked trip far from the hour", () => {
     expect(isDifferentHour(merged, parseNaive("2026-12-09T08:00:00"))).toBe(true)
   })
+
+  test("still speaks up when even the open station's closest trip is far from the hour", () => {
+    const [first] = formatAlternativeTravels(nightTravels(), asked, DATE)
+    expect(isDifferentHour([first], parseNaive("2026-12-09T05:00:00"))).toBe(true)
+  })
 })
