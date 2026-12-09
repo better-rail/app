@@ -154,12 +154,12 @@ export function closestRouteIndex(routes: RouteItem[], time: NaiveTime, by: "dep
 }
 
 /**
- * Nothing departs within 90 minutes of `time`: the list is the day's timetable rather than the hour asked for. Not
- * when the closest trip is the open station's at night: there are trains around then, and their box says where from.
+ * Nothing departs within 90 minutes of `time`: the list is the day's timetable rather than the hour asked for. The open
+ * station's trips at night count: they are trains around then, and their box says where they leave from.
  */
 export function isDifferentHour(routes: RouteItem[], time: NaiveTime): boolean {
   const closest = routes[closestRouteIndex(routes, time)]
-  return closest !== undefined && !closest.alternative && Math.abs(minutesBetween(time, closest.departureTime)) >= 90
+  return closest !== undefined && Math.abs(minutesBetween(time, closest.departureTime)) >= 90
 }
 
 /** When the trip actually gets in: its timetabled arrival plus the live delay. */

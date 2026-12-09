@@ -128,10 +128,8 @@ suspend fun searchRoutes(
             dayOffset > 0 -> ResultType.DifferentDate
             else -> {
                 val closest = routes.minByOrNull { abs(IsraelTime.between(requestedTime, it.departureTime).toMillis()) }
-                // When the closest train is another station's, there are trains around the asked time: its card says where they leave from
-                if (closest != null && closest.alternative == null &&
-                    abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90
-                ) {
+                // Another station's train at the asked time is a train at that time: its card says where it leaves from
+                if (closest != null && abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90) {
                     ResultType.DifferentHour
                 } else {
                     ResultType.Normal
