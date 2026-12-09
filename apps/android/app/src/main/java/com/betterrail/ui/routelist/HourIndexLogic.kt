@@ -15,11 +15,15 @@ const val HOUR_LABEL_LINE_HEIGHT = 17f
 // Keeps the first and last labels off the list's edges
 private const val VERTICAL_INSET = 16f
 
-/** The first route of each hour on [date], or on the list's first day without one. */
-fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?): List<HourIndexEntry> {
+/**
+ * The first route of each hour on [date], or on the list's first day without one. Days before [from] (the evening
+ * before a search after midnight) are never indexed: the searched day is.
+ */
+fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?, from: LocalDate? = null): List<HourIndexEntry> {
     val entries = mutableListOf<HourIndexEntry>()
     var current = (data.firstOrNull() as? RouteListItem.DateHeader)?.date
-    val target = date ?: current
+    val target = date?.takeUnless { from != null && it < from }
+        ?: if (from == null) current else data.firstNotNullOfOrNull { (it as? RouteListItem.DateHeader)?.date?.takeIf { d -> d >= from } }
     data.forEachIndexed { index, item ->
         when (item) {
             is RouteListItem.DateHeader -> current = item.date

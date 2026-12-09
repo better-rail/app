@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native-unistyles"
 import { LegendList, type LegendListRef, type ViewToken } from "@legendapp/list/react-native"
 import { useNetworkState } from "expo-network"
 import { useQuery } from "react-query"
-import { addDays } from "date-fns"
+import { addDays, startOfDay } from "date-fns"
 import { useRouter, useLocalSearchParams, useIsFocused, Redirect } from "expo-router"
 import { useObserve } from "expo-observe"
 import { useSharedValue } from "react-native-reanimated"
@@ -238,7 +238,13 @@ function RouteListResults({
   // The hour index covers the day currently at the top of the list, and highlights its hour.
   // The hour lives in a shared value so scrolling doesn't re-render the screen.
   const [visibleDate, setVisibleDate] = useState<string | null>(null)
-  const handoffDate = new Date(visibleDate ?? displayData.find((item) => typeof item === "string") ?? currentDate.getTime())
+  // Trains from the evening before, still running after midnight, sit above the searched day
+  const isEarlierDay = (date: string) => new Date(date).getTime() < startOfDay(time).getTime()
+  const topDate =
+    visibleDate && !isEarlierDay(visibleDate)
+      ? visibleDate
+      : displayData.find((item): item is string => typeof item === "string" && !isEarlierDay(item))
+  const handoffDate = new Date(topDate ?? currentDate.getTime())
   handoffDate.setHours(currentDate.getHours(), currentDate.getMinutes(), 0, 0)
   const topHour = useSharedValue(-1)
   const onViewableItemsChanged = ({ viewableItems }: { viewableItems: ViewToken<RouteData>[] }) => {
@@ -246,12 +252,13 @@ function RouteListResults({
     if (!first) return
     setVisibleDate(typeof first === "string" ? first : new Date(first.trains[0].departureTime).toDateString())
     const firstRoute = viewableItems.find((token) => typeof token.item !== "string")?.item as RouteItem | undefined
-    if (firstRoute) topHour.value = new Date(firstRoute.trains[0].departureTime).getHours()
+    if (firstRoute)
+      topHour.value = firstRoute.departureTime < startOfDay(time).getTime() ? -1 : new Date(firstRoute.departureTime).getHours()
   }
 
   const hourIndexEntries = useMemo(() => {
     const entries: HourIndexEntry[] = []
-    const targetDate = visibleDate ?? displayData.find((item) => typeof item === "string")
+    const targetDate = topDate
     let date: string | null = null
     displayData.forEach((item, index) => {
       if (typeof item === "string") {
@@ -263,7 +270,7 @@ function RouteListResults({
       if (entries.at(-1)?.hour !== hour) entries.push({ hour, index })
     })
     return entries
-  }, [displayData, visibleDate])
+  }, [displayData, topDate])
   const showHourIndex =
     isHourIndexSupported() && hourIndexEnabled && hourIndexEntries.length >= 4 && fontScale <= HOUR_INDEX_MAX_FONT_SCALE
 
@@ -283,7 +290,9 @@ function RouteListResults({
     }
   }, [displayData.length, trains.isLoading, trains.isError, allRoutesHiddenByFilter, markInteractive])
 
-  const closestIndex = getInitialScrollIndex(displayData, time, dateType)
+  // Open on the trains still running from the evening before: they are why the rider searches after midnight
+  const opensOnEarlierDay = dateType === "departure" && typeof displayData[0] === "string" && isEarlierDay(displayData[0])
+  const closestIndex = opensOnEarlierDay ? 0 : getInitialScrollIndex(displayData, time, dateType)
   const initialScrollTarget =
     closestIndex === undefined ? undefined : getScrollTarget(displayData, closestIndex, RESULT_DATE_CARD_HEIGHT, todayDate)
 
@@ -432,7 +441,7 @@ function RouteListResults({
             }
             recycleItems
             stickyHeaderIndices={displayData.flatMap((item, index) =>
-              typeof item === "string" && item !== todayDate ? [index] : [],
+              typeof item === "string" && item !== todayDate && !isEarlierDay(item) ? [index] : [],
             )}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={VIEWABILITY_CONFIG}
