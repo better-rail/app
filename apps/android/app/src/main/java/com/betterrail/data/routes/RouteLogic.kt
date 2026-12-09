@@ -150,6 +150,9 @@ suspend fun searchRoutes(
 sealed interface RouteListItem {
     data class DateHeader(val date: LocalDate) : RouteListItem
     data class Route(val route: RouteItem) : RouteListItem
+
+    /** Opens a run of another station's trains (see [groupAlternativeRoutes]) */
+    data class AlternativeHeader(val stations: AlternativeStations) : RouteListItem
 }
 
 /** The open station's trains go in among the asked ones by departure (asked first on a tie). */
@@ -222,7 +225,10 @@ class OrganizedLists(
     val size: Int get() = synchronized(entries) { entries.size }
 }
 
-/** Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. */
+/**
+ * Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. Runs before
+ * [groupAlternativeRoutes]: a hidden train between two runs of another station's trains joins them into one.
+ */
 fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChanges: Int?): List<RouteListItem> {
     if (!hideSlowTrains && maxChanges == null) return data
     val result = ArrayList<RouteListItem>()
@@ -230,6 +236,8 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
     for (item in data) {
         when (item) {
             is RouteListItem.DateHeader -> pendingHeader = item
+            // Grouping after filtering puts them back where they belong
+            is RouteListItem.AlternativeHeader -> Unit
             is RouteListItem.Route -> {
                 val route = item.route
                 val slow = hideSlowTrains && (route.isMuchLonger || route.overtakenBy != null)
@@ -245,7 +253,56 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
     return result
 }
 
-/** The row to open the list on: the train closest to the requested time, or its date header when it's the day's first. */
+/**
+ * Starts each run of consecutive trains from the same alternative stations with an [RouteListItem.AlternativeHeader],
+ * so the list draws the run in one container that names the station. A date header ends a run.
+ */
+fun groupAlternativeRoutes(data: List<RouteListItem>): List<RouteListItem> {
+    if (data.none { it is RouteListItem.Route && it.route.alternative != null }) return data
+    val result = ArrayList<RouteListItem>(data.size + 4)
+    var previous: AlternativeStations? = null
+    for (item in data) {
+        if (item is RouteListItem.AlternativeHeader) continue
+        val stations = (item as? RouteListItem.Route)?.route?.alternative
+        if (stations != null && stations != previous) result += RouteListItem.AlternativeHeader(stations)
+        result += item
+        previous = stations
+    }
+    return result
+}
+
+/** The row at `index` is the last of its run of another station's trains, where the container closes. */
+fun endsAlternativeGroup(data: List<RouteListItem>, index: Int): Boolean {
+    val stations = (data.getOrNull(index) as? RouteListItem.Route)?.route?.alternative ?: return false
+    return (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.alternative != stations
+}
+
+/** Which of the picked stations the alternative ones replace, for the run's title and subtitle. */
+enum class ReplacedStations { Origin, Destination, Both }
+
+fun replacedStations(originId: String, destinationId: String, alternative: AlternativeStations): ReplacedStations {
+    val origin = alternative.originId != originId
+    val destination = alternative.destinationId != destinationId
+    return when {
+        origin && destination -> ReplacedStations.Both
+        origin -> ReplacedStations.Origin
+        else -> ReplacedStations.Destination
+    }
+}
+
+/**
+ * Where to scroll to show the route at `index`: the header of the run of another station's trains it opens, and the
+ * date header of a day it's the first of, stay in view above it.
+ */
+fun scrollAnchor(data: List<RouteListItem>, index: Int): Int {
+    var anchor = index
+    if (anchor > 0 && data[anchor - 1] is RouteListItem.AlternativeHeader) anchor--
+    // The first train of a later day must never hide the date that tells it apart from today
+    if (anchor > 0 && data[anchor - 1] is RouteListItem.DateHeader) anchor--
+    return anchor
+}
+
+/** The row to open the list on: the train closest to the requested time, with the headers above it ([scrollAnchor]). */
 fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {
     val routes = data.filterIsInstance<RouteListItem.Route>()
     if (routes.isEmpty()) return null
@@ -253,9 +310,7 @@ fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType:
         val t = if (dateType == DateType.Departure) item.route.trains.first().departureTime else item.route.trains.last().arrivalTime
         abs(IsraelTime.between(time, t).toMillis())
     } ?: return null
-    val index = data.indexOf(closest)
-    // The first train of a later day must never hide the date that tells it apart from today
-    return if (index > 0 && data[index - 1] is RouteListItem.DateHeader) index - 1 else index
+    return scrollAnchor(data, data.indexOf(closest))
 }
 
 data class RouteListWarning(val requestedTime: LocalDateTime, val routesDate: LocalDateTime, val type: ResultType)

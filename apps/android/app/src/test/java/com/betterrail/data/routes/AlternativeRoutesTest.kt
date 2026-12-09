@@ -134,6 +134,93 @@ class AlternativeRoutesTest {
     }
 
     @Test
+    fun `consecutive alternative trains share one header, which a date header or other stations break`() {
+        val data = listOf(
+            RouteListItem.DateHeader(day),
+            RouteListItem.Route(trip(at(0, 5), 35, 101)),
+            RouteListItem.Route(night(at(1, 1), 30, 201)),
+            RouteListItem.Route(night(at(2, 1), 30, 203)),
+            RouteListItem.Route(night(at(3, 1), 30, 205)),
+            RouteListItem.Route(trip(at(4, 1), 35, 105)),
+            RouteListItem.Route(night(at(23, 30), 30, 207)),
+            RouteListItem.DateHeader(day.plusDays(1)),
+            RouteListItem.Route(night(day.plusDays(1).atTime(0, 30), 30, 209)),
+            RouteListItem.Route(night(day.plusDays(1).atTime(1, 30), 30, 211, stations = AlternativeStations("3700", "2100"))),
+        )
+        val grouped = groupAlternativeRoutes(data)
+        assertEquals(
+            listOf(
+                data[0], data[1], RouteListItem.AlternativeHeader(savidor), data[2], data[3], data[4], data[5],
+                RouteListItem.AlternativeHeader(savidor), data[6], data[7], RouteListItem.AlternativeHeader(savidor), data[8],
+                RouteListItem.AlternativeHeader(AlternativeStations("3700", "2100")), data[9],
+            ),
+            grouped,
+        )
+        // The container closes after the 03:01, the 23:30 and each run after midnight
+        assertEquals(listOf(5, 8, 11, 13), grouped.indices.filter { endsAlternativeGroup(grouped, it) })
+        // Already grouped, or nothing to group: the same rows
+        assertEquals(grouped, groupAlternativeRoutes(grouped))
+        val plain = listOf(data[0], data[1], data[5])
+        assertTrue(groupAlternativeRoutes(plain) === plain)
+    }
+
+    @Test
+    fun `filters apply to alternative trains, and a hidden train between two runs joins them`() {
+        val data = organizeRouteResults(
+            listOf(
+                RouteSearchResult(
+                    listOf(
+                        night(at(1, 1), 30, 201),
+                        // Much longer than the 01:20 next to it
+                        trip(at(1, 30), 120, 101),
+                        trip(at(1, 20), 40, 102, 103),
+                        night(at(2, 1), 30, 203),
+                        night(at(3, 1), 60, 205, 206),
+                    ),
+                    at(1, 0), at(1, 0), ResultType.Normal,
+                ),
+            ),
+        )
+        val direct = groupAlternativeRoutes(filterRouteData(data, hideSlowTrains = true, maxChanges = 0))
+        assertEquals(
+            listOf(RouteListItem.DateHeader(day), RouteListItem.AlternativeHeader(savidor)),
+            direct.take(2),
+        )
+        assertEquals(listOf(201, 203), direct.filterIsInstance<RouteListItem.Route>().map { it.route.trainNumbers.first() })
+    }
+
+    @Test
+    fun `the header names whichever picked stations the open ones replace`() {
+        // Hadera West → HaShalom becomes Hadera West → Savidor
+        assertEquals(ReplacedStations.Destination, replacedStations("3100", "4600", AlternativeStations("3100", "3700")))
+        // HaShalom → Hadera West becomes Savidor → Hadera West
+        assertEquals(ReplacedStations.Origin, replacedStations("4600", "3100", AlternativeStations("3700", "3100")))
+        // HaShalom → Bat Galim becomes Savidor → HaShmona
+        assertEquals(ReplacedStations.Both, replacedStations("4600", "2200", AlternativeStations("3700", "2100")))
+    }
+
+    @Test
+    fun `the list opens on the run's header when its first train is the closest`() {
+        val grouped = groupAlternativeRoutes(
+            listOf(
+                RouteListItem.DateHeader(day),
+                RouteListItem.Route(trip(at(0, 5), 35, 101)),
+                RouteListItem.Route(night(at(1, 1), 30, 201)),
+                RouteListItem.Route(night(at(2, 1), 30, 203)),
+                RouteListItem.DateHeader(day.plusDays(1)),
+                RouteListItem.Route(night(day.plusDays(1).atTime(1, 1), 30, 207)),
+            ),
+        )
+        // 0 date, 1 00:05, 2 header, 3 01:01, 4 02:01, 5 date, 6 header, 7 01:01
+        assertEquals(2, initialScrollIndex(grouped, at(1, 0), DateType.Departure))
+        assertEquals(4, initialScrollIndex(grouped, at(2, 0), DateType.Departure))
+        // A later day's first run keeps its date in view too
+        assertEquals(5, initialScrollIndex(grouped, day.plusDays(1).atTime(1, 0), DateType.Departure))
+        // The day's first train still opens on its date
+        assertEquals(0, scrollAnchor(grouped, 1))
+    }
+
+    @Test
     fun `no different-hour warning when the closest train is another station's`() = runTest {
         val requested = at(2, 0)
         val askedRoutes = listOf(trip(at(0, 5), 35, 101), trip(at(4, 1), 35, 105))

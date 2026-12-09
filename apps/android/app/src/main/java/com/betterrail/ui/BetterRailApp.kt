@@ -265,7 +265,15 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onBack = { if (detailsBeside()) backStack.removeAt(backStack.lastIndex) else popFrom(key) },
                                 onSelectStation = { push(SelectStationKey(it, list = key)) },
                                 onOpenRoute = { route ->
-                                    val details = RouteDetailsKey(key.originId, key.destinationId, route.departureTime.toString(), route.trainNumbers, route.viaStationId)
+                                    // Another station's night train opens between its own stations, which its details then show
+                                    val alternative = route.alternative
+                                    val details = RouteDetailsKey(
+                                        alternative?.originId ?: key.originId,
+                                        alternative?.destinationId ?: key.destinationId,
+                                        route.departureTime.toString(),
+                                        route.trainNumbers,
+                                        route.viaStationId,
+                                    )
                                     // Beside the list, another route replaces the one shown instead of stacking on it
                                     if (twoPane && detailsBeside()) backStack[backStack.lastIndex] = details else push(details)
                                 },
