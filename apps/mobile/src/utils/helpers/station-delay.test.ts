@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { displayedStationDelay, rideStateDelay, stationDelay } from "./station-delay"
 import type { RouteItem, Train } from "@/services/api"
 import { getArrivalAlarmFireDate } from "./arrival-alarm-helpers"
+import { findClosestStationInRoute, getRideStatus, getTrainFromStationId } from "./ride-helpers"
 
 // Runs 1 -> 2 -> 3 -> 4, 4 minutes late, with forecasts for stations 3 and 4 only.
 const train = (position: { currentLastStation?: number; nextStation?: number } = {}, etaDiffTimes = FORECASTS) =>
@@ -55,6 +56,7 @@ describe("rideStateDelay", () => {
     difMin: [number, number],
   ) =>
     ({
+      trainNumber: originStationId,
       originStationId,
       destinationStationId,
       departureTime: departure,
@@ -78,6 +80,14 @@ describe("rideStateDelay", () => {
   it("counts the way to a change station by the incoming train's arrival forecast", () => {
     expect(rideStateDelay(route, 4, T0 + 15 * min)).toBe(1)
     expect(rideStateDelay(route, 4, T0 + 22 * min)).toBe(10)
+  })
+  it("waits at a change station until the next train's forecast departure", () => {
+    // Arrived 10:21, the next train leaves 10:35
+    const at = T0 + 22 * min
+    const nextStationId = findClosestStationInRoute(route, at)
+    expect(nextStationId).toBe(4)
+    const delay = rideStateDelay(route, nextStationId, at)
+    expect(getRideStatus(route, getTrainFromStationId(route, 4), 4, delay, at)).toBe("inExchange")
   })
 })
 

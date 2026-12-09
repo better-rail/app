@@ -99,7 +99,8 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
         if (route.trains[0].originStationId == train.originStationId) return RideStatus.WaitForTrain
         val previous = getPreviousTrainFromStationId(route, nextStationId)
         if (previous != null) {
-            val timeToExchange = (previous.arrivalMs(delay) - now) / 1000
+            // Each train by its own forecast at the change station, whatever delay the countdown uses
+            val timeToExchange = (previous.arrivalMs(arrivalDelay(previous)) - now) / 1000
             if (timeToExchange <= 0) return getRideStatus(route, previous, nextStationId, arrivalDelay(previous), now)
         }
     }
@@ -108,7 +109,7 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
         val nextTrain = getTrainFromStationId(route, nextStationId)
         val timeToArrival = (train.arrivalMs(delay) - now) / 1000
         return when {
-            nextTrain != null && nextTrain.departureMs(delay) >= now -> RideStatus.InExchange
+            nextTrain != null && nextTrain.departureMs(departureDelay(nextTrain)) >= now -> RideStatus.InExchange
             timeToArrival >= 0 -> RideStatus.InTransit
             else -> RideStatus.Arrived
         }

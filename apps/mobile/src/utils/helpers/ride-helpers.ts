@@ -115,7 +115,8 @@ export function getRideStatus(
 
     const previousTrain = getPreviousTrainFromStationId(route, nextStationId)
     if (previousTrain) {
-      const arrivalTimeToExchangeStation = addMinutes(previousTrain.arrivalTime, delay)
+      // Each train by its own forecast at the change station, whatever delay the countdown uses
+      const arrivalTimeToExchangeStation = addMinutes(previousTrain.arrivalTime, arrivalDelay(previousTrain))
       const timeToExchange = differenceInSeconds(arrivalTimeToExchangeStation, now)
 
       if (timeToExchange <= 0) {
@@ -129,7 +130,7 @@ export function getRideStatus(
     const arrivalTime = addMinutes(train.arrivalTime, delay)
     const timeToArrival = differenceInSeconds(arrivalTime, now)
 
-    if (nextTrain && addMinutes(nextTrain.departureTime, delay).getTime() >= now) {
+    if (nextTrain && addMinutes(nextTrain.departureTime, departureDelay(nextTrain)).getTime() >= now) {
       return "inExchange"
     } else if (timeToArrival >= 0) {
       return "inTransit"
@@ -146,6 +147,7 @@ const RIDE_OVER_AFTER_MS = 60 * 60 * 1000
 
 /** Whether a ride on this route has surely arrived by `now` */
 export const isRideOver = (route: Pick<RouteItem, "arrivalTime" | "trains">, now = Date.now()) => {
-  const delay = route.trains[route.trains.length - 1]?.delay ?? 0
+  const last = route.trains[route.trains.length - 1]
+  const delay = last ? arrivalDelay(last) : 0
   return now >= addMinutes(route.arrivalTime, delay).getTime() + RIDE_OVER_AFTER_MS
 }

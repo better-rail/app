@@ -17,5 +17,11 @@ describe("isRideOver", () => {
     const anHourAndAHalfLater = arrivalTime + 90 * 60 * 1000
     expect(isRideOver(route(0), anHourAndAHalfLater)).toBe(true)
     expect(isRideOver(route(45), anHourAndAHalfLater)).toBe(false)
+    // The destination's own forecast counts over the train's delay
+    const forecast = {
+      arrivalTime,
+      trains: [{ delay: 0, destinationStationId: 3, etaDiffTimes: [{ stationId: 3, difMin: 45 }] }],
+    }
+    expect(isRideOver(forecast as never, anHourAndAHalfLater)).toBe(false)
   })
 })

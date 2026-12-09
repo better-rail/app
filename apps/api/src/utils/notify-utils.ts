@@ -155,10 +155,12 @@ export const buildGetOffTrainNotifications = (route: RouteItem, ride: Ride): Bui
           provider: ride.provider,
           shouldSendImmediately: true,
           time: dayjs(train.arrivalTime),
+          scheduleDelay: arrivalDelay(train),
           state: {
             nextStationId: train.destinationStationId,
             status: isLastTrain(route.trains, train) ? Status.arrived : Status.inExchange,
-            delay: arrivalDelay(train),
+            // At a change the device counts down to the next train's departure
+            delay: isLastTrain(route.trains, train) ? arrivalDelay(train) : departureDelay(route.trains[index + 1]),
             platform: knownPlatform(route.trains[index + 1]?.originPlatform),
           },
         },
