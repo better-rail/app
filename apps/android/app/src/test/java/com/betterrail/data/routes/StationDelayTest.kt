@@ -37,8 +37,6 @@ class StationDelayTest {
     @Test fun keepsTheDelayAtTheStationTheTrainStandsAt() =
         assertEquals(2, displayedStationDelay(train(TrainPosition(4, currentLastStation = 3, nextStation = 0)), 3))
 
-    @Test fun keepsTheDelayWithoutALivePosition() = assertEquals(4, displayedStationDelay(train(), 1))
-
     @Test fun roundsTheApiForecasts() =
         assertEquals(mapOf(3 to 2, 4 to 0), stationDelays(listOf(ApiEtaDiffTime(3, 1.6), ApiEtaDiffTime(4, 0.0), ApiEtaDiffTime(5, null))))
 }

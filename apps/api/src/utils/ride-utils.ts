@@ -7,7 +7,13 @@ import { localizedDifference } from "./date-utils"
 import { RouteItem, RouteTrain } from "../types/rail"
 import { LanguageCode, translate } from "../locales/i18n"
 import { NotificationPayload } from "../types/notification"
-import { buildGetOnTrainNotifications, buildNextStationNotifications, buildGetOffTrainNotifications } from "./notify-utils"
+import {
+  buildGetOnTrainNotifications,
+  buildNextStationNotifications,
+  buildGetOffTrainNotifications,
+  notificationDueAt,
+} from "./notify-utils"
+import { arrivalDelay, departureDelay } from "./station-delay"
 
 const SAFE_DURATION_MINS = 3
 
@@ -43,8 +49,8 @@ export const exchangeTrainPrompt = (trains: RouteTrain[], gotOffTrain: number, l
   const previous = trains[gotOffTrain]
   const next = trains[gotOffTrain + 1]
 
-  const arrivalTime = addMinutes(previous.arrivalTime, previous.delay).getTime()
-  const departureTime = addMinutes(next.departureTime, next.delay).getTime()
+  const arrivalTime = addMinutes(previous.arrivalTime, arrivalDelay(previous)).getTime()
+  const departureTime = addMinutes(next.departureTime, departureDelay(next)).getTime()
 
   // The delays put the connecting train's departure at or before our arrival
   const isMissedChange = arrivalTime >= departureTime
@@ -103,8 +109,7 @@ export const buildNotifications = (
       } else if (isNumber(lastNotificationId)) {
         return notification.id > lastNotificationId
       } else {
-        const notificationTime = notification.time.add(notification.state.delay, "minutes")
-        return notificationTime.isAfter(dayjs())
+        return notificationDueAt(notification).isAfter(dayjs())
       }
     })
 }

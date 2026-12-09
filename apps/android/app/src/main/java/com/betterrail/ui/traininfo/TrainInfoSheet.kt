@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.betterrail.R
+import com.betterrail.data.routes.arrivalDelay
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.Wagon
@@ -73,7 +74,7 @@ import java.time.LocalDateTime
 
 /** The train the rider is on or boards next: the first whose (delayed) arrival is still ahead (RN getCurrentTrainIndex). */
 fun currentTrainIndex(route: RouteItem, now: LocalDateTime): Int {
-    val index = route.trains.indexOfFirst { it.arrivalTime.plusMinutes(it.delay.toLong()).isAfter(now) }
+    val index = route.trains.indexOfFirst { it.arrivalTime.plusMinutes(arrivalDelay(it).toLong()).isAfter(now) }
     return if (index == -1) route.trains.lastIndex else index
 }
 

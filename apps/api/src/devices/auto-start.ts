@@ -17,6 +17,7 @@ import { searchTravels } from "../requests/route-api"
 import type { RailApiRouteItem } from "../types/rail-response"
 import type { DeviceRecord, RecurringRide } from "../types/device"
 import { israelEpoch } from "../utils/israel-time"
+import { stationDelay, stationDelaysFrom } from "../utils/station-delay"
 import type { ReminderResult } from "./reminders"
 
 /** APNs rejects a larger payload. */
@@ -81,6 +82,13 @@ export const buildAutoStartTexts = (ride: RecurringRide, travel: RailApiRouteIte
   }),
 })
 
+/** The delay at the ride's boarding station: its own live forecast, else the first train's delay. */
+const boardingDelay = (travel: RailApiRouteItem) => {
+  const train = travel.trains[0]
+  const delay = train.trainPosition?.calcDiffMinutes ?? 0
+  return stationDelay({ delay, stationDelays: stationDelaysFrom(train.etaDiffTimes) }, train.orignStation)
+}
+
 /** The push-to-start payload, or undefined when the route doesn't fit in one push. */
 export const buildActivityStartPayload = (
   ride: RecurringRide,
@@ -97,7 +105,7 @@ export const buildActivityStartPayload = (
       // Ask iOS for the activity's update token, which the app then registers with the server.
       "input-push-token": 1,
       "content-state": {
-        delay: travel.trains[0].trainPosition?.calcDiffMinutes ?? 0,
+        delay: boardingDelay(travel),
         nextStationId: travel.trains[0].orignStation,
         status: "waitForTrain",
       },

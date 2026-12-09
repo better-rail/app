@@ -5,6 +5,7 @@ import { getStatusEndDate, type RideState, rideProgress } from "@/hooks/use-ride
 import { getInitialLanguage, type LanguageCode, resolveUse12HourClock, type TxKeyPath, translate } from "@/i18n"
 import type { RouteItem, Train } from "@/services/api/rail-api.types"
 import { formatTime } from "@/utils/helpers/date-helpers"
+import { rideStateDelay } from "@/utils/helpers/station-delay"
 import { findClosestStationInRoute, getRideStatus, getTrainFromStationId } from "@/utils/helpers/ride-helpers"
 import {
   type LiveRideNativeBridge,
@@ -232,12 +233,15 @@ export class LiveRideController {
   async start(route: RouteItem): Promise<void> {
     await this.deps.storage.saveRoute(route)
 
-    const nextStationId = findClosestStationInRoute(route)
+    const now = Date.now()
+    const nextStationId = findClosestStationInRoute(route, now)
     const train = getTrainFromStationId(route, nextStationId)
+    // Status and countdown from the same forecast
+    const delay = rideStateDelay(route, nextStationId, now)
     const state: LiveRideState = {
-      status: getRideStatus(route, train, nextStationId),
+      status: getRideStatus(route, train, nextStationId, delay, now),
       nextStationId,
-      delay: train?.delay ?? 0,
+      delay,
     }
 
     await this.render(route, state)

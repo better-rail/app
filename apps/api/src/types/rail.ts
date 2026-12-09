@@ -29,6 +29,8 @@ export type RouteTrain = {
   stopStations: RouteStopStation[]
   lastStop: string
   delay: number
+  /** Live delay forecasts (minutes) by station id, for the stations the rail API lists (utils/station-delay.ts) */
+  stationDelays?: Record<number, number>
 }
 
 export type RouteStopStation = {

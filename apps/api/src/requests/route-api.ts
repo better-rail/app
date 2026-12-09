@@ -7,6 +7,7 @@ import { searchViaOnRailApi } from "./rail-via"
 import { RIDE_LOOKUP_SHORTCUT_BUDGET_MS, shortcutChanges } from "./rail-shortcuts"
 import { routeDurationInMs } from "../utils/date-utils"
 import { israelDateAndHour, israelEpoch } from "../utils/israel-time"
+import { stationDelaysFrom } from "../utils/station-delay"
 import { LanguageCode, railApiLocales } from "../locales/i18n"
 import { isEqual } from "lodash"
 
@@ -166,6 +167,7 @@ export class RouteApi {
           lastStop: stationsObject[lastStationId][stationLocale] as string,
           trainNumber,
           stopStations,
+          stationDelays: stationDelaysFrom(train.etaDiffTimes),
         }
 
         return route

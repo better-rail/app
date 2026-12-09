@@ -2,6 +2,7 @@ import { addMinutes, differenceInSeconds } from "date-fns"
 import { isEqual } from "lodash"
 import type { RideStatus } from "@/hooks/use-ride-progress"
 import type { RouteItem, Train } from "@/services/api"
+import { arrivalDelay, departureDelay, stationDelay } from "./station-delay"
 
 // Whether two routes are the same trip: departure time, first train and final destination
 export function isSameRoute(a: RouteItem | undefined, b: RouteItem) {
@@ -30,16 +31,15 @@ export function isOnRideTrains(ride: RouteItem | undefined, route: RouteItem) {
  */
 export function findClosestStationInRoute(route: RouteItem, now: number = Date.now()) {
   for (let train of route.trains) {
-    const delay = train.delay
-
-    const departureTime = addMinutes(train.departureTime, delay)
-    const arrivalTime = addMinutes(train.arrivalTime, delay)
+    // Each station by its own forecast, like the server's pushes
+    const departureTime = addMinutes(train.departureTime, departureDelay(train))
+    const arrivalTime = addMinutes(train.arrivalTime, arrivalDelay(train))
 
     if (addMinutes(departureTime, 1).getTime() > now) {
       return train.originStationId
     } else {
       for (let station of train.stopStations) {
-        if (addMinutes(station.departureTime, delay + 1).getTime() > now) {
+        if (addMinutes(station.departureTime, stationDelay(train, station.stationId) + 1).getTime() > now) {
           return station.stationId
         }
       }
@@ -85,7 +85,7 @@ export function getPreviousTrainFromStationId(route: RouteItem, stationId: numbe
  * the next leg becomes the current one. Falls back to the last train once the route is over.
  */
 export function getCurrentTrainIndex(route: RouteItem, now: number = Date.now()): number {
-  const index = route.trains.findIndex((train) => addMinutes(train.arrivalTime, train.delay ?? 0).getTime() > now)
+  const index = route.trains.findIndex((train) => addMinutes(train.arrivalTime, arrivalDelay(train)).getTime() > now)
   return index === -1 ? route.trains.length - 1 : index
 }
 
@@ -119,7 +119,7 @@ export function getRideStatus(
       const timeToExchange = differenceInSeconds(arrivalTimeToExchangeStation, now)
 
       if (timeToExchange <= 0) {
-        return getRideStatus(route, previousTrain, nextStationId, previousTrain.delay, now)
+        return getRideStatus(route, previousTrain, nextStationId, arrivalDelay(previousTrain), now)
       }
     }
   }
