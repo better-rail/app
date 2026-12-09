@@ -94,19 +94,28 @@ export class RideDO extends DurableObject<Env> {
   /** The tick: delays, alarm moves and whatever notification is due. */
   async alarm() {
     await this.load()
-    if (!this.tracker) return
+    // Held for the whole tick: an `end()` can run while the tick awaits its fetches and clear `this.tracker`.
+    const tracker = this.tracker
+    if (!tracker) return
 
     try {
-      const { ended } = await this.tracker.tick(new Date())
+      const { ended } = await tracker.tick(new Date())
+      // The ride was ended (or replaced) while the tick was in flight: its storage and alarm are already gone,
+      // so don't write it back or re-arm it.
+      if (this.tracker !== tracker) {
+        tracker.logger.info(logNames.scheduler.cancelRide.success)
+        return
+      }
       if (ended) {
-        this.tracker.logger.info(logNames.scheduler.cancelRide.success)
+        tracker.logger.info(logNames.scheduler.cancelRide.success)
         await this.clear()
         return
       }
       await this.save()
     } catch (error) {
       // Keep ticking: the next minute retries with fresh data, like the old jobs did.
-      this.tracker.logger.error(logNames.scheduler.updateDelay.updated, { error })
+      tracker.logger.error(logNames.scheduler.updateDelay.updated, { error })
+      if (this.tracker !== tracker) return
     }
     await this.armAlarm()
   }
