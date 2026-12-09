@@ -1,0 +1,136 @@
+import dayjs from "dayjs"
+
+import { logNames, logger } from "../logs"
+import { RailApiGetRoutesResult, RailApiRouteItem, Train } from "../types/rail-response"
+
+/**
+ * Some stations close for the night while another station in the same city stays open: the night line
+ * (Nahariya – Haifa – Tel Aviv Savidor – Ben Gurion Airport – Modi'in Center) stops at only one or two stations per
+ * city. A search from or to a closed station finds no trains until the morning, so the search also lists the open
+ * station's trains for those hours, which the apps show apart from the asked station's own.
+ */
+export const ALTERNATIVE_STATIONS: Readonly<Record<number, number>> = {
+  4600: 3700, // Tel Aviv - HaShalom → Tel Aviv - Savidor Center
+  3600: 3700, // Tel Aviv - University → Tel Aviv - Savidor Center
+  4900: 3700, // Tel Aviv - HaHagana → Tel Aviv - Savidor Center
+  2200: 2100, // Haifa - Bat Galim → Haifa Center - HaShmona
+  1220: 2100, // HaMifrats Central Station → Haifa Center - HaShmona
+  1300: 2100, // Hutzot HaMifratz → Haifa Center - HaShmona
+  3310: 3300, // Netanya - Sapir → Netanya
+  3900: 3100, // Hadera - East → Hadera - West
+  300: 400, // Pa'ate Modi'in → Modi'in - Center
+}
+
+/** Only a gap in the asked station's trains at least this long is filled. Daytime headways are well under it. */
+export const MIN_GAP_MS = 90 * 60_000
+
+/** Waits this much longer for the alternative search once the asked one is in: it's never worth slowing a search for. */
+export const ALTERNATIVE_GRACE_MS = 3_000
+
+/** The open stations' trains, sent next to `result.travels`. Absent when there are none to add. */
+export type AlternativeTravels = {
+  /** The origin of `travels`: the asked one, or the open station that replaces it. */
+  fromStation: number
+  /** The destination of `travels`: the asked one, or the open station that replaces it. */
+  toStation: number
+  /** Only the travels that leave in a gap of the asked search's travels, by departure. */
+  travels: RailApiRouteItem[]
+}
+
+export type RailApiGetRoutesResultWithAlternative = RailApiGetRoutesResult & {
+  result: RailApiGetRoutesResult["result"] & { alternative?: AlternativeTravels }
+}
+
+/** The stations to search instead of the asked ones, or undefined when neither has an alternative. */
+export const alternativeSearch = (fromStation: number, toStation: number) => {
+  const from = ALTERNATIVE_STATIONS[fromStation] ?? fromStation
+  const to = ALTERNATIVE_STATIONS[toStation] ?? toStation
+  if ((from === fromStation && to === toStation) || from === to) return undefined
+  return { fromStation: from, toStation: to }
+}
+
+const epochMs = (time: string) => new Date(time).getTime()
+
+// Train numbers repeat every day, so a train that passes both stations is the same number within a few hours.
+const SAME_RUN_MS = 6 * 60 * 60_000
+const sameRun = (a: Train, b: Train) =>
+  a.trainNumber === b.trainNumber && Math.abs(epochMs(a.departureTime) - epochMs(b.departureTime)) < SAME_RUN_MS
+
+/**
+ * The alternative travels of the asked `date` that leave inside a gap of at least `MIN_GAP_MS` between the asked
+ * travels' departures, leaving out a train the asked travels already take. A gap before the asked day's first train
+ * counts from midnight: the evening before is another day's list. None when the asked search found no travels: the
+ * apps then look at the next day, and a station closed all day isn't what the alternative stations are for.
+ */
+export const gapFillingTravels = (
+  date: string,
+  asked: RailApiRouteItem[],
+  alternative: RailApiRouteItem[],
+): RailApiRouteItem[] => {
+  if (asked.length === 0) return []
+  const dayStart = epochMs(`${date}T00:00:00`)
+  const dayEnd = epochMs(`${dayjs(date).add(1, "day").format("YYYY-MM-DD")}T00:00:00`)
+  const departures = asked.map((travel) => epochMs(travel.departureTime)).sort((a, b) => a - b)
+  const askedTrains = asked.flatMap((travel) => travel.trains)
+
+  return alternative.filter((travel) => {
+    const departure = epochMs(travel.departureTime)
+    if (departure < dayStart || departure >= dayEnd) return false
+    if (travel.trains.some((train) => askedTrains.some((askedTrain) => sameRun(train, askedTrain)))) return false
+    const previous = Math.max(dayStart, ...departures.filter((time) => time < departure))
+    const next = departures.find((time) => time > departure) ?? Infinity
+    return next - previous >= MIN_GAP_MS
+  })
+}
+
+type Reply = { status: number; body: unknown }
+
+/**
+ * Runs `askedSearch` and, when one of its stations has an alternative, the same search between the alternative
+ * stations alongside it, and adds the alternative travels that fill the asked travels' gaps as `result.alternative`.
+ * The alternative search can only add to the answer: when it fails or is late, the asked answer goes out as it is.
+ */
+export const withAlternativeTravels = async (
+  { fromStation, toStation, date }: { fromStation: number; toStation: number; date: string },
+  askedSearch: () => Promise<Reply>,
+  searchBetween: (fromStation: number, toStation: number, signal: AbortSignal) => Promise<RailApiGetRoutesResult>,
+): Promise<Reply> => {
+  const stations = alternativeSearch(fromStation, toStation)
+  if (!stations) return askedSearch()
+
+  const controller = new AbortController()
+  const alternative = searchBetween(stations.fromStation, stations.toStation, controller.signal).then(
+    (result) => result?.result?.travels ?? [],
+    (error) => {
+      if (!controller.signal.aborted) logger.warn(logNames.railApi.alternativeFailed, { error, fromStation, toStation })
+      return []
+    },
+  )
+
+  let reply: Reply
+  try {
+    reply = await askedSearch()
+  } catch (error) {
+    controller.abort()
+    throw error
+  }
+  const body = reply.body as RailApiGetRoutesResultWithAlternative | undefined
+  const asked = body?.result?.travels
+  if (reply.status !== 200 || !body || !Array.isArray(asked) || asked.length === 0) {
+    controller.abort()
+    return reply
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<RailApiRouteItem[]>((resolve) => {
+    timer = setTimeout(() => {
+      logger.warn(logNames.railApi.alternativeFailed, { error: "out of time", fromStation, toStation })
+      controller.abort()
+      resolve([])
+    }, ALTERNATIVE_GRACE_MS)
+  })
+  const travels = gapFillingTravels(date, asked, await Promise.race([alternative, late]).finally(() => clearTimeout(timer)))
+  if (travels.length === 0) return reply
+
+  return { ...reply, body: { ...body, result: { ...body.result, alternative: { ...stations, travels } } } }
+}

@@ -4,6 +4,7 @@ import { logNames, logger } from "../logs"
 import { config } from "../config"
 import { ProxyRequest, proxySearchTrainRequest, proxyTimetableSearch, proxyViaSearch, railProxy, toViaSearch } from "./proxy"
 import { searchTrain, ScheduleType } from "../requests/gtfs-route-api"
+import { withAlternativeTravels } from "../requests/alternative-stations"
 import { createRateLimiter } from "../utils/rate-limiter"
 import { json, jsonBody, mountedPath, rateLimited } from "./helpers"
 
@@ -26,21 +27,25 @@ const runTimetableSearch = async (params: {
   scheduleType: unknown
   hideSlowTrains?: unknown
   viaStation?: unknown
+  /** Add the alternative stations' trains (requests/alternative-stations.ts). Only the apps' own search shows them. */
+  withAlternative?: boolean
 }): Promise<Reply> => {
   try {
     const viaStation = Number(params.viaStation)
-    const result = await searchTrain(
-      Number(params.fromStation),
-      Number(params.toStation),
-      String(params.date),
-      String(params.hour),
-      toScheduleType(params.scheduleType),
-      {
+    const fromStation = Number(params.fromStation)
+    const toStation = Number(params.toStation)
+    const search = (from: number, to: number, via?: number) =>
+      searchTrain(from, to, String(params.date), String(params.hour), toScheduleType(params.scheduleType), {
         hideSlowTrains: toFlag(params.hideSlowTrains),
-        viaStation: viaStation > 0 ? viaStation : undefined,
-      },
+        viaStation: via,
+      })
+
+    if (viaStation > 0) return { status: 200, body: await search(fromStation, toStation, viaStation) }
+    const asked = async () => ({ status: 200, body: await search(fromStation, toStation) })
+    if (!params.withAlternative) return await asked()
+    return await withAlternativeTravels({ fromStation, toStation, date: String(params.date) }, asked, (from, to) =>
+      search(from, to),
     )
-    return { status: 200, body: result }
   } catch (error: any) {
     logger.error(logNames.gtfs.search.failed, { error })
     return { status: 500, body: { error: "Failed to fetch rail data", message: error.message } }
@@ -135,7 +140,16 @@ export const railApiRoutes = new Elysia()
 
       if (method === "POST" && isTimetableSearchPath(path)) {
         const { fromStation, toStation, date, hour, scheduleType, hideSlowTrains, viaStation } = body
-        const reply = await runTimetableSearch({ fromStation, toStation, date, hour, scheduleType, hideSlowTrains, viaStation })
+        const reply = await runTimetableSearch({
+          fromStation,
+          toStation,
+          date,
+          hour,
+          scheduleType,
+          hideSlowTrains,
+          viaStation,
+          withAlternative: true,
+        })
         return json(ctx, reply.status, reply.body)
       }
 
