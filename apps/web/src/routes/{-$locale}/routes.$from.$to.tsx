@@ -8,6 +8,7 @@ import { RouteDetails } from "@/components/routes/route-details"
 import { getStationById, stationName, type Station } from "@/data/stations"
 import { useLocale, useT, resolveLocale, translate, localePath, type Locale } from "@/i18n"
 import { routesQueryOptions, ROUTES_REFETCH_INTERVAL_MS } from "@/lib/api/queries"
+import { askedRoutes } from "@/lib/api/alternative-routes"
 import {
   arriveByRoute,
   firstArrival,
@@ -151,7 +152,9 @@ export const Route = createFileRoute("/{-$locale}/routes/$from/$to")({
       // The page still renders (with an error state + retry) when the timetable API is unreachable.
     }
 
-    const routes = result?.routes ?? []
+    // What the page says about the route (its preview, description and structured data) is about the stations asked
+    // for: the open station's trips at night are left out of it.
+    const routes = askedRoutes(result?.routes ?? [])
     const resultDate = result?.resultDate ?? search.date
     return {
       date,
@@ -221,7 +224,8 @@ async function selectedTrip(
       return null
     }
   }
-  const route = candidates.find((candidate) => candidate.id === tripId)
+  // An alternative trip runs between other stations than the page's: the preview stays the route's.
+  const route = askedRoutes(candidates).find((candidate) => candidate.id === tripId)
   return route ? tripFacts(route, date) : null
 }
 
@@ -366,11 +370,12 @@ function RoutesPage() {
       : undefined
   const firstIn = arriveBy && !arrivalTarget ? firstArrival(visibleRoutes) : undefined
   // Judged here rather than on the server: the query is shared across hours (`routesQueryOptions` normalises it), so
-  // only the page knows the hour actually asked for.
+  // only the page knows the hour actually asked for. The open station's trips at night count as trains around the
+  // hour: their box says where they leave from (see `isDifferentHour`).
   const differentHour =
     resultType === "normal" &&
     (search.arrive
-      ? arrivalTarget !== undefined && minutesBetween(arrivalTarget.arrivalTime, requested) >= 90
+      ? arrivalTarget !== undefined && !arrivalTarget.alternative && minutesBetween(arrivalTarget.arrivalTime, requested) >= 90
       : isDifferentHour(routes, requested))
   // What the live region says. A failed load is left to the error card's alert; a background refresh keeps the text,
   // so it is not read out again every interval.

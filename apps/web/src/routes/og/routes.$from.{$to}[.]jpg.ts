@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { getStationById } from "@/data/stations"
+import { askedRoutes } from "@/lib/api/alternative-routes"
 import { clientIpFrom, searchRoutes } from "@/lib/api/find-routes"
 import { isValidDateKey } from "@/lib/time"
 import { heroContent, tripFacts, type TripFacts } from "@/lib/route-seo"
@@ -42,7 +43,8 @@ export const Route = createFileRoute("/og/routes/$from/{$to}.jpg")({
               { originId: origin.id, destinationId: destination.id, date, hour: "12:00" },
               clientIp,
             )
-            const route = result.routes.find((candidate) => candidate.id === tripId)
+            // An alternative trip runs between other stations, so it never captions this route's picture.
+            const route = askedRoutes(result.routes).find((candidate) => candidate.id === tripId)
             if (route) trip = tripFacts(route, date)
           } catch {
             // The route's picture still previews the link.
