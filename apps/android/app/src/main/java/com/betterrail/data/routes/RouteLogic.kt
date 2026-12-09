@@ -4,6 +4,9 @@ import com.betterrail.data.time.IsraelTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 // ---------------------------------------------------------------------------
 // Duration flags (route-duration-flags.ts)
@@ -114,10 +117,42 @@ fun findOvertakingRoute(route: RouteItem, others: List<RouteItem>): OvertakingRo
 /** An empty timetable is an expected outcome; request failures must remain errors. */
 class RoutesNotFoundException : Exception("Not found")
 
+// Until this hour, a train that left the evening before can still be on its way
+private const val PREVIOUS_EVENING_UNTIL_HOUR = 4
+
+/** The previous day's trains still on their way at [requestedTime]. Never fails the search: they are only a bonus. */
+private suspend fun previousEveningRoutes(getRoutes: suspend (LocalDateTime) -> List<RouteItem>, requestedTime: LocalDateTime): List<RouteItem> {
+    if (requestedTime.hour >= PREVIOUS_EVENING_UNTIL_HOUR) return emptyList()
+    val dayStart = requestedTime.toLocalDate().atStartOfDay()
+    val routes = try {
+        // The timetable API lists the whole day for any hour, and noon is the one it has most likely cached
+        getRoutes(dayStart.minusDays(1).withHour(12))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return emptyList()
+    }
+    return routes.filter { it.departureTime < dayStart && it.arrivalTime.plusMinutes((it.trains.lastOrNull()?.delay ?: 0).toLong()) > requestedTime }
+}
+
 /** Looks up to three days ahead when the requested day has no trains. */
 suspend fun searchRoutes(
     getRoutes: suspend (LocalDateTime) -> List<RouteItem>,
     requestedTime: LocalDateTime,
+): RouteSearchResult = coroutineScope {
+    // The API lists trains by departure day, so a search just after midnight would lose the one the rider is on
+    val previousEvening = async { previousEveningRoutes(getRoutes, requestedTime) }
+    try {
+        searchDays(getRoutes, requestedTime) { previousEvening.await() }
+    } finally {
+        previousEvening.cancel()
+    }
+}
+
+private suspend fun searchDays(
+    getRoutes: suspend (LocalDateTime) -> List<RouteItem>,
+    requestedTime: LocalDateTime,
+    previousEvening: suspend () -> List<RouteItem>,
 ): RouteSearchResult {
     for (dayOffset in 0 until 4) {
         val resolvedTime = requestedTime.plusDays(dayOffset.toLong())
@@ -134,7 +169,8 @@ suspend fun searchRoutes(
                 }
             }
         }
-        return RouteSearchResult(routes, requestedTime, resolvedTime, resultType)
+        val stillRunning = if (dayOffset == 0) previousEvening() else emptyList()
+        return RouteSearchResult(stillRunning + routes, requestedTime, resolvedTime, resultType)
     }
     throw RoutesNotFoundException()
 }
@@ -239,6 +275,10 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
 fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {
     val routes = data.filterIsInstance<RouteListItem.Route>()
     if (routes.isEmpty()) return null
+    // Opens on the trains still running from the evening before: they are why the rider searches after midnight
+    val opensOnEarlierDay = dateType == DateType.Departure && time.hour < PREVIOUS_EVENING_UNTIL_HOUR &&
+        (data.first() as? RouteListItem.DateHeader)?.date?.isBefore(time.toLocalDate()) == true
+    if (opensOnEarlierDay) return 0
     val closest = routes.minByOrNull { item ->
         val t = if (dateType == DateType.Departure) item.route.trains.first().departureTime else item.route.trains.last().arrivalTime
         abs(IsraelTime.between(time, t).toMillis())

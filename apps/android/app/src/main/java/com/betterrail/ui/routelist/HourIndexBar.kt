@@ -65,6 +65,7 @@ import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.Heebo
 import com.betterrail.ui.use12HourClock
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -90,12 +91,12 @@ fun rememberTopRouteIndex(data: List<RouteListItem>, listState: LazyListState): 
 
 /** The first route of each hour on the day at the top of the list. */
 @Composable
-fun hourIndexEntries(data: List<RouteListItem>, topRoute: State<Int>): List<HourIndexEntry> {
+fun hourIndexEntries(data: List<RouteListItem>, topRoute: State<Int>, from: LocalDate): List<HourIndexEntry> {
     // Only a change of the day at the top reaches the caller, not every scrolled row
     val visibleDate by remember(data, topRoute) {
         derivedStateOf { (data.getOrNull(topRoute.value) as? RouteListItem.Route)?.route?.trains?.get(0)?.departureTime?.toLocalDate() }
     }
-    return remember(data, visibleDate) { buildHourIndexEntries(data, visibleDate) }
+    return remember(data, visibleDate, from) { buildHourIndexEntries(data, visibleDate, from) }
 }
 
 /** "13" on a 24-hour clock, "1" on a 12-hour one, without AM/PM (RN hour-format.ts). */

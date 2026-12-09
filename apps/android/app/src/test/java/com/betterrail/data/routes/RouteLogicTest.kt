@@ -123,6 +123,26 @@ class RouteLogicTest {
         assertEquals(ResultType.Normal, searchRoutes({ listOf(trip(requested.plusMinutes(80), 20, 3)) }, requested).resultType)
     }
 
+    @Test
+    fun searchAfterMidnightKeepsTheEveningBeforesTrainsStillOnTheirWay() = runTest {
+        val evening = LocalDate.of(2026, 12, 9)
+        val arrived = trip(evening.atTime(22, 29), 58, 184)
+        val onTheWay = trip(evening.atTime(23, 41), 106, 780, 781)
+        val first = trip(evening.plusDays(1).atTime(0, 28), 52, 2)
+        val days = mapOf(evening to listOf(arrived, onTheWay), evening.plusDays(1) to listOf(first))
+        val numbers = { r: RouteSearchResult -> r.routes.map { it.trains[0].trainNumber } }
+
+        assertEquals(listOf(780, 2), numbers(searchRoutes({ days[it.toLocalDate()].orEmpty() }, evening.plusDays(1).atTime(0, 30))))
+        // Arrived (01:27) is gone; the last leg's delay keeps it on the way
+        assertEquals(listOf(2), numbers(searchRoutes({ days[it.toLocalDate()].orEmpty() }, evening.plusDays(1).atTime(1, 40))))
+        val delayed = onTheWay.copy(trains = onTheWay.trains.mapIndexed { i, t -> if (i == 1) t.copy(delay = 20) else t })
+        val delayedDays = days + (evening to listOf(arrived, delayed))
+        assertEquals(listOf(780, 2), numbers(searchRoutes({ delayedDays[it.toLocalDate()].orEmpty() }, evening.plusDays(1).atTime(1, 40))))
+        // A failed request for the evening before doesn't fail the search
+        val failing: suspend (LocalDateTime) -> List<RouteItem> = { if (it.toLocalDate() == evening) throw java.io.IOException() else listOf(first) }
+        assertEquals(listOf(2), numbers(searchRoutes(failing, evening.plusDays(1).atTime(0, 30))))
+    }
+
     @Test(expected = RoutesNotFoundException::class)
     fun searchGivesUpAfterFourDays() = runTest {
         searchRoutes({ emptyList() }, LocalDateTime.of(2026, 12, 4, 15, 0))

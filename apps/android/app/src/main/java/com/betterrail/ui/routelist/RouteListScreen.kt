@@ -250,11 +250,13 @@ private fun RouteList(
     val density = LocalDensity.current
     val data = ui.data
     val today = IsraelTime.now().toLocalDate()
+    // Trains from the evening before, still running after midnight, sit above the searched day
+    val searchedDay = viewModel.requestedTime.toLocalDate()
     // Opens on the train closest to the requested time
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex, initialFirstVisibleItemScrollOffset = with(density) { 16.dp.roundToPx() })
     val topRoute = rememberTopRouteIndex(data, listState)
-    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute) else emptyList()
+    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute, searchedDay) else emptyList()
     val showHourIndex = hourEntries.size >= 4 && density.fontScale <= HOUR_INDEX_MAX_FONT_SCALE
     val showHeader = ui.settings.showRouteCardHeader
     val now = rememberClock()
@@ -264,7 +266,7 @@ private fun RouteList(
     // The target row sits at the very top of the list, below a later day's pinned date header
     fun scrollOffsetFor(index: Int): Int {
         val item = data.getOrNull(index)
-        val underSticky = item is RouteListItem.Route && item.route.trains[0].departureTime.toLocalDate() != today
+        val underSticky = item is RouteListItem.Route && item.route.trains[0].departureTime.toLocalDate().let { it != today && it >= searchedDay }
         return topPadding - if (underSticky) stickyOffset else 0
     }
     SideEffect { viewModel.firstRowsShown() }
@@ -296,8 +298,8 @@ private fun RouteList(
                 when (item) {
                     is RouteListItem.DateHeader -> {
                         val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language)) }
-                        // Later days pin their date over the list; today's scrolls away
-                        if (item.date == today) item(key = "date-${item.date}", contentType = "date") { content() }
+                        // Later days pin their date over the list; today's and the evening before's scroll away
+                        if (item.date == today || item.date < searchedDay) item(key = "date-${item.date}", contentType = "date") { content() }
                         else stickyHeader(key = "date-${item.date}", contentType = "date") { content() }
                     }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
@@ -345,7 +347,11 @@ private fun RouteList(
         }
         if (showHourIndex) {
             val topHour = remember(data, topRoute) {
-                derivedStateOf { (data.getOrNull(topRoute.value) as? RouteListItem.Route)?.route?.trains?.get(0)?.departureTime?.hour ?: -1 }
+                derivedStateOf {
+                    val departure = (data.getOrNull(topRoute.value) as? RouteListItem.Route)?.route?.trains?.get(0)?.departureTime
+                    // The evening before isn't on the index
+                    if (departure == null || departure.toLocalDate() < searchedDay) -1 else departure.hour
+                }
             }
             // Keeps the date header in view when jumping to the first train of a day
             fun jumpTarget(entry: HourIndexEntry) = if (entry.index > 0 && data[entry.index - 1] is RouteListItem.DateHeader) entry.index - 1 else entry.index
