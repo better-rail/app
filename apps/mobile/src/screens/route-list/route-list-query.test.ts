@@ -2,6 +2,8 @@ import { describe, expect, mock, test } from "bun:test"
 import type { RouteItem, Train } from "@/services/api"
 import type { RouteSearchResult } from "@/models/train-routes/search-routes"
 import {
+  getAlternativeGroupPosition,
+  getInitialScrollIndex,
   getScrollTarget,
   organizeRouteResults,
   patchRoutes,
@@ -124,5 +126,61 @@ describe("organizeRouteResults", () => {
       { departureTime: late.departureTime, arrivalTime: late.arrivalTime, trainNumbers: [285, 679] },
       undefined,
     ])
+  })
+})
+
+describe("the open stations' trains", () => {
+  const MINUTE = 60_000
+  const savidor = { originId: "3100", destinationId: "3700" }
+  const trip = (departureTime: number, minutes: number, trainNumber: number, alternativeStations?: typeof savidor) =>
+    ({
+      departureTime,
+      arrivalTime: departureTime + minutes * MINUTE,
+      isExchange: false,
+      isMuchLonger: false,
+      isMuchShorter: false,
+      trains: [{ trainNumber, departureTime } as unknown as Train],
+      ...(alternativeStations ? { alternativeStations } : {}),
+    }) as RouteItem
+  const night = new Date(2026, 11, 9, 0, 5).getTime()
+  // Hadera West → HaShalom: 00:05, then 04:01; Savidor fills the night with 01:01, 02:01 and 03:01
+  const asked = [trip(night, 37, 141), trip(night + 236 * MINUTE, 37, 9)]
+  const alternative = [1, 2, 3].map((hours) => trip(night + (hours * 60 - 4) * MINUTE, hours === 2 ? 90 : 31, hours, savidor))
+  const results = [
+    {
+      routes: asked,
+      alternative: { ...savidor, routes: alternative },
+      requestedTime: night,
+      resolvedTime: night,
+      resultType: "normal",
+    } as RouteSearchResult,
+  ]
+
+  test("are listed among the asked trains by departure, without duration flags", () => {
+    const routes = organizeRouteResults(results).filter((item): item is RouteItem => typeof item !== "string")
+    expect(routes.map((route) => route.trains[0].trainNumber)).toEqual([141, 1, 2, 3, 9])
+    // The 90-minute 02:01 is slow next to the 01:01 and 03:01, but those don't run between the asked stations
+    expect(routes.some((route) => route.isMuchLonger)).toBe(false)
+  })
+
+  test("share one card, broken by a date header or an asked train", () => {
+    const data = organizeRouteResults(results)
+    expect(data.map((_, index) => getAlternativeGroupPosition(data, index))).toEqual([
+      undefined,
+      undefined,
+      "first",
+      "middle",
+      "last",
+      undefined,
+    ])
+    const single = [data[0], data[2], data[1]]
+    expect(getAlternativeGroupPosition(single, 1)).toBe("only")
+  })
+
+  test("are scrolled to from the card's top, where it names the station", () => {
+    const data = organizeRouteResults(results)
+    const threeAm = night + 176 * MINUTE
+    expect(getInitialScrollIndex(data, threeAm, "departure")).toBe(2)
+    expect(getScrollTarget(data, 4, 40, new Date(night).toDateString())).toEqual({ index: 2, viewOffset: 0 })
   })
 })

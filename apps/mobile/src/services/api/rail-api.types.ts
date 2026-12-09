@@ -1,4 +1,4 @@
-type RailApiRouteItem = {
+export type RailApiRouteItem = {
   departureTime: string
   arrivalTime: string
   freeSeats: number
@@ -58,6 +58,11 @@ export interface RouteStation {
 export type RailApiGetRoutesResult = {
   result: {
     travels: RailApiRouteItem[]
+    /**
+     * At night, trains between the open stations of the asked stations' cities (apps/api
+     * requests/alternative-stations.ts), filling the hours the asked stations have no trains.
+     */
+    alternative?: { fromStation: number; toStation: number; travels: RailApiRouteItem[] }
   }
 }
 
@@ -114,7 +119,11 @@ export type RouteItem = {
   trains: Train[]
   // Change station the rider picked
   viaStationId?: string
+  /** The open stations this route runs between, when the rider's stations have no trains at its hour */
+  alternativeStations?: AlternativeStations
 }
+
+export type AlternativeStations = { originId: string; destinationId: string }
 
 export interface Title {
   HE: string
