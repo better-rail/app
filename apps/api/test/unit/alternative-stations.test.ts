@@ -108,6 +108,12 @@ describe("gapFillingTravels", () => {
     expect(gapFillingTravels(DATE, asked, [nextDay])).toEqual([])
   })
 
+  test("adds nothing when the asked station has no train that day, and the answer lists the next one instead", () => {
+    // Hadera East on a Friday (rail API, 2026-12-11): the answer is Sunday's trains
+    const sunday = { ...travel(train(301, HADERA_EAST, SAVIDOR, "06:32", "07:20")), departureTime: "2026-12-13T06:32:00" }
+    expect(gapFillingTravels(DATE, [sunday], toSavidor)).toEqual([])
+  })
+
   test("adds nothing when the asked search found no trains", () => {
     expect(gapFillingTravels(DATE, [], toSavidor)).toEqual([])
   })

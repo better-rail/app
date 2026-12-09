@@ -59,18 +59,20 @@ const sameRun = (a: Train, b: Train) =>
 /**
  * The alternative travels of the asked `date` that leave inside a gap of at least `MIN_GAP_MS` between the asked
  * travels' departures, leaving out a train the asked travels already take. A gap before the asked day's first train
- * counts from midnight: the evening before is another day's list. None when the asked search found no travels: the
- * apps then look at the next day, and a station closed all day isn't what the alternative stations are for.
+ * counts from midnight: the evening before is another day's list. None when the asked stations have no train that
+ * day: the apps then look at the next day, and a station closed all day isn't what the alternative stations are for.
  */
 export const gapFillingTravels = (
   date: string,
   asked: RailApiRouteItem[],
   alternative: RailApiRouteItem[],
 ): RailApiRouteItem[] => {
-  if (asked.length === 0) return []
   const dayStart = epochMs(`${date}T00:00:00`)
   const dayEnd = epochMs(`${dayjs(date).add(1, "day").format("YYYY-MM-DD")}T00:00:00`)
   const departures = asked.map((travel) => epochMs(travel.departureTime)).sort((a, b) => a - b)
+  // With no train on the asked date (a station closed on Fridays, Saturdays or a holiday), the rail API lists the next
+  // service day instead, whose trains say nothing about the asked day's gaps
+  if (!departures.some((time) => time >= dayStart && time < dayEnd)) return []
   const askedTrains = asked.flatMap((travel) => travel.trains)
 
   return alternative.filter((travel) => {
