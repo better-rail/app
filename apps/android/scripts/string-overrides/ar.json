@@ -7,9 +7,6 @@
     "arrivingAt": "الوصول في %{time}",
     "trainArriving": "القطار يصل إلى الوجهة"
   },
-  "routeDetails": {
-    "minutes": "د"
-  },
   "routes": {
     "noTrainsFound": "لم يتم العثور على قطارات لهذا المسار في الأيام القادمة",
     "sameStationsMessage": "اختر محطتي انطلاق ووصول مختلفتين"

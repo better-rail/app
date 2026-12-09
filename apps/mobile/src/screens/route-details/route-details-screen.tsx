@@ -31,6 +31,7 @@ import { RouteApi } from "@/services/api/route-api"
 import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
 import { useStations } from "@/data/stations"
 import { calculateDelayedTime, formatClockTime, formatDateForAPI, formatTime } from "@/utils/helpers/date-helpers"
+import { displayedStationDelay } from "@/utils/helpers/station-delay"
 import { getSelectedRide, isSameRoute } from "@/utils/helpers/ride-helpers"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { publishFreshRoutes } from "@/screens/route-list/route-list-query"
@@ -207,7 +208,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx, opacity: 0.7 }}
                             topLineState={isFirstStation ? "hidden" : "idle"}
                             bottomLineState="idle"
@@ -227,7 +231,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                       trainNumber={train.trainNumber}
                       lastStop={train.lastStop}
                       lastStopChanged={train.isLastStopChanged}
-                      delay={train.delay}
+                      delayedTime={calculateDelayedTime(train.departureTime, displayedStationDelay(train, train.originStationId))}
                     />
 
                     {/* Stations between origin and destination */}
@@ -237,7 +241,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx }}
                             topLineState={isRideOnThisRoute ? stations[station.stationId]?.top || "idle" : "idle"}
                             bottomLineState={isRideOnThisRoute ? stations[station.stationId]?.bottom || "idle" : "idle"}
@@ -256,7 +263,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                     <RouteStationCard
                       stationName={train.destinationStationName}
                       stopTime={formatTime(train.arrivalTime)}
-                      delayedTime={calculateDelayedTime(train.arrivalTime, train.delay)}
+                      delayedTime={calculateDelayedTime(
+                        train.arrivalTime,
+                        displayedStationDelay(train, train.destinationStationId),
+                      )}
                       platform={train.destinationPlatform}
                       platformChanged={train.destinationPlatformChanged}
                     />
@@ -269,7 +279,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx, opacity: 0.7 }}
                             topLineState="idle"
                             bottomLineState={isLastStation ? "hidden" : "idle"}
@@ -307,7 +320,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                     trainNumber={train.trainNumber}
                     lastStop={train.lastStop}
                     lastStopChanged={train.isLastStopChanged}
-                    delay={train.delay}
+                    delayedTime={calculateDelayedTime(train.departureTime, displayedStationDelay(train, train.originStationId))}
                   />
 
                   {train.stopStations.length > 0
@@ -316,7 +329,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={stop.stationName}
                             stopTime={formatTime(stop.departureTime)}
-                            delayedTime={calculateDelayedTime(stop.departureTime, train.delay)}
+                            delayedTime={calculateDelayedTime(stop.departureTime, displayedStationDelay(train, stop.stationId))}
                             style={{ zIndex: 20 - idx }}
                             topLineState={isRideOnThisRoute ? stations[stop.stationId]?.top || "idle" : "idle"}
                             bottomLineState={isRideOnThisRoute ? stations[stop.stationId]?.bottom || "idle" : "idle"}
@@ -336,7 +349,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                   <RouteStationCard
                     stationName={train.destinationStationName}
                     stopTime={formatTime(train.arrivalTime)}
-                    delayedTime={calculateDelayedTime(train.arrivalTime, train.delay)}
+                    delayedTime={calculateDelayedTime(
+                      train.arrivalTime,
+                      displayedStationDelay(train, train.destinationStationId),
+                    )}
                     platform={train.destinationPlatform}
                     platformChanged={train.destinationPlatformChanged}
                   />

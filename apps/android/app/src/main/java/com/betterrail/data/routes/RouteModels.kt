@@ -50,6 +50,8 @@ data class Train(
     val destinationPlatformChanged: Boolean,
     val delay: Int,
     val position: TrainPosition?,
+    /** Live delay forecasts (minutes) by station id, for the stations the rail API lists (`etaDiffTimes`) */
+    val stationDelays: Map<Int, Int> = emptyMap(),
     /** The first wagon's type code (DD, EMU, SIM), when the API knows it */
     val carType: String?,
     val composition: TrainComposition? = null,

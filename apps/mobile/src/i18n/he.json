@@ -113,7 +113,6 @@
     "platformStay": "יש להשאר ברציף",
     "platformChange": "יש לעבור לרציף",
     "waitingTime": "זמן המתנה כ%{duration}",
-    "minutes": "דק'",
     "unsafeChange": "החלפה זו אינה בטוחה",
     "missedChange": "בעקבות העיכוב, ייתכן שלא תספיקו את רכבת ההמשך. לעיתים היא ממתינה לרכבת המאחרת",
     "connectionStillAtStation": "רכבת ההמשך עדיין בתחנה",

@@ -93,6 +93,7 @@
     <string name="routeDetails_trainNo" formatted="false">רכבת מס\'</string>
     <string name="routeDetails_changeAt" formatted="false">החלפה ב</string>
     <string name="routeDetails_noRouteViaStation" formatted="false">לא נמצא מסלול עם החלפה בתחנה זו</string>
+    <string name="routeDetails_changeStationSearchFailed" formatted="false">לא הצלחנו לטעון את המסלול דרך התחנה הזו. כדאי לנסות שוב.</string>
     <string name="routeDetails_changeStation" formatted="false">החלפה בתחנה אחרת</string>
     <string name="routeDetails_changeStationHint" formatted="false">בחירת תחנה אחרת להחלפת רכבת</string>
     <string name="routeDetails_trainStartsHere" formatted="false">הרכבת יוצאת מכאן</string>
@@ -103,7 +104,6 @@
     <string name="routeDetails_platformStay" formatted="false">יש להשאר ברציף</string>
     <string name="routeDetails_platformChange" formatted="false">יש לעבור לרציף</string>
     <string name="routeDetails_waitingTime">זמן המתנה כ%1$s</string>
-    <string name="routeDetails_minutes" formatted="false">דק\'</string>
     <string name="routeDetails_unsafeChange" formatted="false">החלפה זו אינה בטוחה</string>
     <string name="routeDetails_missedChange" formatted="false">בעקבות העיכוב, ייתכן שלא תספיקו את רכבת ההמשך. לעיתים היא ממתינה לרכבת המאחרת</string>
     <string name="routeDetails_connectionStillAtStation" formatted="false">רכבת ההמשך עדיין בתחנה</string>

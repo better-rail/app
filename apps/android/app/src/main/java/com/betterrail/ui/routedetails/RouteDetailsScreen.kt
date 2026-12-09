@@ -47,6 +47,8 @@ import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.acrossTheIsland
 import com.betterrail.data.routes.alternativeChangeStations
 import com.betterrail.data.routes.connectionStatus
+import com.betterrail.data.routes.displayedStationDelay
+import com.betterrail.data.routes.stationDelay
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
@@ -452,7 +454,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             routeStations.take(originIndex).forEachIndexed { i, station ->
                 RouteStopRow(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
-                    DateFormatting.delayedClockTime(station.arrivalTime, train.delay, twelveHour),
+                    DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour),
                     top = if (i == 0) LineState.Hidden else LineState.Idle, outsideJourney = true, cancelled = station.cancelled,
                 )
             }
@@ -462,7 +464,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             time = DateFormatting.time(train.departureTime, twelveHour),
             platform = train.originPlatform,
             platformChanged = train.originPlatformChanged,
-            delay = train.delay,
+            delayedTime = DateFormatting.delayedTime(train.departureTime, displayedStationDelay(train, train.originStationId), twelveHour),
             trainNumber = train.trainNumber,
             lastStop = train.lastStopStationId?.let(name),
             lastStopChanged = train.isLastStopChanged,
@@ -473,7 +475,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             between.forEach { station ->
                 RouteStopRow(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
-                    DateFormatting.delayedClockTime(station.arrivalTime, train.delay, twelveHour), cancelled = station.cancelled,
+                    DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour), cancelled = station.cancelled,
                     top = top(station.stationId), bottom = bottom(station.stationId),
                 )
             }
@@ -483,7 +485,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             train.stopStations.forEach { stop ->
                 RouteStopRow(
                     name(stop.stationId), DateFormatting.time(stop.departureTime, twelveHour),
-                    DateFormatting.delayedTime(stop.departureTime, train.delay, twelveHour), cancelled = stop.cancelled,
+                    DateFormatting.delayedTime(stop.departureTime, displayedStationDelay(train, stop.stationId), twelveHour), cancelled = stop.cancelled,
                     top = top(stop.stationId), bottom = bottom(stop.stationId),
                 )
             }
@@ -491,7 +493,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
         RouteStationRow(
             stationName = name(train.destinationStationId),
             time = DateFormatting.time(train.arrivalTime, twelveHour),
-            delayedTime = DateFormatting.delayedTime(train.arrivalTime, train.delay, twelveHour),
+            delayedTime = DateFormatting.delayedTime(train.arrivalTime, displayedStationDelay(train, train.destinationStationId), twelveHour),
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
         )
@@ -500,7 +502,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             after.forEachIndexed { i, station ->
                 RouteStopRow(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
-                    DateFormatting.delayedClockTime(station.arrivalTime, train.delay, twelveHour),
+                    DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour),
                     bottom = if (i == after.lastIndex) LineState.Hidden else LineState.Idle, outsideJourney = true, cancelled = station.cancelled,
                 )
             }
@@ -538,8 +540,8 @@ private fun ExchangeDetails(
     val skin = BetterRailTheme.skin
     val haptics = rememberHaptics()
     val alternatives = remember(first, second) { alternativeChangeStations(first, second) }
-    val arrival = first.arrivalTime.plusMinutes(first.delay.toLong())
-    val departure = second.departureTime.plusMinutes(second.delay.toLong())
+    val arrival = first.arrivalTime.plusMinutes(stationDelay(first, first.destinationStationId).toLong())
+    val departure = second.departureTime.plusMinutes(stationDelay(second, second.originStationId).toLong())
     // The delays put the connecting train's departure at or before our arrival
     val missed = !arrival.isBefore(departure)
     val waitMinutes = if (missed) 0L else IsraelTime.between(arrival, departure).toMinutes()
