@@ -49,7 +49,13 @@ type Props = {
   children: React.ReactNode
 }
 
-/** One row of the card wrapping a run of the open stations' trains; the first row carries the card's title */
+const BORDER_WIDTH = 2
+const RADIUS = 16
+
+/**
+ * One row of the card wrapping a run of the open stations' trains. The first row carries the banner naming the
+ * station, which a tester missed when it was small text, so it's the card's boldest part.
+ */
 export function AlternativeRoutesRow({ position, originId, destinationId, alternativeStations, children }: Props) {
   const isFirst = position === "first" || position === "only"
   const isLast = position === "last" || position === "only"
@@ -62,7 +68,7 @@ export function AlternativeRoutesRow({ position, originId, destinationId, altern
     >
       {titles && (
         <View
-          style={styles.header}
+          style={styles.banner}
           accessible
           accessibilityRole="header"
           accessibilityLabel={`${titles.title}. ${titles.subtitle}`}
@@ -71,39 +77,56 @@ export function AlternativeRoutesRow({ position, originId, destinationId, altern
           <Text text={titles.subtitle ?? ""} style={styles.subtitle} />
         </View>
       )}
-      {children}
+      <View style={[styles.cards, isFirst && styles.firstCards]}>{children}</View>
     </View>
   )
 }
 
-/** The height a row adds around its route card, except the first row's title, whose height depends on its text */
+/** The height a row adds around its route card, except the first row's banner, whose height depends on its text */
 export const alternativeRowPadding = (position: AlternativeGroupPosition, spacing: number[]) =>
-  spacing[2] + (position === "last" || position === "only" ? spacing[3] : 0)
+  spacing[2] + (position === "last" || position === "only" ? BORDER_WIDTH + spacing[3] : 0)
 
 const styles = StyleSheet.create((theme) => ({
   row: {
-    backgroundColor: theme.colors.secondaryLighter,
-    paddingHorizontal: theme.spacing[2],
+    backgroundColor: theme.colors.alternativeBackground,
+    borderColor: theme.colors.primary,
+    borderLeftWidth: BORDER_WIDTH,
+    borderRightWidth: BORDER_WIDTH,
   },
   firstRow: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingTop: theme.spacing[3],
+    borderTopWidth: BORDER_WIDTH,
+    borderTopLeftRadius: RADIUS,
+    borderTopRightRadius: RADIUS,
+    overflow: "hidden",
   },
   lastRow: {
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    borderBottomWidth: BORDER_WIDTH,
+    borderBottomLeftRadius: RADIUS,
+    borderBottomRightRadius: RADIUS,
     marginBottom: theme.spacing[3],
   },
-  header: {
-    paddingHorizontal: theme.spacing[2],
-    paddingBottom: theme.spacing[3],
+  banner: {
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[3],
   },
   title: {
-    fontSize: 16,
+    color: theme.colors.whiteText,
+    fontSize: 18,
+    lineHeight: 24,
   },
   subtitle: {
-    color: theme.colors.label,
+    color: theme.colors.whiteText,
+    opacity: 0.9,
     fontSize: 14,
+    lineHeight: 19,
+    marginTop: 2,
+  },
+  // Inset only by the border and a hair more, so the times stay close to the other cards' columns
+  cards: {
+    paddingHorizontal: theme.spacing[1],
+  },
+  firstCards: {
+    paddingTop: theme.spacing[2],
   },
 }))
