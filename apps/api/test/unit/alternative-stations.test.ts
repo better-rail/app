@@ -102,6 +102,16 @@ describe("gapFillingTravels", () => {
     expect(departures(gapFillingTravels(DATE, asked, alternative))).toEqual(["01:21", "02:21"])
   })
 
+  test("leaves out a train just before the asked station's own, but not one just after its last", () => {
+    // Saturday night (2026-12-12): Savidor's first train to Hadera leaves 25 minutes before HaShalom's
+    const saturday = [travel(train(501, HASHALOM, HADERA_WEST, "20:13", "20:50"))]
+    expect(gapFillingTravels(DATE, saturday, [travel(train(601, SAVIDOR, HADERA_WEST, "19:48", "20:20"))])).toEqual([])
+    // Friday (2026-12-11): the last train to Savidor leaves 23 minutes after the last one to HaShalom
+    const friday = [travel(train(701, HADERA_WEST, HASHALOM, "14:01", "14:40"))]
+    const later = travel(train(703, HADERA_WEST, SAVIDOR, "14:24", "14:56"))
+    expect(gapFillingTravels(DATE, friday, [later])).toEqual([later])
+  })
+
   test("leaves out the trains of other days", () => {
     const asked = [travel(train(201, HASHALOM, HADERA_WEST, "05:30", "06:08"))]
     const nextDay = { ...travel(train(2, SAVIDOR, HADERA_WEST, "01:21", "01:53")), departureTime: "2026-12-10T01:21:00" }

@@ -24,6 +24,13 @@ export const ALTERNATIVE_STATIONS: Readonly<Record<number, number>> = {
 /** Only a gap in the asked station's trains at least this long is filled. Daytime headways are well under it. */
 export const MIN_GAP_MS = 90 * 60_000
 
+/**
+ * An alternative train is left out when the asked station has a train this soon after it: the rider is better off
+ * waiting at their own station (Savidor's first train on a Saturday night, 25 minutes before HaShalom's). One soon
+ * before it stays: after the asked station's last train, the open station's later one is still a way to go.
+ */
+export const OWN_TRAIN_SOON_MS = 30 * 60_000
+
 /** Waits this much longer for the alternative search once the asked one is in: it's never worth slowing a search for. */
 export const ALTERNATIVE_GRACE_MS = 3_000
 
@@ -58,7 +65,8 @@ const sameRun = (a: Train, b: Train) =>
 
 /**
  * The alternative travels of the asked `date` that leave inside a gap of at least `MIN_GAP_MS` between the asked
- * travels' departures, leaving out a train the asked travels already take. A gap before the asked day's first train
+ * travels' departures and not just before an asked one (`OWN_TRAIN_SOON_MS`), leaving out a train the asked travels
+ * already take. A gap before the asked day's first train
  * counts from midnight: the evening before is another day's list. None when the asked stations have no train that
  * day: the apps then look at the next day, and a station closed all day isn't what the alternative stations are for.
  */
@@ -81,7 +89,7 @@ export const gapFillingTravels = (
     if (travel.trains.some((train) => askedTrains.some((askedTrain) => sameRun(train, askedTrain)))) return false
     const previous = Math.max(dayStart, ...departures.filter((time) => time < departure))
     const next = departures.find((time) => time > departure) ?? Infinity
-    return next - previous >= MIN_GAP_MS
+    return next - previous >= MIN_GAP_MS && next - departure > OWN_TRAIN_SOON_MS
   })
 }
 
