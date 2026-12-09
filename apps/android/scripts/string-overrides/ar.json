@@ -11,6 +11,12 @@
     "minutes": "د"
   },
   "routes": {
+    "alternativeNoTrainsBetween": "لا توجد قطارات بين المحطتين اللتين اخترتهما في هذه الساعات",
+    "alternativeNoTrainsFrom": "لا توجد قطارات من %{station} في هذه الساعات",
+    "alternativeNoTrainsTo": "لا توجد قطارات إلى %{station} في هذه الساعات",
+    "alternativeTrainsFrom": "قطارات من %{station}",
+    "alternativeTrainsFromTo": "قطارات من %{origin} إلى %{destination}",
+    "alternativeTrainsTo": "قطارات إلى %{station}",
     "noTrainsFound": "لم يتم العثور على قطارات لهذا المسار في الأيام القادمة",
     "sameStationsMessage": "اختر محطتي انطلاق ووصول مختلفتين"
   },
