@@ -24,7 +24,21 @@ data class SearchTrainsRequest(
 data class SearchTrainsResponse(val result: SearchTrainsResult? = null)
 
 @Serializable
-data class SearchTrainsResult(val travels: List<ApiTravel> = emptyList())
+data class SearchTrainsResult(
+    val travels: List<ApiTravel> = emptyList(),
+    /** An open station's trains for hours the asked stations have none (the night line); absent when there are none */
+    val alternative: ApiAlternativeTravels? = null,
+)
+
+/** The server already kept only the travels that fill a gap in `travels`: the app shows them as they come. */
+@Serializable
+data class ApiAlternativeTravels(
+    /** The asked origin, or the open station that replaces it */
+    val fromStation: Int,
+    /** The asked destination, or the open station that replaces it */
+    val toStation: Int,
+    val travels: List<ApiTravel> = emptyList(),
+)
 
 @Serializable
 data class ApiTravel(

@@ -122,12 +122,16 @@ suspend fun searchRoutes(
     for (dayOffset in 0 until 4) {
         val resolvedTime = requestedTime.plusDays(dayOffset.toLong())
         val routes = getRoutes(resolvedTime)
-        if (routes.isEmpty()) continue
+        // The open station's trains only fill gaps between the asked ones; alone, they aren't this day's answer
+        if (routes.none { it.alternative == null }) continue
         val resultType = when {
             dayOffset > 0 -> ResultType.DifferentDate
             else -> {
                 val closest = routes.minByOrNull { abs(IsraelTime.between(requestedTime, it.departureTime).toMillis()) }
-                if (closest != null && abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90) {
+                // When the closest train is another station's, there are trains around the asked time: its card says where they leave from
+                if (closest != null && closest.alternative == null &&
+                    abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90
+                ) {
                     ResultType.DifferentHour
                 } else {
                     ResultType.Normal
@@ -148,6 +152,10 @@ sealed interface RouteListItem {
     data class Route(val route: RouteItem) : RouteListItem
 }
 
+/** The open station's trains go in among the asked ones by departure (asked first on a tie). */
+fun mergeAlternativeRoutes(routes: List<RouteItem>, alternative: List<RouteItem>): List<RouteItem> =
+    if (alternative.isEmpty()) routes else (routes + alternative).sortedBy { it.departureTime }
+
 fun upsertRouteResult(results: List<RouteSearchResult>, result: RouteSearchResult): List<RouteSearchResult> =
     (results.filter { it.requestedTime != result.requestedTime } + result).sortedBy { it.requestedTime }
 
@@ -155,8 +163,10 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
     // Adjacent service days can both include the same after-midnight departure
     val byId = LinkedHashMap<String, RouteItem>()
     results.flatMap { it.routes }.forEach { byId[it.id] = it }
-    // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-    val routes = withDurationFlags(byId.values.toList()).sortedBy { it.departureTime }
+    // Each day's flags only saw that day's routes; after-midnight trains need the evening before too. Another
+    // station's trains are neither flagged nor compared with the asked ones.
+    val (alternative, asked) = byId.values.partition { it.alternative != null }
+    val routes = (withDurationFlags(asked) + alternative).sortedBy { it.departureTime }
     val data = ArrayList<RouteListItem>()
     var previous: LocalDate? = null
     for (route in routes) {

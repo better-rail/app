@@ -72,15 +72,18 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
         time: LocalDateTime,
         viaStationId: String?,
         started: Int = generation,
+        withAlternative: Boolean = false,
     ): List<RouteItem> {
-        return api.getRoutes(originId, destinationId, time, viaStationId).map { it.copy(viaStationId = viaStationId) }
+        return api.getRoutes(originId, destinationId, time, viaStationId, withAlternative).map { it.copy(viaStationId = viaStationId) }
             .also { synchronized(this) { if (generation == started) remember(it) } }
     }
 
     private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult = {
         // Taken before any request: a reset while this search runs leaves its answer out of every cache here
         val started = generation
-        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null, started) }, key.time).also { prepareList(listOf(it), started) }
+        // Only the list shows the open stations' trains for the picked stations' empty hours
+        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null, started, withAlternative = true) }, key.time)
+            .also { prepareList(listOf(it), started) }
     }
 
     private val organizedLists = OrganizedLists(MAX_ORGANIZED) { PerfTrace.section("BR:organize") { organizeRouteResults(it) } }
