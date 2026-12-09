@@ -1,6 +1,7 @@
 import { Platform, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Text } from "@/components/text/text"
+import { labelFontStyle } from "@/theme/theme-fonts"
 import { CancelledBadge, DelayBadge } from "./delay-badge"
 import { userLocale } from "@/i18n"
 

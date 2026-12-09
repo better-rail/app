@@ -56,7 +56,8 @@ export function LiveRideSheet(props: { progress; screenName: "routeDetails" | "a
       </View>
 
       <View style={styles.buttons}>
-        {id && isArrivalAlarmSupported() && (isLiquidGlassSupported || Platform.OS === "android") && (
+        {/* Hidden until v3; shown only so an alarm set before updating can be turned off */}
+        {id && arrivalAlarm && isArrivalAlarmSupported() && (isLiquidGlassSupported || Platform.OS === "android") && (
           <ArrivalAlarmButton now={now} />
         )}
         <StopButton
