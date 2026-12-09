@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useMemo, ViewTransition } from "react"
+import { Fragment, useCallback, useId, useMemo, ViewTransition, type ReactNode } from "react"
 import { useNavigate, useRouter } from "@tanstack/react-router"
-import { Flag } from "lucide-react"
-import { useT } from "@/i18n"
-import type { RouteItem } from "@/lib/api/types"
+import { Flag, MoonStar } from "lucide-react"
+import { useLocale, useT } from "@/i18n"
+import type { AlternativeStations, RouteItem } from "@/lib/api/types"
 import { isRouteInThePast } from "@/lib/api/route-format"
+import { alternativeHeader, groupRouteList } from "@/lib/api/alternative-routes"
 import type { NaiveTime } from "@/lib/time"
 import { useLocaleParam } from "../locale-link"
 import { RouteCard } from "./route-card"
@@ -47,7 +48,8 @@ export function RouteList({
 
   // Each card links to this page with itself as the trip. Built here, once per list rather than per card per
   // render: the links depend on the day and the requested time, not on which trip is selected, so picking one
-  // leaves them as they are.
+  // leaves them as they are. The open station's trips at night are picked on this page too, beside the asked ones;
+  // their details then run between their own stations.
   const hrefs = useMemo(() => {
     const params = { locale, from, to }
     return new Map(
@@ -68,27 +70,83 @@ export function RouteList({
     [navigate, day],
   )
 
+  const entries = useMemo(() => groupRouteList(routes), [routes])
+
+  const renderRoute = (route: RouteItem, describedBy?: string) => (
+    <Fragment key={route.id}>
+      <ViewTransition default="route-card">
+        <li>
+          <RouteCard
+            route={route}
+            href={hrefs.get(route.id) ?? ""}
+            selected={route.id === selectedId}
+            isPast={isRouteInThePast(route, now)}
+            onSelect={onSelect}
+            describedBy={describedBy}
+          />
+        </li>
+      </ViewTransition>
+      {arriveBy?.afterId === route.id && <ArriveByMarker time={arriveBy.time} />}
+    </Fragment>
+  )
+
   return (
     <ol data-day={day} className="flex flex-col gap-3">
       {arriveBy?.afterId === null && <ArriveByMarker time={arriveBy.time} />}
       {/* Animates only in a React transition — the page's deferred slow-trains filter; see `routes.$from.$to.tsx`. */}
-      {routes.map((route) => (
-        <Fragment key={route.id}>
-          <ViewTransition default="route-card">
+      {entries.map((entry) =>
+        entry.kind === "route" ? (
+          renderRoute(entry.route)
+        ) : (
+          <ViewTransition key={`alternative-${entry.routes[0].id}`} default="route-card">
             <li>
-              <RouteCard
-                route={route}
-                href={hrefs.get(route.id) ?? ""}
-                selected={route.id === selectedId}
-                isPast={isRouteInThePast(route, now)}
-                onSelect={onSelect}
-              />
+              <AlternativeGroup stations={entry.stations} asked={{ originId: from, destinationId: to }}>
+                {(headerId) => entry.routes.map((route) => renderRoute(route, headerId))}
+              </AlternativeGroup>
             </li>
           </ViewTransition>
-          {arriveBy?.afterId === route.id && <ArriveByMarker time={arriveBy.time} />}
-        </Fragment>
-      ))}
+        ),
+      )}
     </ol>
+  )
+}
+
+/**
+ * A run of the open station's trips at night, in one box headed with the station they leave from or get to, so they
+ * are never taken for trains at the station the rider picked. Each card inside points its description at the header.
+ */
+function AlternativeGroup({
+  stations,
+  asked,
+  children,
+}: {
+  stations: AlternativeStations
+  asked: { originId: string; destinationId: string }
+  children: (headerId: string) => ReactNode
+}) {
+  const locale = useLocale()
+  const id = useId()
+  const titleId = `${id}-title`
+  const headerId = `${id}-header`
+  const { title, subtitle } = alternativeHeader(locale, asked, stations)
+
+  return (
+    <section
+      data-alternative-group
+      aria-labelledby={titleId}
+      className="flex flex-col gap-2 rounded-card border border-brand/20 bg-brand-soft p-2"
+    >
+      <div id={headerId} className="flex items-start gap-2.5 px-2 pb-0.5 pt-1.5">
+        <MoonStar className="mt-0.5 size-4 shrink-0 text-brand-text" aria-hidden="true" />
+        <div className="min-w-0 leading-snug">
+          <h3 id={titleId} className="text-[15px] font-bold text-text">
+            {title}
+          </h3>
+          <p className="text-[13.5px] text-text-2">{subtitle}</p>
+        </div>
+      </div>
+      <ul className="flex flex-col gap-2">{children(headerId)}</ul>
+    </section>
   )
 }
 

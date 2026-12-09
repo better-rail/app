@@ -551,7 +551,11 @@ function RoutesPage() {
         }
       }
       if (!card) return
-      const { top, bottom } = card.getBoundingClientRect()
+      // The first of the open station's trips at night comes up with the header of its box, which says the station.
+      const group = card.closest<HTMLElement>("[data-alternative-group]")
+      const target = group?.querySelector("[data-route-id]") === card ? group : card
+      const { top } = target.getBoundingClientRect()
+      const { bottom } = card.getBoundingClientRect()
       if (top >= resultsTop() && bottom <= window.innerHeight) return
       const offset = barsBottom() + CARD_GAP
       // A search late in the evening lands on the last trains: bringing one of those up to the top would
@@ -767,8 +771,9 @@ function RoutesPage() {
                   <RouteDetails
                     key={selected.id}
                     route={selected}
-                    originId={origin.id}
-                    destinationId={destination.id}
+                    // The open station's trip at night runs between its own stations, not the page's
+                    originId={selected.alternative?.originId ?? origin.id}
+                    destinationId={selected.alternative?.destinationId ?? destination.id}
                     shareUrl={shareUrl}
                   />
                 </>
