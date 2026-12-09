@@ -17,12 +17,15 @@ export const RouteCard = memo(function RouteCard({
   selected,
   isPast,
   onSelect,
+  describedBy,
 }: {
   route: RouteItem
   href: string
   selected: boolean
   isPast: boolean
   onSelect: (route: RouteItem, selected: boolean) => void
+  /** The header of the box an alternative trip sits in, which says the station it runs from or to */
+  describedBy?: string
 }) {
   const t = useT()
   const locale = useLocale()
@@ -42,6 +45,7 @@ export const RouteCard = memo(function RouteCard({
       href={href}
       onClick={handleClick}
       aria-current={selected ? "true" : undefined}
+      aria-describedby={describedBy}
       data-past={(isPast && !selected) || undefined}
       data-route-id={route.id}
       data-departure={route.departureTime}
