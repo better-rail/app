@@ -42,10 +42,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.ride.isOnRideTrains
@@ -105,6 +111,7 @@ import com.betterrail.ui.voucher.voucherTitle
 
 private val DATE_HEADER_HEIGHT = 40.dp
 private val ALTERNATIVE_CORNER = 16.dp
+private val ALTERNATIVE_BORDER = 2.dp
 
 @Composable
 fun RouteListScreen(
@@ -271,7 +278,7 @@ private fun RouteList(
     val twelveHour = use12HourClock()
     val stickyOffset = with(density) { DATE_HEADER_HEIGHT.roundToPx() }
     val topPadding = with(density) { 16.dp.roundToPx() }
-    // Another station's trains share a tinted container per run; opaque, so the theme's art doesn't show through
+    // Another station's trains share a tinted, accent-framed container per run; opaque, so the theme's art doesn't show through
     val alternativeTint = colors.primary.copy(alpha = if (colors.isDark) 0.22f else 0.12f).compositeOver(colors.background)
     // The target row sits at the very top of the list, below a later day's pinned date header
     fun scrollOffsetFor(index: Int): Int {
@@ -317,7 +324,7 @@ private fun RouteList(
                         // A run always starts with its first train, which keys the header
                         val first = (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.id ?: index.toString()
                         item(key = "alternative-$first", contentType = "alternative") {
-                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, alternativeTint, Modifier.animateItem())
+                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, alternativeTint, colors.primary, Modifier.animateItem())
                         }
                     }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
@@ -325,7 +332,7 @@ private fun RouteList(
                         val alternative = route.alternative
                         var menu by remember { mutableStateOf(false) }
                         val press = remember { PressPosition() }
-                        val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, last = endsAlternativeGroup(data, index))
+                        val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, colors.primary, last = endsAlternativeGroup(data, index))
                         Box(Modifier.animateItem().then(placement).trackPress(press)) {
                             RouteCard(
                                 route = route,
@@ -420,11 +427,39 @@ private fun DateHeader(text: String) {
     }
 }
 
-/** A train's slice of its run's container: the header draws the top, and the run's last train the rounded bottom. */
-private fun Modifier.alternativeSegment(tint: Color, last: Boolean): Modifier = this
+/** Which slice of a run's frame a row draws: the header and each train are separate list items. */
+private enum class FrameSlice { Top, Middle, Bottom }
+
+/**
+ * Draws one row's slice of a run's tinted, bordered container. Each slice draws the whole rounded frame stretched past
+ * the edges other rows own and clips it to itself, so the rows join seamlessly into one framed card.
+ */
+private fun Modifier.alternativeFrame(slice: FrameSlice, tint: Color, border: Color): Modifier = drawBehind {
+    val stroke = ALTERNATIVE_BORDER.toPx()
+    val radius = ALTERNATIVE_CORNER.toPx()
+    val overflow = radius + stroke
+    val frameTop = if (slice == FrameSlice.Top) 0f else -overflow
+    val frameBottom = if (slice == FrameSlice.Bottom) size.height else size.height + overflow
+    clipRect {
+        drawRoundRect(tint, Offset(0f, frameTop), Size(size.width, frameBottom - frameTop), CornerRadius(radius))
+        drawRoundRect(
+            color = border,
+            topLeft = Offset(stroke / 2, frameTop + stroke / 2),
+            size = Size(size.width - stroke, frameBottom - frameTop - stroke),
+            cornerRadius = CornerRadius(radius - stroke / 2),
+            style = Stroke(stroke),
+        )
+    }
+}
+
+/**
+ * A train's slice of its run's container: the header draws the top, and the run's last train the rounded bottom.
+ * The side inset stays small (border included) so the times line up with the regular cards'.
+ */
+private fun Modifier.alternativeSegment(tint: Color, border: Color, last: Boolean): Modifier = this
     .padding(bottom = if (last) 12.dp else 0.dp)
-    .background(tint, if (last) RoundedCornerShape(bottomStart = ALTERNATIVE_CORNER, bottomEnd = ALTERNATIVE_CORNER) else RectangleShape)
-    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+    .alternativeFrame(if (last) FrameSlice.Bottom else FrameSlice.Middle, tint, border)
+    .padding(start = 6.dp, end = 6.dp, bottom = 8.dp)
 
 /**
  * Tops the container of a run of another station's trains: which station they leave from or go to, and that the
@@ -438,6 +473,7 @@ private fun AlternativeRunHeader(
     stations: StationsRepository,
     language: AppLanguage,
     tint: Color,
+    accent: Color,
     modifier: Modifier = Modifier,
 ) {
     val colors = BetterRailTheme.colors
@@ -454,15 +490,23 @@ private fun AlternativeRunHeader(
             stringResource(R.string.routes_alternativeTrainsFromTo, name(alternative.originId), name(alternative.destinationId)) to
                 stringResource(R.string.routes_alternativeNoTrainsBetween)
     }
+    // A solid accent banner, white text as on primary buttons: the card's most prominent part, so riders notice it
     Column(
         modifier
             .fillMaxWidth()
-            .background(tint, RoundedCornerShape(topStart = ALTERNATIVE_CORNER, topEnd = ALTERNATIVE_CORNER))
+            .alternativeFrame(FrameSlice.Top, tint, accent)
             .semantics(mergeDescendants = true) { heading() }
-            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+            .padding(bottom = 8.dp),
     ) {
-        Text(title, color = colors.accentText, style = BetterRailTheme.skin.label(15f, FontWeight.Bold))
-        Text(subtitle, color = colors.label, style = BetterRailTheme.skin.label(13f))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(accent, RoundedCornerShape(topStart = ALTERNATIVE_CORNER, topEnd = ALTERNATIVE_CORNER))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(title, color = colors.whiteText, style = BetterRailTheme.skin.label(18f, FontWeight.Bold).copy(lineHeight = 24.sp))
+            Text(subtitle, color = colors.whiteText.copy(alpha = 0.88f), style = BetterRailTheme.skin.label(14f).copy(lineHeight = 19.sp))
+        }
     }
 }
 
