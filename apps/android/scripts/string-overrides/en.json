@@ -1,4 +1,12 @@
 {
+  "routes": {
+    "alternativeNoTrainsBetween": "No trains between your stations at these hours",
+    "alternativeNoTrainsFrom": "No trains from %{station} at these hours",
+    "alternativeNoTrainsTo": "No trains to %{station} at these hours",
+    "alternativeTrainsFrom": "Trains from %{station}",
+    "alternativeTrainsFromTo": "Trains from %{origin} to %{destination}",
+    "alternativeTrainsTo": "Trains to %{station}"
+  },
   "voucher": {
     "orderMayHaveGoneThrough": "The order may have gone through. Check for an SMS from Israel Railways before ordering again."
   }

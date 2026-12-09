@@ -1,4 +1,12 @@
 {
+  "routes": {
+    "alternativeNoTrainsBetween": "אין רכבות בין התחנות שבחרת בשעות אלה",
+    "alternativeNoTrainsFrom": "אין רכבות מ%{station} בשעות אלה",
+    "alternativeNoTrainsTo": "אין רכבות ל%{station} בשעות אלה",
+    "alternativeTrainsFrom": "רכבות מ%{station}",
+    "alternativeTrainsFromTo": "רכבות מ%{origin} ל%{destination}",
+    "alternativeTrainsTo": "רכבות ל%{station}"
+  },
   "voucher": {
     "orderMayHaveGoneThrough": "ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת."
   }
