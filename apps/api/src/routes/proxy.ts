@@ -6,6 +6,7 @@ import {
   asksAfterTheLastTrain,
   cacheFriendlyHour,
   railApiFetch,
+  searchTimetableOnRailApi,
   timingLeft,
   withStartFromIndex,
 } from "../requests/rail-api"
@@ -13,6 +14,7 @@ import { cachedTimetable } from "../requests/rail-cache"
 import { reportLiveDelayShare, withTrainDelays } from "../requests/rail-delays"
 import { shortcutChanges } from "../requests/rail-shortcuts"
 import { searchViaOnRailApi } from "../requests/rail-via"
+import { withAlternativeTravels } from "../requests/alternative-stations"
 import { RailApiGetRoutesResult } from "../types/rail-response"
 
 /**
@@ -206,13 +208,18 @@ export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> =>
       () => railProxy(hour === search.hour ? req : { ...req, body: { ...(req.body as object), hour } }, { retries: 1, timing }),
       { systemType: systemType === undefined ? undefined : String(systemType) },
     )
-  // railProxy answers failures itself, so this never throws.
-  const reply = await atCacheFriendlyHour(search, ask)
-  if (reply.status !== 200) {
-    shortcuts.cancel()
-    return reply
+  const asked = async (): Promise<Reply> => {
+    // railProxy answers failures itself, so this never throws.
+    const reply = await atCacheFriendlyHour(search, ask)
+    if (reply.status !== 200) {
+      shortcuts.cancel()
+      return reply
+    }
+    return { status: 200, body: await shortcuts.addTo(reply.body as RailApiGetRoutesResult) }
   }
-  return { status: 200, body: await shortcuts.addTo(reply.body as RailApiGetRoutesResult) }
+  return withAlternativeTravels(search, asked, (fromStation, toStation, signal) =>
+    searchTimetableOnRailApi({ ...search, fromStation, toStation }, { timing: INTERACTIVE_SEARCH_TIMING, signal, cached: true }),
+  )
 }
 
 type ViaSearch = { search: RailTimetableSearch; viaStation: number }

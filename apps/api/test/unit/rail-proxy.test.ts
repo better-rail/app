@@ -36,7 +36,7 @@ const request = (hour: string) => ({
   contentType: "application/json",
   body: {
     methodName: "searchTrainLuzForDateTime",
-    fromStation: 4900,
+    fromStation: 3700,
     toStation: 2800,
     date: "2026-12-23",
     hour,
