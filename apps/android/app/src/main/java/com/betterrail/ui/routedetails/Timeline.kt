@@ -164,7 +164,7 @@ fun RouteStopRow(
         TextStyle(fontFamily = Heebo, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = colors.text)
     }
     val dimmed = if (outsideJourney) baseTime.copy(color = colors.dim) else baseTime
-    Row(Modifier.fillMaxWidth().background(colors.background).alpha(if (outsideJourney) 0.7f else 1f), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().alpha(if (outsideJourney) 0.7f else 1f), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(0.265f), horizontalAlignment = Alignment.End) {
             Text(
                 time,
@@ -216,7 +216,7 @@ private fun StopMarker(top: LineState, bottom: LineState, modifier: Modifier) {
 @Composable
 fun RouteLine(state: LineState = LineState.Idle) {
     val color = lineColor(state)
-    Layout(content = { Box(Modifier.size(4.dp, 30.dp).drawBehind { drawRect(color.value) }) }, modifier = Modifier.fillMaxWidth().background(BetterRailTheme.colors.background)) { measurables, constraints ->
+    Layout(content = { Box(Modifier.size(4.dp, 30.dp).drawBehind { drawRect(color.value) }) }, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val p = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
         layout(constraints.maxWidth, p.height) {
             // RN: `start: "35.44%"`
