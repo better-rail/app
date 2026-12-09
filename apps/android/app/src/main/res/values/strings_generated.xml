@@ -93,6 +93,7 @@
     <string name="routeDetails_trainNo" formatted="false">Train No.</string>
     <string name="routeDetails_changeAt" formatted="false">"Change at "</string>
     <string name="routeDetails_noRouteViaStation" formatted="false">No route changes at this station</string>
+    <string name="routeDetails_changeStationSearchFailed" formatted="false">Couldn\'t load the route through this station. Try again.</string>
     <string name="routeDetails_changeStation" formatted="false">Change at a different station</string>
     <string name="routeDetails_changeStationHint" formatted="false">Pick another station to change trains at</string>
     <string name="routeDetails_trainStartsHere" formatted="false">Train starts here</string>
@@ -103,7 +104,6 @@
     <string name="routeDetails_platformStay" formatted="false">Stay at Platform</string>
     <string name="routeDetails_platformChange" formatted="false">Switch to Platform</string>
     <string name="routeDetails_waitingTime">Wait around %1$s</string>
-    <string name="routeDetails_minutes" formatted="false">min</string>
     <string name="routeDetails_unsafeChange" formatted="false">This change isn\'t guaranteed</string>
     <string name="routeDetails_missedChange" formatted="false">With current delays, you may miss the next train. It sometimes waits for a late train</string>
     <string name="routeDetails_connectionStillAtStation" formatted="false">The next train is still at the station</string>

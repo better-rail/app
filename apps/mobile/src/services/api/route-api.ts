@@ -63,6 +63,7 @@ export class RouteApi {
             trainNumber,
             routeStations,
             trainPosition,
+            etaDiffTimes,
             visaWagonData,
             isCancelled,
             actualLastStationId,
@@ -119,6 +120,7 @@ export class RouteApi {
             stopStations,
             routeStations,
             trainPosition,
+            etaDiffTimes,
             visaWagonData,
           }
 

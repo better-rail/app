@@ -45,6 +45,7 @@ data class ApiTrain(
     val stopStations: List<ApiStopStation> = emptyList(),
     val routeStations: List<ApiRouteStation> = emptyList(),
     val trainPosition: ApiTrainPosition? = null,
+    val etaDiffTimes: List<ApiEtaDiffTime>? = null,
     val visaWagonData: ApiWagonData? = null,
     // Realtime (SIRI) fields, absent when there's no live data
     val isCancelled: Boolean? = null,
@@ -59,6 +60,10 @@ data class ApiTrainPosition(
     val currentLastStation: Int? = null,
     val nextStation: Int? = null,
 )
+
+/** The live delay forecast (minutes) at one station ahead of the train. The rail API lists only some stations. */
+@Serializable
+data class ApiEtaDiffTime(val stationId: Int, val difMin: Double? = null)
 
 @Serializable
 data class ApiStopStation(

@@ -87,6 +87,7 @@
     <string name="routeDetails_trainNo" formatted="false">قطار رقم</string>
     <string name="routeDetails_changeAt" formatted="false">"تبديل في "</string>
     <string name="routeDetails_noRouteViaStation" formatted="false">لا يوجد مسار بتبديل في هذه المحطة</string>
+    <string name="routeDetails_changeStationSearchFailed" formatted="false">تعذّر تحميل المسار عبر هذه المحطة. حاول مرة أخرى.</string>
     <string name="routeDetails_changeStation" formatted="false">التبديل في محطة أخرى</string>
     <string name="routeDetails_changeStationHint" formatted="false">اختيار محطة أخرى لتبديل القطار</string>
     <string name="routeDetails_trainStartsHere" formatted="false">القطار ينطلق من هنا</string>
@@ -434,7 +435,6 @@
     <string name="common_close" formatted="false">إغلاق</string>
     <string name="ride_arrivingAt">الوصول في %1$s</string>
     <string name="ride_trainArriving" formatted="false">القطار يصل إلى الوجهة</string>
-    <string name="routeDetails_minutes" formatted="false">د</string>
     <string name="routes_noTrainsFound" formatted="false">لم يتم العثور على قطارات لهذا المسار في الأيام القادمة</string>
     <string name="routes_sameStationsMessage" formatted="false">اختر محطتي انطلاق ووصول مختلفتين</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>

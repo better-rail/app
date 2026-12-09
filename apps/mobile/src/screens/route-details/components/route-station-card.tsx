@@ -15,11 +15,6 @@ type RouteStopCardProps = {
   lastStop?: string
 
   /**
-   * The delay time in full minutes, e.g. 5, 8, 10
-   */
-  delay?: number
-
-  /**
    * The stop time, updated with the delay minutes
    */
   delayedTime?: string
@@ -38,8 +33,7 @@ type RouteStopCardProps = {
 }
 
 export const RouteStationCard = (props: RouteStopCardProps) => {
-  const { stationName, stopTime, platform, trainNumber, delay, delayedTime, lastStop, platformChanged, lastStopChanged, style } =
-    props
+  const { stationName, stopTime, platform, trainNumber, delayedTime, lastStop, platformChanged, lastStopChanged, style } = props
 
   const platformText =
     platform === 0 ? translate("routeDetails.noPlatformSet") : `${translate("routeDetails.platform")} ${platform}`
@@ -67,16 +61,9 @@ export const RouteStationCard = (props: RouteStopCardProps) => {
             </Text>
           </>
         ) : (
-          <>
-            <Text style={styles.routeStationTime} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>
-              {stopTime}
-            </Text>
-            {delay > 0 && (
-              <Text style={styles.routeDelayTime} maxFontSizeMultiplier={1.1}>
-                + {delay} {translate("routeDetails.minutes")}
-              </Text>
-            )}
-          </>
+          <Text style={styles.routeStationTime} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>
+            {stopTime}
+          </Text>
         )}
       </View>
 
@@ -149,12 +136,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     fontSize: 12,
     textAlign: "right",
     opacity: 0.6,
-  },
-  routeDelayTime: {
-    width: 70 * rt.fontScale,
-    marginEnd: rt.rtl ? 0 : theme.spacing[3] * rt.fontScale,
-    color: theme.skin.delay ?? theme.colors.destroy,
-    ...labelFontStyle(theme, 16, "bold"),
   },
   // Wide theme fonts have short caps, so they get more size and room to head the details
   routeStationName: {

@@ -1,5 +1,6 @@
 package com.betterrail.data.ride
 
+import com.betterrail.data.api.ApiEtaDiffTime
 import com.betterrail.data.api.ApiWagon
 import com.betterrail.data.api.ApiWagonData
 import com.betterrail.data.prefs.storeJson
@@ -11,6 +12,7 @@ import com.betterrail.data.routes.RouteStation
 import com.betterrail.data.routes.StopStation
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.TrainPosition
+import com.betterrail.data.routes.stationDelays
 import com.betterrail.data.time.IsraelTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -71,6 +73,7 @@ object StoredRoute {
         val destinationPlatformChanged: Boolean = false,
         val delay: Int = 0,
         val trainPosition: PositionDto? = null,
+        val etaDiffTimes: List<ApiEtaDiffTime>? = null,
         val carType: String? = null,
         /** The RN shape, so the train info sheet works for a ride started either side of the upgrade */
         val visaWagonData: ApiWagonData? = null,
@@ -147,6 +150,7 @@ object StoredRoute {
         destinationPlatformChanged = destinationPlatformChanged,
         delay = delay,
         position = trainPosition?.let { TrainPosition(it.calcDiffMinutes, it.currentLastStation, it.nextStation) },
+        stationDelays = stationDelays(etaDiffTimes),
         carType = carType,
         composition = visaWagonData?.let { data ->
             TrainComposition(data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle) }, data.totkr, data.seatplaces)
@@ -189,6 +193,7 @@ object StoredRoute {
                 destinationPlatformChanged = train.destinationPlatformChanged,
                 delay = train.delay,
                 trainPosition = train.position?.let { PositionDto(it.delayMinutes, it.currentLastStation, it.nextStation) },
+                etaDiffTimes = train.stationDelays.map { (stationId, minutes) -> ApiEtaDiffTime(stationId, minutes.toDouble()) },
                 carType = train.carType,
                 visaWagonData = train.composition?.let { c ->
                     ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle) })

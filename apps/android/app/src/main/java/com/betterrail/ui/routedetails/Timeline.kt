@@ -90,7 +90,6 @@ fun RouteStationRow(
     platform: Int,
     platformChanged: Boolean,
     delayedTime: String? = null,
-    delay: Int = 0,
     trainNumber: Int? = null,
     lastStop: String? = null,
     lastStopChanged: Boolean = false,
@@ -115,14 +114,6 @@ fun RouteStationRow(
                 Text(delayedTime, style = timeStyle, modifier = Modifier.padding(end = 16.dp), maxLines = 1)
             } else {
                 Text(time, style = timeStyle, modifier = Modifier.widthIn(min = 52.dp).padding(end = 16.dp), maxLines = 1)
-                if (delay > 0) {
-                    Text(
-                        "+ $delay ${stringResource(R.string.routeDetails_minutes)}",
-                        style = skin.label(16f, FontWeight.Bold),
-                        color = skin.delay ?: colors.destroy,
-                        modifier = Modifier.width(70.dp),
-                    )
-                }
             }
         }
         // The icon's own grey for the system look; themes with their own colors tint it

@@ -113,7 +113,6 @@
     "platformStay": "Stay at Platform",
     "platformChange": "Switch to Platform",
     "waitingTime": "Wait around %{duration}",
-    "minutes": "min",
     "unsafeChange": "This change isn't guaranteed",
     "missedChange": "With current delays, you may miss the next train. It sometimes waits for a late train",
     "connectionStillAtStation": "The next train is still at the station",

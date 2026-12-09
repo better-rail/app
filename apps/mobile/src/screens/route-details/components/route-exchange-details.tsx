@@ -12,6 +12,7 @@ import { trackEvent } from "@/services/analytics"
 import { alternativeChangeStations, easyPlatformChanges, trainStartStation } from "./alternative-change-stations"
 import { acrossTheIsland } from "@/data/island-platforms"
 import { connectionStatus } from "./connection-status"
+import { stationDelay } from "@/utils/helpers/station-delay"
 import { labelFontStyle, subheadingFontStyle } from "@/theme/theme-fonts"
 
 const importantIcon = require("../../../../assets/important.png")
@@ -77,8 +78,8 @@ export const RouteExchangeDetails = (props: RouteExchangeProps) => {
   // Both platforms share one island, so there's no bridge or underpass to cross
   const isAcrossTheIsland = acrossTheIsland(String(firstTrain.destinationStationId), arrivalPlatform, departurePlatform)
 
-  const expectedArrival = addMinutes(firstTrain.arrivalTime, firstTrain.delay)
-  const expectedDeparture = addMinutes(secondTrain.departureTime, secondTrain.delay)
+  const expectedArrival = addMinutes(firstTrain.arrivalTime, stationDelay(firstTrain, firstTrain.destinationStationId))
+  const expectedDeparture = addMinutes(secondTrain.departureTime, stationDelay(secondTrain, secondTrain.originStationId))
   // The delays put the connecting train's departure at or before our arrival
   const isExchangeMissed = expectedArrival >= expectedDeparture
 

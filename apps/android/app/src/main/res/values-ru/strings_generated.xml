@@ -90,6 +90,7 @@
     <string name="routeDetails_trainNo" formatted="false">Поезд номер</string>
     <string name="routeDetails_changeAt" formatted="false">"Пересадка на "</string>
     <string name="routeDetails_noRouteViaStation" formatted="false">Нет маршрута с пересадкой на этой станции</string>
+    <string name="routeDetails_changeStationSearchFailed" formatted="false">Не удалось загрузить маршрут через эту станцию. Попробуйте ещё раз.</string>
     <string name="routeDetails_changeStation" formatted="false">Пересадка на другой станции</string>
     <string name="routeDetails_changeStationHint" formatted="false">Выберите другую станцию для пересадки</string>
     <string name="routeDetails_trainStartsHere" formatted="false">Поезд отправляется отсюда</string>
@@ -100,7 +101,6 @@
     <string name="routeDetails_platformStay" formatted="false">Остаться на платформе</string>
     <string name="routeDetails_platformChange" formatted="false">Перейти на платформу</string>
     <string name="routeDetails_waitingTime">Время ожидания %1$s</string>
-    <string name="routeDetails_minutes" formatted="false">минут</string>
     <string name="routeDetails_unsafeChange" formatted="false">Это изменение не гарантировано</string>
     <string name="routeDetails_missedChange" formatted="false">Из-за задержки вы можете не успеть на следующий поезд. Иногда он ждёт опаздывающий поезд</string>
     <string name="routeDetails_connectionStillAtStation" formatted="false">Следующий поезд ещё на станции</string>
