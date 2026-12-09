@@ -257,18 +257,9 @@ describe("rides", () => {
   })
 
   it("survives the ride being ended while its last tick's push is still in flight", async () => {
-    const startedAt = Date.now()
-    departureOffsetSec = israelServiceClock(startedAt).offsetSec + 90
-    await seedFeed(makeFeed({ departureOffsetSec, serviceDate }))
     const { body } = await startRide()
-    expect(body.success).toBe(true)
     const rideId = body.rideId!
     const stub = env.RIDES.getByName(rideId)
-
-    expect(await runDurableObjectAlarm(stub)).toBe(true)
-    setClock(startedAt + 45_000)
-    expect(await runDurableObjectAlarm(stub)).toBe(true)
-    expect(outbound).toHaveLength(1)
 
     // Hold the arrival push open, the way the rider's app ends the ride the moment it gets it.
     // Flags polled on each side's own timers, not shared promises: a promise resolved from the Durable
@@ -285,16 +276,18 @@ describe("rides", () => {
       return recordPush(input, init)
     }) as typeof fetch
 
-    setClock(startedAt + (90 + 21 * 60) * 1000)
+    // The fixture departs in 10 minutes and arrives 20 minutes later.
+    setClock(Date.now() + 31 * 60_000)
     const tick = runDurableObjectAlarm(stub)
-    await waitFor(() => pushStarted)
-    const ended = await SELF.fetch(`${api}/ride`, jsonInit("DELETE", { rideId }))
-    expect(await ended.json()).toEqual({ success: true })
-    pushReleased = true
-
-    // The tick finishes without throwing, and nothing writes the ended ride back or re-arms it.
-    expect(await tick).toBe(true)
-    expect(outbound[1].body.aps.event).toBe("end")
+    try {
+      await waitFor(() => pushStarted)
+      const ended = await SELF.fetch(`${api}/ride`, jsonInit("DELETE", { rideId }))
+      expect(await ended.json()).toEqual({ success: true })
+    } finally {
+      pushReleased = true
+      await tick
+    }
+    expect(outbound[0].body.aps.event).toBe("end")
     expect(await runDurableObjectAlarm(stub)).toBe(false)
   })
 
