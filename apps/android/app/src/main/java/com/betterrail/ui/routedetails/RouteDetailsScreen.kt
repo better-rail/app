@@ -55,6 +55,8 @@ import com.betterrail.ui.components.ChangeDirectionButton
 import com.betterrail.ui.components.HeaderGlyph
 import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.RouteHeader
+import com.betterrail.ui.components.ThemeBackground
+import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.navigation.RouteDetailsKey
@@ -205,6 +207,7 @@ fun RouteDetailsScreen(
     }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
+        ThemeBackground(fade = ThemeBackgroundFade.Uniform)
         Column(Modifier.fillMaxSize()) {
             RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide) {
                 if (activeRide) return@RouteHeader
@@ -440,8 +443,7 @@ private fun tripOf(key: RouteDetailsKey, route: RouteItem) = Trip(
 private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean, name: (Int) -> String, lineStates: Map<Int, StopLineState>?) {
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
     val bottom = { id: Int -> lineStates?.get(id)?.bottom ?: LineState.Idle }
-    val colors = BetterRailTheme.colors
-    Column(Modifier.background(colors.background)) {
+    Column {
         RouteChangeWarnings(train, name)
         val routeStations = train.routeStations
         val originIndex = routeStations.indexOfFirst { it.stationId == train.originStationId }

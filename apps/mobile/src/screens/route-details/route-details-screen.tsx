@@ -11,6 +11,7 @@ import { useRideStore } from "@/models"
 import { useRideProgress } from "@/hooks/use-ride-progress"
 import { spacing } from "@/theme"
 import { RouteDetailsHeader, Screen, WebsiteHandoff } from "@/components"
+import { ThemeBackground } from "@/components/theme-background/theme-background"
 import {
   LiveRideSheet,
   LongRouteWarning,
@@ -159,6 +160,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
         />
       )}
       <View style={{ flex: 1 }}>
+        <ThemeBackground fade="uniform" />
         <RouteDetailsHeader
           routeItem={routeItem}
           originId={originId}
@@ -196,7 +198,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                 const betweenStations = allRouteStations.slice(originIndex + 1, destinationIndex)
 
                 return (
-                  <View key={train.trainNumber} style={styles.stationContainer}>
+                  <View key={train.trainNumber}>
                     <RouteChangeWarnings train={train} />
 
                     {/* Stations before origin */}
@@ -296,7 +298,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
 
               // Original display logic when not showing entire route
               return (
-                <View key={train.trainNumber} style={styles.stationContainer}>
+                <View key={train.trainNumber}>
                   <RouteChangeWarnings train={train} />
 
                   <RouteStationCard
@@ -412,9 +414,6 @@ const styles = StyleSheet.create((theme, rt) => ({
   headerContainer: {
     paddingHorizontal: theme.spacing[3],
     marginBottom: theme.spacing[3],
-  },
-  stationContainer: {
-    backgroundColor: theme.colors.background,
   },
   infoButton: {
     width: floatingButtonSize(rt.fontScale),

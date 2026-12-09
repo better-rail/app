@@ -80,7 +80,6 @@ export const RouteStopCard = (props: RouteStopCardProps) => {
 const styles = StyleSheet.create((theme) => ({
   routeStopWrapper: {
     alignItems: "center",
-    backgroundColor: theme.colors.background,
   },
   routeStopDetails: {
     width: "100%",
