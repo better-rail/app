@@ -105,6 +105,8 @@ const createColors = (appearance: Appearance) => {
     voucherText: (dark ? "#FFC45C" : "#A35C00") as ColorValue,
     voucherBackground: (dark ? "#3D3020" : "#FFF1D6") as ColorValue,
     voucherBorder: (dark ? "#8A6526" : palette.orange) as ColorValue,
+    // Behind the open station's night trains, under the accent-colored banner that names the station
+    alternativeBackground: (dark ? "#16243A" : "#EAF2FF") as ColorValue,
   }
 }
 

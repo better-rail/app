@@ -29,6 +29,8 @@ import {
   HourIndexBar,
   HOUR_INDEX_MAX_FONT_SCALE,
   type HourIndexEntry,
+  AlternativeRoutesRow,
+  alternativeRowPadding,
 } from "./components"
 import { flatMap, max, round } from "lodash"
 import { translate } from "@/i18n"
@@ -41,6 +43,7 @@ import { useVouchersStore } from "@/models/vouchers/vouchers"
 import { useFeatureFlag } from "posthog-react-native"
 import { RoutesNotFoundError, type RouteSearchResult } from "@/models/train-routes/search-routes"
 import {
+  getAlternativeGroupPosition,
   getInitialScrollIndex,
   getRouteListWarning,
   getScrollTarget,
@@ -355,7 +358,12 @@ function RouteListResults({
       arrivalTime = item.trains[stops].arrivalTime
     }
 
-    return (
+    // The open stations' trains open with those stations, which their card names
+    const alternativeStations = item.alternativeStations
+    const routeOriginId = alternativeStations?.originId ?? originId
+    const routeDestinationId = alternativeStations?.destinationId ?? destinationId
+
+    const card = (
       <RouteCard
         testID={`route-card-${item.isExchange ? "exchange" : "direct"}`}
         duration={item.duration}
@@ -370,15 +378,30 @@ function RouteListResults({
         hasVoucher={!!findRouteVoucher(vouchers, item)}
         isRouteInThePast={isRouteInThePast(arrivalTime, item.delay)}
         onPress={() => {
-          useNavigationParamsStore.getState().setRouteDetails({ routeItem: item, originId, destinationId })
+          useNavigationParamsStore
+            .getState()
+            .setRouteDetails({ routeItem: item, originId: routeOriginId, destinationId: routeDestinationId })
           router.push("/route-details")
         }}
         routeItem={item}
+        originId={routeOriginId}
+        destinationId={routeDestinationId}
+        shouldShowDashedLine={shouldShowDashedLine}
+        style={{ marginBottom: alternativeStations ? spacing[2] : spacing[3] }}
+      />
+    )
+
+    const position = getAlternativeGroupPosition(displayData, index)
+    if (!alternativeStations || !position) return card
+    return (
+      <AlternativeRoutesRow
+        position={position}
         originId={originId}
         destinationId={destinationId}
-        shouldShowDashedLine={shouldShowDashedLine}
-        style={{ marginBottom: spacing[3] }}
-      />
+        alternativeStations={alternativeStations}
+      >
+        {card}
+      </AlternativeRoutesRow>
     )
   }
 
@@ -423,13 +446,22 @@ function RouteListResults({
                 : item.trains.map((train) => `${train.trainNumber}-${train.departureTimeString}`).join()
             }
             data={displayData}
-            getItemType={(item) => (typeof item === "string" ? "date" : "route")}
-            // Rows have fixed heights, so the list can jump to the closest train without measuring first
-            getFixedItemSize={(_, __, type) =>
-              type === "route"
-                ? (showRouteCardHeader ? RouteCardHeightWithHeader : RouteCardHeight) + spacing[3]
-                : RESULT_DATE_CARD_HEIGHT
-            }
+            getItemType={(item, index) => {
+              if (typeof item === "string") return "date"
+              const position = getAlternativeGroupPosition(displayData, index)
+              return position ? `alternative-${position}` : "route"
+            }}
+            // Rows have fixed heights, so the list can jump to the closest train without measuring first.
+            // The title of a card of the open stations' trains wraps with the text size, so that row is measured.
+            getFixedItemSize={(_, __, type) => {
+              const cardHeight = showRouteCardHeader ? RouteCardHeightWithHeader : RouteCardHeight
+              if (type === "date") return RESULT_DATE_CARD_HEIGHT
+              if (type === "route") return cardHeight + spacing[3]
+              if (type === "alternative-middle" || type === "alternative-last") {
+                return cardHeight + alternativeRowPadding(type === "alternative-last" ? "last" : "middle", spacing)
+              }
+              return undefined
+            }}
             recycleItems
             stickyHeaderIndices={displayData.flatMap((item, index) =>
               typeof item === "string" && item !== todayDate ? [index] : [],
@@ -458,6 +490,8 @@ function RouteListResults({
               vouchers,
               shouldShowDashedLine,
               colorScheme,
+              // A card of the open stations' trains rounds its ends by its neighbours, which filters change
+              displayData,
             ]}
             ListFooterComponent={
               <DateScroll

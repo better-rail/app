@@ -26,8 +26,14 @@ export function upsertRouteResult(results: RouteSearchResult[], result: RouteSea
 export function organizeRouteResults(results: RouteSearchResult[]): RouteData[] {
   // Adjacent service days can both include the same after-midnight departure.
   const routesById = new Map(results.flatMap((result) => result.routes.map((route) => [routeId(route), route] as const)))
-  // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-  const routes = withDurationFlags(Array.from(routesById.values())).sort((a, b) => a.departureTime - b.departureTime)
+  const alternativeById = new Map(
+    results.flatMap((result) => (result.alternative?.routes ?? []).map((route) => [routeId(route), route] as const)),
+  )
+  // Each day's flags only saw that day's routes; after-midnight trains need the evening before too.
+  // The open stations' trains run between other stations, so they're left out of the comparison.
+  const routes = [...withDurationFlags(Array.from(routesById.values())), ...alternativeById.values()].sort(
+    (a, b) => a.departureTime - b.departureTime,
+  )
   const data: RouteData[] = []
   let previousDate: string | undefined
   for (const route of routes) {
@@ -49,6 +55,31 @@ export function getRouteListWarning(results: RouteSearchResult[]) {
   }
 }
 
+/** Where a route sits in a run of the open stations' trains, which share one card. None for the asked stations' routes. */
+export type AlternativeGroupPosition = "first" | "middle" | "last" | "only"
+
+const isSameAlternative = (a: RouteData | undefined, b: RouteData | undefined) =>
+  typeof a === "object" &&
+  typeof b === "object" &&
+  a.alternativeStations?.originId === b.alternativeStations?.originId &&
+  a.alternativeStations?.destinationId === b.alternativeStations?.destinationId
+
+export function getAlternativeGroupPosition(data: RouteData[], index: number): AlternativeGroupPosition | undefined {
+  const item = data[index]
+  if (typeof item !== "object" || !item.alternativeStations) return undefined
+  const joinsPrevious = isSameAlternative(data[index - 1], item)
+  const joinsNext = isSameAlternative(item, data[index + 1])
+  if (joinsPrevious) return joinsNext ? "middle" : "last"
+  return joinsNext ? "first" : "only"
+}
+
+// Scrolling into the middle of a run of the open stations' trains would hide the card's title, which names the station
+const toGroupStart = (data: RouteData[], index: number) => {
+  let start = index
+  while (getAlternativeGroupPosition(data, start) === "middle" || getAlternativeGroupPosition(data, start) === "last") start--
+  return start
+}
+
 export function getInitialScrollIndex(data: RouteData[], time: number, dateType: DateType): number | undefined {
   const routes = data.filter((item): item is RouteItem => typeof item !== "string")
   if (routes.length === 0) return undefined
@@ -57,13 +88,14 @@ export function getInitialScrollIndex(data: RouteData[], time: number, dateType:
   )
   const closestIndex = closestIndexTo(time, times)
   if (closestIndex === undefined) return undefined
-  const index = data.indexOf(routes[closestIndex])
+  const index = toGroupStart(data, data.indexOf(routes[closestIndex]))
   // The first train of a later day must never hide the date that tells it apart from today.
   return typeof data[index - 1] === "string" ? index - 1 : index
 }
 
 // Later days pin their date header over the top of the list, so a route scrolled to there needs room below it
-export function getScrollTarget(data: RouteData[], index: number, headerHeight: number, todayDate: string) {
+export function getScrollTarget(data: RouteData[], target: number, headerHeight: number, todayDate: string) {
+  const index = toGroupStart(data, target)
   const item = data[index]
   if (item === undefined || typeof item === "string") return { index }
   const isUnderStickyHeader = new Date(item.trains[0].departureTime).toDateString() !== todayDate

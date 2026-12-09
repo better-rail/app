@@ -8,6 +8,7 @@ import { RouteDetails } from "@/components/routes/route-details"
 import { getStationById, stationName, type Station } from "@/data/stations"
 import { useLocale, useT, resolveLocale, translate, localePath, type Locale } from "@/i18n"
 import { routesQueryOptions, ROUTES_REFETCH_INTERVAL_MS } from "@/lib/api/queries"
+import { askedRoutes } from "@/lib/api/alternative-routes"
 import {
   arriveByRoute,
   firstArrival,
@@ -151,7 +152,9 @@ export const Route = createFileRoute("/{-$locale}/routes/$from/$to")({
       // The page still renders (with an error state + retry) when the timetable API is unreachable.
     }
 
-    const routes = result?.routes ?? []
+    // What the page says about the route (its preview, description and structured data) is about the stations asked
+    // for: the open station's trips at night are left out of it.
+    const routes = askedRoutes(result?.routes ?? [])
     const resultDate = result?.resultDate ?? search.date
     return {
       date,
@@ -221,7 +224,8 @@ async function selectedTrip(
       return null
     }
   }
-  const route = candidates.find((candidate) => candidate.id === tripId)
+  // An alternative trip runs between other stations than the page's: the preview stays the route's.
+  const route = askedRoutes(candidates).find((candidate) => candidate.id === tripId)
   return route ? tripFacts(route, date) : null
 }
 
@@ -366,7 +370,8 @@ function RoutesPage() {
       : undefined
   const firstIn = arriveBy && !arrivalTarget ? firstArrival(visibleRoutes) : undefined
   // Judged here rather than on the server: the query is shared across hours (`routesQueryOptions` normalises it), so
-  // only the page knows the hour actually asked for.
+  // only the page knows the hour actually asked for. The open station's trips at night count as trains around the
+  // hour: their box says where they leave from (see `isDifferentHour`).
   const differentHour =
     resultType === "normal" &&
     (search.arrive
@@ -546,7 +551,11 @@ function RoutesPage() {
         }
       }
       if (!card) return
-      const { top, bottom } = card.getBoundingClientRect()
+      // The first of the open station's trips at night comes up with the header of its box, which says the station.
+      const group = card.closest<HTMLElement>("[data-alternative-group]")
+      const target = group?.querySelector("[data-route-id]") === card ? group : card
+      const { top } = target.getBoundingClientRect()
+      const { bottom } = card.getBoundingClientRect()
       if (top >= resultsTop() && bottom <= window.innerHeight) return
       const offset = barsBottom() + CARD_GAP
       // A search late in the evening lands on the last trains: bringing one of those up to the top would
@@ -762,8 +771,9 @@ function RoutesPage() {
                   <RouteDetails
                     key={selected.id}
                     route={selected}
-                    originId={origin.id}
-                    destinationId={destination.id}
+                    // The open station's trip at night runs between its own stations, not the page's
+                    originId={selected.alternative?.originId ?? origin.id}
+                    destinationId={selected.alternative?.destinationId ?? destination.id}
                     shareUrl={shareUrl}
                   />
                 </>

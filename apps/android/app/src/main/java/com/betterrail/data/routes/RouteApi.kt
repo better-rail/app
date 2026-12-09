@@ -1,10 +1,12 @@
 package com.betterrail.data.routes
 
 import com.betterrail.PerfTrace
+import com.betterrail.data.api.ApiAlternativeTravels
 import com.betterrail.data.api.ApiTrain
 import com.betterrail.data.api.ApiTravel
 import com.betterrail.data.api.RailApiService
 import com.betterrail.data.api.SearchTrainsRequest
+import com.betterrail.data.api.SearchTrainsResult
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.IsraelTime
 import java.time.LocalDate
@@ -23,6 +25,8 @@ class RouteApi @Inject constructor(
         destinationId: String,
         time: LocalDateTime,
         viaStationId: String? = null,
+        /** Also the open stations' trains the server adds for hours the asked stations have none (the route list's search) */
+        withAlternative: Boolean = false,
     ): List<RouteItem> {
         val (date, hour) = IsraelTime.formatForApi(time)
         val response = PerfTrace.async("BR:searchTrains") {
@@ -36,24 +40,43 @@ class RouteApi @Inject constructor(
                 ),
             )
         }
-        val travels = response.result?.travels ?: error("Error fetching results")
-        return PerfTrace.section("BR:mapTravels") { mapTravels(travels, time.toLocalDate()) { stations[it.toString()] != null } }
+        val result = response.result ?: error("Error fetching results")
+        return PerfTrace.section("BR:mapTravels") {
+            mapResult(result, time.toLocalDate(), withAlternative) { stations[it.toString()] != null }
+        }
     }
 
     companion object {
+        /** The asked travels and, when wanted, the alternative ones, in one list by departure. */
+        fun mapResult(result: SearchTrainsResult, requestDate: LocalDate, withAlternative: Boolean, isKnownStation: (Int) -> Boolean): List<RouteItem> {
+            val routes = mapTravels(result.travels, requestDate, isKnownStation)
+            val alternative = result.alternative?.takeIf { withAlternative } ?: return routes
+            return mergeAlternativeRoutes(routes, mapAlternativeTravels(alternative, requestDate, isKnownStation))
+        }
+
+        /**
+         * The open station's travels, marked with their stations. They get no duration flags: comparing them with the
+         * asked trains, which leave from another station, would mislead.
+         */
+        fun mapAlternativeTravels(alternative: ApiAlternativeTravels, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): List<RouteItem> {
+            val stations = AlternativeStations(alternative.fromStation.toString(), alternative.toStation.toString())
+            return mapRoutes(alternative.travels, requestDate, isKnownStation).map { it.copy(alternative = stations) }
+        }
+
         /**
          * Maps a timetable response; `isKnownStation` drops "ghost" last stops the station list doesn't have. A travel
          * without trains or with unreadable times is skipped, not the whole day.
          */
         fun mapTravels(travels: List<ApiTravel>, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): List<RouteItem> =
-            withDurationFlags(
-                travels.mapNotNull { travel ->
-                    runCatching {
-                        travel.takeIf { it.trains.isNotEmpty() && isOnServiceDay(LocalDateTime.parse(it.departureTime), requestDate) }
-                            ?.let { mapTravel(it, isKnownStation) }
-                    }.getOrNull()
-                },
-            )
+            withDurationFlags(mapRoutes(travels, requestDate, isKnownStation))
+
+        private fun mapRoutes(travels: List<ApiTravel>, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): List<RouteItem> =
+            travels.mapNotNull { travel ->
+                runCatching {
+                    travel.takeIf { it.trains.isNotEmpty() && isOnServiceDay(LocalDateTime.parse(it.departureTime), requestDate) }
+                        ?.let { mapTravel(it, isKnownStation) }
+                }.getOrNull()
+            }
 
         // The API can return the next day's departures: keep only those between midnight and 02:00
         fun isOnServiceDay(departure: LocalDateTime, requestDate: LocalDate): Boolean {

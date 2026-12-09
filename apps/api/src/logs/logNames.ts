@@ -111,6 +111,7 @@ export const logNames = {
     shortcutFailed: "Failed to add a change the rail API misses to a search",
     viaNextDayFailed: "Left the next day's connections out of a change-station search",
     afterLastTrainFailed: "Left the next day's trains out of a search after the day's last train",
+    alternativeFailed: "Left the alternative station's trains out of a search",
     cache: {
       readFailed: "Failed to read a timetable answer from the cache",
       writeFailed: "Failed to store a timetable answer in the cache",

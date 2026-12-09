@@ -465,5 +465,11 @@
     <string name="alarmSound_names_morning" formatted="false">Good Morning</string>
     <string name="alarmSound_names_cancan" formatted="false">Piano</string>
     <string name="alarmSound_names_squeaky" formatted="false">Farts</string>
+    <string name="routes_alternativeNoTrainsBetween" formatted="false">No trains between your stations at these hours</string>
+    <string name="routes_alternativeNoTrainsFrom">No trains from %1$s at these hours</string>
+    <string name="routes_alternativeNoTrainsTo">No trains to %1$s at these hours</string>
+    <string name="routes_alternativeTrainsFrom">Trains from %1$s</string>
+    <string name="routes_alternativeTrainsFromTo">Trains from %1$s to %2$s</string>
+    <string name="routes_alternativeTrainsTo">Trains to %1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
 </resources>

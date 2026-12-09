@@ -23,6 +23,7 @@ fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?): List<Hou
     data.forEachIndexed { index, item ->
         when (item) {
             is RouteListItem.DateHeader -> current = item.date
+            is RouteListItem.AlternativeHeader -> Unit
             is RouteListItem.Route -> if (current == target) {
                 val hour = item.route.trains[0].departureTime.hour
                 if (entries.lastOrNull()?.hour != hour) entries += HourIndexEntry(hour, index)

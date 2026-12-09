@@ -433,6 +433,12 @@
     <string name="common_allow" formatted="false">Разрешить</string>
     <string name="ride_arrivingAt">Прибытие в %1$s</string>
     <string name="ride_trainArriving" formatted="false">Поезд прибывает в пункт назначения</string>
+    <string name="routes_alternativeNoTrainsBetween" formatted="false">В эти часы нет поездов между выбранными станциями</string>
+    <string name="routes_alternativeNoTrainsFrom">В эти часы нет поездов от станции %1$s</string>
+    <string name="routes_alternativeNoTrainsTo">В эти часы нет поездов до станции %1$s</string>
+    <string name="routes_alternativeTrainsFrom">Поезда от станции %1$s</string>
+    <string name="routes_alternativeTrainsFromTo">Поезда от станции %1$s до станции %2$s</string>
+    <string name="routes_alternativeTrainsTo">Поезда до станции %1$s</string>
     <string name="routes_noTrainsFound" formatted="false">Поездов по этому маршруту в ближайшие дни не найдено</string>
     <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>

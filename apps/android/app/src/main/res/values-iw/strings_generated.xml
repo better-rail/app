@@ -467,5 +467,11 @@
     <string name="alarmSound_names_morning" formatted="false">בוקר טוב</string>
     <string name="alarmSound_names_cancan" formatted="false">פסנתר</string>
     <string name="alarmSound_names_squeaky" formatted="false">פלוצים</string>
+    <string name="routes_alternativeNoTrainsBetween" formatted="false">אין רכבות בין התחנות שבחרת בשעות אלה</string>
+    <string name="routes_alternativeNoTrainsFrom">אין רכבות מ%1$s בשעות אלה</string>
+    <string name="routes_alternativeNoTrainsTo">אין רכבות ל%1$s בשעות אלה</string>
+    <string name="routes_alternativeTrainsFrom">רכבות מ%1$s</string>
+    <string name="routes_alternativeTrainsFromTo">רכבות מ%1$s ל%2$s</string>
+    <string name="routes_alternativeTrainsTo">רכבות ל%1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
 </resources>

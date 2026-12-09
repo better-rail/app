@@ -435,6 +435,12 @@
     <string name="ride_arrivingAt">الوصول في %1$s</string>
     <string name="ride_trainArriving" formatted="false">القطار يصل إلى الوجهة</string>
     <string name="routeDetails_minutes" formatted="false">د</string>
+    <string name="routes_alternativeNoTrainsBetween" formatted="false">لا توجد قطارات بين المحطتين اللتين اخترتهما في هذه الساعات</string>
+    <string name="routes_alternativeNoTrainsFrom">لا توجد قطارات من %1$s في هذه الساعات</string>
+    <string name="routes_alternativeNoTrainsTo">لا توجد قطارات إلى %1$s في هذه الساعات</string>
+    <string name="routes_alternativeTrainsFrom">قطارات من %1$s</string>
+    <string name="routes_alternativeTrainsFromTo">قطارات من %1$s إلى %2$s</string>
+    <string name="routes_alternativeTrainsTo">قطارات إلى %1$s</string>
     <string name="routes_noTrainsFound" formatted="false">لم يتم العثور على قطارات لهذا المسار في الأيام القادمة</string>
     <string name="routes_sameStationsMessage" formatted="false">اختر محطتي انطلاق ووصول مختلفتين</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
