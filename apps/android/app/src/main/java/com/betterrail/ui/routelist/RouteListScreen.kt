@@ -1,5 +1,14 @@
 package com.betterrail.ui.routelist
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
@@ -137,13 +146,15 @@ fun RouteListScreen(
     // A website link to a trip opens its route details once the day loads
     LaunchedEffect(Unit) { viewModel.openTrip.collect(onOpenRoute) }
 
-    Column(Modifier.fillMaxSize().background(colors.background)) {
+    val headerScroll = rememberRouteHeaderScrollBehavior { true }
+    Column(Modifier.fillMaxSize().background(colors.background).nestedScroll(headerScroll.nestedScrollConnection)) {
         RouteHeader(
             origin = origin,
             destination = destination,
             language = language,
             onBack = onBack,
             editable = true,
+            scrollBehavior = headerScroll,
             onOriginClick = { onSelectStation(SelectionType.Origin) },
             onDestinationClick = { onSelectStation(SelectionType.Destination) },
             onSwap = {
@@ -159,22 +170,19 @@ fun RouteListScreen(
                 Analytics.track(if (added) "favorite_route_added" else "favorite_route_removed")
                 if (added) scope.launch { snackbar.showSnackbar(context.getString(R.string.favorites_added)) }
             }) {
-                TintedIcon(
-                    if (ui.isFavorite) R.drawable.ic_star_fill else R.drawable.ic_star,
-                    if (ui.isFavorite) colors.yellow.copy(alpha = 0.75f) else HeaderGlyph,
-                    27.dp,
-                    height = 25.dp,
+                Icon(
+                    if (ui.isFavorite) Icons.Filled.Star else ImageVector.vectorResource(R.drawable.ic_shortcut_star),
                     contentDescription = stringResource(R.string.favorites_title),
+                    tint = if (ui.isFavorite) colors.yellow.copy(alpha = 0.75f) else HeaderGlyph,
                 )
             }
             Box {
                 val filterCount = ui.settings.activeFilterCount
                 IconButton(onClick = { menuOpen = true }) {
-                    TintedIcon(
-                        R.drawable.ic_ellipsis_regular,
-                        if (filterCount > 0) Color(0xFFFBA928) else HeaderGlyph,
-                        23.dp,
+                    Icon(
+                        Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.routes_routeActions),
+                        tint = if (filterCount > 0) Color(0xFFFBA928) else HeaderGlyph,
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -429,7 +437,7 @@ private fun Message(text: Int, onRetry: (() -> Unit)? = null) {
         Modifier.fillMaxWidth().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TintedIcon(R.drawable.ic_search, colors.text.copy(alpha = 0.7f), 57.5.dp, Modifier.padding(bottom = 8.dp))
+        Icon(Icons.Filled.Search, contentDescription = null, tint = colors.text.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 8.dp).size(56.dp))
         Text(stringResource(text), color = colors.text, textAlign = TextAlign.Center, style = BetterRailTheme.skin.label(16f))
         if (onRetry != null) {
             TextButton(onClick = onRetry) { Text(stringResource(R.string.common_tryAgain), color = colors.accentText) }
@@ -451,7 +459,7 @@ private fun FilteredMessage(ui: RouteListUi, viewModel: RouteListViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        TintedIcon(R.drawable.ic_search, colors.text.copy(alpha = 0.7f), 57.5.dp, Modifier.padding(bottom = 8.dp))
+        Icon(Icons.Filled.Search, contentDescription = null, tint = colors.text.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 8.dp).size(56.dp))
         Text(stringResource(text), color = colors.text, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 16.dp))
         Surface(
             onClick = { if (onlySlow) viewModel.setHideSlowTrains(false) else viewModel.setMaxChanges(null) },
