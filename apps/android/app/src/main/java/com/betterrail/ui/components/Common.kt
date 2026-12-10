@@ -7,6 +7,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalViewConfiguration
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,27 +35,57 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.setValue
 
-/** `react-native-touchable-scale`: the element shrinks while pressed and springs back, without a ripple. */
+/**
+ * `react-native-touchable-scale`: the element shrinks while pressed and springs back, without a ripple. With
+ * [holdRipple] it doesn't shrink; a press held past the long-press timeout feeds the ripple the caller draws instead.
+ */
 @Composable
 fun Modifier.pressScale(
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)? = null,
     activeScale: Float = 0.95f,
     enabled: Boolean = true,
+    holdRipple: MutableInteractionSource? = null,
 ): Modifier = this.then(
     if (onClick == null && onLongClick == null) {
         Modifier
     } else {
-        Modifier.pressScaleImpl(onClick ?: {}, onLongClick, activeScale, enabled)
+        Modifier.pressScaleImpl(onClick ?: {}, onLongClick, activeScale, enabled, holdRipple)
     },
 )
 
 @Composable
-private fun Modifier.pressScaleImpl(onClick: () -> Unit, onLongClick: (() -> Unit)?, activeScale: Float, enabled: Boolean): Modifier {
+private fun Modifier.pressScaleImpl(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    activeScale: Float,
+    enabled: Boolean,
+    holdRipple: MutableInteractionSource?,
+): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    if (holdRipple != null) {
+        val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
+        LaunchedEffect(interaction, holdRipple, timeout) {
+            var pending: Job? = null
+            var shown: PressInteraction.Press? = null
+            interaction.interactions.collect { event ->
+                when (event) {
+                    is PressInteraction.Press -> pending = launch {
+                        delay(timeout)
+                        shown = PressInteraction.Press(event.pressPosition).also { holdRipple.emit(it) }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        pending?.cancel()
+                        shown?.let { holdRipple.emit(PressInteraction.Release(it)) }
+                        shown = null
+                    }
+                }
+            }
+        }
+    }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) activeScale else 1f,
+        targetValue = if (pressed && holdRipple == null) activeScale else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
         label = "pressScale",
     )

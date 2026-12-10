@@ -1,5 +1,8 @@
 package com.betterrail.ui.selectstation
 
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import com.betterrail.PerfTrace
 import android.os.Build
 import androidx.compose.foundation.background
@@ -323,12 +326,14 @@ private fun RecentSearches(
             items(stations, key = { it.id }) { station ->
                 var menu by remember { mutableStateOf(false) }
                 val press = remember { PressPosition() }
+                val holdRipple = remember { MutableInteractionSource() }
                 Column(
-                    Modifier.animateItem().trackPress(press).pressScale({ onPick(station.id) }, { menu = true }, activeScale = 0.96f),
+                    Modifier.animateItem().trackPress(press).pressScale({ onPick(station.id) }, { menu = true }, holdRipple = holdRipple),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.size(175.dp, 125.dp).clip(RoundedCornerShape(6.dp)).background(colors.inputPlaceholderBackground),
+                        Modifier.size(175.dp, 125.dp).clip(RoundedCornerShape(6.dp)).background(colors.inputPlaceholderBackground)
+                            .indication(holdRipple, ripple(color = if (station.imageUri != null) Color.White else colors.text)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (station.imageUri != null) {
@@ -475,13 +480,15 @@ private fun FavoriteRouteBox(
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val press = remember { PressPosition() }
+    val holdRipple = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(6.dp)
     Box(
         modifier
             .fillMaxWidth()
             .trackPress(press)
-            .pressScale(if (editing) null else onClick, if (editing) null else ({ menu = true }), activeScale = 0.96f)
-            .clip(shape),
+            .pressScale(if (editing) null else onClick, if (editing) null else ({ menu = true }), holdRipple = holdRipple)
+            .clip(shape)
+            .indication(holdRipple, ripple(color = Color.White)),
     ) {
         AsyncImage(
             imageUri,
