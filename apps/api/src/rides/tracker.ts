@@ -28,7 +28,8 @@ import { NotificationPayload } from "../types/notification"
 import { NotFoundRouteForRide, RideNotInTimeError } from "../utils/errors"
 import { buildNotifications, getUpdatedLastNotification } from "../utils/ride-utils"
 import { getAlarmFireDate, getAlarmMove } from "../utils/alarm-utils"
-import { buildWaitForTrainNotiifcation, getNotificationToSend, rideUpdateSecond } from "../utils/notify-utils"
+import { arrivalDelay } from "../utils/station-delay"
+import { buildWaitForTrainNotiifcation, getNotificationToSend, notificationDueAt, rideUpdateSecond } from "../utils/notify-utils"
 
 const PRODUCTION_TICK_MS = 60_000
 const TEST_TICK_MS = 15_000
@@ -86,7 +87,12 @@ export class RideTracker {
     const route = await getRouteForRide(ride, RIDE_START_BUDGET)
     if (!route) throw new NotFoundRouteForRide(logNames.routeApi.getRoutes.failed)
 
-    if (config.env === "production" && dayjs(route.arrivalTime).add(route.delay, "minutes").isBefore(dayjs())) {
+    if (
+      config.env === "production" &&
+      dayjs(route.arrivalTime)
+        .add(arrivalDelay(route.trains[route.trains.length - 1]), "minutes")
+        .isBefore(dayjs())
+    ) {
       logger.info(logNames.scheduler.rideInPast, {
         date: ride.departureDate,
         origin: ride.originId,
@@ -180,7 +186,7 @@ export class RideTracker {
 
     // If the ride didn't depart yet, send wait for train notification
     const waitForTrainNotification = buildWaitForTrainNotiifcation(this.route, this.ride)
-    const notificationTime = waitForTrainNotification.time.add(waitForTrainNotification.state.delay, "minutes")
+    const notificationTime = notificationDueAt(waitForTrainNotification)
     if (dayjs(fireDate).isSameOrBefore(notificationTime)) {
       return this.sendNotification(waitForTrainNotification)
     }
@@ -190,7 +196,8 @@ export class RideTracker {
   }
 
   private isOverdue(now: Date) {
-    const delay = max(this.route.trains.map((train) => train.delay)) ?? 0
+    // The later of each train's delays, so a growing forecast never ends the ride before the rider arrives
+    const delay = max(this.route.trains.flatMap((train) => [train.delay, arrivalDelay(train)])) ?? 0
     return dayjs(this.route.arrivalTime)
       .add(delay + OVERDUE_MINUTES, "minutes")
       .isBefore(now)

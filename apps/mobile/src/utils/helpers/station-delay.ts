@@ -1,4 +1,4 @@
-import type { Train } from "@/services/api"
+import type { RouteItem, Train } from "@/services/api"
 
 /**
  * The train's expected delay (minutes) at `stationId`: the station's own live forecast, or the train's delay when the
@@ -27,3 +27,31 @@ export const hasPassedStation = (train: Train, stationId: number): boolean => {
 /** The delay to show at `stationId`: none once the train left it, since the API has no actual times. */
 export const displayedStationDelay = (train: Train, stationId: number): number =>
   hasPassedStation(train, stationId) ? 0 : stationDelay(train, stationId)
+
+/** The delay at the station the rider boards the train. */
+export const departureDelay = (train: Train): number => stationDelay(train, train.originStationId)
+
+/** The delay at the station the rider gets off the train. */
+export const arrivalDelay = (train: Train): number => stationDelay(train, train.destinationStationId)
+
+/**
+ * The delay a ride state heading to `nextStationId` counts its times with, as the server pushes it (apps/api
+ * notify-utils.ts): the boarding station's while waiting for a train, the incoming train's arrival forecast while still
+ * riding to a change station, otherwise the alighting station's.
+ */
+export const rideStateDelay = (route: RouteItem, nextStationId: number, now: number = Date.now()): number => {
+  const index = route.trains.findIndex(
+    (train) => train.stopStations.some((stop) => stop.stationId === nextStationId) || train.originStationId === nextStationId,
+  )
+  if (index === -1) {
+    const train = route.trains.find((current) => current.destinationStationId === nextStationId)
+    return train ? arrivalDelay(train) : 0
+  }
+
+  const train = route.trains[index]
+  if (train.originStationId !== nextStationId) return arrivalDelay(train)
+
+  const incoming = route.trains[index - 1]
+  if (incoming && incoming.arrivalTime + arrivalDelay(incoming) * 60_000 > now) return arrivalDelay(incoming)
+  return departureDelay(train)
+}

@@ -1,5 +1,6 @@
 import { addMinutes, subMinutes } from "date-fns"
 import type { RouteItem } from "@/services/api"
+import { arrivalDelay, departureDelay } from "./station-delay"
 
 export type ArrivalAlarmStop = {
   /** The train the rider gets off, by its index in the route */
@@ -8,16 +9,18 @@ export type ArrivalAlarmStop = {
   fireDate: number
 }
 
-/** When a stop's alarm should ring: `leadMinutes` before its train's actual (delayed) arrival, in ms */
+/** When a stop's alarm should ring: `leadMinutes` before its train's forecast arrival, in ms */
 export function getArrivalAlarmFireDate(route: RouteItem, train: number, leadMinutes: number) {
-  const { arrivalTime, departureTime, delay } = route.trains[train]
+  const leg = route.trains[train]
+  const arrival = addMinutes(leg.arrivalTime, arrivalDelay(leg)).getTime()
+  const departure = addMinutes(leg.departureTime, departureDelay(leg)).getTime()
   // A train ride shorter than the lead time rings as it departs, not at the stop before.
-  return addMinutes(Math.max(subMinutes(arrivalTime, leadMinutes).getTime(), departureTime), delay).getTime()
+  return Math.max(subMinutes(arrival, leadMinutes).getTime(), departure)
 }
 
 /** The first train that hasn't reached its stop yet, delays included, or -1 once the ride arrived */
 export function getNextStopTrain(route: RouteItem, now = Date.now()) {
-  return route.trains.findIndex((train) => addMinutes(train.arrivalTime, train.delay).getTime() > now)
+  return route.trains.findIndex((train) => addMinutes(train.arrivalTime, arrivalDelay(train)).getTime() > now)
 }
 
 /** The stops to ring before, by train: the rider's choice while it has a stop ahead, otherwise the next stop */

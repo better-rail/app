@@ -18,6 +18,11 @@ export type BuildNotificationPayload = {
   token: string
   provider: Provider
   shouldSendImmediately?: boolean
+  /**
+   * The delay at the station `time` is counted from, when it isn't `state.delay` (the delay the device counts down
+   * with). Kept off `state`, which is pushed to the device as is.
+   */
+  scheduleDelay?: number
   state: {
     nextStationId: number
     delay: number

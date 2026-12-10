@@ -158,8 +158,10 @@ class LiveRideController(
             val time = now()
             val nextStationId = findClosestStationInRoute(route, time)
             val train = getTrainFromStationId(route, nextStationId)
-            val status = getRideStatus(route, train, nextStationId, now = time)
-            render(route, LiveRideState(LiveStatus.of(status), train?.delay ?: 0, nextStationId))
+            // Status and countdown from the same forecast
+            val delay = rideStateDelay(route, nextStationId, time)
+            val status = getRideStatus(route, train, nextStationId, delay, time)
+            render(route, LiveRideState(LiveStatus.of(status), delay, nextStationId))
         }
     }
 
@@ -193,7 +195,8 @@ class LiveRideController(
                 val time = now()
                 val nextStationId = findClosestStationInRoute(route, time)
                 val train = getTrainFromStationId(route, nextStationId)
-                LiveRideState(LiveStatus.of(getRideStatus(route, train, nextStationId, now = time)), train?.delay ?: 0, nextStationId)
+                val delay = rideStateDelay(route, nextStationId, time)
+                LiveRideState(LiveStatus.of(getRideStatus(route, train, nextStationId, delay, time)), delay, nextStationId)
             }
             render(route, state)
         }

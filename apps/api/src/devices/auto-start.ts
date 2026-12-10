@@ -17,6 +17,7 @@ import { searchTravels } from "../requests/route-api"
 import type { RailApiRouteItem } from "../types/rail-response"
 import type { DeviceRecord, RecurringRide } from "../types/device"
 import { israelEpoch } from "../utils/israel-time"
+import { stationDelay, stationDelaysFrom } from "../utils/station-delay"
 import type { ReminderResult } from "./reminders"
 
 /** APNs rejects a larger payload. */
@@ -81,12 +82,21 @@ export const buildAutoStartTexts = (ride: RecurringRide, travel: RailApiRouteIte
   }),
 })
 
+/** The delay at the ride's boarding station: its own live forecast (apps that ask for it), else the first train's delay. */
+const boardingDelay = (travel: RailApiRouteItem, stationForecasts: boolean) => {
+  const train = travel.trains[0]
+  const delay = train.trainPosition?.calcDiffMinutes ?? 0
+  const stationDelays = stationForecasts ? stationDelaysFrom(train.etaDiffTimes) : undefined
+  return stationDelay({ delay, stationDelays }, train.orignStation)
+}
+
 /** The push-to-start payload, or undefined when the route doesn't fit in one push. */
 export const buildActivityStartPayload = (
   ride: RecurringRide,
   travel: RailApiRouteItem,
   texts: { title: string; body: string },
   now: number,
+  stationForecasts = false,
 ) => {
   const route = toActivityRoute(travel, ride.viaStationId)
   const nowS = Math.floor(now / 1000)
@@ -97,7 +107,7 @@ export const buildActivityStartPayload = (
       // Ask iOS for the activity's update token, which the app then registers with the server.
       "input-push-token": 1,
       "content-state": {
-        delay: travel.trains[0].trainPosition?.calcDiffMinutes ?? 0,
+        delay: boardingDelay(travel, stationForecasts),
         nextStationId: travel.trains[0].orignStation,
         status: "waitForTrain",
       },
@@ -148,7 +158,7 @@ export type AutoStartResult = ReminderResult | "no-train" | "unsupported"
  * reminder instead); "no-train" means no train leaves near the ride's time today (a holiday, say).
  */
 export const autoStartRide = async (
-  record: Pick<DeviceRecord, "platform" | "locale" | "tokens" | "supportsPushToStart">,
+  record: Pick<DeviceRecord, "platform" | "locale" | "tokens" | "supportsPushToStart" | "stationForecasts">,
   ride: RecurringRide,
   departureAt: number,
   now = Date.now(),
@@ -172,7 +182,7 @@ export const autoStartRide = async (
   const texts = buildAutoStartTexts(ride, travel, record.locale)
   try {
     if (iosToken) {
-      const payload = buildActivityStartPayload(ride, travel, texts, now)
+      const payload = buildActivityStartPayload(ride, travel, texts, now, record.stationForecasts === true)
       if (!payload) return "unsupported"
       await sendApnNotification(iosToken, payload.aps, "immediate")
     } else if (androidToken) {

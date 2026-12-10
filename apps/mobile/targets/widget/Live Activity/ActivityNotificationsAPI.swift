@@ -17,6 +17,8 @@ struct Ride: Encodable, Identifiable {
     let locale: String
     let provider: String
     let viaStationId: Int?
+    /// Asks the server for per-station forecasts, which this app counts down with (station-delay.ts)
+    let stationForecasts = true
   
   init(token: String, departureDate: String, originId: Int, destinationId: Int, trains: [Int], locale: String, viaStationId: Int? = nil) {
     self.token = token

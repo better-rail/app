@@ -4,6 +4,9 @@ import kotlinx.coroutines.async
 
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.Train
+import com.betterrail.data.routes.arrivalDelay
+import com.betterrail.data.routes.departureDelay
+import com.betterrail.data.routes.stationDelay
 import com.betterrail.data.time.IsraelTime
 import java.time.LocalDateTime
 import kotlin.math.ceil
@@ -46,15 +49,30 @@ fun isOnRideTrains(ride: RouteItem?, route: RouteItem): Boolean {
     return !a.departureTime.isAfter(b.arrivalTime) && !b.departureTime.isAfter(a.arrivalTime)
 }
 
+/**
+ * The delay a ride state heading to [nextStationId] counts its times with, as the server pushes it (station-delay.ts):
+ * the boarding station's while waiting for a train, the incoming train's arrival forecast while still riding to a change
+ * station, otherwise the alighting station's.
+ */
+fun rideStateDelay(route: RouteItem, nextStationId: Int, now: Long): Int {
+    val index = route.trains.indexOfFirst { train -> train.stopStations.any { it.stationId == nextStationId } || train.originStationId == nextStationId }
+    if (index == -1) return route.trains.find { it.destinationStationId == nextStationId }?.let(::arrivalDelay) ?: 0
+    val train = route.trains[index]
+    if (train.originStationId != nextStationId) return arrivalDelay(train)
+    val incoming = route.trains.getOrNull(index - 1)
+    if (incoming != null && incoming.arrivalMs(arrivalDelay(incoming)) > now) return arrivalDelay(incoming)
+    return departureDelay(train)
+}
+
 /** The station the ride is heading to next. */
 fun findClosestStationInRoute(route: RouteItem, now: Long): Int {
     for (train in route.trains) {
-        val delay = train.delay
-        if (train.departureMs() + MINUTE_MS > now) return train.originStationId
+        // Each station by its own forecast, like the server's pushes
+        if (train.departureMs(departureDelay(train)) + MINUTE_MS > now) return train.originStationId
         for (station in train.stopStations) {
-            if (station.departureTime.epochMs() + (delay + 1) * MINUTE_MS > now) return station.stationId
+            if (station.departureTime.epochMs() + (stationDelay(train, station.stationId) + 1) * MINUTE_MS > now) return station.stationId
         }
-        if (train.arrivalMs() > now) return train.destinationStationId
+        if (train.arrivalMs(arrivalDelay(train)) > now) return train.destinationStationId
     }
     return route.trains.last().destinationStationId
 }
@@ -81,8 +99,9 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
         if (route.trains[0].originStationId == train.originStationId) return RideStatus.WaitForTrain
         val previous = getPreviousTrainFromStationId(route, nextStationId)
         if (previous != null) {
-            val timeToExchange = (previous.arrivalMs(delay) - now) / 1000
-            if (timeToExchange <= 0) return getRideStatus(route, previous, nextStationId, previous.delay, now)
+            // Each train by its own forecast at the change station, whatever delay the countdown uses
+            val timeToExchange = (previous.arrivalMs(arrivalDelay(previous)) - now) / 1000
+            if (timeToExchange <= 0) return getRideStatus(route, previous, nextStationId, arrivalDelay(previous), now)
         }
     }
 
@@ -90,7 +109,7 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
         val nextTrain = getTrainFromStationId(route, nextStationId)
         val timeToArrival = (train.arrivalMs(delay) - now) / 1000
         return when {
-            nextTrain != null && nextTrain.departureMs(delay) >= now -> RideStatus.InExchange
+            nextTrain != null && nextTrain.departureMs(departureDelay(nextTrain)) >= now -> RideStatus.InExchange
             timeToArrival >= 0 -> RideStatus.InTransit
             else -> RideStatus.Arrived
         }
@@ -102,7 +121,7 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
 private const val RIDE_OVER_AFTER_MS = 60 * 60 * 1000L
 
 fun isRideOver(route: RouteItem, now: Long): Boolean =
-    now >= route.arrivalTime.epochMs() + (route.trains.lastOrNull()?.delay ?: 0) * MINUTE_MS + RIDE_OVER_AFTER_MS
+    now >= route.arrivalTime.epochMs() + (route.trains.lastOrNull()?.let(::arrivalDelay) ?: 0) * MINUTE_MS + RIDE_OVER_AFTER_MS
 
 /** When the current ride state ends, in ms; null when the station isn't part of the route. */
 fun getStatusEndDate(route: RouteItem, status: RideStatus, delay: Int, nextStationId: Int, now: Long): Long? {
@@ -136,7 +155,7 @@ data class RideProgress(val status: RideStatus, val nextStationId: Int, val dela
 
 fun rideProgressAt(route: RouteItem, now: Long): RideProgress {
     val nextStationId = findClosestStationInRoute(route, now)
-    val delay = getTrainFromStationId(route, nextStationId)?.delay ?: 0
+    val delay = rideStateDelay(route, nextStationId, now)
     val status = getRideStatus(route, getTrainFromStationId(route, nextStationId), nextStationId, delay, now)
     val end = getStatusEndDate(route, status, delay, nextStationId, now)
     return RideProgress(status, nextStationId, delay, end?.let { minutesUntil(it, now) }, getStopStationStatus(route, nextStationId, status))
@@ -179,11 +198,11 @@ fun getStopStationStatus(route: RouteItem, nextStationId: Int, status: RideStatu
 fun arrivalAlarmFireDate(route: RouteItem, train: Int, leadMinutes: Int): Long {
     val t = route.trains[train]
     // A train ride shorter than the lead time rings as it departs, not at the stop before
-    return maxOf(t.arrivalTime.epochMs() - leadMinutes * MINUTE_MS, t.departureTime.epochMs()) + t.delay * MINUTE_MS
+    return maxOf(t.arrivalMs(arrivalDelay(t)) - leadMinutes * MINUTE_MS, t.departureMs(departureDelay(t)))
 }
 
 /** The first train that hasn't reached its stop yet, delays included, or -1 once the ride arrived. */
-fun nextStopTrain(route: RouteItem, now: Long): Int = route.trains.indexOfFirst { it.arrivalMs() > now }
+fun nextStopTrain(route: RouteItem, now: Long): Int = route.trains.indexOfFirst { it.arrivalMs(arrivalDelay(it)) > now }
 
 /** The stops to ring before, by train: the rider's choice while it has a stop ahead, otherwise the next stop. */
 fun arrivalAlarmStops(route: RouteItem, chosen: List<Int>?, now: Long): List<Int> {

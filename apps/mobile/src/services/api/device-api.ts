@@ -38,6 +38,8 @@ export type DeviceSyncState = {
   appVersion: string
   tokens: { pushToStart?: string; apns?: string; fcm?: string }
   supportsPushToStart: boolean
+  /** Live rides count down with per-station forecasts (station-delay.ts) */
+  stationForecasts: boolean
   recurringRides: RecurringRide[]
 }
 

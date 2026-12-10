@@ -28,3 +28,9 @@ fun hasPassedStation(train: Train, stationId: Int): Boolean {
 
 /** The delay to show at [stationId]: none once the train left it, since the API has no actual times. */
 fun displayedStationDelay(train: Train, stationId: Int): Int = if (hasPassedStation(train, stationId)) 0 else stationDelay(train, stationId)
+
+/** The delay at the station the rider boards the train. */
+fun departureDelay(train: Train): Int = stationDelay(train, train.originStationId)
+
+/** The delay at the station the rider gets off the train. */
+fun arrivalDelay(train: Train): Int = stationDelay(train, train.destinationStationId)

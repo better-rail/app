@@ -3,10 +3,11 @@ import { useQuery } from "react-query"
 import { useEffect, useState } from "react"
 import { AppState } from "react-native"
 import { RouteApi } from "@/services/api/route-api"
-import { findClosestStationInRoute, getTrainFromStationId } from "@/utils/helpers/ride-helpers"
+import { findClosestStationInRoute } from "@/utils/helpers/ride-helpers"
 import { useShallow } from "zustand/react/shallow"
 import { useRideStore } from "@/models/ride/ride"
 import { refetchRideRoute } from "./refetch-ride-route"
+import { rideStateDelay } from "@/utils/helpers/station-delay"
 
 const api = new RouteApi()
 
@@ -65,7 +66,7 @@ export function useRideRoute(route: RouteItem) {
   // Derive these together from the current prop, so selecting a transfer updates the
   // countdown immediately and a fresh station is never paired with an older route.
   const nextStationId = findClosestStationInRoute(route, now)
-  const delay = getTrainFromStationId(route, nextStationId)?.delay ?? 0
+  const delay = rideStateDelay(route, nextStationId, now)
 
   return { delay, nextStationId, activeRoute: route, now }
 }

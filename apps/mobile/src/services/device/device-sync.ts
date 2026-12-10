@@ -30,6 +30,7 @@ const buildState = async (): Promise<DeviceSyncState> => {
     appVersion: getVersion(),
     tokens: Platform.OS === "ios" ? { apns: token, ...(pushToStart && { pushToStart }) } : { fcm: token },
     supportsPushToStart: Boolean(pushToStart),
+    stationForecasts: true,
     recurringRides: useRecurringRidesStore.getState().rides,
   }
 }

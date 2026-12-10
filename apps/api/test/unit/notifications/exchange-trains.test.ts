@@ -134,11 +134,13 @@ test("build get off notifications for exchange train", () => {
     },
     {
       token: ride.token,
+      // Arriving at the change, the device counts down to the next train's departure (its delay, 4)
       state: {
-        delay: 2,
+        delay: 4,
         nextStationId: 30,
         status: Status.inExchange,
       },
+      scheduleDelay: 2,
       provider: ride.provider,
       shouldSendImmediately: true,
       time: dayjs(now + getOffInExchangeTime),
