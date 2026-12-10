@@ -1,5 +1,10 @@
 package com.betterrail.ui.routedetails
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -210,12 +215,14 @@ fun RouteDetailsScreen(
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         ThemeBackground(fade = ThemeBackgroundFade.Uniform)
-        Column(Modifier.fillMaxSize()) {
-            RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide) {
+        val contentScroll = rememberScrollState()
+        val headerScroll = rememberRouteHeaderScrollBehavior { contentScroll.canScrollForward || contentScroll.canScrollBackward }
+        Column(Modifier.fillMaxSize().nestedScroll(headerScroll.nestedScrollConnection)) {
+            RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide, scrollBehavior = headerScroll) {
                 if (activeRide) return@RouteHeader
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        TintedIcon(R.drawable.ic_ellipsis_regular, HeaderGlyph, 23.dp, contentDescription = stringResource(R.string.routes_routeActions))
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.routes_routeActions), tint = HeaderGlyph)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, onClick = {
@@ -262,7 +269,7 @@ fun RouteDetailsScreen(
             }
 
             val lineStates = progress?.stations
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(contentScroll).padding(top = 16.dp)) {
                 if (!activeRide) {
                     when {
                         route.overtakenBy != null -> RouteWarning(

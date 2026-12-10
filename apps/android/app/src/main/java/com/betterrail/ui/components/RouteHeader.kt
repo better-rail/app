@@ -1,6 +1,19 @@
 package com.betterrail.ui.components
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -97,10 +110,20 @@ private const val ACTIVE_RIDE_PHOTO_HEIGHT = 155
 private const val PILLS_OVERLAP = 20
 private const val PILLS_PULL_UP = 30
 private const val PILLS_MARGIN_BOTTOM = 12
+private const val BAR_BOTTOM_PADDING = 8
+
+/** The header shrinks to its bar as the content scrolls down, and comes back on any scroll up (Android's enterAlways). */
+@Composable
+fun rememberRouteHeaderScrollBehavior(canScroll: () -> Boolean): TopAppBarScrollBehavior {
+    val state = rememberTopAppBarState()
+    // A collapsed header can always come back, even once the taller viewport no longer scrolls
+    return TopAppBarDefaults.enterAlwaysScrollBehavior(state, canScroll = { state.heightOffset < 0f || canScroll() })
+}
 
 /**
  * The origin's photo with the route's station pills overlapping its bottom edge (route-details-header.tsx).
  * The photo and pills are shared elements, so they hold still while the list and details screens swap.
+ * With [scrollBehavior] (connected to the content's nested scroll) it collapses to a pinned bar titled with the route.
  */
 @Composable
 fun RouteHeader(
@@ -115,22 +138,38 @@ fun RouteHeader(
     onSwap: () -> Unit = {},
     /** The active ride: a shorter photo and a close button instead of back */
     activeRide: Boolean = false,
+    scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val sharedKey = "route-header-${origin?.id}-${destination?.id}"
     val density = LocalDensity.current
     val photoHeight = if (activeRide) ACTIVE_RIDE_PHOTO_HEIGHT else PHOTO_HEIGHT
+    val state = scrollBehavior?.state
+    val fraction = { state?.collapsedFraction ?: 0f }
+    // Recomposes only when crossing these, not on every scrolled pixel
+    val pillsShown by remember(state) { derivedStateOf { fraction() < 0.3f } }
+    val titleShown by remember(state) { derivedStateOf { fraction() > 0.7f } }
+    // Only a fully open header pairs with the other screen's; a collapsed one comes and goes with its screen
+    val shared by remember(state) { derivedStateOf { fraction() == 0f } }
     Layout(
         modifier = modifier.fillMaxWidth(),
         content = {
-            Box(Modifier.fillMaxWidth().height(photoHeight.dp).sharedHeaderPart("$sharedKey-photo")) {
+            Box(Modifier.fillMaxWidth().clipToBounds().then(if (shared) Modifier.sharedHeaderPart("$sharedKey-photo") else Modifier)) {
+                // Full height whatever the box shows, moving at half the scroll speed
                 AsyncImage(
                     model = origin?.imageUri,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().background(Color(0xFF333333)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .height(photoHeight.dp)
+                        .graphicsLayer { translationY = (state?.heightOffset ?: 0f) / 2 }
+                        .background(Color(0xFF333333)),
                 )
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Black.copy(alpha = 0.05f)))))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Black.copy(alpha = 0.05f)))))
+                // Darkens the collapsed strip so the title reads over any photo
+                Box(Modifier.matchParentSize().graphicsLayer { alpha = fraction() }.background(Color.Black.copy(alpha = 0.4f)))
             }
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp).headerOverlay(),
@@ -140,35 +179,95 @@ fun RouteHeader(
                     if (activeRide) Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
                     else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = HeaderGlyph)
                 }
-                Box(Modifier.weight(1f))
+                RouteTitle(
+                    origin = origin,
+                    destination = destination,
+                    language = language,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer { alpha = ((fraction() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
+                        .then(if (titleShown) Modifier else Modifier.clearAndSetSemantics { }),
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
             }
             StationPills(
                 origin = origin,
                 destination = destination,
                 language = language,
-                editable = editable,
+                editable = editable && pillsShown,
                 onOriginClick = onOriginClick,
                 onDestinationClick = onDestinationClick,
                 onSwap = onSwap,
-                modifier = Modifier.padding(horizontal = 12.dp).zIndex(5f).sharedHeaderPart("$sharedKey-stations"),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .zIndex(5f)
+                    .graphicsLayer { alpha = 1f - (fraction() / 0.6f).coerceIn(0f, 1f) }
+                    .then(if (pillsShown) Modifier else Modifier.clearAndSetSemantics { })
+                    .then(if (shared) Modifier.sharedHeaderPart("$sharedKey-stations") else Modifier),
             )
         },
     ) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0)
-        val photo = measurables[0].measure(loose)
+        val offset = state?.heightOffset?.roundToInt() ?: 0
+        val photoPx = with(density) { photoHeight.dp.roundToPx() }
         val bar = measurables[1].measure(loose)
         val pills = measurables[2].measure(loose)
-        val pillsTop = with(density) { (photoHeight - PILLS_OVERLAP).dp.roundToPx() }
+        val collapsedPx = bar.height + with(density) { BAR_BOTTOM_PADDING.dp.roundToPx() }
+        // The photo's bottom edge moves with the scroll, carrying the pills, and stops at the bar
+        val photo = measurables[0].measure(Constraints.fixed(constraints.maxWidth, (photoPx + offset).coerceIn(collapsedPx, photoPx)))
+        val pillsTop = with(density) { (photoHeight - PILLS_OVERLAP).dp.roundToPx() } + offset
         // RN: `top: -20, marginBottom: -30` plus the screens' 12dp bottom margin
-        val height = photo.height + pills.height + with(density) { (PILLS_MARGIN_BOTTOM - PILLS_PULL_UP).dp.roundToPx() }
-        layout(constraints.maxWidth, height) {
+        val expandedPx = photoPx + pills.height + with(density) { (PILLS_MARGIN_BOTTOM - PILLS_PULL_UP).dp.roundToPx() }
+        if (state != null) {
+            val limit = (collapsedPx - expandedPx).toFloat()
+            if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit
+        }
+        layout(constraints.maxWidth, (expandedPx + offset).coerceAtLeast(collapsedPx)) {
             photo.place(0, 0)
             pills.place(0, pillsTop)
             bar.place(0, 0)
         }
     }
 }
+
+/**
+ * "Origin → Destination" in the collapsed bar; the arrow follows the layout direction. Names too long for the bar
+ * give way to their cities, unless both stations are in the same one.
+ */
+@Composable
+private fun RouteTitle(origin: Station?, destination: Station?, language: AppLanguage, modifier: Modifier) {
+    val style = BetterRailTheme.skin.subheading(17f, FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val full = origin?.name(language).orEmpty() to destination?.name(language).orEmpty()
+        val cities = origin?.cityName(language).orEmpty() to destination?.cityName(language).orEmpty()
+        val available = constraints.maxWidth - with(density) { (ARROW_SIZE + 2 * ARROW_PADDING).dp.roundToPx() }
+        val fits = remember(full, style, available) {
+            val width = { text: String -> measurer.measure(text, style, maxLines = 1, softWrap = false).size.width }
+            width(full.first) + width(full.second) <= available
+        }
+        val (from, to) = if (fits || cities.first == cities.second) full else cities
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(from, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.padding(horizontal = ARROW_PADDING.dp).size(ARROW_SIZE.dp),
+            )
+            Text(to, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+private const val ARROW_SIZE = 18
+private const val ARROW_PADDING = 6
+
+/** The station's city: its curated short name, else what comes before the dash ("Tel Aviv - HaShalom" → "Tel Aviv"). */
+private fun Station.cityName(language: AppLanguage): String =
+    shortName(language) ?: name(language).split(" - ", " – ").first().trim()
 
 @Composable
 private fun StationPills(
