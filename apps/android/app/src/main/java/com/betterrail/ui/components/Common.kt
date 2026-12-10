@@ -9,10 +9,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalViewConfiguration
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +33,7 @@ import androidx.compose.runtime.setValue
 
 /**
  * `react-native-touchable-scale`: the element shrinks while pressed and springs back, without a ripple. With
- * [holdRipple] it doesn't shrink; a press held past the long-press timeout feeds the ripple the caller draws instead.
+ * [holdRipple] it doesn't shrink; a long press instead feeds the ripple the caller draws, until the finger lifts.
  */
 @Composable
 fun Modifier.pressScale(
@@ -64,22 +60,13 @@ private fun Modifier.pressScaleImpl(
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    if (holdRipple != null) {
-        val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
-        LaunchedEffect(interaction, holdRipple, timeout) {
-            var pending: Job? = null
-            var shown: PressInteraction.Press? = null
+    val hold = holdRipple?.let { remember(it) { HoldRipple(it) } }
+    if (hold != null) {
+        LaunchedEffect(interaction, hold) {
             interaction.interactions.collect { event ->
                 when (event) {
-                    is PressInteraction.Press -> pending = launch {
-                        delay(timeout)
-                        shown = PressInteraction.Press(event.pressPosition).also { holdRipple.emit(it) }
-                    }
-                    is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        pending?.cancel()
-                        shown?.let { holdRipple.emit(PressInteraction.Release(it)) }
-                        shown = null
-                    }
+                    is PressInteraction.Press -> hold.press = event
+                    is PressInteraction.Release, is PressInteraction.Cancel -> hold.hide()
                 }
             }
         }
@@ -95,9 +82,26 @@ private fun Modifier.pressScaleImpl(
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
-            onLongClick = onLongClick,
+            // Started by the recognized long press: in a scrollable list the press interaction itself arrives late
+            onLongClick = onLongClick?.let { longClick -> { hold?.show(); longClick() } },
             onClick = onClick,
         )
+}
+
+private class HoldRipple(private val source: MutableInteractionSource) {
+    var press: PressInteraction.Press? = null
+    private var shown: PressInteraction.Press? = null
+
+    fun show() {
+        val at = press ?: return
+        if (shown == null) shown = PressInteraction.Press(at.pressPosition).also { source.tryEmit(it) }
+    }
+
+    fun hide() {
+        press = null
+        shown?.let { source.tryEmit(PressInteraction.Release(it)) }
+        shown = null
+    }
 }
 
 /** The RN app's PNG glyphs, tinted like `tintColor`. */
