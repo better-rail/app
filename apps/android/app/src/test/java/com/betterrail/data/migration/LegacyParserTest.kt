@@ -26,7 +26,7 @@ class LegacyParserTest {
           "routePlan": {"origin": {"id": "3700", "name": "x"}, "destination": {"id": 4600}},
           "recentSearches": {"entries": [{"id": "3700", "updatedAt": 10}, {"id": "680", "updatedAt": 20.0}, {"updatedAt": 5}]},
           "favoriteRoutes": {"routes": [{"id": "37004600", "originId": "3700", "destinationId": "4600", "label": "Work"}, {"id": "x", "originId": "1"}]},
-          "settings": {"showHourIndex": true, "accentTheme": "haifa", "colorScheme": "dark", "maxChanges": 1, "someFutureKey": [1, 2]},
+          "settings": {"showRouteCardHeader": true, "accentTheme": "haifa", "colorScheme": "dark", "maxChanges": 1, "someFutureKey": [1, 2]},
           "ride": {"id": "ride-1", "route": {"trains": []}, "rideCount": 3, "loading": true},
           "user": {"disableTelemetry": true},
           "trainRoutes": {}
@@ -39,7 +39,7 @@ class LegacyParserTest {
         assertEquals(20L, s.recentSearches?.entries?.last()?.updatedAt)
         assertEquals(1, s.favorites?.routes?.size)
         assertEquals("Work", s.favorites?.routes?.single()?.label)
-        assertEquals(true, s.settings?.showHourIndex)
+        assertEquals(true, s.settings?.showRouteCardHeader)
         assertEquals("haifa", s.settings?.accentTheme)
         assertEquals("dark", s.settings?.colorScheme)
         assertEquals(1, s.settings?.maxChanges)
@@ -99,8 +99,8 @@ class LegacyParserTest {
 
     @Test
     fun aBrokenStoreDoesNotBlockTheOthers() {
-        val s = parse("""{"settings": {"showHourIndex": "yes"}, "favoriteRoutes": "oops", "vouchers": {"vouchers": 5}, "recentSearches": {"entries": [{"id": "3700", "updatedAt": 1}]}}""")
-        assertEquals(false, s.settings?.showHourIndex)
+        val s = parse("""{"settings": {"showRouteCardHeader": "yes"}, "favoriteRoutes": "oops", "vouchers": {"vouchers": 5}, "recentSearches": {"entries": [{"id": "3700", "updatedAt": 1}]}}""")
+        assertEquals(false, s.settings?.showRouteCardHeader)
         assertNull(s.favorites)
         // A ticket list that isn't a list is unreadable, not empty
         assertNull(s.vouchers)

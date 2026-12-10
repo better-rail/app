@@ -177,7 +177,6 @@ object LegacyParser {
             totalTip = node["totalTip"].double() ?: 0.0,
             recordedTipTransactionIds = node["recordedTipTransactionIds"].array().orEmpty().mapNotNull { it.str() },
             showRouteCardHeader = node["showRouteCardHeader"].bool() ?: false,
-            showHourIndex = node["showHourIndex"].bool() ?: false,
             colorScheme = colorScheme,
             accentTheme = accent,
             showThemeBackground = node["showThemeBackground"].bool() ?: false,
