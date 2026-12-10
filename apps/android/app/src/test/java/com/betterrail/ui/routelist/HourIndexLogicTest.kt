@@ -9,41 +9,23 @@ import org.junit.Test
 class HourIndexLogicTest {
 
     @Test
-    fun `the finger maps to evenly spaced rows, past the slop above and below the bar`() {
-        // 10 rows of 20 px, touch area starting 8 px above the bar
-        assertEquals(0, hourIndexAt(y = 0f, slop = 8f, barHeight = 200f, count = 10))
-        assertEquals(0, hourIndexAt(y = 27.9f, slop = 8f, barHeight = 200f, count = 10))
-        assertEquals(1, hourIndexAt(y = 28f, slop = 8f, barHeight = 200f, count = 10))
-        assertEquals(9, hourIndexAt(y = 215f, slop = 8f, barHeight = 200f, count = 10))
-        // Dragged far off the bar keeps the edge hours
-        assertEquals(0, hourIndexAt(y = -300f, slop = 8f, barHeight = 200f, count = 10))
-        assertEquals(9, hourIndexAt(y = 900f, slop = 8f, barHeight = 200f, count = 10))
+    fun `dragging the thumb to a fraction scrolls the list back to that fraction`() {
+        // 40 rows of 300 px, a 2000 px viewport, 100 px of padding: 10100 px of range
+        val geometry = ScrollGeometry.of(rowCount = 40, averageRow = 300f, viewport = 2000, padding = 100)!!
+        assertEquals(10100f, geometry.range, 0f)
+        for (f in listOf(0f, 0.137f, 0.5f, 0.99f, 1f)) {
+            val (index, offset) = geometry.position(f)
+            assertEquals(f, geometry.fraction(index, offset), 0.0001f)
+        }
+        // Past the ends holds at the first and last reachable rows
+        assertEquals(0 to 0, geometry.position(-1f))
+        assertEquals(geometry.position(1f), geometry.position(3f))
     }
 
     @Test
-    fun `no rows before the bar is measured`() {
-        assertEquals(-1, hourIndexAt(y = 50f, slop = 8f, barHeight = 0f, count = 10))
-        assertEquals(-1, hourIndexAt(y = 50f, slop = 8f, barHeight = 200f, count = 0))
-    }
-
-    @Test
-    fun `the bubble centres on the row and stays inside the container`() {
-        // Bar of 10 × 20 px at y 300 in a 1000 px container; a 56 px bubble
-        assertEquals(300f + 50f - 28f, bubbleTop(2, 10, barTop = 300f, barHeight = 200f, bubbleHeight = 56f, containerHeight = 1000f))
-        // A bar near the top: the first row's bubble would poke above the list
-        assertEquals(0f, bubbleTop(0, 10, barTop = 4f, barHeight = 200f, bubbleHeight = 56f, containerHeight = 1000f))
-        // And near the bottom
-        assertEquals(1000f - 56f, bubbleTop(9, 10, barTop = 790f, barHeight = 200f, bubbleHeight = 56f, containerHeight = 1000f))
-    }
-
-    @Test
-    fun `labels follow the font scale up to 1_3 and shrink to fit the height`() {
-        assertEquals(1f, hourLabelScale(fontScale = 1f, availableHeight = 700f, count = 20), 0.0001f)
-        assertEquals(1.3f, hourLabelScale(fontScale = 2f, availableHeight = 2000f, count = 20), 0.0001f)
-        // 24 hours in a short landscape list: (316 - 16) / (24 × 17)
-        assertEquals(300f / 408f, hourLabelScale(fontScale = 1f, availableHeight = 316f, count = 24), 0.0001f)
-        // Not measured yet: no fit
-        assertEquals(1.15f, hourLabelScale(fontScale = 1.15f, availableHeight = 0f, count = 24), 0.0001f)
+    fun `a list shorter than its viewport has no range to divide`() {
+        assertEquals(1f, ScrollGeometry.of(rowCount = 3, averageRow = 300f, viewport = 2000, padding = 0)!!.range, 0f)
+        assertEquals(null, ScrollGeometry.of(rowCount = 0, averageRow = 300f, viewport = 2000, padding = 0))
     }
 
     @Test

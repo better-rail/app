@@ -270,8 +270,9 @@ private fun RouteList(
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex, initialFirstVisibleItemScrollOffset = with(density) { 16.dp.roundToPx() })
     val topRoute = rememberTopRouteIndex(data, listState)
-    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute, searchedDay) else emptyList()
-    val showHourIndex = hourEntries.size >= 4 && density.fontScale <= HOUR_INDEX_MAX_FONT_SCALE
+    val hourEntries = hourIndexEntries(data, topRoute, searchedDay)
+    // A fast scroller only pays off on a long list
+    val showHourIndex = hourEntries.size >= 4
     val showHeader = ui.settings.showRouteCardHeader
     val now = rememberClock()
     val twelveHour = use12HourClock()
@@ -304,7 +305,7 @@ private fun RouteList(
             contentPadding = PaddingValues(
                 top = 16.dp,
                 start = 12.dp,
-                end = if (showHourIndex) 28.dp else 12.dp,
+                end = 12.dp,
                 bottom = 12.dp + navigationBarsBottom(),
             ),
         ) {
@@ -369,14 +370,16 @@ private fun RouteList(
             }
             // Keeps the date header in view when jumping to the first train of a day
             fun jumpTarget(entry: HourIndexEntry) = if (entry.index > 0 && data[entry.index - 1] is RouteListItem.DateHeader) entry.index - 1 else entry.index
-            HourIndexBar(
+            HourScroller(
+                data = data,
+                listState = listState,
+                topRoute = topRoute,
                 entries = hourEntries,
                 topHour = topHour,
                 onSelect = { entry ->
                     val target = jumpTarget(entry)
                     listState.requestScrollToItem(target, scrollOffsetFor(target))
                 },
-                // Centred in the list above the navigation bar, as RN
                 modifier = Modifier.fillMaxSize().padding(bottom = navigationBarsBottom()),
             )
         }

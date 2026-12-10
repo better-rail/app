@@ -295,19 +295,6 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltView
                 viewModel.update { it.copy(colorScheme = pref.value) }
             }
         }
-
-        SettingsGroupTitle(stringResource(R.string.settings_routeList))
-        SettingsGroup {
-            SettingRow(
-                stringResource(R.string.settings_showHourIndex),
-                toggle = settings.showHourIndex,
-                onToggle = { value ->
-                    Analytics.track(if (value) "hour_index_enabled" else "hour_index_disabled", mapOf("source" to "settings"))
-                    Analytics.setUserProperty("hour_index_enabled", value.toString())
-                    viewModel.update { it.copy(showHourIndex = value) }
-                },
-            )
-        }
     }
 }
 

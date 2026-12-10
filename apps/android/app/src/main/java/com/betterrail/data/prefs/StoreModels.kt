@@ -13,7 +13,6 @@ data class AppSettings(
     val totalTip: Double = 0.0,
     val recordedTipTransactionIds: List<String> = emptyList(),
     val showRouteCardHeader: Boolean = false,
-    val showHourIndex: Boolean = false,
     val colorScheme: String = "automatic",
     val accentTheme: String = "default",
     val showThemeBackground: Boolean = false,
