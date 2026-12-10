@@ -1,5 +1,8 @@
 package com.betterrail.ui.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -19,14 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
 import com.betterrail.ui.theme.BetterRailTheme
@@ -95,15 +95,9 @@ fun SettingRow(
             modifier = Modifier.weight(1f).padding(start = 8.dp, end = 8.dp),
         )
         accessory?.invoke()
-        if (externalLink) {
-            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            TintedIcon(R.drawable.ic_external_link, colors.dim.copy(alpha = 0.45f), 19.5.dp, Modifier.padding(end = 4.dp).rotate(if (rtl) 0f else 90f))
-        }
-        if (chevron) {
-            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            TintedIcon(R.drawable.ic_chevron, colors.dim.copy(alpha = 0.6f), 8.dp, Modifier.rotate(if (rtl) 0f else 180f).padding(end = 0.dp), height = 16.dp)
-        }
-        if (checkmark) TintedIcon(R.drawable.ic_checkmark, colors.accentText, 19.5.dp)
+        if (externalLink) TintedIcon(R.drawable.symbol_open_in_new, colors.dim.copy(alpha = 0.6f), 20.dp)
+        if (chevron) TintedIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, colors.dim.copy(alpha = 0.6f), 24.dp)
+        if (checkmark) TintedIcon(Icons.Filled.Check, colors.accentText, 24.dp)
         if (toggle != null) {
             Switch(
                 checked = toggle,

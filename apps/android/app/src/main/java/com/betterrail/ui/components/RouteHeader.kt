@@ -47,7 +47,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,13 +54,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -283,7 +280,6 @@ private fun StationPills(
     val colors = BetterRailTheme.colors
     val scope = rememberCoroutineScope()
     val pillScale = remember { Animatable(1f) }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val originLabel = stringResource(R.string.plan_origin)
     val destinationLabel = stringResource(R.string.plan_destination)
     val switchLabel = stringResource(R.string.plan_switchStations)
@@ -316,7 +312,7 @@ private fun StationPills(
                 modifier = Modifier.size(34.dp).semantics { contentDescription = switchLabel },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    TintedIcon(R.drawable.ic_arrow_left, colors.whiteText, 15.dp, Modifier.rotate(if (rtl) 0f else 180f))
+                    TintedIcon(Icons.AutoMirrored.Filled.ArrowForward, colors.whiteText, 20.dp)
                 }
             }
         }

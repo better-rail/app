@@ -310,34 +310,12 @@ function copyAssets() {
   for (const file of readdirSync(join(mobile, "assets/theme-swatches")).filter((f) => !f.includes("@"))) {
     cpSync(join(mobile, "assets/theme-swatches", file), join(drawables, `theme_swatch_${file.replace(/-/g, "_")}`))
   }
-  const icons = [
-    "arrow-left.png",
-    "checkmark.png",
-    "chevron.png",
-    "clock.png",
-    "dismiss.png",
-    "ellipsis.regular.png",
-    "important.png",
-    "info.png",
-    "railway-station.png",
-    "reset-time.android.png",
-    "search.png",
-    "settings.png",
-    "star.png",
-    "star-fill.png",
-    "up-down-arrow.png",
-    "walking.png",
-    "station-ticket.png",
-    "info.circle.png",
-    "external-link.png",
-  ]
+  // Custom glyphs and the transfer emoji; other glyphs are Material icons (core library or res/drawable/symbol_*)
+  const icons = ["clock.png", "important.png", "railway-station.png", "up-down-arrow.png", "walking.png", "station-ticket.png"]
   for (const icon of icons) {
     const name = `ic_${icon.replace(/\.png$/, "").replace(/[.-]/g, "_")}.png`
     cpSync(join(mobile, "assets", icon), join(drawables, name))
   }
-  // Icons whose RN source picks a density or platform variant
-  cpSync(join(mobile, "assets/alarm@3x.png"), join(drawables, "ic_alarm.png"))
-  cpSync(join(mobile, "assets/stop-rect.android.png"), join(drawables, "ic_stop_rect.png"))
   // The About screen's icon
   cpSync(join(mobile, "assets/app-icon.png"), join(drawables, "app_icon.png"))
   const launcher = join(mobile, "assets/icons")

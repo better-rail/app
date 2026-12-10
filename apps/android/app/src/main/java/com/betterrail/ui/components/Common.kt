@@ -1,5 +1,8 @@
 package com.betterrail.ui.components
 
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -104,7 +107,7 @@ private class HoldRipple(private val source: MutableInteractionSource) {
     }
 }
 
-/** The RN app's PNG glyphs, tinted like `tintColor`. */
+/** A drawable glyph (the RN app's custom PNGs or Material Symbols XML), tinted like `tintColor`. */
 @Composable
 fun TintedIcon(
     @DrawableRes res: Int,
@@ -113,16 +116,33 @@ fun TintedIcon(
     modifier: Modifier = Modifier,
     height: Dp = size,
     contentDescription: String? = null,
-    mirrorInRtl: Boolean = false,
+) = TintedIcon(painterResource(res), tint, size, modifier, height, contentDescription)
+
+/** A Material icon from `material-icons-core`, sized and tinted like the drawable glyphs. */
+@Composable
+fun TintedIcon(
+    icon: ImageVector,
+    tint: Color?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    height: Dp = size,
+    contentDescription: String? = null,
+) = TintedIcon(rememberVectorPainter(icon), tint, size, modifier, height, contentDescription)
+
+@Composable
+fun TintedIcon(
+    painter: Painter,
+    tint: Color?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    height: Dp = size,
+    contentDescription: String? = null,
 ) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Image(
-        painter = painterResource(res),
+        painter = painter,
         contentDescription = contentDescription,
         colorFilter = tint?.let { ColorFilter.tint(it) },
-        modifier = modifier
-            .size(size, height)
-            .then(if (mirrorInRtl && rtl) Modifier.scale(-1f, 1f) else Modifier),
+        modifier = modifier.size(size, height),
     )
 }
 

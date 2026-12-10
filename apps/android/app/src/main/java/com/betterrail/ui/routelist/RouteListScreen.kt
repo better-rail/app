@@ -1,5 +1,6 @@
 package com.betterrail.ui.routelist
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.core.animate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -52,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -431,7 +431,7 @@ private fun NextDayButton(text: String, loading: Boolean, onClick: () -> Unit) {
         if (loading) {
             LoadingIndicator(Modifier.size(20.dp), color = colors.accentText)
         } else {
-            TintedIcon(R.drawable.ic_chevron, colors.accentText, 7.dp, Modifier.rotate(-90f), height = 15.dp)
+            TintedIcon(Icons.Filled.KeyboardArrowDown, colors.accentText, 24.dp)
         }
     }
 }

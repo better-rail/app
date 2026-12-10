@@ -1,5 +1,7 @@
 package com.betterrail.ui.selectstation
 
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
@@ -176,7 +178,7 @@ fun SelectStationScreen(
                 Spacer(Modifier.weight(1f))
                 if (key.trainStartId != null && key.trainStartId in key.stationIds) {
                     IconButton(onClick = { showTrainStartInfo = true }) {
-                        TintedIcon(R.drawable.ic_info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+                        TintedIcon(Icons.Filled.Info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
                     }
                 }
             }
@@ -352,7 +354,7 @@ private fun RecentSearches(
         SectionHeader(stringResource(R.string.selectStation_recentSearches))
         if (stations.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                TintedIcon(R.drawable.ic_search, colors.dim.copy(alpha = 0.8f), 57.5.dp, Modifier.padding(bottom = 8.dp))
+                TintedIcon(Icons.Filled.Search, colors.dim.copy(alpha = 0.8f), 64.dp, Modifier.padding(bottom = 8.dp))
                 Text(
                     stringResource(R.string.selectStation_instructions),
                     color = colors.dim,
@@ -439,7 +441,7 @@ private fun FavoriteRoutes(
         }
         if (favorites.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                TintedIcon(R.drawable.ic_star_fill, colors.dim.copy(alpha = 0.75f), 58.dp, Modifier.padding(bottom = 8.dp), height = 55.dp)
+                TintedIcon(Icons.Filled.Star, colors.dim.copy(alpha = 0.75f), 64.dp, Modifier.padding(bottom = 8.dp))
                 Text(stringResource(R.string.favorites_empty), color = colors.dim)
                 Text(stringResource(R.string.favorites_emptyDescription), color = colors.dim, style = BetterRailTheme.skin.label(14f), textAlign = TextAlign.Center)
             }

@@ -1,5 +1,7 @@
 package com.betterrail.ui.planner
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.betterrail.ui.components.WideTapTarget
 import androidx.activity.compose.ReportDrawn
@@ -210,11 +212,10 @@ fun PlannerScreen(
                     Analytics.track("settings_icon_pressed")
                 }, modifier = Modifier.size(40.dp)) {
                     TintedIcon(
-                        R.drawable.ic_settings,
+                        Icons.Outlined.Settings,
                         colors.accentText.copy(alpha = 0.7f),
-                        25.dp,
+                        24.dp,
                         contentDescription = stringResource(R.string.settings_title),
-                        mirrorInRtl = true,
                     )
                 }
             }
@@ -274,7 +275,7 @@ fun PlannerScreen(
                     // A near miss would open the date picker under it
                     WideTapTarget(24.dp, onClick = reset) {
                         IconButton(onClick = reset, modifier = Modifier.size(24.dp)) {
-                            TintedIcon(R.drawable.ic_reset_time_android, colors.text, 22.dp, contentDescription = stringResource(R.string.plan_resetTime))
+                            TintedIcon(R.drawable.symbol_history, colors.text, 24.dp, contentDescription = stringResource(R.string.plan_resetTime))
                         }
                     }
                 }
