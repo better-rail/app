@@ -18,6 +18,7 @@ const state: DeviceSyncState = {
   appVersion: "3.2.0",
   tokens: { pushToStart: "pts", apns: "apns" },
   supportsPushToStart: true,
+  stationForecasts: true,
   recurringRides: [
     {
       id: "0b8d6c3e-1f2a-4b5c-9d8e-7f6a5b4c3d2e",

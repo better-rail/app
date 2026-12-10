@@ -88,6 +88,8 @@ export const DeviceStateSchema = z.object({
   appVersion: z.string().min(1).max(32),
   tokens: DeviceTokensSchema,
   supportsPushToStart: z.boolean(),
+  /** Sent by apps that count down with per-station forecasts, for the auto-start push's first state */
+  stationForecasts: z.boolean().optional(),
   recurringRides: RecurringRideSchema.array()
     .max(MAX_RECURRING_RIDES)
     .refine((rides) => new Set(rides.map((ride) => ride.id)).size === rides.length, { error: "Ride ids must be unique" }),

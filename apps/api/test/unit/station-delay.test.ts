@@ -3,7 +3,7 @@ import { directRoute, ride } from "./notifications/mocks"
 import { RouteItem } from "../../src/types/rail"
 import { Status } from "../../src/types/notification"
 import { getAlarmFireDate } from "../../src/utils/alarm-utils"
-import { stationDelaysFrom } from "../../src/utils/station-delay"
+import { stationDelaysFrom, withoutStationForecasts } from "../../src/utils/station-delay"
 import {
   buildGetOffTrainNotifications,
   buildGetOnTrainNotifications,
@@ -56,5 +56,11 @@ describe("station delay forecasts", () => {
   it("never rings the arrival alarm before the forecast departure", () => {
     const { departureTime } = forecastRoute.trains[0]
     expect(getAlarmFireDate(forecastRoute, 0, 30)).toBe(departureTime + minutesInMs(5))
+  })
+
+  it("keeps pre-v3 rides on the train's single delay", () => {
+    const legacy = withoutStationForecasts(forecastRoute)
+    expect(buildGetOnTrainNotifications(legacy, ride)[0].state.delay).toBe(2)
+    expect(buildGetOffTrainNotifications(legacy, ride)[0].state.delay).toBe(2)
   })
 })

@@ -21,6 +21,8 @@ export const RideRequestSchema = z.object({
     .number()
     .refine((value) => stationsObject[value], { error: "Via station doesn't exist" })
     .optional(),
+  /** Sent by v3+ apps, which count down with per-station forecasts; older apps get the train's single delay */
+  stationForecasts: z.boolean().optional(),
 })
 
 export type RideRequest = z.infer<typeof RideRequestSchema>

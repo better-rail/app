@@ -2,6 +2,7 @@ import { Ride } from "../types/ride"
 import { LookupBudget, RouteApi } from "./route-api"
 import { logNames, logger } from "../logs"
 import { getSelectedRide } from "../utils/ride-utils"
+import { withoutStationForecasts } from "../utils/station-delay"
 
 /** `budget` by who waits on the lookup: route-api.ts `RIDE_START_BUDGET` or `BACKGROUND_LOOKUP_BUDGET` (the default). */
 export const getRouteForRide = async (ride: Ride, budget?: LookupBudget) => {
@@ -22,7 +23,7 @@ export const getRouteForRide = async (ride: Ride, budget?: LookupBudget) => {
       trains: ride.trains,
       rideId: ride.rideId,
     })
-    return selected
+    return ride.stationForecasts ? selected : withoutStationForecasts(selected)
   } catch (error) {
     logger.error(logNames.routeApi.getRoutes.failed, {
       error,

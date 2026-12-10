@@ -23,6 +23,8 @@ data class StartRideRequest(
     val destinationId: Int,
     val trains: List<Int>,
     val viaStationId: Int? = null,
+    /** Asks the server for per-station forecasts, which this app counts down with (StationDelay.kt) */
+    val stationForecasts: Boolean = true,
 )
 
 @Serializable

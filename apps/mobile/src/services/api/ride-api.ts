@@ -32,6 +32,7 @@ export class RideApi {
         destinationId: last(route.trains).destinationStationId,
         trains: route.trains.map((train) => train.trainNumber),
         viaStationId: route.viaStationId ? Number(route.viaStationId) : undefined,
+        stationForecasts: true,
       })
     } catch (error) {
       throw toRideApiError(error)
