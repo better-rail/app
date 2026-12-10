@@ -243,7 +243,7 @@ private fun RecurringRideCard(ride: RecurringRide, stations: StationsRepository,
                 Column(Modifier.weight(1f).alpha(paused)) {
                     Text(origin?.name(language).orEmpty(), style = text(17f, FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        ArrowCircle(16.dp, 9.dp)
+                        ArrowCircle(16.dp, 12.dp)
                         Text(destination?.name(language).orEmpty(), style = text(14.5f, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

@@ -1,5 +1,7 @@
 package com.betterrail.ui.traininfo
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,7 +109,7 @@ fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
         containerColor = colors.inputBackground,
         modifier = Modifier.semantics { contentDescription = title },
     ) {
-        TintedIcon(R.drawable.ic_info_circle, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
+        TintedIcon(Icons.Outlined.Info, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
     }
     if (showSheet) {
         TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showSheet = false }

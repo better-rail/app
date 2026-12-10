@@ -165,7 +165,7 @@ private fun StopButton(loading: Boolean, onClick: () -> Unit) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else TintedIcon(R.drawable.ic_stop_rect, Color.White, 17.5.dp)
+            else TintedIcon(R.drawable.symbol_stop_filled, Color.White, 28.dp)
         }
     }
 }
@@ -198,7 +198,7 @@ private fun ArrivalAlarmButton(
             },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                TintedIcon(R.drawable.ic_alarm, if (alarm != null) Color.Black else colors.text, 22.dp)
+                TintedIcon(R.drawable.symbol_alarm, if (alarm != null) Color.Black else colors.text, 24.dp)
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

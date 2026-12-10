@@ -116,7 +116,7 @@ fun VoucherHero(
                 Column {
                     Text(name(fromStationId), style = heroStyle(18f, FontWeight.Bold, shadow = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ArrowCircle(15.dp, 9.dp)
+                        ArrowCircle(15.dp, 12.dp)
                         Text(name(toStationId), style = heroStyle(15f, FontWeight.Medium, shadow = true), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

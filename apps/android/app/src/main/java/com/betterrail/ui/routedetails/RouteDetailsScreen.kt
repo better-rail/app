@@ -1,5 +1,9 @@
 package com.betterrail.ui.routedetails
 
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
@@ -583,14 +587,14 @@ private fun ExchangeDetails(
         Column(Modifier.weight(1f)) {
             Text("${stringResource(R.string.routeDetails_changeAt)}$stationName", style = skin.subheading(18f), color = colors.text, modifier = Modifier.padding(bottom = 4.dp))
             InfoRow(
-                R.drawable.ic_important,
+                painterResource(R.drawable.ic_important),
                 if (first.destinationPlatform == second.originPlatform) "${stringResource(R.string.routeDetails_platformStay)} ${first.destinationPlatform}"
                 else "${stringResource(R.string.routeDetails_platformChange)} ${second.originPlatform}",
             )
-            if (across) InfoRow(R.drawable.ic_walking, stringResource(R.string.routeDetails_acrossPlatform))
-            if (!missed && live == ConnectionStatus.Unknown) InfoRow(R.drawable.ic_clock, stringResource(R.string.routeDetails_waitingTime, waitText))
+            if (across) InfoRow(painterResource(R.drawable.ic_walking), stringResource(R.string.routeDetails_acrossPlatform))
+            if (!missed && live == ConnectionStatus.Unknown) InfoRow(painterResource(R.drawable.ic_clock), stringResource(R.string.routeDetails_waitingTime, waitText))
             if (live == ConnectionStatus.StillAtStation) {
-                InfoRow(R.drawable.ic_info, stringResource(R.string.routeDetails_connectionStillAtStation), tint = warningAmber, bold = true)
+                InfoRow(rememberVectorPainter(Icons.Filled.Info), stringResource(R.string.routeDetails_connectionStillAtStation), tint = warningAmber, bold = true)
             }
             if (!safe && live != ConnectionStatus.StillAtStation) {
                 val text = when {
@@ -598,14 +602,14 @@ private fun ExchangeDetails(
                     missed -> R.string.routeDetails_missedChange
                     else -> R.string.routeDetails_unsafeChange
                 }
-                InfoRow(R.drawable.ic_info, stringResource(text), tint = colors.error, bold = true)
+                InfoRow(rememberVectorPainter(Icons.Filled.Info), stringResource(text), tint = colors.error, bold = true)
             }
         }
     }
 }
 
 @Composable
-private fun InfoRow(icon: Int, text: String, tint: Color? = null, bold: Boolean = false) {
+private fun InfoRow(icon: Painter, text: String, tint: Color? = null, bold: Boolean = false) {
     val colors = BetterRailTheme.colors
     Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         TintedIcon(icon, tint, 25.dp, Modifier.padding(end = 5.dp))
