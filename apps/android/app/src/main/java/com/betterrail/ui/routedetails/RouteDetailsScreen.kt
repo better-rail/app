@@ -342,7 +342,7 @@ fun RouteDetailsScreen(
             // Train composition and vouchers matter most while riding, so their actions ride above the sheet
             if (shown != null) {
                 Row(
-                    Modifier.fillMaxWidth().padding(end = 18.dp, bottom = 12.dp),
+                    Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 ) {
                     voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
@@ -372,7 +372,7 @@ fun RouteDetailsScreen(
             visible = shown != null && !isRideOnThisRoute && !(activeRide && isTablet),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 12.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 16.dp),
         ) {
             if (shown == null) return@AnimatedVisibility
             val blocked = startBlockedReason(shown, epochToIsrael(now))

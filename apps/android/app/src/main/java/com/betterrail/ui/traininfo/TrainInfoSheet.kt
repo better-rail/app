@@ -24,7 +24,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,10 +87,6 @@ fun trainHeading(train: Train, stations: StationsRepository): Char? {
     return if (to > from) 'N' else 'S'
 }
 
-/** RN's floating action size: the start ride button's height at the font scale. */
-@Composable
-fun floatingButtonSize(): Dp = maxOf(59f, 55f * minOf(LocalDensity.current.fontScale, 1.2f)).dp
-
 /** Opens the train composition sheet (accessible, bike cars) for the route's current train (train-info-button.tsx). */
 @Composable
 fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
@@ -101,7 +96,7 @@ fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
     var showSheet by rememberSaveable { mutableStateOf(false) }
     var showNoData by remember { mutableStateOf(false) }
     val title = stringResource(R.string.routeDetails_trainInformation)
-    Surface(
+    FloatingActionButton(
         onClick = {
             if (hasWagonData) {
                 Analytics.track("train_info_sheet_opened")
@@ -111,14 +106,10 @@ fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
                 showNoData = true
             }
         },
-        shape = RoundedCornerShape(6.dp),
-        color = colors.inputBackground,
-        shadowElevation = 3.dp,
-        modifier = Modifier.size(floatingButtonSize()).semantics { contentDescription = title },
+        containerColor = colors.inputBackground,
+        modifier = Modifier.semantics { contentDescription = title },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            TintedIcon(Icons.Outlined.Info, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
-        }
+        TintedIcon(Icons.Outlined.Info, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
     }
     if (showSheet) {
         TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showSheet = false }
