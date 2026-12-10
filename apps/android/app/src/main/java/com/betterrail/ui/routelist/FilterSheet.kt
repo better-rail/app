@@ -54,7 +54,7 @@ fun FilterSheet(
             SettingsGroupTitle(stringResource(R.string.routes_changesFilterTitle))
             SettingsGroup {
                 changeOptions.forEach { (label, value) ->
-                    SettingRow(stringResource(label), checkmark = maxChanges == value, onClick = { onMaxChanges(value) })
+                    SettingRow(stringResource(label), selected = maxChanges == value, onClick = { onMaxChanges(value) })
                 }
             }
         }
