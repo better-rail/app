@@ -1,5 +1,9 @@
 package com.betterrail.ui.components
 
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -79,6 +83,7 @@ fun RouteCard(
     val showDashedLine = !crowded && !twelveHour
 
     val shape = RoundedCornerShape(8.dp)
+    val holdRipple = remember { MutableInteractionSource() }
     val background = previewBackground ?: when {
         isActiveRide -> colors.greenBackground
         voucherLabel != null -> colors.voucherBackground
@@ -90,11 +95,12 @@ fun RouteCard(
             .fillMaxWidth()
             .heightIn(min = if (showHeader) 95.dp else 75.dp)
             .alpha(if (isPast) 0.4f else 1f)
-            .pressScale(onClick, onLongClick, activeScale = 0.97f)
+            .pressScale(onClick, onLongClick, holdRipple = holdRipple)
             .shadow(1.dp, shape)
             .background(background, shape)
             .then(if (voucherLabel != null) Modifier.border(1.dp, colors.voucherBorder, shape) else Modifier)
             .clip(shape)
+            .indication(holdRipple, ripple(color = colors.text))
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
