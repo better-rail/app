@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.border
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -39,16 +37,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,7 +70,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.betterrail.ui.rememberHaptics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -96,6 +92,24 @@ import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import com.betterrail.ui.components.NavigateUpLabel
 
 @Composable
 fun SelectStationScreen(
@@ -148,30 +162,25 @@ fun SelectStationScreen(
     }
 
     Column(Modifier.fillMaxSize().background(colors.secondaryBackground)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.background)
-                .statusBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!via) {
-                // RN keeps the keyboard closed for riders with favorites to pick from
-                SearchField(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, modifier = Modifier.weight(1f))
-            } else {
+        if (!via) {
+            // RN keeps the keyboard closed for riders with favorites to pick from
+            StationSearchBar(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, onBack = onClose)
+        } else {
+            Row(
+                Modifier.fillMaxWidth().background(colors.secondaryBackground).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = colors.text)
+                }
                 Spacer(Modifier.weight(1f))
-            }
-            TextButton(onClick = onClose) {
-                Text(stringResource(R.string.common_cancel), style = BetterRailTheme.skin.button(16f, FontWeight.Normal), color = colors.link)
-            }
-            if (via && key.trainStartId != null && key.trainStartId in key.stationIds) {
-                IconButton(onClick = { showTrainStartInfo = true }) {
-                    TintedIcon(R.drawable.ic_info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+                if (key.trainStartId != null && key.trainStartId in key.stationIds) {
+                    IconButton(onClick = { showTrainStartInfo = true }) {
+                        TintedIcon(R.drawable.ic_info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+                    }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(0.75.dp).background(if (colors.isDark) Color(0xFF3A3A3C) else Color(0xFFD3D3D3)))
 
         LazyColumn(
             state = listState,
@@ -247,10 +256,22 @@ fun SelectStationScreen(
     }
 }
 
+/** M3 search bar: back on the start side closes, a pill field with clear on the end side, IME search hides the keyboard. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SearchField(value: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, modifier: Modifier) {
+internal fun StationSearchBar(query: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, onBack: () -> Unit) {
     val colors = BetterRailTheme.colors
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val text = rememberTextFieldState(query)
+    // This screen is the expanded search, so the bar never collapses
+    val barState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestQuery by rememberUpdatedState(query)
+    LaunchedEffect(text) {
+        // Skips the initial value, but forwards a restored field that differs from the restored query
+        snapshotFlow { text.text.toString() }.collect { if (it != latestQuery) latestOnValueChange(it) }
+    }
     // Decided once, when the favorites count is known
     var focusDecided by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(autoFocus) {
@@ -258,27 +279,50 @@ internal fun SearchField(value: String, onValueChange: (String) -> Unit, autoFoc
         focusDecided = true
         if (autoFocus) focus.requestFocus()
     }
+    // A primary-tinted pill on the page color, like M3's tonal surfaces
+    val container = if (colors.isDark) lerp(colors.inputBackground, colors.primary, 0.14f) else lerp(colors.secondaryBackground, colors.primary, 0.08f)
+    // label alone dips under 4.5:1 on the tinted pill
+    val hint = lerp(colors.label, colors.text, 0.3f)
+    val fieldColors = SearchBarDefaults.inputFieldColors(
+        focusedTextColor = colors.text,
+        unfocusedTextColor = colors.text,
+        cursorColor = colors.primary,
+        focusedLeadingIconColor = colors.primary,
+        unfocusedLeadingIconColor = hint,
+        focusedTrailingIconColor = hint,
+        unfocusedTrailingIconColor = hint,
+        focusedPlaceholderColor = hint,
+        unfocusedPlaceholderColor = hint,
+    )
     Row(
-        modifier.background(colors.dimmer, RoundedCornerShape(8.dp)).padding(start = 12.dp, end = 8.dp).height(44.dp),
+        Modifier.fillMaxWidth().background(colors.secondaryBackground).statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TintedIcon(R.drawable.ic_search, colors.dim, 18.dp, Modifier.padding(end = 4.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(stringResource(R.string.selectStation_placeholder), color = colors.dim, style = BetterRailTheme.skin.label(16f))
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = BetterRailTheme.skin.label(16f).copy(color = colors.text),
-                cursorBrush = SolidColor(colors.primary),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = colors.text)
         }
-        if (value.isNotEmpty()) {
-            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
-                TintedIcon(R.drawable.ic_dismiss, colors.dim.copy(alpha = 0.7f), 20.dp, contentDescription = stringResource(R.string.common_dismiss))
-            }
+        Surface(shape = SearchBarDefaults.inputFieldShape, color = container, modifier = Modifier.weight(1f)) {
+            SearchBarDefaults.InputField(
+                textFieldState = text,
+                searchBarState = barState,
+                onSearch = { focusManager.clearFocus() },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                // Autocorrect would swap unfamiliar station names for dictionary words
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                textStyle = BetterRailTheme.skin.label(16f),
+                placeholder = { Text(stringResource(R.string.selectStation_placeholder), style = BetterRailTheme.skin.label(16f)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (text.text.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { text.clearText(); focus.requestFocus() }) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(androidx.appcompat.R.string.abc_searchview_description_clear))
+                        }
+                    }
+                } else {
+                    null
+                },
+                colors = fieldColors,
+            )
         }
     }
 }
