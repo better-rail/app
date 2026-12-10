@@ -1,5 +1,6 @@
 package com.betterrail.ui.routelist
 
+import androidx.compose.animation.core.animate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -147,6 +148,11 @@ fun RouteListScreen(
     LaunchedEffect(Unit) { viewModel.openTrip.collect(onOpenRoute) }
 
     val headerScroll = rememberRouteHeaderScrollBehavior { true }
+    // The empty, loading and error states don't scroll, so nothing else could bring the station pills back
+    val showsList = ui.data.isNotEmpty()
+    LaunchedEffect(showsList) {
+        if (!showsList) animate(headerScroll.state.heightOffset, 0f) { value, _ -> headerScroll.state.heightOffset = value }
+    }
     Column(Modifier.fillMaxSize().background(colors.background).nestedScroll(headerScroll.nestedScrollConnection)) {
         RouteHeader(
             origin = origin,
