@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
@@ -33,16 +32,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
 import com.betterrail.data.ride.ARRIVAL_ALARM_LEAD_MINUTES
@@ -63,14 +61,14 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.delay
 
-/** The secondary-colored "Start Ride" button; a tap while it's disabled says why (start-ride-button.tsx). */
+/** The secondary-colored "Start Ride" extended FAB; a tap while it's disabled says why (start-ride-button.tsx). */
 @Composable
 fun StartRideButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit, onDisabledClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = BetterRailTheme.colors
     val haptics = rememberHaptics()
-    val scale = minOf(LocalDensity.current.fontScale, 1.2f)
-    Surface(
+    ExtendedFloatingActionButton(
         onClick = {
+            if (loading) return@ExtendedFloatingActionButton
             if (enabled) {
                 haptics.perform(HapticFeedbackType.Confirm)
                 onClick()
@@ -79,18 +77,14 @@ fun StartRideButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit, onD
                 onDisabledClick()
             }
         },
-        enabled = !loading,
-        shape = RoundedCornerShape(6.dp),
-        color = if (enabled) colors.secondary else colors.disabled,
-        shadowElevation = 4.dp,
-        modifier = modifier.width((148 * scale).dp).heightIn(min = 55.dp),
+        containerColor = if (enabled) colors.secondary else colors.disabled,
+        contentColor = colors.whiteText,
+        modifier = modifier,
     ) {
-        Box(Modifier.padding(16.dp * scale), contentAlignment = Alignment.Center) {
-            if (loading) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = colors.whiteText, strokeWidth = 2.5.dp)
-            } else {
-                Text(stringResource(R.string.ride_startRide), style = BetterRailTheme.skin.button(18f), color = colors.whiteText, textAlign = TextAlign.Center, maxLines = 1)
-            }
+        // The label keeps its space under the spinner, so the FAB doesn't shrink while loading
+        Box(contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.ride_startRide), style = BetterRailTheme.skin.button(16f), maxLines = 1, modifier = Modifier.alpha(if (loading) 0f else 1f))
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = colors.whiteText, strokeWidth = 2.5.dp)
         }
     }
 }

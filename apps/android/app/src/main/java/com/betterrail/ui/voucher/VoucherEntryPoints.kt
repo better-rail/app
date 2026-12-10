@@ -5,13 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Surface
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,7 +62,6 @@ import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
-import com.betterrail.ui.traininfo.floatingButtonSize
 import com.betterrail.ui.use12HourClock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -122,26 +119,19 @@ fun VoucherButton(train: VoucherTrain, onOrder: (VoucherTrain) -> Unit, onShow: 
         availability.isLow -> colors.error
         else -> colors.text
     }
-    Surface(
+    FloatingActionButton(
         onClick = {
             if (voucher == null && availability.isSoldOut) {
                 soldOutAlert = true
-                return@Surface
+                return@FloatingActionButton
             }
             haptics.perform(HapticFeedbackType.ContextClick)
             if (voucher != null) onShow(voucher.confirmationCode) else onOrder(train)
         },
-        shape = RoundedCornerShape(6.dp),
-        color = colors.inputBackground,
-        shadowElevation = 3.dp,
-        modifier = Modifier.size(floatingButtonSize()).semantics {
-            role = Role.Button
-            contentDescription = listOfNotNull(title, status, hint).joinToString(", ")
-        },
+        containerColor = colors.inputBackground,
+        modifier = Modifier.semantics { contentDescription = listOfNotNull(title, status, hint).joinToString(", ") },
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            TintedIcon(R.drawable.ic_station_ticket, tint, 26.dp, Modifier.alpha(if (availability.isSoldOut && voucher == null) 0.4f else 1f))
-        }
+        TintedIcon(R.drawable.ic_station_ticket, tint, 26.dp, Modifier.alpha(if (availability.isSoldOut && voucher == null) 0.4f else 1f))
     }
     if (soldOutAlert) {
         AlertDialog(
