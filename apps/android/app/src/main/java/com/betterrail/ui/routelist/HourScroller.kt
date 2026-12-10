@@ -256,8 +256,13 @@ fun HourScroller(
                                     if (f == dragFraction) continue
                                     dragFraction = f
                                     // Coalesced by the list's measure pass: at most one jump a frame
-                                    val (index, offset) = geometry.position(f)
-                                    listState.requestScrollToItem(index, offset)
+                                    if (f == 1f) {
+                                        // The estimate can stop short of the end; the list clamps the last row to the bottom
+                                        listState.requestScrollToItem(listState.layoutInfo.totalItemsCount - 1)
+                                    } else {
+                                        val (index, offset) = geometry.position(f)
+                                        listState.requestScrollToItem(index, offset)
+                                    }
                                 }
                             } finally {
                                 dragging = false
