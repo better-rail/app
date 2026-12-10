@@ -165,7 +165,7 @@ export const useRideStore = create<RideStore>((set, get) => ({
 
     if (Platform.OS === "ios") {
       const info = await iOSHelpers.activityAuthorizationInfo()
-      set({ activityAuthorizationInfo: info })
+      if (info) set({ activityAuthorizationInfo: info })
     } else if (Platform.OS === "android") {
       const state = await androidHelpers().getPermissionState()
       set({ notificationPermissionState: state })
@@ -369,7 +369,9 @@ export function initializeRideStore() {
   } else {
     adoptAutoStartedRide().catch(() => {})
   }
-  state.checkLiveRideAuthorization()
+  state.checkLiveRideAuthorization().catch((error) => {
+    Sentry.captureException(error, { tags: { feature: "live_ride", platform: Platform.OS } })
+  })
 
   stopSubscription?.()
   stopSubscription = addStopRideListener(() => {

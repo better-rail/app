@@ -54,7 +54,9 @@ export async function autoStartedRide(): Promise<AutoStartedRide | null> {
 
 export type ActivityAuthorizationInfo = { areActivitiesEnabled: boolean; frequentPushesEnabled: boolean }
 
-export async function activityAuthorizationInfo(): Promise<ActivityAuthorizationInfo> {
+/** Live Activities authorization; undefined off iOS, where the RNBetterRail native module doesn't exist. */
+export async function activityAuthorizationInfo(): Promise<ActivityAuthorizationInfo | undefined> {
+  if (Platform.OS !== "ios" || !RNBetterRail?.activityAuthorizationInfo) return undefined
   return RNBetterRail.activityAuthorizationInfo("")
 }
 
