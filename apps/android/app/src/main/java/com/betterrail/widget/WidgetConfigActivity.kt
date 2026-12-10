@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,12 +44,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
@@ -73,7 +72,7 @@ import com.betterrail.ui.components.SettingsDivider
 import com.betterrail.ui.components.SettingsGroup
 import com.betterrail.ui.components.StationCard
 import com.betterrail.ui.currentLanguage
-import com.betterrail.ui.selectstation.SearchField
+import com.betterrail.ui.selectstation.StationSearchBar
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.ColorSchemePreference
 import dagger.hilt.EntryPoint
@@ -343,15 +342,7 @@ private fun StationPicker(stations: StationsRepository, onPick: (Station) -> Uni
         if (query.isBlank()) stations.stations.sortedBy { it.name(language) } else stations.search(query)
     }
     Column(Modifier.fillMaxSize().background(colors.secondaryBackground)) {
-        Row(
-            Modifier.fillMaxWidth().background(colors.background).statusBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SearchField(query, { query = it }, autoFocus = true, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) {
-                Text(stringResource(R.string.common_cancel), style = BetterRailTheme.skin.button(16f, FontWeight.Normal), color = colors.link)
-            }
-        }
+        StationSearchBar(query, { query = it }, autoFocus = true, onBack = onClose)
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(top = 12.dp)) {
             items(results, key = { it.id }) { station ->
                 StationCard(
