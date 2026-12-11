@@ -8,10 +8,22 @@ struct BetterRailApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRoot()
-                .environment(delegate.environment)
-                .environment(delegate.environment.router)
+            #if DEBUG
+            if let page = SharedGallery.page {
+                SharedGallery(page: page)
+            } else {
+                root
+            }
+            #else
+            root
+            #endif
         }
+    }
+
+    private var root: some View {
+        AppRoot()
+            .environment(delegate.environment)
+            .environment(delegate.environment.router)
     }
 }
 
@@ -27,8 +39,7 @@ private struct AppRoot: View {
         // A language switch rebuilds the hierarchy, so every string is looked up again in the new language
         RootView()
             .id(language)
-            .environment(\.locale, language.locale)
-            .environment(\.layoutDirection, language.layoutDirection)
+            .appLanguage(language)
             .appTheme(settings.accentTheme, colorScheme: settings.colorScheme)
             .onOpenURL { url in
                 if let link = AppLink.parse(url.absoluteString) { environment.receive(link) }

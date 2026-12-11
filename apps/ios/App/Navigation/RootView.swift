@@ -12,6 +12,7 @@ struct RootView: View {
             PlannerPlaceholder()
                 .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0) }
         }
+        .headerTint()
         .modifier(ModalPresenter(level: 0))
     }
 }
@@ -48,7 +49,7 @@ private struct ModalHost: View {
 
     @ViewBuilder private var content: some View {
         if modal.root.presentation == .formSheet {
-            FitToContentsSheet { RoutePlaceholder(route: modal.root) }
+            RoutePlaceholder(route: modal.root).formSheet()
         } else {
             NavigationStack(
                 path: Binding(
@@ -62,20 +63,7 @@ private struct ModalHost: View {
                     }
                     .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0) }
             }
+            .headerTint()
         }
-    }
-}
-
-/// RN's `formSheetOptions`: `sheetAllowedDetents: "fitToContents"` with a grabber.
-private struct FitToContentsSheet<Content: View>: View {
-    @ViewBuilder let content: Content
-    @State private var height: CGFloat = 200
-
-    var body: some View {
-        content
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            .presentationDetents([.height(height)])
-            .presentationDragIndicator(.visible)
     }
 }

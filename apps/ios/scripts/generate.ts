@@ -45,6 +45,51 @@ function generateStations() {
 }
 
 // ---------------------------------------------------------------------------
+// Station photos → BetterRailUI/Resources/Images.xcassets
+// ---------------------------------------------------------------------------
+// The JPEGs as RN bundles them (one scale, original size), named by the station's `image` key under `Stations/`, plus
+// RN's single-color glyphs under `Glyphs/` (template images). The generator owns both folders.
+const glyphs = ["railway-station", "station-ticket", "arrow-left"]
+
+function generateImages() {
+  const catalog = join(kit, "BetterRailUI/Resources/Images.xcassets")
+  const info = { author: "xcode", version: 1 }
+  const folder = (path: string) => {
+    rmSync(path, { recursive: true, force: true })
+    mkdirSync(path, { recursive: true })
+    writeFileSync(join(path, "Contents.json"), xcodeJson({ info, properties: { "provides-namespace": true } }) + "\n")
+  }
+  const imageSet = (path: string, source: string, properties?: Json) => {
+    const name = source.split("/").pop()!
+    mkdirSync(path, { recursive: true })
+    copyFileSync(source, join(path, name))
+    const contents: Json = { images: [{ filename: name, idiom: "universal" }], info }
+    if (properties) contents.properties = properties
+    writeFileSync(join(path, "Contents.json"), xcodeJson(contents) + "\n")
+  }
+  mkdirSync(catalog, { recursive: true })
+  writeFileSync(join(catalog, "Contents.json"), xcodeJson({ info }) + "\n")
+
+  const imagesDir = join(root, "packages/stations/images")
+  const files = new Map(readdirSync(imagesDir).map((file) => [file.replace(/\.[^.]+$/, ""), file]))
+  folder(join(catalog, "Stations"))
+  const keys = [...new Set(stations.flatMap((station) => (station.image ? [station.image] : [])))].sort()
+  for (const key of keys) {
+    const file = files.get(key)
+    if (!file) throw new Error(`station photo ${key} is missing from packages/stations/images`)
+    imageSet(join(catalog, "Stations", `${key}.imageset`), join(imagesDir, file))
+  }
+
+  folder(join(catalog, "Glyphs"))
+  for (const glyph of glyphs) {
+    imageSet(join(catalog, `Glyphs/${glyph}.imageset`), join(mobile, `assets/${glyph}.png`), {
+      "template-rendering-intent": "template",
+    })
+  }
+  console.log(`wrote ${relative(root, catalog)} (${keys.length} station photos)`)
+}
+
+// ---------------------------------------------------------------------------
 // i18n: i18n-js JSON → String Catalog
 // ---------------------------------------------------------------------------
 type Tree = { [key: string]: string | Tree }
@@ -438,7 +483,8 @@ function copyFonts() {
     return
   }
   mkdirSync(licensedTarget, { recursive: true })
-  for (const name of readdirSync(licensedTarget)) if (!licensedFiles.includes(name)) rmSync(join(licensedTarget, name), { recursive: true })
+  for (const name of readdirSync(licensedTarget))
+    if (!licensedFiles.includes(name)) rmSync(join(licensedTarget, name), { recursive: true })
   for (const name of licensedFiles) {
     copyFileSync(join(licensed, name), join(licensedTarget, name))
     console.log(`wrote ${relative(root, join(licensedTarget, name))} (gitignored)`)
@@ -489,6 +535,7 @@ function copySharedFixtures() {
 }
 
 generateStations()
+generateImages()
 generateStrings()
 generateThemes()
 await generateTokens()

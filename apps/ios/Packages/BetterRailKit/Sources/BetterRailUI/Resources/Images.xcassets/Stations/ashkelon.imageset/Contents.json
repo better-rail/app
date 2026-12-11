@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "ashkelon.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

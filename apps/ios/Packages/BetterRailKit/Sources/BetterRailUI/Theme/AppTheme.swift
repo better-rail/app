@@ -85,6 +85,9 @@ public struct AppTheme: Sendable, Hashable {
 
     // MARK: Fonts (`theme-fonts.ts`)
 
+    /// The theme sets its own font for `role` (RN's `skin.labelFont` and siblings)
+    public func hasFont(_ role: ThemeFontRole) -> Bool { fonts[role] != nil }
+
     /// The theme's font for `role`, or Heebo at `weight`
     public func font(_ role: ThemeFontRole, size: CGFloat, weight: Font.Weight, relativeTo style: Font.TextStyle? = nil) -> Font {
         guard let font = fonts[role] else { return .heebo(size, weight: weight, relativeTo: style) }

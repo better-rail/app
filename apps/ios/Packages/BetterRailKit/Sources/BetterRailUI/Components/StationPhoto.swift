@@ -1,0 +1,88 @@
+import BetterRailKit
+import SwiftUI
+
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// The bundled station photos (`packages/stations/images`, generated into `Images.xcassets/Stations`), keyed by the
+/// station's `image`.
+public enum StationPhotos {
+    /// The photo's asset name, or nil when the station has none
+    public static func assetName(for stationId: String) -> String? {
+        guard let key = (try? Stations.bundled.get())?[stationId]?.image else { return nil }
+        return "Stations/\(key)"
+    }
+
+    public static func image(for stationId: String) -> Image? {
+        assetName(for: stationId).map { Image(decorative: $0, bundle: .module) }
+    }
+
+    #if canImport(UIKit)
+    /// For UIKit and image rendering, e.g. a widget's background
+    public static func uiImage(for stationId: String) -> UIImage? {
+        assetName(for: stationId).flatMap { UIImage(named: $0, in: .module, with: nil) }
+    }
+    #endif
+}
+
+/// RN's single-color PNG glyphs (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs` as template images.
+public enum Glyph: String, Sendable, CaseIterable {
+    case railwayStation = "railway-station"
+    case stationTicket = "station-ticket"
+    case arrowLeft = "arrow-left"
+
+    public var image: Image { Image("Glyphs/\(rawValue)", bundle: .module) }
+}
+
+/// A station's photo filling the frame it's given (cropped, as RN's `cover`). Without a photo it shows RN's placeholder:
+/// the railway station glyph on the input placeholder background (`station-search-entry.tsx`).
+public struct StationPhoto: View {
+    let stationId: String
+    let showsPlaceholder: Bool
+
+    @Environment(\.appTheme) private var theme
+
+    /// - Parameter showsPlaceholder: false leaves the frame empty without a photo, as RN's route header does
+    public init(stationId: String, showsPlaceholder: Bool = true) {
+        self.stationId = stationId
+        self.showsPlaceholder = showsPlaceholder
+    }
+
+    public init(stationId: Int, showsPlaceholder: Bool = true) {
+        self.init(stationId: String(stationId), showsPlaceholder: showsPlaceholder)
+    }
+
+    public var body: some View {
+        if let image = StationPhotos.image(for: stationId) {
+            Color.clear
+                .overlay { image.resizable().scaledToFill() }
+                .clipped()
+                .accessibilityHidden(true)
+        } else if !showsPlaceholder {
+            Color.clear
+        } else {
+            Rectangle().fill(theme.colors.inputPlaceholderBackground)
+                .overlay {
+                    Glyph.railwayStation.image
+                        .resizable()
+                        .frame(width: 48, height: 48)
+                        .foregroundStyle(theme.colors.dim)
+                        .padding(.bottom, Spacing[2])
+                        .accessibilityHidden(true)
+                }
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+#Preview("Station photos") {
+    VStack(spacing: Spacing[3]) {
+        StationPhoto(stationId: 3700).frame(height: 200)
+        HStack(spacing: Spacing[3]) {
+            StationPhoto(stationId: 680).frame(width: 175, height: 125).clipShape(.rect(cornerRadius: 10))
+            StationPhoto(stationId: "0").frame(width: 175, height: 125).clipShape(.rect(cornerRadius: 10))
+        }
+    }
+    .padding()
+}
