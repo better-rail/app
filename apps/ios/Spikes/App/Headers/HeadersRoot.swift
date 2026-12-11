@@ -2,7 +2,8 @@ import BetterRailKit
 import SwiftUI
 
 enum MockScreen: String {
-    case planner, routeList, routeDetails
+    /// `settings` and `uiSettings` present the settings sheet over the planner; `filter` the form sheet over the list
+    case planner, routeList, routeDetails, settings, uiSettings, filter
 }
 
 /// A: RN's legacy header (`enableLegacyHeaderAppearance`): an opaque bar in the navigation theme's card color.
@@ -20,6 +21,8 @@ enum MockData {
     static let originId = 3700
     static let destinationId = 680
     static let stopIds = [4600, 4900, 8600]
+    /// The train's stops before the origin, shown greyed as RN's "show full route"
+    static let earlierStopIds = [2800, 3100, 3300, 3500, 3600]
     static let stations: Stations = (try? Stations.bundled.get()) ?? Stations([])
 
     static func name(_ id: Int, _ language: AppLanguage) -> String { stations.name(of: id, in: language) ?? "—" }
@@ -40,8 +43,8 @@ struct HeadersRoot: View {
 
     private static var initialPath: [MockRoute] {
         switch SpikeConfig.screen {
-        case .planner: []
-        case .routeList: [.routeList]
+        case .planner, .settings, .uiSettings: []
+        case .routeList, .filter: [.routeList]
         case .routeDetails: [.routeList, .routeDetails]
         }
     }
@@ -51,11 +54,13 @@ struct HeadersRoot: View {
         let language = AppLanguage.launched
         Themed { palette in
             NavigationStack(path: $path) {
-                PlannerMock(style: style, language: language)
+                // Under the settings sheet the planner keeps B, the style picked for it
+                PlannerMock(style: [.settings, .uiSettings].contains(SpikeConfig.screen) ? .glass : style, language: language)
                     .navigationDestination(for: MockRoute.self) { route in
                         switch route {
                         case .routeList: RouteListMock(style: style, language: language, scrolled: SpikeConfig.scrolled)
-                        case .routeDetails: RouteDetailsMock(style: style, language: language)
+                        case .routeDetails:
+                            RouteDetailsMock(style: style, language: language, scrolled: SpikeConfig.scrolled)
                         }
                     }
             }

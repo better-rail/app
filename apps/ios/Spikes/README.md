@@ -16,22 +16,25 @@ scripts/slot.sh build -- xcodebuild -project Spikes/Spikes.xcodeproj -scheme Spi
 
 Launch arguments pick what the app shows:
 
-- Headers: `-spike headers -screen planner|routeList|routeDetails -headerStyle A|B [-scrolled YES]
-[-scheme light|dark] [-theme telAviv] [-AppleLanguages "(he)"]`
+- Headers: `-spike headers -screen planner|routeList|routeDetails|settings|uiSettings|filter -headerStyle A|B
+[-scrolled YES] [-scheme light|dark] [-theme telAviv] [-AppleLanguages "(he)"]`. `settings` and `uiSettings` open the
+  settings sheet over the planner (which stays B), `filter` the filter form sheet over the route list.
 - Language: `-spike language` (no `-AppleLanguages`: the argument domain would shadow the app's own write). Add
   `-AppleLocale en_US` for a 12-hour device clock.
 
 `scripts/side-by-side.py` (Pillow) pairs `screenshots/headers/<screen>-A-<variant>.png` with its B shot into
-`screenshots/headers/side-by-side/`. Screenshots are gitignored.
+`screenshots/headers/side-by-side/`. `scripts/contact-sheets.py` builds one sheet per screen family (A left, B right,
+one row per variant, two variants per sheet) into `screenshots/headers/contact-sheets/`. Screenshots are gitignored.
 
 ## BR-Test caveats
 
 BR-Test is an iPhone Duo (the only iOS 27.1 device). On its cover panel iOS 27.1 moves the status bar and every
 navigation bar item into a vertical bar on the trailing edge, so no top bar exists. The root controller opts out with
-`preferredVerticalBarBehavior = .disabled` (UIKit only; SwiftUI has no modifier, hence the UIKit lifecycle). The opt-out
-doesn't cover presented controllers: after an alert, or a push to a page with a title, the vertical bar comes back. The
-cover panel's status cluster also takes the top trailing corner, so trailing bar items sit left of it, and in RTL the
-back button sits mid-bar.
+`preferredVerticalBarBehavior = .disabled` (UIKit only; SwiftUI has no modifier, hence the UIKit lifecycle). Presented
+controllers make their own choice, so the spike also replaces the getter on `UIViewController` and every subclass that
+overrides it. That covers the settings page sheet but not the detent form sheet: there the strip still covers the
+sheet's top trailing corner (in Hebrew, the "Filter" title). The cover panel's status cluster also takes the top
+trailing corner, so trailing bar items sit left of it, and in RTL the back button sits mid-bar.
 
 ## Headers (A: opaque, B: glass)
 
@@ -41,7 +44,13 @@ back button sits mid-bar.
 - B is the iOS 26 default. Over the route header photo the bar uses a dark toolbar scheme and a light status bar (as RN
   does today), and switches back once the list scrolls under it.
 - The mock-ups let the route header photo scroll with the list; RN pins it, so in RN the bar never sits over the list.
-  Planner, route list and route details have no title in RN, so none here either.
+  Planner, route list and route details have no title in RN, so none here either. Route details shows the train's
+  earlier stops (RN's "show full route") so it has room to scroll.
+- Settings (`app/settings/_layout.tsx`) is a page sheet with its own stack: title in the heading font, `xmark` close
+  button, minimal back button. With a theme that owns its surfaces the A bar is the page color, so A and B only differ
+  once content scrolls under the bar.
+- RN's form sheets have no header (`headerShown: false`), so the filter sheet compares the sheet background instead:
+  A paints it in the theme background (RN's pre-glass `contentStyle`), B keeps the iOS 26 sheet material.
 
 ## Language switch (verified 2026-12-11)
 

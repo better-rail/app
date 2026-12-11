@@ -5,6 +5,8 @@ import UIKit
 /// Spike-local stand-in for the design system: the RN theme roles the mock-ups use (`themes.ts`, `accent-themes.ts`).
 struct Palette {
     var background: Color
+    /// Settings groups
+    var secondaryBackground: Color
     /// The header color RN's legacy appearance paints: the navigation theme's `card`
     var headerBackground: Color
     var accent: Color
@@ -22,6 +24,7 @@ struct Palette {
         if let definition = AccentThemes.definition(for: themeId) {
             let colors = (dark ? definition.dark : definition.light).colors
             background = colors.background.color
+            secondaryBackground = colors.secondaryBackground.color
             // Themes that own their surfaces set card = background (`_layout.tsx`)
             headerBackground = colors.background.color
             accent = (colors.accentText ?? colors.primary).color
@@ -35,6 +38,7 @@ struct Palette {
             separator = colors.separator.color
         } else {
             background = Color(uiColor: .secondarySystemBackground)
+            secondaryBackground = Color(uiColor: .systemBackground)
             // React Navigation's DefaultTheme / DarkTheme card
             headerBackground = dark ? Color(red: 18 / 255, green: 18 / 255, blue: 18 / 255) : .white
             accent = Color(uiColor: .systemBlue)
@@ -63,7 +67,7 @@ extension Color {
 
 extension Font {
     /// Heebo, RN's primary font (bundled from apps/mobile/assets/fonts)
-    static func heebo(_ size: CGFloat, _ weight: Weight = .regular, relativeTo style: TextStyle = .body) -> Font {
+    static func spikeHeebo(_ size: CGFloat, _ weight: Weight = .regular, relativeTo style: TextStyle = .body) -> Font {
         let name =
             switch weight {
             case .bold, .heavy, .black, .semibold: "Heebo-Bold"

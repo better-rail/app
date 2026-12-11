@@ -6,13 +6,14 @@ import UIKit
 struct PlannerMock: View {
     let style: HeaderStyle
     let language: AppLanguage
+    @State private var showSettings = [.settings, .uiSettings].contains(SpikeConfig.screen)
 
     var body: some View {
         Themed { palette in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(L("plan.title", language))
-                        .font(.heebo(32, .bold, relativeTo: .largeTitle))
+                        .font(.spikeHeebo(32, .bold, relativeTo: .largeTitle))
                         .foregroundStyle(palette.text)
                         .padding(.bottom, 3)
 
@@ -40,7 +41,7 @@ struct PlannerMock: View {
 
                     fieldLabel(L("plan.leaveAt", language), palette)
                     Text(L("plan.now", language))
-                        .font(.heebo(17))
+                        .font(.spikeHeebo(17))
                         .foregroundStyle(palette.text)
                         .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                         .padding(.horizontal, 16)
@@ -48,7 +49,7 @@ struct PlannerMock: View {
                         .padding(.bottom, 24)
 
                     Text(L("plan.find", language))
-                        .font(.heebo(17, .bold))
+                        .font(.spikeHeebo(17, .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .background(palette.primary, in: .capsule)
@@ -64,12 +65,17 @@ struct PlannerMock: View {
                     Button(L("settings.title", language), systemImage: "gearshape") {}
                 }
             }
+            .sheet(isPresented: $showSettings) {
+                SettingsSheetMock(
+                    style: SpikeConfig.headerStyle, language: language,
+                    startOnAppearance: SpikeConfig.screen == .uiSettings)
+            }
         }
     }
 
     private func fieldLabel(_ text: String, _ palette: Palette) -> some View {
         Text(text)
-            .font(.heebo(15, .medium))
+            .font(.spikeHeebo(15, .medium))
             .foregroundStyle(palette.label)
             .padding(.bottom, 4)
     }
@@ -86,7 +92,7 @@ struct StationPhotoCard: View {
             .overlay { BundledImage(name: image) }
             .overlay(alignment: .bottomLeading) {
                 Text(name)
-                    .font(.heebo(22, .bold, relativeTo: .title2))
+                    .font(.spikeHeebo(22, .bold, relativeTo: .title2))
                     .foregroundStyle(.white)
                     .shadow(color: .black, radius: 3, y: 1)
                     .padding(.leading, 12)
