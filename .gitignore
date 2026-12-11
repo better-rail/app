@@ -132,3 +132,7 @@ web-build/
 /apps/ios/TargetsCheck/Generated/
 /apps/ios/TargetsCheck/.build/
 /apps/ios/TargetsCheck/screenshots/
+/apps/ios/Spikes/*.xcodeproj
+/apps/ios/Spikes/Generated/
+/apps/ios/Spikes/.build/
+/apps/ios/Spikes/screenshots/
