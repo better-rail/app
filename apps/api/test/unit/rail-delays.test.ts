@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { delayAtOrigin, liveDelayShare, withTrainDelays } from "../../src/requests/rail-delays"
+import { delayAtOrigin, liveDelayMissingShare, withTrainDelays } from "../../src/requests/rail-delays"
 import type { RailApiGetRoutesResult, Train } from "../../src/types/rail-response"
 
 // Lod (5000) → Be'er Sheva North (7300) trains, as the rail API answered on 2026-12-07 at 16:06.
@@ -87,7 +87,7 @@ describe("withTrainDelays", () => {
   })
 })
 
-describe("liveDelayShare", () => {
+describe("liveDelayMissingShare", () => {
   // 16:10 in Israel on 2026-12-07.
   const NOW = Date.parse("2026-12-07T14:10:00Z")
   const leg = (departure: string, arrival: string, calcDiffMinutes?: number) =>
@@ -99,13 +99,13 @@ describe("liveDelayShare", () => {
   const answer = (...trains: Train[]) =>
     ({ result: { travels: trains.map((train) => ({ trains: [train] })) } }) as unknown as RailApiGetRoutesResult
 
-  test("is the share of trains on the way that have a delay", () => {
-    const share = liveDelayShare(answer(leg("15:39", "16:44", 5), leg("15:45", "17:10"), leg("16:19", "17:50", 4)), NOW)
-    expect(share).toBe(0.5)
+  test("is the share of trains on the way that have no delay", () => {
+    const trains = [leg("15:39", "16:44", 5), leg("15:45", "17:10"), leg("16:05", "17:50", 4), leg("16:19", "17:50")]
+    expect(liveDelayMissingShare(answer(...trains), NOW)).toBeCloseTo(1 / 3)
   })
 
   test("is undefined while no train is on the way", () => {
-    expect(liveDelayShare(answer(leg("14:39", "15:44", 5), leg("16:19", "17:50", 4)), NOW)).toBeUndefined()
-    expect(liveDelayShare(undefined, NOW)).toBeUndefined()
+    expect(liveDelayMissingShare(answer(leg("14:39", "15:44", 5), leg("16:19", "17:50", 4)), NOW)).toBeUndefined()
+    expect(liveDelayMissingShare(undefined, NOW)).toBeUndefined()
   })
 })

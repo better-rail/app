@@ -52,21 +52,21 @@ export const withTrainDelays = <T extends RailApiGetRoutesResult | undefined>(re
 }
 
 /**
- * The share of `result`'s trains on the way at `now` (between the rider's boarding and alighting) that have a delay, or
- * undefined when none is. About half of them do on a normal day, since an on-time train often lists no delay.
+ * The share of `result`'s trains on the way at `now` (between the rider's boarding and alighting) that have no delay,
+ * or undefined when none is. Near 0 on a normal day; near 1 when the rail API stops sending delays.
  */
-export const liveDelayShare = (result: RailApiGetRoutesResult | undefined, now = Date.now()): number | undefined => {
+export const liveDelayMissingShare = (result: RailApiGetRoutesResult | undefined, now = Date.now()): number | undefined => {
   const trains = (result?.result?.travels ?? []).flatMap((travel) => travel?.trains ?? [])
   const onTheWay = trains.filter((train) => israelEpoch(train.departureTime) <= now && now <= israelEpoch(train.arrivalTime))
   if (onTheWay.length === 0) return undefined
-  return onTheWay.filter((train) => typeof train.trainPosition?.calcDiffMinutes === "number").length / onTheWay.length
+  return onTheWay.filter((train) => typeof train.trainPosition?.calcDiffMinutes !== "number").length / onTheWay.length
 }
 
 /**
- * Sends `liveDelayShare` to Sentry as the `rail.live_delay_share` metric, which a Sentry monitor alerts on when it
- * drops to about 0: the rail API stopped sending delays, or moved them again. Nothing is sent while no train runs.
+ * Sends `liveDelayMissingShare` to Sentry as `rail.live_delay_missing_share`, which a Sentry monitor alerts on when it
+ * nears 1. Missing, not present: Sentry reads an hour with no samples (Shabbat, holidays) as 0, which mustn't alert.
  */
-export const reportLiveDelayShare = (result: RailApiGetRoutesResult | undefined) => {
-  const share = liveDelayShare(result)
-  if (share !== undefined) metrics.distribution("rail.live_delay_share", share, { unit: "ratio" })
+export const reportLiveDelayMissingShare = (result: RailApiGetRoutesResult | undefined) => {
+  const share = liveDelayMissingShare(result)
+  if (share !== undefined) metrics.distribution("rail.live_delay_missing_share", share, { unit: "ratio" })
 }

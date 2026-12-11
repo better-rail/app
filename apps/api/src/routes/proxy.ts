@@ -10,7 +10,7 @@ import {
   withStartFromIndex,
 } from "../requests/rail-api"
 import { cachedTimetable } from "../requests/rail-cache"
-import { reportLiveDelayShare, withTrainDelays } from "../requests/rail-delays"
+import { reportLiveDelayMissingShare, withTrainDelays } from "../requests/rail-delays"
 import { shortcutChanges } from "../requests/rail-shortcuts"
 import { searchViaOnRailApi } from "../requests/rail-via"
 import { RailApiGetRoutesResult } from "../types/rail-response"
@@ -94,7 +94,7 @@ const atCacheFriendlyHour = async (
   }
   if (reply.status !== 200) return reply
   const body = withTrainDelays(withStartFromIndex(reply.body as RailApiGetRoutesResult, search))
-  reportLiveDelayShare(body)
+  reportLiveDelayMissingShare(body)
   return { status: 200, body }
 }
 
