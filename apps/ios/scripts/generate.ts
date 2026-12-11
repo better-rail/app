@@ -140,6 +140,9 @@ function generateStrings() {
       if (typeof value === "string") {
         localizations[locale] = unit(formatValue(value, argOrder, false))
       } else {
+        // `Localized.plural` passes only the count
+        const extra = argOrder.filter((name) => name !== "count")
+        if (extra.length) throw new Error(`${path}: a plural can only use %{count}, not ${extra.join(", ")}`)
         const items = pluralItems(locale, value as Record<string, string>)
         const plural = Object.fromEntries(Object.entries(items).map(([k, text]) => [k, unit(formatValue(text, argOrder, true))]))
         localizations[locale] = { variations: { plural } }
@@ -148,7 +151,8 @@ function generateStrings() {
     strings[path] = { extractionState: "manual", localizations }
   }
   const catalog = { sourceLanguage: "en", strings, version: "1.0" }
-  write(join(ios, "App/Resources/Localizable.xcstrings"), xcodeJson(catalog) + "\n")
+  // In BetterRailUI, so the app and every extension that links it resolve the same catalog through Bundle.module
+  write(join(kit, "BetterRailUI/Resources/Localizable.xcstrings"), xcodeJson(catalog) + "\n")
 }
 
 // ---------------------------------------------------------------------------
@@ -174,12 +178,30 @@ function colorLiteral(value: string): string {
 
 const color = (value: string) => `ThemeColor(argb: ${colorLiteral(value)})`
 
+// RN font aliases (apps/mobile/src/theme/fonts) → the fonts' PostScript names, for `Font.custom`
+const fontNames: Record<string, string> = {
+  SuezOne: "SuezOne-Regular",
+  SecularOne: "SecularOne-Regular",
+  TelAvivBrutalist: "TelAviv-BrutalistBold",
+  TelAvivBrutalistRegular: "TelAviv-BrutalistRegular",
+  TelAvivModernistRegular: "TelAviv-ModernistRegular",
+}
+// Fontef's Tel Aviv fonts are licensed to the app only and may be missing from a build: fall back to Heebo Bold
+const licensedFallback = "Heebo-Bold"
+
+function fontName(family: string) {
+  const name = fontNames[family]
+  if (!name) throw new Error(`No PostScript name for font ${family}`)
+  const fallback = family.startsWith("TelAviv") ? `"${licensedFallback}"` : "nil"
+  return `name: "${name}", fallbackName: ${fallback}`
+}
+
 const fontLiteral = (font?: { family: string; scale?: number }) =>
-  font ? `ThemeFont(family: "${font.family}", scale: ${font.scale ?? 1})` : "nil"
+  font ? `ThemeFont(${fontName(font.family)}, scale: ${font.scale ?? 1})` : "nil"
 
 const timeFontLiteral = (font?: { family: string; size: number; letterSpacing?: number; compact?: boolean }) =>
   font
-    ? `ThemeTimeFont(family: "${font.family}", size: ${font.size}, letterSpacing: ${font.letterSpacing ?? 0}, compact: ${!!font.compact})`
+    ? `ThemeTimeFont(${fontName(font.family)}, size: ${font.size}, letterSpacing: ${font.letterSpacing ?? 0}, compact: ${!!font.compact})`
     : "nil"
 
 function generateThemes() {

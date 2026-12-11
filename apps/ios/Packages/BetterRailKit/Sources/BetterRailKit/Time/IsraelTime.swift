@@ -11,18 +11,25 @@ public enum IsraelTime {
         return calendar
     }()
 
-    /// Parses the API's `yyyy-MM-dd'T'HH:mm[:ss]` as Israel time.
+    /// Parses the API's `yyyy-MM-dd'T'HH:mm[:ss[.fff]]` as Israel time; nil for anything else, including impossible dates.
     public static func date(fromAPI string: String) -> Date? {
-        let parts = string.split(separator: "T", maxSplits: 1)
+        let parts = string.split(separator: "T", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2, var components = dayComponents(parts[0]) else { return nil }
-        let time = parts[1].split(separator: ":")
-        guard (2...3).contains(time.count), let hour = Int(time[0]), let minute = Int(time[1]) else { return nil }
-        // Seconds may carry a fraction ("00.000"); the timetable is minute-precise
-        let second = time.count == 3 ? Double(time[2]) : 0
-        guard let second, (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        let time = parts[1].split(separator: ":", omittingEmptySubsequences: false)
+        guard (2...3).contains(time.count), let hour = number(time[0], digits: 2), let minute = number(time[1], digits: 2),
+            hour < 24, minute < 60
+        else { return nil }
+        var second = 0
+        if time.count == 3 {
+            // The timetable is minute-precise, so a fraction is dropped
+            let secondParts = time[2].split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let whole = number(secondParts[0], digits: 2), whole < 60 else { return nil }
+            if secondParts.count == 2, number(secondParts[1], digits: 1...9) == nil { return nil }
+            second = whole
+        }
         components.hour = hour
         components.minute = minute
-        components.second = Int(second)
+        components.second = second
         return calendar.date(from: components)
     }
 
@@ -32,10 +39,24 @@ public enum IsraelTime {
     }
 
     private static func dayComponents(_ string: Substring) -> DateComponents? {
-        let parts = string.split(separator: "-")
-        guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
-            (1...12).contains(month), (1...31).contains(day)
+        let parts = string.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, let year = number(parts[0], digits: 4), let month = number(parts[1], digits: 2),
+            let day = number(parts[2], digits: 2), (1...12).contains(month), day >= 1
+        else { return nil }
+        // Calendar would roll February 31 over into March
+        guard let monthStart = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
+            let days = calendar.range(of: .day, in: .month, for: monthStart), days.contains(day)
         else { return nil }
         return DateComponents(year: year, month: month, day: day)
+    }
+
+    /// ASCII digits only (no signs, spaces or "nan"), with an allowed length.
+    private static func number(_ text: Substring, digits: some RangeExpression<Int>) -> Int? {
+        guard digits.contains(text.count), text.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return Int(text)
+    }
+
+    private static func number(_ text: Substring, digits: Int) -> Int? {
+        number(text, digits: digits...digits)
     }
 }

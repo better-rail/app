@@ -54,12 +54,12 @@ extension AccentThemes {
                 ),
                 delay: ThemeColor(argb: 0xFFD23B27)
             ),
-            timeFont: ThemeTimeFont(family: "TelAvivBrutalist", size: 24, letterSpacing: 0, compact: true),
-            headingFont: ThemeFont(family: "TelAvivBrutalist", scale: 0.85),
-            subheadingFont: ThemeFont(family: "TelAvivBrutalist", scale: 0.85),
-            stopNameFont: ThemeFont(family: "TelAvivBrutalistRegular", scale: 0.85),
-            labelFont: ThemeFont(family: "TelAvivModernistRegular", scale: 1),
-            buttonFont: ThemeFont(family: "TelAvivModernistRegular", scale: 1)
+            timeFont: ThemeTimeFont(name: "TelAviv-BrutalistBold", fallbackName: "Heebo-Bold", size: 24, letterSpacing: 0, compact: true),
+            headingFont: ThemeFont(name: "TelAviv-BrutalistBold", fallbackName: "Heebo-Bold", scale: 0.85),
+            subheadingFont: ThemeFont(name: "TelAviv-BrutalistBold", fallbackName: "Heebo-Bold", scale: 0.85),
+            stopNameFont: ThemeFont(name: "TelAviv-BrutalistRegular", fallbackName: "Heebo-Bold", scale: 0.85),
+            labelFont: ThemeFont(name: "TelAviv-ModernistRegular", fallbackName: "Heebo-Bold", scale: 1),
+            buttonFont: ThemeFont(name: "TelAviv-ModernistRegular", fallbackName: "Heebo-Bold", scale: 1)
         ),
         "jerusalem": ThemeDefinition(
             light: ThemeAppearance(
@@ -110,12 +110,12 @@ extension AccentThemes {
                 ),
                 delay: nil
             ),
-            timeFont: ThemeTimeFont(family: "SuezOne", size: 24, letterSpacing: 0, compact: false),
-            headingFont: ThemeFont(family: "SuezOne", scale: 1),
-            subheadingFont: ThemeFont(family: "SuezOne", scale: 1),
-            stopNameFont: ThemeFont(family: "SuezOne", scale: 1),
-            labelFont: ThemeFont(family: "SuezOne", scale: 1),
-            buttonFont: ThemeFont(family: "SuezOne", scale: 1)
+            timeFont: ThemeTimeFont(name: "SuezOne-Regular", fallbackName: nil, size: 24, letterSpacing: 0, compact: false),
+            headingFont: ThemeFont(name: "SuezOne-Regular", fallbackName: nil, scale: 1),
+            subheadingFont: ThemeFont(name: "SuezOne-Regular", fallbackName: nil, scale: 1),
+            stopNameFont: ThemeFont(name: "SuezOne-Regular", fallbackName: nil, scale: 1),
+            labelFont: ThemeFont(name: "SuezOne-Regular", fallbackName: nil, scale: 1),
+            buttonFont: ThemeFont(name: "SuezOne-Regular", fallbackName: nil, scale: 1)
         ),
         "haifa": ThemeDefinition(
             light: ThemeAppearance(
@@ -166,12 +166,12 @@ extension AccentThemes {
                 ),
                 delay: nil
             ),
-            timeFont: ThemeTimeFont(family: "SecularOne", size: 24, letterSpacing: 0, compact: false),
-            headingFont: ThemeFont(family: "SecularOne", scale: 1),
-            subheadingFont: ThemeFont(family: "SecularOne", scale: 1),
-            stopNameFont: ThemeFont(family: "SecularOne", scale: 1),
-            labelFont: ThemeFont(family: "SecularOne", scale: 1),
-            buttonFont: ThemeFont(family: "SecularOne", scale: 1)
+            timeFont: ThemeTimeFont(name: "SecularOne-Regular", fallbackName: nil, size: 24, letterSpacing: 0, compact: false),
+            headingFont: ThemeFont(name: "SecularOne-Regular", fallbackName: nil, scale: 1),
+            subheadingFont: ThemeFont(name: "SecularOne-Regular", fallbackName: nil, scale: 1),
+            stopNameFont: ThemeFont(name: "SecularOne-Regular", fallbackName: nil, scale: 1),
+            labelFont: ThemeFont(name: "SecularOne-Regular", fallbackName: nil, scale: 1),
+            buttonFont: ThemeFont(name: "SecularOne-Regular", fallbackName: nil, scale: 1)
         ),
     ]
 }

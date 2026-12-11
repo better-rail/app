@@ -8,7 +8,38 @@ public enum RailAPI {
     }
 
     public struct SearchResult: Decodable, Sendable {
+        /// The travels that decoded; a malformed one is dropped instead of failing the day
         public var travels: [Travel]?
+
+        public init(travels: [Travel]?) {
+            self.travels = travels
+        }
+
+        enum CodingKeys: String, CodingKey { case travels }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            guard container.contains(.travels), try !container.decodeNil(forKey: .travels) else {
+                travels = nil
+                return
+            }
+            // A non-array `travels` is still an envelope error
+            var list = try container.nestedUnkeyedContainer(forKey: .travels)
+            var decoded: [Travel] = []
+            while !list.isAtEnd {
+                if let travel = try? list.decode(Travel.self) {
+                    decoded.append(travel)
+                } else {
+                    _ = try list.decode(Skipped.self)
+                }
+            }
+            travels = decoded
+        }
+
+        /// Consumes one element without reading it
+        private struct Skipped: Decodable {
+            init(from decoder: any Decoder) throws {}
+        }
     }
 
     public struct Travel: Decodable, Sendable {

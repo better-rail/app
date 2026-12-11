@@ -21,7 +21,7 @@ settings:
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
     LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
-    # The String Catalog is generated (scripts/generate.ts); don't let builds sync extracted keys into it
+    # Strings come from the generated catalog in BetterRailUI; don't let builds extract keys into a catalog
     SWIFT_EMIT_LOC_STRINGS: "NO"
     MARKETING_VERSION: "3.0.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -32,6 +32,7 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes: [Info.plist]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI]
@@ -41,6 +42,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail.native
         PRODUCT_NAME: BetterRail
         GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Better Rail
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

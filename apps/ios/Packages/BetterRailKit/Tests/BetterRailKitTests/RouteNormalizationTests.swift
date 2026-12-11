@@ -89,3 +89,47 @@ struct RouteNormalizationTests {
         #expect(kept[0].trains[0].lastStopStationId == nil)
     }
 }
+
+struct LenientDecodingTests {
+    @Test func malformedTravelDoesNotDiscardTheDay() throws {
+        let train = { (arrival: String) in
+            """
+            {"trainNumber":1,"orignStation":3700,"destinationStation":2300,"departureTime":"2026-12-13T08:00:00",\
+            "arrivalTime":\(arrival),"routeStations":[]}
+            """
+        }
+        let travel = { (arrival: String) in
+            """
+            {"departureTime":"2026-12-13T08:00:00","arrivalTime":"2026-12-13T09:00:00","trains":[\(train(arrival))]}
+            """
+        }
+        // The broken travel comes first, so the decoder has to step past it
+        let json = #"{"result":{"travels":["# + travel("null") + "," + travel(#""2026-12-13T09:00:00""#) + "]}}"
+        let response = try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Data(json.utf8))
+        #expect(response.result?.travels?.map(\.arrivalTime) == ["2026-12-13T09:00:00"])
+    }
+
+    @Test func brokenEnvelopeIsStillAnError() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Data(#"{"result":{"travels":{}}}"#.utf8))
+        }
+    }
+
+    @Test func routeIdIgnoresTheTimestampSpelling() throws {
+        let route = { (departure: String) throws in
+            let date = try #require(IsraelTime.date(fromAPI: departure))
+            let train = Train(
+                trainNumber: 101, originStationId: 3700, destinationStationId: 2300, departureTime: date,
+                departureTimeString: departure, arrivalTime: date, arrivalTimeString: departure, originPlatform: 1,
+                destinationPlatform: 1
+            )
+            return RouteItem(
+                departureTime: date, departureTimeString: departure, arrivalTime: date, arrivalTimeString: departure,
+                trains: [train]
+            )
+        }
+        let ids = try ["2026-12-13T08:00", "2026-12-13T08:00:00", "2026-12-13T08:00:00.000"].map { try route($0).id }
+        #expect(Set(ids).count == 1)
+        #expect(try route("2026-12-14T08:00:00").id != ids[0])
+    }
+}

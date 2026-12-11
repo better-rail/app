@@ -21,17 +21,21 @@ Run from the repo root after changing a source below. Output is checked in and m
 bun apps/ios/scripts/generate.ts
 ```
 
-| Source                                                                         | Output                                                                                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/stations`                                                            | `BetterRailKit/Resources/stations.json`                                                                                                                                                                                                                                          |
-| `apps/mobile/src/i18n/{en,he,ar,ru}.json`                                      | `App/Resources/Localizable.xcstrings` (`plan.leaveAt` keys, `%{x}` → `%1$@` in English order, plural count → `%lld`, `one`/`other` → plural variations; `liveAnnounce` dropped; a missing translation ships the English text marked `needs_review`, as RN falls back to English) |
-| `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `BetterRailUI/Generated/AccentThemes.swift`                                                                                                                                                                                                                                      |
-| `apps/mobile/src/data/island-platforms.ts`                                     | `BetterRailKit/Generated/IslandPlatforms.swift`                                                                                                                                                                                                                                  |
+| Source                                                                         | Output                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/stations`                                                            | `BetterRailKit/Resources/stations.json`                                                                                                                                                                                                                                                                               |
+| `apps/mobile/src/i18n/{en,he,ar,ru}.json`                                      | `BetterRailUI/Resources/Localizable.xcstrings` (`plan.leaveAt` keys, `%{x}` → `%1$@` in English order, a plural's only placeholder is the count (`%lld`), `one`/`other` → plural variations; `liveAnnounce` dropped; a missing translation ships the English text marked `needs_review`, as RN falls back to English) |
+| `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `BetterRailUI/Generated/AccentThemes.swift`                                                                                                                                                                                                                                                                           |
+| `apps/mobile/src/data/island-platforms.ts`                                     | `BetterRailKit/Generated/IslandPlatforms.swift`                                                                                                                                                                                                                                                                       |
 
 Strings only the native app needs go in `scripts/string-overrides/{en,he,ar,ru}.json` (same key paths as the RN files).
 An override only fills a key the RN file lacks; an RN value always wins and the generator warns.
 
-Read strings with `Localized.string("plan.title")` or `Localized.string("voucher.booked", count)` (`BetterRailUI`).
+Read strings with `BetterRailUI`'s `Localized`, which looks in the package's bundle, so the app and every extension
+resolve the same catalog. `Localized.string("routeDetails.carsCount", 3)` passes arguments as text, in the English
+placeholder order. `Localized.plural("voucher.booked", count: n)` picks the plural variation. In a right-to-left string
+Foundation wraps each interpolated argument in bidi isolates (U+2068 … U+2069). The app declares its languages in
+`App/Info.plist` (`CFBundleLocalizations`), since its own bundle has no `.lproj`.
 
 Not generated yet (binary assets, later phases): station photos (asset catalog), Heebo, Suez One, Secular One and the
 licensed Fontef Tel Aviv fonts, theme backgrounds and swatches, custom glyphs (`clock`, `important`, `railway-station`,
@@ -71,5 +75,8 @@ scripts/slot.sh status            # held and queued slots
 A queued job prints one line and waits. The command's full output goes to `.logs/<time>-<worktree>-<kind>-….log`.
 The terminal gets the log path, the exit code (passed through), the duration and a summary: errors and warnings in this
 worktree's files, failing tests and test totals, and the last 30 lines on failure. A crashed job releases its slot.
+The command runs under a holder process that keeps the locks until the command exits, even if `slot.sh` itself is
+killed. A `slot.sh` call inside a job that already holds that kind of slot runs directly (a `sim` job holds a build slot
+too). A `sim` call inside a `build` job fails at once, because waiting there could deadlock: run it as its own job.
 `sim` jobs reuse one simulator, `BR-Test` (iOS 27.1). It's created and booted on first use and never once per job; this
 runtime only supports the iPhone Duo.

@@ -44,16 +44,22 @@ public struct ThemeAppearance: Sendable, Hashable {
     public var delay: ThemeColor?
 }
 
-/// A single-weight theme font for headings or labels. `family` is the RN font family name.
+/// A single-weight theme font for headings or labels.
 public struct ThemeFont: Sendable, Hashable {
-    public var family: String
+    /// PostScript name, for `Font.custom`
+    public var name: String
+    /// Used when the font isn't bundled (the licensed Tel Aviv fonts)
+    public var fallbackName: String?
     /// Shrinks wide fonts to take Heebo's space
     public var scale: Double
 }
 
 /// A display font for route times, sized against Heebo's 24pt route card times.
 public struct ThemeTimeFont: Sendable, Hashable {
-    public var family: String
+    /// PostScript name, for `Font.custom`
+    public var name: String
+    /// Used when the font isn't bundled (the licensed Tel Aviv fonts)
+    public var fallbackName: String?
     public var size: Double
     public var letterSpacing: Double
     /// Wider than Heebo, so the route card shortens its dashed lines

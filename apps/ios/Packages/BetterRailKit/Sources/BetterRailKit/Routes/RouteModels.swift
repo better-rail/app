@@ -140,6 +140,10 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
     /// RN keeps this as a formatted string (`formatRouteDuration`); format it in the view
     public var duration: TimeInterval { arrivalTime.timeIntervalSince(departureTime) }
     public var trainNumbers: [Int] { trains.map(\.trainNumber) }
-    /// Train numbers repeat daily, so the departure time tells days apart
-    public var id: String { "\(departureTimeString)-\(trainNumbers.map(String.init).joined(separator: ","))" }
+    /// Train numbers repeat daily, so the departure instant tells days apart (`route-list-query.ts`); keyed on the parsed
+    /// time, not its spelling, so adjacent service days' copies of a route merge
+    public var id: String {
+        let milliseconds = Int64((departureTime.timeIntervalSince1970 * 1000).rounded())
+        return "\(milliseconds)-\(trainNumbers.map(String.init).joined(separator: ","))"
+    }
 }

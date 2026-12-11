@@ -17,7 +17,7 @@ struct PlaceholderView: View {
                 Text(String(describing: error))
                     .foregroundStyle(.red)
             }
-            Text(Localized.string("voucher.forPassengers", 2))
+            Text(Localized.plural("voucher.forPassengers", count: 2))
                 .foregroundStyle(.secondary)
         }
         .padding()

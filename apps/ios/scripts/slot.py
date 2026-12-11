@@ -21,6 +21,8 @@ IOS_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 REPO_ROOT = os.path.dirname(os.path.dirname(IOS_DIR))
 WORKTREE = os.path.basename(REPO_ROOT)
 LOG_DIR = os.path.join(IOS_DIR, ".logs")
+# The kinds a job's ancestors hold, so a nested slot.sh doesn't wait on its own parent's lock
+HELD_ENV = "BR_SLOT_HELD"
 
 USAGE = """usage: slot.sh build -- <cmd...>   at most 2 at once (xcodebuild, swift build/test)
        slot.sh sim -- <cmd...>     at most 1 at once, also holds a build slot; exports SIM_UDID (BR-Test)
@@ -133,6 +135,18 @@ def summarize(log_path, failed):
 
 
 def run(kind, cmd):
+    inherited = {k for k in os.environ.get(HELD_ENV, "").split(",") if k}
+    if kind in inherited:
+        # The enclosing job already holds this kind of slot (a sim job holds a build slot too): run inside it
+        say(f"already inside a {kind} slot; running directly")
+        try:
+            os.execvp(cmd[0], cmd)
+        except OSError as error:
+            say(f"cannot run {cmd[0]}: {error}")
+            return 127
+    if inherited:
+        say(f"can't take a {kind} slot inside a {','.join(sorted(inherited))} job: it could deadlock. Run it as its own slot.sh job.")
+        return 2
     os.makedirs(os.path.join(SLOT_DIR, "queue"), exist_ok=True)
     started = datetime.now()
     info = {"pid": os.getpid(), "worktree": WORKTREE, "cwd": os.getcwd(), "cmd": " ".join(cmd), "since": started.isoformat()}
@@ -143,6 +157,7 @@ def run(kind, cmd):
     waited = (datetime.now() - started).total_seconds()
 
     env = dict(os.environ)
+    env[HELD_ENV] = "sim,build" if kind == "sim" else "build"
     if kind == "sim":
         try:
             env["SIM_UDID"] = ensure_simulator()
@@ -162,11 +177,11 @@ def run(kind, cmd):
         if "SIM_UDID" in env and kind == "sim":
             log.write(f"# SIM_UDID {env['SIM_UDID']}\n".encode())
         log.flush()
-        try:
-            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, start_new_session=True)
-        except OSError as error:
-            say(f"cannot run {cmd[0]}: {error}")
-            return 127
+        # A holder process keeps the locks until the command exits, even if this wrapper is killed
+        holder = [sys.executable, "-I", os.path.realpath(__file__), "_hold", ",".join(map(str, held)), "--", *cmd]
+        proc = subprocess.Popen(
+            holder, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, start_new_session=True, pass_fds=held
+        )
 
         def forward(signum, _frame):
             try:
@@ -184,6 +199,20 @@ def run(kind, cmd):
     print(f"log: {log_path}")
     summarize(log_path, code != 0)
     return code
+
+
+def hold(cmd):
+    """Runs in the holder process: owns the inherited lock fds (not passed on) and waits for the command."""
+    try:
+        proc = subprocess.Popen(cmd)
+    except OSError as error:
+        say(f"cannot run {cmd[0]}: {error}")
+        return 127
+    # The wrapper signals the whole process group, so the command gets it too; keep the locks until it has exited
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, lambda *_: None)
+    code = proc.wait()
+    return 128 - code if code < 0 else code
 
 
 def status():
@@ -232,6 +261,8 @@ def status():
 def main(argv):
     if argv[:1] == ["status"]:
         return status()
+    if argv[:1] == ["_hold"] and argv[2:3] == ["--"]:
+        return hold(argv[3:])
     if len(argv) < 2 or argv[0] not in LIMITS:
         print(USAGE, file=sys.stderr)
         return 2
