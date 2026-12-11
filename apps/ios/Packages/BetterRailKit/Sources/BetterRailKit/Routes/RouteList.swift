@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// A row of the route list: a day's date header, or a route (`RouteData` in `route-list-query.ts`).
 public enum RouteListItem: Sendable, Hashable, Identifiable {
@@ -153,41 +152,5 @@ public enum RouteList {
         items.enumerated()
             .sorted { key($0.element) != key($1.element) ? key($0.element) < key($1.element) : $0.offset < $1.offset }
             .map(\.element)
-    }
-}
-
-/// Route details hear about fresh routes before the route list does: the timetable API answers with the whole day
-/// whatever the hour, so a details fetch is fresh data for every loaded day of the list (`publishFreshRoutes`).
-public final class FreshRoutes: Sendable {
-    public static let shared = FreshRoutes()
-
-    private struct Subscriber {
-        var originId: String
-        var destinationId: String
-        var onRoutes: @Sendable ([RouteItem]) -> Void
-    }
-
-    private let subscribers = Mutex<[UUID: Subscriber]>([:])
-
-    public init() {}
-
-    /// - Returns: a call that unsubscribes
-    public func subscribe(
-        originId: String, destinationId: String, onRoutes: @escaping @Sendable ([RouteItem]) -> Void
-    ) -> @Sendable () -> Void {
-        let id = UUID()
-        subscribers.withLock {
-            $0[id] = Subscriber(originId: originId, destinationId: destinationId, onRoutes: onRoutes)
-        }
-        return { [weak self] in _ = self?.subscribers.withLock { $0.removeValue(forKey: id) } }
-    }
-
-    public func publish(originId: String, destinationId: String, routes: [RouteItem]) {
-        if routes.isEmpty { return }
-        // Called outside the lock, so a subscriber may unsubscribe from its callback
-        let matching = subscribers.withLock {
-            $0.values.filter { $0.originId == originId && $0.destinationId == destinationId }
-        }
-        for subscriber in matching { subscriber.onRoutes(routes) }
     }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 
 @testable import BetterRailKit
@@ -194,24 +193,6 @@ struct RouteListTests {
             with: [try route("2026-10-07T10:00", trains: [160, 530], delay: 2), try route("2026-10-07T11:00", trains: [161], delay: 2)]
         )
         #expect(patched.map(\.delay) == [4, 4])
-    }
-
-    @Test func freshRoutesReachOnlySubscribersOfTheSameStationPair() throws {
-        final class Calls: Sendable { let count = Mutex((same: 0, other: 0)) }
-        let calls = Calls()
-        let hub = FreshRoutes()
-        let unsubscribe = hub.subscribe(originId: "3700", destinationId: "2300") { _ in calls.count.withLock { $0.same += 1 } }
-        let unsubscribeOther = hub.subscribe(originId: "4600", destinationId: "3700") { _ in calls.count.withLock { $0.other += 1 } }
-        let routes = [try route("2026-10-07T10:00", trains: [160], delay: 2)]
-
-        hub.publish(originId: "3700", destinationId: "2300", routes: routes)
-        hub.publish(originId: "3700", destinationId: "2300", routes: [])
-        unsubscribe()
-        unsubscribeOther()
-        hub.publish(originId: "3700", destinationId: "2300", routes: routes)
-
-        #expect(calls.count.withLock { $0.same } == 1)
-        #expect(calls.count.withLock { $0.other } == 0)
     }
 
     @Test func scrollTargetLeavesRoomForALaterDaysPinnedHeader() throws {

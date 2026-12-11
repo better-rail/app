@@ -1,0 +1,152 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import BetterRailKit
+
+/// The timetable queries' policies: the shared search entry, route details' patching of the list, change stations.
+struct RouteRepositoryTests {
+    struct Request: Hashable {
+        var originId: String
+        var destinationId: String
+        var viaStation: String?
+    }
+
+    /// Answers each request from a table, counting the requests.
+    final class Timetable: Sendable {
+        let routes: Mutex<[Request: [RouteItem]]>
+        let requests = Mutex<[Request]>([])
+
+        init(_ routes: [Request: [RouteItem]] = [:]) {
+            self.routes = Mutex(routes)
+        }
+
+        func count(_ request: Request) -> Int { requests.withLock { $0.filter { $0 == request }.count } }
+
+        var getRoutes: RouteRepository.GetRoutes {
+            { originId, destinationId, _, _, viaStation in
+                let request = Request(originId: originId, destinationId: destinationId, viaStation: viaStation)
+                self.requests.withLock { $0.append(request) }
+                return self.routes.withLock { $0[request] ?? [] }
+            }
+        }
+    }
+
+    let morning = Request(originId: "3700", destinationId: "2300")
+
+    func route(delay: Int = 0) throws -> RouteItem {
+        try RouteSpec(departureTime: "2026-12-13T08:15", arrivalTime: "2026-12-13T09:11", trains: [24], delays: [delay])
+            .route()
+    }
+
+    @Test func thePlannersPrefetchAndTheListShareOneSearchKeptTwoHours() async throws {
+        let clock = TestClock()
+        let gate = Gate<[RouteItem]>()
+        let requests = Counter()
+        let repository = RouteRepository(client: QueryClient(clock: clock)) { _, _, _, _, _ in
+            requests.increment()
+            return try await gate.wait()
+        }
+        let time = try fixtureTime("2026-12-13T08:00")
+        let prefetch = Recorder(await repository.prefetchSearch(originId: "3700", destinationId: "2300", time: time))
+        try await until { gate.count == 1 }
+
+        // The list opens while the prefetch is still out, and joins it
+        let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: true))
+        gate.open(.success([try route()]))
+        try await until { list.last?.data?.routes.count == 1 && prefetch.last?.data != nil }
+        #expect(requests.value == 1)
+
+        prefetch.cancel()
+        list.cancel()
+        try await until { clock.deadlines == [clock.now.addingTimeInterval(2 * 60 * 60)] }
+        clock.advance(by: 5 * 60 + 1)
+        await settle()
+        #expect(await repository.cachedSearch(originId: "3700", destinationId: "2300", time: time) != nil)
+        clock.advance(by: 2 * 60 * 60)
+        try await until { await repository.cachedSearch(originId: "3700", destinationId: "2300", time: time) == nil }
+    }
+
+    @Test func aDetailsRefreshPatchesTheListsSearchesOfItsPairOnly() async throws {
+        let other = Request(originId: "4600", destinationId: "2300")
+        let timetable = Timetable([morning: [try route()], other: [try route()]])
+        let repository = RouteRepository(client: QueryClient(clock: TestClock()), getRoutes: timetable.getRoutes)
+        let time = try fixtureTime("2026-12-13T08:00")
+        let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: false))
+        let otherList = Recorder(
+            await repository.search(originId: "4600", destinationId: "2300", time: time, newest: false))
+        try await until { list.last?.data != nil && otherList.last?.data != nil }
+        let loadedAt = try #require(list.last?.dataUpdatedAt)
+
+        let delayed = try route(delay: 5)
+        timetable.routes.withLock { $0[morning] = [delayed] }
+        let details = Recorder(await repository.details(of: try route(), originId: "3700", destinationId: "2300"))
+        try await until { details.last?.data?.route.delay == 5 }
+        try await until { list.last?.data?.routes.first?.delay == 5 }
+        // Patched in place: the search keeps its age, so it isn't refetched for it
+        #expect(list.last?.dataUpdatedAt == loadedAt)
+        #expect(otherList.last?.data?.routes.first?.delay == 0)
+
+        // A change-station search isn't what the list shows
+        var viaRoute = try route()
+        viaRoute.viaStationId = "4600"
+        let viaDelayed = try route(delay: 9)
+        timetable.routes.withLock {
+            $0[Request(originId: "3700", destinationId: "2300", viaStation: "4600")] = [viaDelayed]
+        }
+        let viaDetails = Recorder(await repository.details(of: viaRoute, originId: "3700", destinationId: "2300"))
+        try await until { viaDetails.last?.data?.route.delay == 9 }
+        #expect(viaDetails.last?.data?.route.viaStationId == "4600")
+        #expect(list.last?.data?.routes.first?.delay == 5)
+        for recorder in [details, viaDetails] { recorder.cancel() }
+        list.cancel()
+        otherList.cancel()
+    }
+
+    @Test func aDetailsRefreshAnsweredAfterAResetPatchesNothing() async throws {
+        let detailsGate = Gate<[RouteItem]>()
+        let listed = try route()
+        let client = QueryClient(clock: TestClock())
+        // Details ask for the route's own departure hour, the list for the searched one
+        let repository = RouteRepository(client: client) { _, _, _, hour, _ in
+            hour == "08:15" ? try await detailsGate.wait() : [listed]
+        }
+        let details = Recorder(await repository.details(of: listed, originId: "3700", destinationId: "2300"))
+        try await until { detailsGate.count == 1 }
+
+        await client.clear()
+        let time = try fixtureTime("2026-12-13T08:00")
+        let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: false))
+        try await until { list.last?.data != nil && details.isFinished }
+        detailsGate.open(.success([try route(delay: 5)]))
+        await settle()
+        #expect(list.last?.data?.routes.first?.delay == 0)
+        list.cancel()
+    }
+
+    @Test func aChangeStationReplacementIsKeptAMinuteUnlessEmpty() async throws {
+        let clock = TestClock()
+        let empty = Request(originId: "3700", destinationId: "2300", viaStation: "4600")
+        let found = Request(originId: "3700", destinationId: "2300", viaStation: "5000")
+        let timetable = Timetable([found: [try route()]])
+        let repository = RouteRepository(client: QueryClient(clock: clock), getRoutes: timetable.getRoutes)
+        let current = try route()
+        func replace(via station: String) async throws -> RouteItem? {
+            try await repository.changeStationRoute(
+                for: current, originId: "3700", destinationId: "2300", viaStationId: station
+            )
+        }
+
+        #expect(try await replace(via: "4600") == nil)
+        #expect(try await replace(via: "4600") == nil)
+        #expect(timetable.count(empty) == 2)
+
+        #expect(try await replace(via: "5000")?.trainNumbers == [24])
+        clock.advance(by: 59)
+        #expect(try await replace(via: "5000") != nil)
+        #expect(timetable.count(found) == 1)
+        clock.advance(by: 1)
+        #expect(try await replace(via: "5000") != nil)
+        #expect(timetable.count(found) == 2)
+    }
+}
