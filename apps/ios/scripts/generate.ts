@@ -1,6 +1,6 @@
 // Generates the native iOS app's data, strings and theme tokens from the React Native sources.
 // Run from the repo root: `bun apps/ios/scripts/generate.ts`. Output is checked in.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { stations } from "../../../packages/stations/src/index"
 import { accentThemeIds, getThemeDefinition } from "../../mobile/src/theme/accent-themes"
@@ -272,7 +272,24 @@ function generateIslandPlatforms() {
   )
 }
 
+// ---------------------------------------------------------------------------
+// Shared test fixtures → BetterRailKitTests
+// ---------------------------------------------------------------------------
+// Verbatim copies, so the bun and Swift tests read the same vectors; SharedFixturesTests fails when they're stale
+function copySharedFixtures() {
+  const source = join(mobile, "test/fixtures")
+  const target = join(ios, "Packages/BetterRailKit/Tests/BetterRailKitTests/Fixtures/shared")
+  const names = readdirSync(source).filter((name) => name.endsWith(".json"))
+  mkdirSync(target, { recursive: true })
+  for (const name of readdirSync(target)) if (!names.includes(name)) rmSync(join(target, name))
+  for (const name of names) {
+    copyFileSync(join(source, name), join(target, name))
+    console.log(`wrote ${relative(root, join(target, name))}`)
+  }
+}
+
 generateStations()
 generateStrings()
 generateThemes()
 generateIslandPlatforms()
+copySharedFixtures()
