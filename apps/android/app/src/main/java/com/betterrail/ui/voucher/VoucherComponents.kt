@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -143,7 +147,7 @@ private fun heroStyle(size: Float, weight: FontWeight, color: Color = Color.Whit
 
 /** Digit boxes over one hidden field, so the keyboard's SMS code autofill fills it in one go (code-input.tsx). */
 @Composable
-fun CodeInput(value: String, length: Int, onChange: (String) -> Unit, editable: Boolean, hasError: Boolean, modifier: Modifier = Modifier) {
+fun CodeInput(state: TextFieldState, length: Int, editable: Boolean, hasError: Boolean, modifier: Modifier = Modifier) {
     val colors = BetterRailTheme.colors
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -158,23 +162,23 @@ fun CodeInput(value: String, length: Int, onChange: (String) -> Unit, editable: 
     // the keyboard's code suggestions all reach it (RN keeps its TextInput over the boxes for the same reason).
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BasicTextField(
-            value = value,
-            onValueChange = { text -> onChange(text.filter(Char::isDigit).take(length)) },
+            state = state,
+            inputTransformation = remember(length) { DigitsOnly(length) },
             enabled = editable,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = TextStyle(color = Color.Transparent),
             cursorBrush = SolidColor(Color.Transparent),
             modifier = modifier
                 .focusRequester(focus)
                 .semantics { contentType = ContentType.SmsOtpCode },
-            decorationBox = { field ->
+            decorator = { field ->
                 Box(contentAlignment = Alignment.Center) {
                     // Laid out for input and selection, drawn transparent under the boxes
                     Box(Modifier.matchParentSize()) { field() }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(length) { index ->
-                            val active = index == value.length && editable
+                            val active = index == state.text.length && editable
                             Box(
                                 Modifier
                                     .size(50.dp, 60.dp)
@@ -182,13 +186,21 @@ fun CodeInput(value: String, length: Int, onChange: (String) -> Unit, editable: 
                                     .border(2.dp, if (hasError) colors.error else if (active) colors.primary else colors.separator, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(value.getOrNull(index)?.toString().orEmpty(), style = BetterRailTheme.skin.label(28f, FontWeight.Bold), color = colors.text)
+                                Text(state.text.getOrNull(index)?.toString().orEmpty(), style = BetterRailTheme.skin.label(28f, FontWeight.Bold), color = colors.text)
                             }
                         }
                     }
                 }
             },
         )
+    }
+}
+
+/** Keeps the digits of a paste like "Code: 123-456" rather than rejecting it */
+private class DigitsOnly(private val maxDigits: Int) : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val digits = toString().filter(Char::isDigit).take(maxDigits)
+        if (digits != toString()) replace(0, length, digits)
     }
 }
 

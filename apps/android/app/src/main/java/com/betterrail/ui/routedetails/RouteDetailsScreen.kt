@@ -78,7 +78,7 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -332,7 +332,7 @@ fun RouteDetailsScreen(
         }
 
         val shown = route
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = shown != null && isRideOnThisRoute,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -368,13 +368,13 @@ fun RouteDetailsScreen(
         }
 
         val isTablet = LocalConfiguration.current.screenWidthDp > 768
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = shown != null && !isRideOnThisRoute && !(activeRide && isTablet),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 16.dp),
         ) {
-            if (shown == null) return@AnimatedVisibility
+            if (shown == null) return@CapturedAnimatedVisibility
             val blocked = startBlockedReason(shown, epochToIsrael(now))
             val permitted = canStartRide(ride.permissions)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
