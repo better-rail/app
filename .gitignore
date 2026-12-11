@@ -126,6 +126,8 @@ web-build/
 /apps/ios/.build/
 /apps/ios/Packages/*/.build/
 /apps/ios/Packages/*/.swiftpm/
+# The licensed Tel Aviv fonts, copied by scripts/generate.ts when apps/mobile has them
+/apps/ios/Packages/BetterRailKit/Sources/BetterRailUI/Fonts/Licensed/
 /apps/ios/TargetsCheck/*.xcodeproj
 /apps/ios/TargetsCheck/Generated/
 /apps/ios/TargetsCheck/.build/

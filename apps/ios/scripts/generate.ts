@@ -2,6 +2,7 @@
 // Run from the repo root: `bun apps/ios/scripts/generate.ts`. Output is checked in.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
+import { plugin } from "bun"
 import { stations } from "../../../packages/stations/src/index"
 import { accentThemeIds, getThemeDefinition } from "../../mobile/src/theme/accent-themes"
 
@@ -161,10 +162,11 @@ function generateStrings() {
 // The public themes the native app ships; the RN app's special themes (neon, pixel, …) are not migrated
 const shippedThemeIds = ["default", "telAviv", "jerusalem", "haifa"] as const
 
-/** "#RRGGBB[AA]", "rgba(r, g, b, a)" or "transparent" → 0xAARRGGBB literal */
+/** "#RGB", "#RRGGBB[AA]", "rgba(r, g, b, a)" or "transparent" → 0xAARRGGBB literal */
 function colorLiteral(value: string): string {
-  const v = value.trim()
+  let v = value.trim()
   if (v === "transparent") return "0x00000000"
+  if (/^#[0-9a-f]{3}$/i.test(v)) v = `#${[...v.slice(1)].map((c) => c + c).join("")}`
   const hex = v.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i)
   const argb = (alpha: string, rgb: string) => `0x${(alpha + rgb).toUpperCase()}`
   if (hex) return argb(hex[2] ?? "FF", hex[1])
@@ -246,6 +248,203 @@ function generateThemes() {
 }
 
 // ---------------------------------------------------------------------------
+// Base tokens (palette, semantic colors, spacing, typography, timing) → Swift
+// ---------------------------------------------------------------------------
+// themes.ts and text.tsx import react-native and unistyles, so they load against stubs that keep the iOS branch:
+// PlatformColor becomes a system color reference, StyleSheet.create hands back its style function.
+type NativeColor = string | { system: string }
+let capturedStyles: ((theme: unknown, rt: unknown) => any) | undefined
+plugin({
+  name: "react-native-stubs",
+  setup(build) {
+    build.module("react-native", () => ({
+      loader: "object",
+      exports: {
+        Platform: { OS: "ios", select: (options: Record<string, unknown>) => ("ios" in options ? options.ios : options.default) },
+        PlatformColor: (name: string) => ({ system: name }),
+        DynamicColorIOS: () => {
+          throw new Error("DynamicColorIOS isn't supported by the generator")
+        },
+        Text: () => null,
+      },
+    }))
+    build.module("react-native-unistyles", () => ({
+      loader: "object",
+      exports: { StyleSheet: { create: (styles: typeof capturedStyles) => (capturedStyles = styles) } },
+    }))
+    build.module("react", () => ({ loader: "object", exports: { default: {} } }))
+    build.module("@/i18n", () => ({ loader: "object", exports: { translate: () => "" } }))
+  },
+})
+
+const swiftColor = (value: NativeColor) =>
+  typeof value === "string" ? `.argb(${colorLiteral(value)})` : `.system(.${value.system})`
+
+const fontWeights: Record<string, string> = {
+  normal: "regular",
+  bold: "bold",
+  "100": "thin",
+  "200": "ultraLight",
+  "300": "light",
+  "400": "regular",
+  "500": "medium",
+  "600": "semibold",
+  "700": "bold",
+  "800": "heavy",
+  "900": "black",
+}
+const fontWeight = (weight: string | undefined) => {
+  const swift = fontWeights[weight ?? "normal"]
+  if (!swift) throw new Error(`Unsupported font weight ${weight}`)
+  return `.${swift}`
+}
+
+// ThemeSkin font keys → ThemeFontRole cases
+const fontRoles: Record<string, string> = {
+  headingFont: "heading",
+  subheadingFont: "subheading",
+  stopNameFont: "stopName",
+  labelFont: "label",
+  buttonFont: "button",
+}
+
+async function generateTokens() {
+  const { palette } = await import("../../mobile/src/theme/palette")
+  const { spacing } = await import("../../mobile/src/theme/spacing")
+  const { timing } = await import("../../mobile/src/theme/timing")
+  const { lightTheme, darkTheme } = await import("../../mobile/src/theme/themes")
+  const lines = [header, "", "import SwiftUI", ""]
+
+  lines.push("/// `palette.ts`", "public enum Palette {")
+  for (const [key, value] of Object.entries(palette))
+    lines.push(`    public static let ${key} = ThemeColor(argb: ${colorLiteral(value)})`)
+  lines.push("}", "")
+
+  // Semantic colors: the iOS branch of `createColors` in themes.ts, before an accent theme is applied
+  const light = lightTheme.colors as unknown as Record<string, NativeColor>
+  const dark = darkTheme.colors as unknown as Record<string, NativeColor>
+  const colorKeys = Object.keys(light).filter((key) => key !== "palette")
+  lines.push("/// The app's color roles (`themes.ts`), light and dark.", "public struct SemanticColors: Sendable, Hashable {")
+  for (const key of colorKeys) lines.push(`    public var ${key}: DynamicColor`)
+  lines.push(
+    "",
+    "    /// The default theme's colors; accent themes replace some of them.",
+    "    public static let base = SemanticColors(",
+  )
+  colorKeys.forEach((key, i) => {
+    const [l, d] = [swiftColor(light[key]), swiftColor(dark[key])]
+    const value = l === d ? `DynamicColor(${l})` : `DynamicColor(light: ${l}, dark: ${d})`
+    lines.push(`        ${key}: ${value}${i < colorKeys.length - 1 ? "," : ""}`)
+  })
+  lines.push("    )", "}", "")
+
+  if (!spacing.every((n) => Number.isFinite(n))) throw new Error("spacing must be numbers")
+  lines.push("/// `spacing.ts`: `Spacing[3]` is RN's `spacing[3]`.", "public enum Spacing {")
+  lines.push(`    public static let scale: [CGFloat] = [${spacing.join(", ")}]`, "")
+  lines.push("    public static subscript(index: Int) -> CGFloat { scale[index] }", "}", "")
+
+  lines.push("/// `timing.ts`, in seconds (RN uses milliseconds).", "public enum Timing {")
+  for (const [key, ms] of Object.entries(timing)) lines.push(`    public static let ${key}: Double = ${ms / 1000}`)
+  lines.push("}", "")
+
+  lines.push(...(await textPresetLines(lightTheme)))
+  write(join(kit, "BetterRailUI/Generated/Tokens.swift"), lines.join("\n"))
+}
+
+// The `Text` component's presets (text.tsx). Run once with marker colors and fonts to learn each preset's color role and
+// theme font role, and once with no theme fonts for Heebo's size and weight.
+async function textPresetStyles(theme: Record<string, any>) {
+  capturedStyles = undefined
+  const source = join(mobile, "src/components/text/text.tsx")
+  await import(source)
+  if (!capturedStyles) throw new Error("text.tsx no longer calls StyleSheet.create")
+  const styles = capturedStyles
+  const evaluate = (t: unknown) => styles(t, { fontScale: 1 }).text
+  const markerColors = Object.fromEntries(Object.keys(theme.colors).map((key) => [key, `@color:${key}`]))
+  const markerSkin = Object.fromEntries(Object.keys(fontRoles).map((key) => [key, { family: `@font:${key}` }]))
+  const marked = evaluate({ ...theme, colors: markerColors, skin: markerSkin })
+  const plain = evaluate({ ...theme, skin: {} })
+  const multiplier = readFileSync(source, "utf8").match(/maxFontSizeMultiplier \|\| ([\d.]+)/)?.[1]
+  if (!multiplier) throw new Error("text.tsx: no default maxFontSizeMultiplier")
+  return { marked, plain, multiplier: Number(multiplier) }
+}
+
+async function textPresetLines(theme: Record<string, any>) {
+  const { marked, plain, multiplier } = await textPresetStyles(theme)
+  const presets = ["default", ...Object.keys(marked.variants.preset)]
+  const lines = ["/// The `Text` component's presets (`text.tsx`).", "public enum TextPreset: String, CaseIterable, Sendable {"]
+  lines.push(`    case ${presets.map((p) => (p === "default" ? "`default`" : p)).join(", ")}`, "")
+  lines.push("    public var spec: TextPresetSpec {", "        switch self {")
+  for (const preset of presets) {
+    const pick = (styles: any) => ({ ...styles, ...(preset === "default" ? {} : styles.variants.preset[preset]) })
+    const [m, p] = [pick(marked), pick(plain)]
+    const family = String(m.fontFamily)
+    const role = family.startsWith("@font:")
+      ? fontRoles[family.slice(6)]
+      : family === theme.typography.primary
+        ? "body"
+        : undefined
+    if (!role) throw new Error(`text.tsx ${preset}: unsupported font ${family}`)
+    const color = String(m.color)
+    if (!color.startsWith("@color:")) throw new Error(`text.tsx ${preset}: color ${color} isn't a theme color`)
+    if (p.fontFamily !== theme.typography.primary) throw new Error(`text.tsx ${preset}: expected Heebo without a theme font`)
+    lines.push(
+      `        case .${preset}: TextPresetSpec(size: ${p.fontSize}, weight: ${fontWeight(p.fontWeight)}, role: .${role}, color: \\.${color.slice(7)})`,
+    )
+  }
+  lines.push("        }", "    }", "}", "")
+  lines.push("public enum Typography {")
+  lines.push(
+    "    /// RN's `primaryFont` (`typography.ts`)",
+    `    public static let primaryFamily = "${theme.typography.primary}"`,
+  )
+  lines.push(
+    "    /// The `Text` component's default `maxFontSizeMultiplier`",
+    `    public static let maxFontSizeMultiplier = ${multiplier}`,
+  )
+  lines.push("}", "")
+  return lines
+}
+
+// ---------------------------------------------------------------------------
+// Fonts → BetterRailUI/Fonts (registered at runtime by BetterRailFonts)
+// ---------------------------------------------------------------------------
+const bundledFonts = [
+  ...["Thin", "Light", "Regular", "Medium", "Bold", "ExtraBold", "Black"].map((w) => `Heebo-${w}.otf`),
+  "BebasNeue-Regular.ttf",
+  "Doto-LED.ttf",
+  "FrankRuhlLibre-Black.ttf",
+  "Micro5-Regular.ttf",
+  "SecularOne-Regular.ttf",
+  "SuezOne-Regular.ttf",
+]
+
+function copyFonts() {
+  const source = join(mobile, "assets/fonts")
+  const target = join(kit, "BetterRailUI/Fonts")
+  mkdirSync(target, { recursive: true })
+  const licenses = readdirSync(source).filter((name) => name.endsWith("-OFL.txt"))
+  const files = [...bundledFonts, ...licenses]
+  for (const name of readdirSync(target)) if (name !== "Licensed" && !files.includes(name)) rmSync(join(target, name))
+  for (const name of files) {
+    copyFileSync(join(source, name), join(target, name))
+    console.log(`wrote ${relative(root, join(target, name))}`)
+  }
+  // Fontef's Tel Aviv fonts are licensed to the app only and gitignored: copied when this checkout has them, and the
+  // themes fall back to Heebo Bold without them
+  const licensed = join(source, "licensed")
+  if (!existsSync(licensed)) {
+    console.warn("apps/mobile/assets/fonts/licensed is missing: the Tel Aviv theme falls back to Heebo")
+    return
+  }
+  mkdirSync(join(target, "Licensed"), { recursive: true })
+  for (const name of readdirSync(licensed).filter((n) => /\.(ttf|otf)$/.test(n))) {
+    copyFileSync(join(licensed, name), join(target, "Licensed", name))
+    console.log(`wrote ${relative(root, join(target, "Licensed", name))} (gitignored)`)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Island platforms → Swift
 // ---------------------------------------------------------------------------
 function generateIslandPlatforms() {
@@ -291,5 +490,7 @@ function copySharedFixtures() {
 generateStations()
 generateStrings()
 generateThemes()
+await generateTokens()
+copyFonts()
 generateIslandPlatforms()
 copySharedFixtures()
