@@ -11,9 +11,10 @@ public protocol ArrivalAlarmDevice: Sendable {
     /// Applies a push's fire dates to the stops that didn't ring yet. False when it couldn't move them.
     func move(rideId: String, alarmId: String, fireDates: [Int: Date]) async -> Bool
     func cancel() async
-    /// The alarm as the device has it, which a push may have moved while the app wasn't running. Also cancels any
-    /// system alarm the stored alarm doesn't point to.
-    func current() async -> DeviceArrivalAlarm?
+    /// The alarm as the device has it, which a push may have moved while the app wasn't running, or nil when there's
+    /// none. Also cancels any system alarm the stored alarm doesn't point to. Throws `unavailable` when the device can't
+    /// say right now.
+    func current() async throws(ArrivalAlarmDeviceError) -> DeviceArrivalAlarm?
 }
 
 public struct ArrivalAlarmScheduleRequest: Sendable, Equatable {
@@ -73,12 +74,14 @@ public struct DeviceArrivalAlarm: Sendable, Equatable {
 
 public enum ArrivalAlarmDeviceError: Error, Sendable {
     case invalid
+    /// The stored alarm can't be read right now, which doesn't mean there's none
+    case unavailable
 }
 
 /// The device's alarm through `ArrivalAlarmScheduler`: the arrival alarm methods of `RNBetterRail.swift`.
 public struct SchedulerArrivalAlarmDevice: ArrivalAlarmDevice {
     public var scheduler: ArrivalAlarmScheduler
-    /// Redraws the ride's Live Activity once its alarm changed (`redrawForArrivalAlarm`)
+    /// Redraws the ride's Live Activity once its alarm changed (`redrawForArrivalAlarm`). Not awaited, as in RN.
     public var alarmChanged: @Sendable (_ rideId: String?) async -> Void
 
     public init(scheduler: ArrivalAlarmScheduler, alarmChanged: @escaping @Sendable (_ rideId: String?) async -> Void = { _ in }) {
@@ -104,7 +107,7 @@ public struct SchedulerArrivalAlarmDevice: ArrivalAlarmDevice {
             sound: alarm.sound
         )
         let scheduled = try await scheduler.schedule(state)
-        await alarmChanged(scheduled.rideId)
+        redraw(scheduled.rideId)
         return scheduled.stops.map { ArrivalAlarm.Stop(train: $0.train, fireDate: $0.fireDate) }
     }
 
@@ -116,18 +119,24 @@ public struct SchedulerArrivalAlarmDevice: ArrivalAlarmDevice {
     public func move(rideId: String, alarmId: String, fireDates: [Int: Date]) async -> Bool {
         guard let id = UUID(uuidString: alarmId) else { return false }
         let moved = await scheduler.move(ArrivalAlarmPush(rideId: rideId, alarmId: id, fireDates: fireDates))
-        if moved { await alarmChanged(rideId) }
+        if moved { redraw(rideId) }
         return moved
     }
 
     public func cancel() async {
         let rideId = scheduler.load()?.rideId
         scheduler.cancel()
-        await alarmChanged(rideId)
+        redraw(rideId)
     }
 
-    public func current() async -> DeviceArrivalAlarm? {
-        guard let alarm = scheduler.current() else { return nil }
+    public func current() async throws(ArrivalAlarmDeviceError) -> DeviceArrivalAlarm? {
+        let current: ArrivalAlarmCurrent?
+        do {
+            current = try scheduler.current()
+        } catch {
+            throw .unavailable
+        }
+        guard let alarm = current else { return nil }
         return DeviceArrivalAlarm(
             rideId: alarm.state.rideId,
             alarmId: alarm.state.alarmId.uuidString.lowercased(),
@@ -136,5 +145,10 @@ public struct SchedulerArrivalAlarmDevice: ArrivalAlarmDevice {
                 DeviceArrivalAlarm.Stop(train: $0.train, fireDate: $0.fireDate, status: alarm.statuses[$0.train] ?? .unknown)
             }
         )
+    }
+
+    private func redraw(_ rideId: String?) {
+        let alarmChanged = alarmChanged
+        Task { await alarmChanged(rideId) }
     }
 }
