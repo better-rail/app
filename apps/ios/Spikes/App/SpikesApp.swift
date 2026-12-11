@@ -7,6 +7,60 @@ import UIKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(
+        _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        if #available(iOS 27.1, *) { Self.disableVerticalBarEverywhere() }
+        return true
+    }
+
+    /// Sheets, alerts and pushes are separate controllers that would bring the vertical bar back; the spike turns it
+    /// off on every `UIViewController` (a subclass that overrides the property still wins).
+    @available(iOS 27.1, *)
+    private static func disableVerticalBarEverywhere() {
+        let behavior = #selector(getter: UIViewController.preferredVerticalBarBehavior)
+        let child = #selector(getter: UIViewController.childForPreferredVerticalBarBehavior)
+        guard let behaviorMethod = class_getInstanceMethod(UIViewController.self, behavior),
+            let childMethod = class_getInstanceMethod(UIViewController.self, child)
+        else { return }
+        let disabled: @convention(block) (AnyObject) -> Int = { _ in UIVerticalBarBehavior.disabled.rawValue }
+        let noChild: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+        let disabledIMP = imp_implementationWithBlock(disabled)
+        let noChildIMP = imp_implementationWithBlock(noChild)
+        // The base class and every subclass that overrides either getter (navigation and presentation controllers)
+        var count: UInt32 = 0
+        guard let classes = objc_copyClassList(&count) else { return }
+        // Read the list as raw pointers: subscripting it casts each entry, which traps on non-NSObject root classes
+        let raw = UnsafeRawPointer(classes).assumingMemoryBound(to: UnsafeRawPointer.self)
+        for index in 0..<Int(count) {
+            let cls: AnyClass = unsafeBitCast(raw[index], to: AnyClass.self)
+            guard ObjectIdentifier(cls) == ObjectIdentifier(UIViewController.self) || class_getSuperclass(cls).map({ isSubclass($0, of: UIViewController.self) }) == true
+            else { continue }
+            if implementsDirectly(cls, behavior) || ObjectIdentifier(cls) == ObjectIdentifier(UIViewController.self) {
+                class_replaceMethod(cls, behavior, disabledIMP, method_getTypeEncoding(behaviorMethod))
+            }
+            if implementsDirectly(cls, child) || ObjectIdentifier(cls) == ObjectIdentifier(UIViewController.self) {
+                class_replaceMethod(cls, child, noChildIMP, method_getTypeEncoding(childMethod))
+            }
+        }
+    }
+
+    private static func isSubclass(_ cls: AnyClass, of base: AnyClass) -> Bool {
+        var current: AnyClass? = cls
+        while let candidate = current {
+            if ObjectIdentifier(candidate) == ObjectIdentifier(base) { return true }
+            current = class_getSuperclass(candidate)
+        }
+        return false
+    }
+
+    private static func implementsDirectly(_ cls: AnyClass, _ selector: Selector) -> Bool {
+        var count: UInt32 = 0
+        guard let methods = class_copyMethodList(cls, &count) else { return false }
+        defer { free(methods) }
+        return (0..<Int(count)).contains { method_getName(methods[$0]) == selector }
+    }
+
+    func application(
         _ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
