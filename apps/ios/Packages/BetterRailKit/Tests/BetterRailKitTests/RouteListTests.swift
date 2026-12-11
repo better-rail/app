@@ -214,6 +214,26 @@ struct RouteListTests {
         #expect(calls.count.withLock { $0.other } == 0)
     }
 
+    @Test func aDeliveryForTheListsOldStationPairIsNotApplied() throws {
+        final class Received: Sendable { let deliveries = Mutex<[FreshRoutesDelivery]>([]) }
+        let received = Received()
+        let hub = FreshRoutes()
+        let unsubscribe = hub.subscribe(originId: "3700", destinationId: "2300") { delivery in
+            received.deliveries.withLock { $0.append(delivery) }
+        }
+        defer { unsubscribe() }
+        let shown = try route("2026-10-07T10:00", trains: [160], delay: 4)
+        let results = [RouteSearchResult(routes: [shown], requestedTime: shown.departureTime, resolvedTime: shown.departureTime, resultType: .differentHour)]
+        hub.publish(originId: "3700", destinationId: "2300", routes: [try route("2026-10-07T10:00", trains: [160], delay: 9)])
+        let delivery = try #require(received.deliveries.withLock { $0.first })
+
+        // Delivered after the list switched to another pair (whose routes may share ids): left alone
+        #expect(RouteList.patch(results, with: delivery, originId: "4600", destinationId: "3700") == results)
+        let patched = RouteList.patch(results, with: delivery, originId: "3700", destinationId: "2300")
+        #expect(patched.map { $0.routes.map(\.delay) } == [[9]])
+        #expect(patched[0].resultType == .differentHour)
+    }
+
     @Test func scrollTargetLeavesRoomForALaterDaysPinnedHeader() throws {
         let today = try fixtureTime("2026-10-16T10:00")
         let tomorrow = try fixtureTime("2026-10-17T10:00")

@@ -84,6 +84,27 @@ struct RouteSearchTests {
         #expect(hour == "00:30")
     }
 
+    @Test func cancellingWhileThePreviousEveningLoadsFailsTheSearch() async throws {
+        let (todayLoaded, loaded) = AsyncStream<Void>.makeStream()
+        let today = try RouteSpec(
+            departureTime: "2026-12-10T00:28", arrivalTime: "2026-12-10T01:27", trains: [2], delays: nil
+        ).route()
+        let search = Task {
+            try await RouteSearch.search(requestedTime: try fixtureTime("2026-12-10T00:30")) { date, _ in
+                if date == "2026-12-09" {
+                    // Swallowed by the previous-evening fetch, which then returns []
+                    try await Task.sleep(for: .seconds(60))
+                    return []
+                }
+                loaded.yield()
+                return [today]
+            }
+        }
+        for await _ in todayLoaded { break }
+        search.cancel()
+        await #expect(throws: CancellationError.self) { try await search.value }
+    }
+
     @Test func asksForThePreviousEveningAtNoon() async throws {
         final class Requests: Sendable { let list = Mutex<[String]>([]) }
         let requests = Requests()

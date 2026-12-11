@@ -131,6 +131,19 @@ public enum RouteList {
         return RouteListScrollTarget(index: index, viewOffset: isUnderStickyHeader ? headerHeight : 0)
     }
 
+    /// Patches every loaded day with a `FreshRoutes` delivery, unless the list has moved to another station pair since it
+    /// was published.
+    public static func patch(
+        _ results: [RouteSearchResult], with delivery: FreshRoutesDelivery, originId: String, destinationId: String
+    ) -> [RouteSearchResult] {
+        guard delivery.originId == originId, delivery.destinationId == destinationId else { return results }
+        return results.map { result in
+            var patched = result
+            patched.routes = patch(result.routes, with: delivery.routes)
+            return patched
+        }
+    }
+
     /// Merges fresh live data (delays, platforms, cancellations) into matching routes, keeping list-relative flags.
     public static func patch(_ routes: [RouteItem], with fresh: [RouteItem]) -> [RouteItem] {
         let freshById = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -156,6 +169,20 @@ public enum RouteList {
     }
 }
 
+/// Fresh routes for one station pair. The pair travels with the routes: callbacks run after the subscriber list is read,
+/// so check it where the patch is applied (`RouteList.patch(_:with:originId:destinationId:)`).
+public struct FreshRoutesDelivery: Sendable, Hashable {
+    public var originId: String
+    public var destinationId: String
+    public var routes: [RouteItem]
+
+    public init(originId: String, destinationId: String, routes: [RouteItem]) {
+        self.originId = originId
+        self.destinationId = destinationId
+        self.routes = routes
+    }
+}
+
 /// Route details hear about fresh routes before the route list does: the timetable API answers with the whole day
 /// whatever the hour, so a details fetch is fresh data for every loaded day of the list (`publishFreshRoutes`).
 public final class FreshRoutes: Sendable {
@@ -164,7 +191,7 @@ public final class FreshRoutes: Sendable {
     private struct Subscriber {
         var originId: String
         var destinationId: String
-        var onRoutes: @Sendable ([RouteItem]) -> Void
+        var onRoutes: @Sendable (FreshRoutesDelivery) -> Void
     }
 
     private let subscribers = Mutex<[UUID: Subscriber]>([:])
@@ -173,7 +200,7 @@ public final class FreshRoutes: Sendable {
 
     /// - Returns: a call that unsubscribes
     public func subscribe(
-        originId: String, destinationId: String, onRoutes: @escaping @Sendable ([RouteItem]) -> Void
+        originId: String, destinationId: String, onRoutes: @escaping @Sendable (FreshRoutesDelivery) -> Void
     ) -> @Sendable () -> Void {
         let id = UUID()
         subscribers.withLock {
@@ -188,6 +215,7 @@ public final class FreshRoutes: Sendable {
         let matching = subscribers.withLock {
             $0.values.filter { $0.originId == originId && $0.destinationId == destinationId }
         }
-        for subscriber in matching { subscriber.onRoutes(routes) }
+        let delivery = FreshRoutesDelivery(originId: originId, destinationId: destinationId, routes: routes)
+        for subscriber in matching { subscriber.onRoutes(delivery) }
     }
 }
