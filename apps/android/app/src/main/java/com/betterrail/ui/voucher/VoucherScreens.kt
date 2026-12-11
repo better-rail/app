@@ -24,7 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -110,6 +115,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -275,9 +281,22 @@ fun VoucherOrderScreen(
     val saved by viewModel.savedPhone.collectAsStateWithLifecycle()
     val sent by viewModel.codeSent.collectAsStateWithLifecycle()
     val expired by viewModel.signInExpired.collectAsStateWithLifecycle()
-    var phone by rememberSaveable { mutableStateOf<String?>(null) }
+    val phone = rememberTextFieldState()
+    var prefilled by rememberSaveable { mutableStateOf(false) }
     // Prefilled once the saved number loads
-    LaunchedEffect(saved) { if (phone == null && saved != null) phone = saved }
+    LaunchedEffect(saved) {
+        val number = saved ?: return@LaunchedEffect
+        if (prefilled) return@LaunchedEffect
+        prefilled = true
+        phone.setTextAndPlaceCursorAtEnd(number)
+    }
+    // Typing before the saved number loads keeps the typed one
+    LaunchedEffect(phone) {
+        snapshotFlow { phone.text.toString() }.drop(1).collect {
+            prefilled = true
+            viewModel.clearError()
+        }
+    }
     LaunchedEffect(sent) {
         val number = sent ?: return@LaunchedEffect
         viewModel.consumeCodeSent()
@@ -291,7 +310,7 @@ fun VoucherOrderScreen(
         expired -> stringResource(R.string.voucher_codeExpired)
         else -> null
     }
-    val send = { viewModel.sendCode(phone.orEmpty()) }
+    val send = { viewModel.sendCode(phone.text.toString()) }
 
     VoucherScaffold(stringResource(R.string.voucher_orderTitle), HeaderAction.Close, onClose) {
         VoucherHero(train.trainNumber, train.departure, train.arrival, train.originStationId, train.destinationStationId, stations, height = 176.dp)
@@ -302,16 +321,12 @@ fun VoucherOrderScreen(
         // A phone number reads left to right in every language, as the code input does
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             BasicTextField(
-                value = phone.orEmpty(),
-                onValueChange = {
-                    phone = it
-                    viewModel.clearError()
-                },
-                singleLine = true,
+                state = phone,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = skin.label(20f, FontWeight.SemiBold).copy(color = colors.text, fontFeatureSettings = "tnum"),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
+                onKeyboardAction = { send() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -321,9 +336,9 @@ fun VoucherOrderScreen(
                     .background(colors.inputBackground, shape)
                     .border(if (errorMessage != null) 1.5.dp else 0.5.dp, if (errorMessage != null) colors.error else colors.separator, shape)
                     .padding(horizontal = 16.dp),
-                decorationBox = { field ->
+                decorator = { field ->
                     Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
-                        if (phone.isNullOrEmpty()) Text("050-123-4567", style = skin.label(20f, FontWeight.SemiBold), color = colors.placeholder)
+                        if (phone.text.isEmpty()) Text("050-123-4567", style = skin.label(20f, FontWeight.SemiBold), color = colors.placeholder)
                         field()
                     }
                 },
@@ -332,7 +347,7 @@ fun VoucherOrderScreen(
         // Reserved even when empty, so an error doesn't shift the button
         Text(errorMessage.orEmpty(), style = skin.label(13f, FontWeight.SemiBold), color = colors.error, modifier = Modifier.heightIn(min = 20.dp).padding(top = 6.dp))
         Spacer(Modifier.height(8.dp))
-        LoadingButton(stringResource(R.string.voucher_sendCode), loading = sending, enabled = !sending && !phone.isNullOrEmpty(), onClick = send)
+        LoadingButton(stringResource(R.string.voucher_sendCode), loading = sending, enabled = !sending && phone.text.isNotEmpty(), onClick = send)
         Text(
             stringResource(R.string.voucher_privacyNote),
             style = skin.label(13f),
@@ -367,7 +382,6 @@ class VoucherCodeViewModel @AssistedInject constructor(
     }
 
     data class Ui(
-        val code: String = "",
         val verifying: Boolean = false,
         val error: VoucherError? = null,
         val resendIn: Int = RESEND_COOLDOWN_SECONDS,
@@ -377,7 +391,8 @@ class VoucherCodeViewModel @AssistedInject constructor(
     )
 
     // Digits typed so far survive a process death (a whole code is spent on verifying, so it isn't kept)
-    private val state = MutableStateFlow(Ui(code = savedState.get<String>(CODE).orEmpty()))
+    val codeInput = TextFieldState(savedState.get<String>(CODE).orEmpty())
+    private val state = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = state.asStateFlow()
     private var countdown: Job? = null
     private var resending = false
@@ -405,13 +420,15 @@ class VoucherCodeViewModel @AssistedInject constructor(
 
     /** Typed covers the keyboard's SMS autofill too */
     fun onCodeChange(value: String, source: String = "typed") {
-        state.update { it.copy(code = value) }
         savedState[CODE] = value.takeIf { it.length < CODE_LENGTH }.orEmpty()
         if (value.length == CODE_LENGTH) verify(value, source)
     }
 
     fun onSms(message: String) {
-        extractVoucherCode(message, CODE_LENGTH)?.let { onCodeChange(it, "sms_consent") }
+        extractVoucherCode(message, CODE_LENGTH)?.let {
+            codeInput.setTextAndPlaceCursorAtEnd(it)
+            onCodeChange(it, "sms_consent")
+        }
     }
 
     fun consumeVerified() = state.update { it.copy(verified = false) }
@@ -427,7 +444,8 @@ class VoucherCodeViewModel @AssistedInject constructor(
                 state.update { it.copy(verified = true) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                state.update { it.copy(verifying = false, code = "", error = voucherError(e)) }
+                codeInput.clearText()
+                state.update { it.copy(verifying = false, error = voucherError(e)) }
                 trackVoucherFailure("verify", e)
             }
         }
@@ -486,6 +504,8 @@ fun VoucherCodeScreen(
     LaunchedEffect(ui.error) { if (ui.error != null) haptics.perform(HapticFeedbackType.Reject) }
     // Android: the SMS the rider shares from the system prompt; listening started before the code was sent
     SmsUserConsentEffect(viewModel::onSms)
+    // The SMS prompt's code is already being verified, so the change seen here returns early
+    LaunchedEffect(viewModel) { snapshotFlow { viewModel.codeInput.text.toString() }.collect { viewModel.onCodeChange(it) } }
 
     VoucherScaffold("", HeaderAction.Back, onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -503,9 +523,8 @@ fun VoucherCodeScreen(
                     modifier = Modifier.padding(top = 0.dp).clickable(role = Role.Button, onClickLabel = changeNumber, onClick = onBack),
                 )
                 CodeInput(
-                    value = ui.code,
+                    state = viewModel.codeInput,
                     length = CODE_LENGTH,
-                    onChange = { viewModel.onCodeChange(it) },
                     editable = !ui.verifying,
                     hasError = ui.error != null && !ui.verifying,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
