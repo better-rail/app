@@ -1,5 +1,12 @@
 import { test, expect, beforeEach } from "bun:test"
-import { useSettingsStore, hydrateSettingsStore, getSettingsSnapshot, resetSettingsStore, filterRouteData } from "./settings"
+import {
+  useSettingsStore,
+  hydrateSettingsStore,
+  getSettingsSnapshot,
+  resetSettingsStore,
+  filterRouteData,
+  type MaxChanges,
+} from "./settings"
 import routeFiltersFixture from "../../../test/fixtures/route-filters.json"
 
 beforeEach(resetSettingsStore)
@@ -90,6 +97,11 @@ test("transaction IDs survive persistence and prevent recounting after relaunch"
 })
 
 // Shared with the native iOS tests (RouteListTests.swift)
+function asMaxChanges(value: number | null): MaxChanges {
+  if (value !== null && value !== 0 && value !== 1) throw new Error(`Invalid maxChanges ${value}`)
+  return value
+}
+
 const isDateRow = (row: string) => /^\d{4}-\d{2}-\d{2}$/.test(row)
 
 for (const group of routeFiltersFixture.groups) {
@@ -108,7 +120,7 @@ for (const group of routeFiltersFixture.groups) {
     const data = group.rows.map(toRow)
 
     for (const { hideSlowTrains, maxChanges, expected } of group.cases) {
-      const filtered = filterRouteData(data, { hideSlowTrains, maxChanges })
+      const filtered = filterRouteData(data, { hideSlowTrains, maxChanges: asMaxChanges(maxChanges) })
       expect(filtered).toEqual(expected.map(toRow))
       if (!hideSlowTrains && maxChanges === null) expect(filtered).toBe(data)
     }

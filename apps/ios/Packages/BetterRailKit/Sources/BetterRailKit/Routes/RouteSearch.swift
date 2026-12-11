@@ -68,6 +68,8 @@ public enum RouteSearch {
             }
 
             let stillRunning = dayOffset == 0 ? await previousEvening : []
+            // A cancelled previous-evening fetch returns [], which would pass for a complete result
+            try Task.checkCancellation()
             return RouteSearchResult(
                 routes: stillRunning + routes, requestedTime: requestedTime, resolvedTime: resolvedTime,
                 resultType: resultType
