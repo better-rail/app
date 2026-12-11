@@ -32,10 +32,17 @@ targets:
     platform: iOS
     sources:
       - path: App
-        excludes: [Info.plist]
+        excludes: [Info.plist, BetterRail.entitlements]
     dependencies:
       - package: BetterRailKit
-        products: [BetterRailKit, BetterRailUI]
+        products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
+    # The shipping app's groups, so the stores, the alarm file and the device identity resolve as they will in 3.0
+    entitlements:
+      path: App/BetterRail.entitlements
+      properties:
+        com.apple.security.application-groups: [group.il.co.better-rail]
+        keychain-access-groups: ["$(AppIdentifierPrefix)group.il.co.better-rail"]
+        aps-environment: development
     settings:
       base:
         # Side-by-side with the RN app for development; the real id (il.co.better-rail) comes with the target move

@@ -1,10 +1,37 @@
+import BetterRailKit
 import SwiftUI
 
 @main
 struct BetterRailApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     var body: some Scene {
         WindowGroup {
-            PlaceholderView()
+            AppRoot()
+                .environment(delegate.environment)
+                .environment(delegate.environment.router)
         }
+    }
+}
+
+/// Routes every incoming link into the environment: URLs (custom schemes and universal links), Handoff, and quick
+/// actions tapped while the app runs.
+private struct AppRoot: View {
+    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var sceneDelegate: SceneDelegate
+
+    var body: some View {
+        RootView()
+            .onOpenURL { url in
+                if let link = AppLink.parse(url.absoluteString) { environment.receive(link) }
+            }
+            .onContinueUserActivity(WebsiteActivity.activityType, perform: continueActivity)
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb, perform: continueActivity)
+            .onAppear { sceneDelegate.onLink = { [environment] in environment.receive($0) } }
+    }
+
+    private func continueActivity(_ activity: NSUserActivity) {
+        let href = activity.userInfo?["href"] as? String
+        if let link = AppLink.handoff(webpageURL: activity.webpageURL, href: href) { environment.receive(link) }
     }
 }

@@ -10,5 +10,34 @@
 		<string>ar</string>
 		<string>ru</string>
 	</array>
+	<!-- RN's schemes, and the bundle-id scheme Expo registers -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>betterrail</string>
+				<string>widget</string>
+				<string>liveactivity</string>
+				<string>il.co.better-rail</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>RouteIntent</string>
+		<string>il.co.better-rail.expo.index_route</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Better Rail rings a few minutes before your train reaches your destination. If the train is delayed, the alarm will ring later to match.</string>
 </dict>
 </plist>
