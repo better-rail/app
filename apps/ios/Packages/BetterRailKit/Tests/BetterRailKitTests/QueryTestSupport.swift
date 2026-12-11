@@ -94,7 +94,7 @@ final class Recorder<Value: Sendable>: Sendable {
     private let storage = Storage()
     private let task: Task<Void, Never>
 
-    init(_ stream: AsyncStream<QueryState<Value>>) {
+    init(_ stream: QueryObservation<Value>) {
         task = Task { [storage] in
             for await state in stream { storage.states.withLock { $0.all.append(state) } }
             storage.states.withLock { $0.isFinished = true }

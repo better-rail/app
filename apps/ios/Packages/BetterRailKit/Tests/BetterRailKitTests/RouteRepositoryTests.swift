@@ -149,4 +149,48 @@ struct RouteRepositoryTests {
         #expect(try await replace(via: "5000") != nil)
         #expect(timetable.count(found) == 2)
     }
+
+    @Test func changeStationFetchesKeepNothingAfterAResetOrAnEmptyAnswer() async throws {
+        let gate = QueryGate<[RouteItem]>()
+        let client = QueryClient(clock: QueryTestClock())
+        let repository = RouteRepository(client: client) { _, _, _, _, _ in try await gate.wait() }
+        let current = try route()
+        func key(_ station: String) -> ChangeStationKey {
+            ChangeStationKey(
+                originId: "3700", destinationId: "2300", departureTime: current.departureTime, viaStationId: station
+            )
+        }
+
+        // A reset right after the prefetch returns drops every fetch it started
+        await repository.prefetchChangeStations(
+            for: current, originId: "3700", destinationId: "2300", stationIds: ["4600", "5000"]
+        )
+        await client.clear()
+        try await until { gate.count == 2 }
+        gate.open(.success([current]))
+        gate.open(.success([current]))
+        await settle()
+        #expect(await client.data(for: key("4600")) == nil)
+        #expect(await client.data(for: key("5000")) == nil)
+
+        // The caller left, but the shared fetch still doesn't keep its empty answer
+        let leaving = Task {
+            try await repository.changeStationRoute(
+                for: current, originId: "3700", destinationId: "2300", viaStationId: "4600"
+            )
+        }
+        try await until { gate.count == 1 }
+        leaving.cancel()
+        _ = await leaving.result
+        gate.open(.success([]))
+        await settle()
+        let again = Task {
+            try await repository.changeStationRoute(
+                for: current, originId: "3700", destinationId: "2300", viaStationId: "4600"
+            )
+        }
+        try await until { gate.count == 1 }
+        gate.open(.success([current]))
+        #expect(try await again.value != nil)
+    }
 }

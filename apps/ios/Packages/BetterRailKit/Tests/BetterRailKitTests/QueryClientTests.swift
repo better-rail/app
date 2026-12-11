@@ -319,4 +319,101 @@ struct QueryClientTests {
         }
         #expect(timeouts.value == 1)
     }
+
+    @Test func retriesWaitForTheAppAndStopWhenNoOneIsLeft() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let start = clock.now
+        let observer = Recorder(
+            await client.observe(Key(), options: QueryOptions()) {
+                calls.increment()
+                throw Down()
+            }
+        )
+        try await until { calls.value == 1 && clock.deadlines == [start.addingTimeInterval(1)] }
+
+        await client.appDidResignActive()
+        clock.advance(by: 1)
+        await settle()
+        #expect(calls.value == 1)
+        await client.appDidBecomeActive()
+        try await until { calls.value == 2 && clock.deadlines == [start.addingTimeInterval(3)] }
+
+        observer.cancel()
+        try await until { clock.deadlines.count == 2 }
+        clock.advance(by: 2)
+        await settle()
+        #expect(calls.value == 2)
+    }
+
+    @Test func aJoiningCallerDoesNotSwapTheRunningFetch() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let options = QueryOptions(retry: .onceOnNetworkError)
+        let attempts = Counter()
+        let original = Task {
+            try await client.fetch(Key(), options: options) {
+                if attempts.increment() == 1 { throw APIError.transport(URLError(.networkConnectionLost)) }
+                return "original"
+            }
+        }
+        try await until { attempts.value == 1 && clock.deadlines.count == 1 }
+        let joined = Task { try await client.fetch(Key(), options: options) { "joiner" } }
+        try await until { await client.waiterCount(for: Key()) == 2 }
+
+        clock.advance(by: 1)
+        #expect(try await original.value == "original")
+        #expect(try await joined.value == "original")
+    }
+
+    @Test func anObservationEndsWhenItsIteratorIsDropped() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let observation = await client.observe(Key(), options: QueryOptions(refetchInterval: 60)) { "routes" }
+        for await state in observation where state.data != nil { break }
+
+        // Polling stops and the entry's collection is scheduled, though the observation is still held
+        try await until { clock.deadlines == [clock.now.addingTimeInterval(5 * 60)] }
+        _ = observation
+    }
+
+    @Test func aZeroIntervalDoesNotPoll() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let observer = Recorder(
+            await client.observe(Key(), options: QueryOptions(refetchInterval: 0)) { "v\(calls.increment())" }
+        )
+        try await until { observer.last?.data == "v1" }
+        await client.appDidResignActive()
+        await settle()
+        #expect(calls.value == 1)
+        #expect(clock.deadlines.isEmpty)
+        await client.clear()
+        try await until { observer.isFinished }
+    }
+
+    @Test func pollsAreTimedFromTheLastFetchEvenAFailedOne() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let start = clock.now
+        let observer = Recorder(
+            await client.observe(Key(), options: QueryOptions(refetchInterval: 60, retry: .count(1))) {
+                if calls.increment() == 1 { return "routes" }
+                throw Down()
+            }
+        )
+        try await until { calls.value == 1 && clock.deadlines == [start.addingTimeInterval(60)] }
+        clock.advance(by: 60)
+        try await until { calls.value == 2 && clock.deadlines == [start.addingTimeInterval(61)] }
+
+        clock.advance(by: 1)
+        // The refresh failed for good at 61 s: the next poll is a full interval after that
+        try await until { calls.value == 3 && clock.deadlines == [start.addingTimeInterval(121)] }
+        #expect(observer.last?.data == "routes")
+        #expect(observer.last?.error is Down)
+        observer.cancel()
+    }
 }

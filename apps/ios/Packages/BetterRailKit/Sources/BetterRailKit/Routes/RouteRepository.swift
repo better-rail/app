@@ -70,7 +70,7 @@ public struct RouteRepository: Sendable {
     static let earlierDayOptions = QueryOptions(staleTime: .infinity, retry: .onceOnNetworkError)
     static let plannerOptions = QueryOptions(cacheTime: 2 * 60 * 60, retry: .never)
     static let detailsOptions = QueryOptions(refetchInterval: refetchInterval)
-    static let changeStationOptions = QueryOptions(staleTime: ReplaceChangeStation.staleTime, retry: .never)
+    static let changeStationOptions = QueryOptions(staleTime: ReplaceChangeStation.staleTime)
 
     public let client: QueryClient
     private let getRoutes: GetRoutes
@@ -94,7 +94,7 @@ public struct RouteRepository: Sendable {
     /// earlier days keep what they loaded. Combine the days with `RouteList.upsert` and `RouteList.organize`.
     public func search(
         originId: String, destinationId: String, time: Date, newest: Bool
-    ) async -> AsyncStream<QueryState<RouteSearchResult>> {
+    ) async -> QueryObservation<RouteSearchResult> {
         let key = RouteSearchKey(originId: originId, destinationId: destinationId, time: time)
         return await client.observe(
             key, options: newest ? Self.newestDayOptions : Self.earlierDayOptions, fetch: searchFetcher(key)
@@ -105,7 +105,7 @@ public struct RouteRepository: Sendable {
     /// (RN `useQuery` with `enabled`). Kept 2 hours, no retry; its values are only for the list.
     public func prefetchSearch(
         originId: String, destinationId: String, time: Date
-    ) async -> AsyncStream<QueryState<RouteSearchResult>> {
+    ) async -> QueryObservation<RouteSearchResult> {
         let key = RouteSearchKey(originId: originId, destinationId: destinationId, time: time)
         return await client.observe(key, options: Self.plannerOptions, fetch: searchFetcher(key))
     }
@@ -137,17 +137,17 @@ public struct RouteRepository: Sendable {
     /// - Parameters: originId, destinationId: the searched pair, whose cached searches the fresh day patches
     public func details(
         of route: RouteItem, originId: String?, destinationId: String?
-    ) async -> AsyncStream<QueryState<RouteDetails>> {
+    ) async -> QueryObservation<RouteDetails> {
         let key = RouteDetailsKey(
             originId: originId, destinationId: destinationId, viaStationId: route.viaStationId,
             departureTime: route.departureTime, trainNumbers: route.trainNumbers
         )
         let client = client
         let getRoutes = getRoutes
+        // The epoch comes from the cache when the fetch starts, so a reset before that can't let it patch
         return await client.observe(
             key, options: Self.detailsOptions, initialData: RouteDetails(route: route, dayRoutes: [])
-        ) {
-            let epoch = await client.epoch
+        ) { (epoch: Int) in
             guard let first = route.trains.first, let last = route.trains.last else {
                 return RouteDetails(route: route, dayRoutes: [])
             }
@@ -187,33 +187,28 @@ public struct RouteRepository: Sendable {
             originId: originId, destinationId: destinationId, departureTime: route.departureTime,
             viaStationId: viaStationId
         )
-        let replacement = try await client.fetch(
-            key, options: Self.changeStationOptions, fetch: replacementFetcher(key))
-        await forgetIfEmpty(key)
-        return replacement
+        return try await client.fetch(
+            key, options: Self.changeStationOptions, cacheIf: Self.isReplacement, fetch: replacementFetcher(key)
+        )
     }
 
     /// Warms the change-station picker for the first few stations (`prefetchChangeStations`); failures are silent.
+    /// Returns once the fetches are registered with the cache.
     public func prefetchChangeStations(
         for route: RouteItem, originId: String, destinationId: String, stationIds: [String]
-    ) {
-        for stationId in stationIds.prefix(ReplaceChangeStation.maxPrefetch) {
+    ) async {
+        let requests = stationIds.prefix(ReplaceChangeStation.maxPrefetch).map { stationId in
             let key = ChangeStationKey(
                 originId: originId, destinationId: destinationId, departureTime: route.departureTime,
                 viaStationId: stationId
             )
-            let fetcher = replacementFetcher(key)
-            Task {
-                _ = try? await client.fetch(key, options: Self.changeStationOptions, fetch: fetcher)
-                await forgetIfEmpty(key)
-            }
+            return (key: key, fetch: replacementFetcher(key))
         }
+        await client.prefetch(requests, options: Self.changeStationOptions, cacheIf: Self.isReplacement)
     }
 
-    // A timetable can change, so an empty replacement shouldn't stick
-    private func forgetIfEmpty(_ key: ChangeStationKey) async {
-        await client.remove(key) { $0 == nil }
-    }
+    // A timetable can change, so an empty replacement shouldn't stick (RN `forgetIfEmpty`)
+    private static let isReplacement: @Sendable (RouteItem?) -> Bool = { $0 != nil }
 
     private func replacementFetcher(_ key: ChangeStationKey) -> @Sendable () async throws -> RouteItem? {
         let getRoutes = getRoutes

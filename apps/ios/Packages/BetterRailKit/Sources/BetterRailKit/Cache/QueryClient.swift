@@ -2,9 +2,9 @@ import Foundation
 
 /// The app's in-memory query cache, in the spirit of react-query v3 as the RN app uses it (`_layout.tsx`), modeled on
 /// Android's `QueryClient.kt`. Observers get the cached data at once and a refetch when it's stale; fetches of a key are
-/// shared and owned by the client, so an observer or caller that leaves doesn't cancel a fetch others wait on; one poller
-/// per key runs while an observer asked for one and the app is active; an entry is dropped `cacheTime` after its last
-/// observer leaves. Nothing is written to disk.
+/// shared and owned by the client, so an observer or caller that leaves doesn't cancel a fetch others wait on; one
+/// poller per key runs while an observer asked for one and the app is active; an entry is dropped `cacheTime` after its
+/// last observer leaves. Nothing is written to disk.
 public actor QueryClient {
     /// Data is stored boxed in its key's `Value` type, so an optional value that is nil still counts as data.
     struct Box<Value: Sendable>: Sendable {
@@ -24,10 +24,23 @@ public actor QueryClient {
         }
     }
 
+    /// Gets the cache's `epoch` when the fetch started
+    typealias Fetcher = @Sendable (_ epoch: Int) async throws -> any Sendable
+    /// Whether a fetched value is kept; one that isn't still reaches the callers waiting for it
+    typealias Keep = @Sendable (any Sendable) -> Bool
+
     private struct Observer {
         let options: QueryOptions
         let send: @Sendable (Snapshot) -> Void
         let finish: @Sendable () -> Void
+    }
+
+    /// What a fetch runs, fixed when it starts so a caller joining later can't swap it
+    private struct Operation {
+        let fetcher: Fetcher
+        let keep: Keep?
+        let retry: RetryPolicy
+        let epoch: Int
     }
 
     private struct InFlight {
@@ -42,10 +55,11 @@ public actor QueryClient {
         let key: AnyHashable
         let name: String
         var cacheTime: TimeInterval
-        /// The latest options asked for, for refetches no one asked for in particular (invalidation)
-        var options: QueryOptions
-        var fetcher: @Sendable () async throws -> any Sendable
+        var fetcher: Fetcher
+        var keep: Keep?
         var state = Snapshot()
+        /// The last fetch's end, failed or not: polls are timed from it
+        var lastFetchedAt: Date?
         var inFlight: InFlight?
         var observers: [UUID: Observer] = [:]
         var gc: Task<Void, Never>?
@@ -56,22 +70,26 @@ public actor QueryClient {
         /// Removed from the cache: nothing that lands later is kept
         var isDiscarded = false
 
-        init(
-            key: AnyHashable, name: String, options: QueryOptions,
-            fetcher: @escaping @Sendable () async throws -> any Sendable
-        ) {
+        init(key: AnyHashable, name: String, cacheTime: TimeInterval, fetcher: @escaping Fetcher, keep: Keep?) {
             self.key = key
             self.name = name
-            self.cacheTime = options.cacheTime
-            self.options = options
+            self.cacheTime = cacheTime
             self.fetcher = fetcher
+            self.keep = keep
         }
+
+        var hasWaiters: Bool { !(inFlight?.waiters.isEmpty ?? true) }
+
+        /// The retry policy for refetches no caller asked for (polls, focus, invalidation)
+        var observerRetry: RetryPolicy { observers.values.first?.options.observerRetry ?? .count(3) }
     }
 
     private let clock: any QueryClock
     private let onError: (@Sendable (_ queryName: String, _ error: any Error) -> Void)?
     private var entries: [AnyHashable: Entry] = [:]
     private var isActive = true
+    /// Retries paused until the app is active again
+    private var activeWaiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
     /// Bumped by `clear()`; work that started before a reset passes the epoch it saw, so it can't write after it
     public private(set) var epoch = 0
 
@@ -86,17 +104,27 @@ public actor QueryClient {
 
     // MARK: Queries
 
-    /// The key's state now and on every change, fetching first when the data is stale (`useQuery`). Stop iterating to
-    /// stop observing. The stream finishes when the entry is removed (`clear()`).
+    /// The key's state now and on every change, fetching first when the data is stale (`useQuery`). Observing ends when
+    /// the iterating task is cancelled, its iterator is dropped (e.g. `break`), or on `cancel()`; the sequence finishes
+    /// when the entry is removed (`clear()`).
     /// - Parameter initialData: seeds a new entry, as fetched now (react-query `initialData`)
     public func observe<Key: QueryKey>(
         _ key: Key, options: QueryOptions, initialData: Key.Value? = nil,
         fetch: @escaping @Sendable () async throws -> Key.Value
-    ) -> AsyncStream<QueryState<Key.Value>> {
+    ) -> QueryObservation<Key.Value> {
+        observe(key, options: options, initialData: initialData) { _ in try await fetch() }
+    }
+
+    /// `observe`, with a fetch that gets the cache's `epoch` when it started, for writes elsewhere in the cache
+    /// (`updateData(epoch:)`) that must not land after a reset.
+    public func observe<Key: QueryKey>(
+        _ key: Key, options: QueryOptions, initialData: Key.Value? = nil,
+        fetchInEpoch fetch: @escaping @Sendable (_ epoch: Int) async throws -> Key.Value
+    ) -> QueryObservation<Key.Value> {
         let (stream, continuation) = AsyncStream.makeStream(
             of: QueryState<Key.Value>.self, bufferingPolicy: .bufferingNewest(1)
         )
-        let entry = entry(for: key, options: options, initialData: initialData, fetch: fetch)
+        let entry = entry(for: key, options: options, initialData: initialData, keep: nil, fetch: fetch)
         let id = UUID()
         entry.observers[id] = Observer(
             options: options, send: { continuation.yield($0.typed(Key.Value.self)) }, finish: { continuation.finish() }
@@ -105,27 +133,45 @@ public actor QueryClient {
         entry.gc = nil
         updatePolling(entry)
         // Started before the first emission, so a cold key reads as loading rather than empty
-        if isStale(entry, staleTime: options.staleTime) { start(entry, retry: options.retry) }
+        if isStale(entry, staleTime: options.staleTime) { start(entry, retry: options.observerRetry) }
         continuation.yield(entry.state.typed(Key.Value.self))
         let entryID = ObjectIdentifier(entry)
         continuation.onTermination = { _ in
             Task { await self.release(key, entryID: entryID, observer: id) }
         }
-        return stream
+        return QueryObservation(stream: stream) { continuation.finish() }
     }
 
     /// The data, fetching (or joining the fetch in flight) unless it's fresher than `staleTime` (`fetchQuery`). A
     /// cancelled caller stops waiting at once; the fetch carries on for anyone else.
+    /// - Parameter cacheIf: false leaves a fetched value out of the cache (and drops the entry)
     public func fetch<Key: QueryKey>(
-        _ key: Key, options: QueryOptions = .oneShot, fetch: @escaping @Sendable () async throws -> Key.Value
+        _ key: Key, options: QueryOptions = QueryOptions(), cacheIf: (@Sendable (Key.Value) -> Bool)? = nil,
+        fetch: @escaping @Sendable () async throws -> Key.Value
     ) async throws -> Key.Value {
-        let entry = entry(for: key, options: options, initialData: nil, fetch: fetch)
+        let entry = entry(for: key, options: options, initialData: nil, keep: keep(cacheIf)) { _ in try await fetch() }
         if !isStale(entry, staleTime: options.staleTime), let data = entry.state.data as? Box<Key.Value> {
             return data.value
         }
-        start(entry, retry: options.retry)
+        start(entry, retry: options.fetchRetry)
         guard let data = try await wait(for: entry) as? Box<Key.Value> else { throw CancellationError() }
         return data.value
+    }
+
+    /// Starts the fetches of the stale keys without waiting for them (`prefetchQuery`); failures are silent. Every
+    /// fetch is registered when this returns, so a reset after it drops them all.
+    public func prefetch<Key: QueryKey>(
+        _ requests: [(key: Key, fetch: @Sendable () async throws -> Key.Value)], options: QueryOptions = QueryOptions(),
+        cacheIf: (@Sendable (Key.Value) -> Bool)? = nil
+    ) {
+        for request in requests {
+            let fetch = request.fetch
+            let entry = entry(for: request.key, options: options, initialData: nil, keep: keep(cacheIf)) { _ in
+                try await fetch()
+            }
+            if isStale(entry, staleTime: options.staleTime) { start(entry, retry: options.fetchRetry) }
+            if entry.observers.isEmpty, entry.inFlight == nil, entry.gc == nil { scheduleGC(entry) }
+        }
     }
 
     public func data<Key: QueryKey>(for key: Key) -> Key.Value? {
@@ -160,17 +206,8 @@ public actor QueryClient {
         for entry in entries.values {
             guard let key = entry.key.base as? Key, matches(key) else { continue }
             entry.generation += 1
-            if !entry.observers.isEmpty { start(entry, retry: entry.options.retry) }
+            if !entry.observers.isEmpty { start(entry, retry: entry.observerRetry) }
         }
-    }
-
-    /// Removes the key when its data matches, e.g. an empty answer that shouldn't stick (`removeQueries`).
-    public func remove<Key: QueryKey>(_ key: Key, where matches: @Sendable (Key.Value) -> Bool) {
-        guard let entry = entries[key], let data = entry.state.data as? Box<Key.Value>, matches(data.value) else {
-            return
-        }
-        entries[key] = nil
-        discard(entry)
     }
 
     /// "Delete all data": drops every entry, cancels their fetches and finishes their observers' streams. A fetch that
@@ -184,37 +221,46 @@ public actor QueryClient {
 
     // MARK: App state
 
-    /// The app came to the foreground (RN `focusManager` on `AppState` "active"): observed data that is stale refetches.
+    /// The app came to the foreground (RN `focusManager` on `AppState` "active"): paused retries resume, and observed
+    /// data that is stale refetches.
     public func appDidBecomeActive() {
         isActive = true
+        let paused = activeWaiters.values
+        activeWaiters = [:]
+        for waiter in paused { waiter.resume() }
         for entry in entries.values {
             let observer = entry.observers.values.first {
                 $0.options.refetchOnFocus && isStale(entry, staleTime: $0.options.staleTime)
             }
-            if let observer { start(entry, retry: observer.options.retry) }
+            if let observer { start(entry, retry: observer.options.observerRetry) }
         }
     }
 
-    /// The app left the foreground: polls are skipped until it's active again.
+    /// The app left the foreground: polls are skipped and retries wait until it's active again.
     public func appDidResignActive() {
         isActive = false
     }
 
     // MARK: Entries
 
+    private func keep<Value: Sendable>(_ cacheIf: (@Sendable (Value) -> Bool)?) -> Keep? {
+        guard let cacheIf else { return nil }
+        return { ($0 as? Box<Value>).map { cacheIf($0.value) } ?? true }
+    }
+
     private func entry<Key: QueryKey>(
-        for key: Key, options: QueryOptions, initialData: Key.Value?,
-        fetch: @escaping @Sendable () async throws -> Key.Value
+        for key: Key, options: QueryOptions, initialData: Key.Value?, keep: Keep?,
+        fetch: @escaping @Sendable (_ epoch: Int) async throws -> Key.Value
     ) -> Entry {
-        let fetcher: @Sendable () async throws -> any Sendable = { Box(value: try await fetch()) }
+        let fetcher: Fetcher = { Box(value: try await fetch($0)) }
         if let entry = entries[key] {
             entry.fetcher = fetcher
-            entry.options = options
+            entry.keep = keep
             // The longest cacheTime asked for wins, as in react-query
             entry.cacheTime = max(entry.cacheTime, options.cacheTime)
             return entry
         }
-        let entry = Entry(key: key, name: Key.queryName, options: options, fetcher: fetcher)
+        let entry = Entry(key: key, name: Key.queryName, cacheTime: options.cacheTime, fetcher: fetcher, keep: keep)
         if let initialData {
             entry.state = Snapshot(data: Box(value: initialData), dataUpdatedAt: clock.now)
             entry.freshGeneration = entry.generation
@@ -260,13 +306,17 @@ public actor QueryClient {
 
     private func scheduleGC(_ entry: Entry) {
         entry.gc?.cancel()
+        entry.gc = nil
         let cacheTime = entry.cacheTime
+        // Kept for good
+        guard cacheTime.isFinite else { return }
         entry.gc = Task {
             do { try await self.clock.sleep(for: cacheTime) } catch { return }
             // Cancelled while waking: an observer came and went, and a later collection is scheduled
             guard !Task.isCancelled, entry.observers.isEmpty, !entry.isDiscarded,
                 self.entries[entry.key] === entry
             else { return }
+            entry.gc = nil
             // A fetch still running keeps the entry; it's collected after that fetch lands
             if entry.inFlight != nil { return }
             self.entries[entry.key] = nil
@@ -280,39 +330,53 @@ public actor QueryClient {
     private func start(_ entry: Entry, retry: RetryPolicy) {
         guard entry.inFlight == nil, !entry.isDiscarded else { return }
         let id = UUID()
-        let task = Task { await self.run(entry, fetchID: id, retry: retry) }
+        let operation = Operation(fetcher: entry.fetcher, keep: entry.keep, retry: retry, epoch: epoch)
+        let task = Task { await self.run(entry, fetchID: id, operation: operation) }
         entry.inFlight = InFlight(id: id, generation: entry.generation, task: task)
         entry.state.isFetching = true
+        // A cold key shows loading, not the last attempt's error
+        if entry.state.data == nil { entry.state.error = nil }
         broadcast(entry)
     }
 
-    private func run(_ entry: Entry, fetchID: UUID, retry: RetryPolicy) async {
+    private func run(_ entry: Entry, fetchID: UUID, operation: Operation) async {
         var failureCount = 0
         var result: Result<any Sendable, any Error>
         while true {
             do {
-                result = .success(try await entry.fetcher())
+                result = .success(try await operation.fetcher(operation.epoch))
                 break
             } catch {
                 result = .failure(error)
-                if Task.isCancelled || entry.isDiscarded || !retry.shouldRetry(failureCount, error) { break }
+                if Task.isCancelled || entry.isDiscarded || !operation.retry.shouldRetry(failureCount, error) { break }
                 let delay = RetryPolicy.delay(failureCount: failureCount)
                 failureCount += 1
-                do { try await clock.sleep(for: delay) } catch { break }
+                do {
+                    try await clock.sleep(for: delay)
+                    try await untilActive()
+                } catch { break }
+                // No one is left to retry for
+                if entry.observers.isEmpty && !entry.hasWaiters { break }
             }
         }
-        complete(entry, fetchID: fetchID, result: result)
+        complete(entry, fetchID: fetchID, result: result, keep: operation.keep)
     }
 
-    private func complete(_ entry: Entry, fetchID: UUID, result: Result<any Sendable, any Error>) {
+    private func complete(_ entry: Entry, fetchID: UUID, result: Result<any Sendable, any Error>, keep: Keep?) {
         // A discarded entry already released its waiters
         guard let inFlight = entry.inFlight, inFlight.id == fetchID else { return }
         entry.inFlight = nil
+        entry.lastFetchedAt = clock.now
         switch result {
         case .success(let value):
+            for waiter in inFlight.waiters.values { waiter.resume(returning: value) }
+            if let keep, !keep(value) {
+                if entries[entry.key] === entry { entries[entry.key] = nil }
+                discard(entry)
+                return
+            }
             entry.freshGeneration = inFlight.generation
             entry.state = Snapshot(data: value, dataUpdatedAt: clock.now)
-            for waiter in inFlight.waiters.values { waiter.resume(returning: value) }
         case .failure(let error):
             // Errors are shown alongside cached data, never instead of it
             entry.state.error = error
@@ -322,10 +386,11 @@ public actor QueryClient {
         }
         broadcast(entry)
         if entry.observers.isEmpty {
-            scheduleGC(entry)
+            // A pending collection keeps its deadline
+            if entry.gc == nil { scheduleGC(entry) }
         } else if inFlight.generation != entry.generation {
             // Invalidated while this fetch ran: its answer may predate the change, so observers get one more
-            start(entry, retry: entry.options.retry)
+            start(entry, retry: entry.observerRetry)
         }
     }
 
@@ -357,29 +422,53 @@ public actor QueryClient {
         }
     }
 
+    /// Returns once the app is active (react-query pauses retries while unfocused).
+    private func untilActive() async throws {
+        if isActive { return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else if isActive {
+                    continuation.resume()
+                } else {
+                    activeWaiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelActiveWaiter(id) }
+        }
+    }
+
+    private func cancelActiveWaiter(_ id: UUID) {
+        activeWaiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
+    }
+
     // MARK: Polling
 
-    /// One poller per entry, at the shortest interval its observers asked for.
+    /// One poller per entry, at the shortest interval its observers asked for. react-query treats 0 as off.
     private func updatePolling(_ entry: Entry) {
-        let pollers = entry.observers.values.filter { $0.options.refetchInterval != nil }
-        guard let fastest = pollers.min(by: { $0.options.refetchInterval! < $1.options.refetchInterval! }),
-            let interval = fastest.options.refetchInterval
-        else {
+        let pollers = entry.observers.values.compactMap { observer -> (TimeInterval, RetryPolicy)? in
+            guard let interval = observer.options.refetchInterval, interval > 0, interval.isFinite else { return nil }
+            return (interval, observer.options.observerRetry)
+        }
+        guard let (interval, retry) = pollers.min(by: { $0.0 < $1.0 }) else {
             entry.poll?.task.cancel()
             entry.poll = nil
             return
         }
         if entry.poll?.interval == interval { return }
         entry.poll?.task.cancel()
-        let retry = fastest.options.retry
         entry.poll = (interval, Task { await self.poll(entry, every: interval, retry: retry) })
     }
 
-    // Polls `interval` after the last refresh or attempt, so a refetch someone else triggered pushes the next poll back
+    // Polls `interval` after the last fetch ended or poll was due, so a refetch someone else triggered (or a failed one)
+    // pushes the next poll back
     private func poll(_ entry: Entry, every interval: TimeInterval, retry: RetryPolicy) async {
         var lastAttempt = clock.now
         while !Task.isCancelled {
-            let since = max(lastAttempt, entry.state.dataUpdatedAt ?? lastAttempt)
+            let since = max(lastAttempt, entry.lastFetchedAt ?? lastAttempt)
             let wait = interval - clock.now.timeIntervalSince(since)
             if wait > 0 {
                 do { try await clock.sleep(for: wait) } catch { return }
@@ -391,5 +480,50 @@ public actor QueryClient {
             start(entry, retry: retry)
             await entry.inFlight?.task.value
         }
+    }
+}
+
+/// An observation of one query key (`QueryClient.observe`). Observing ends when the iterating task is cancelled, when
+/// its iterator is dropped (e.g. `break`), or on `cancel()`.
+public struct QueryObservation<Value: Sendable>: AsyncSequence, Sendable {
+    public typealias Element = QueryState<Value>
+    public typealias Failure = Never
+
+    private let stream: AsyncStream<QueryState<Value>>
+    private let end: @Sendable () -> Void
+
+    init(stream: AsyncStream<QueryState<Value>>, end: @escaping @Sendable () -> Void) {
+        self.stream = stream
+        self.end = end
+    }
+
+    public func cancel() { end() }
+
+    public func makeAsyncIterator() -> Iterator {
+        Iterator(base: stream.makeAsyncIterator(), token: Token(end: end))
+    }
+
+    public struct Iterator: AsyncIteratorProtocol {
+        var base: AsyncStream<QueryState<Value>>.Iterator
+        let token: Token
+
+        public mutating func next() async -> QueryState<Value>? {
+            await base.next()
+        }
+
+        public mutating func next(isolation actor: isolated (any Actor)?) async -> QueryState<Value>? {
+            await base.next(isolation: actor)
+        }
+    }
+
+    /// Ends the observation when the last copy of its iterator goes away
+    final class Token: Sendable {
+        let end: @Sendable () -> Void
+
+        init(end: @escaping @Sendable () -> Void) {
+            self.end = end
+        }
+
+        deinit { end() }
     }
 }

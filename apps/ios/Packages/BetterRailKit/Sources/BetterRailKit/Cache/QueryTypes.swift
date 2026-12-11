@@ -46,15 +46,16 @@ public struct QueryOptions: Sendable {
     public var staleTime: TimeInterval
     /// How long an entry is kept after its last observer leaves; the longest one asked for wins
     public var cacheTime: TimeInterval
-    /// Refetches this often while observed and the app is active
+    /// Refetches this often while observed and the app is active; 0 or nil doesn't poll
     public var refetchInterval: TimeInterval?
     /// Refetches stale observed data when the app becomes active (`focusManager` on `AppState`)
     public var refetchOnFocus: Bool
-    public var retry: RetryPolicy
+    /// nil: react-query's default for the call, 3 retries for `observe` (`useQuery`) and none for `fetch` (`fetchQuery`)
+    public var retry: RetryPolicy?
 
     public init(
         staleTime: TimeInterval = 0, cacheTime: TimeInterval = 5 * 60, refetchInterval: TimeInterval? = nil,
-        refetchOnFocus: Bool = true, retry: RetryPolicy = .count(3)
+        refetchOnFocus: Bool = true, retry: RetryPolicy? = nil
     ) {
         self.staleTime = staleTime
         self.cacheTime = cacheTime
@@ -65,8 +66,9 @@ public struct QueryOptions: Sendable {
 }
 
 extension QueryOptions {
-    /// `fetchQuery` / `prefetchQuery` don't retry unless asked to
-    public static let oneShot = QueryOptions(retry: .never)
+    var observerRetry: RetryPolicy { retry ?? .count(3) }
+    var fetchRetry: RetryPolicy { retry ?? .never }
+
     /// `station-hours-screen.tsx`: react-query's defaults
     public static let stationInfo = QueryOptions()
     /// `fares-screen.tsx`, for the route fare and the profiles: the tariff moves about once a year
