@@ -10,6 +10,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import com.betterrail.R
@@ -30,7 +31,10 @@ private fun artFor(themeId: String): Pair<Int, Int> = when (themeId) {
 
 /** The theme's background art behind a screen, washed out where content sits, as `theme-background.tsx`. */
 @Composable
-fun BoxScope.ThemeBackground(fade: ThemeBackgroundFade = ThemeBackgroundFade.Edges) {
+fun BoxScope.ThemeBackground(
+    fade: ThemeBackgroundFade = ThemeBackgroundFade.Edges,
+    surface: Color = BetterRailTheme.colors.background,
+) {
     if (!LocalShowThemeBackground.current) return
     val colors = BetterRailTheme.colors
     val (primary, secondary) = artFor(BetterRailTheme.themeId)
@@ -38,21 +42,20 @@ fun BoxScope.ThemeBackground(fade: ThemeBackgroundFade = ThemeBackgroundFade.Edg
         AsyncImage(primary, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(colors.primary))
         AsyncImage(secondary, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = ColorFilter.tint(colors.secondary))
     }
-    val bg = colors.background
     when (fade) {
         ThemeBackgroundFade.Edges -> Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    0f to bg.copy(alpha = 0f),
-                    0.12f to bg.copy(alpha = 0f),
-                    0.3f to bg.copy(alpha = 0.5f),
-                    0.75f to bg.copy(alpha = 0.5f),
-                    0.92f to bg.copy(alpha = 0f),
-                    1f to bg.copy(alpha = 0f),
+                    0f to surface.copy(alpha = 0f),
+                    0.12f to surface.copy(alpha = 0f),
+                    0.3f to surface.copy(alpha = 0.5f),
+                    0.75f to surface.copy(alpha = 0.5f),
+                    0.92f to surface.copy(alpha = 0f),
+                    1f to surface.copy(alpha = 0f),
                 ),
             ),
         )
-        ThemeBackgroundFade.Uniform -> Box(Modifier.matchParentSize().background(bg.copy(alpha = 0.5f)))
+        ThemeBackgroundFade.Uniform -> Box(Modifier.matchParentSize().background(surface.copy(alpha = 0.5f)))
         ThemeBackgroundFade.None -> Unit
     }
 }

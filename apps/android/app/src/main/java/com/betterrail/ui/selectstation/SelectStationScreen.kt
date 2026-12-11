@@ -84,6 +84,8 @@ import com.betterrail.data.stations.AppLanguage
 import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.PressPosition
 import com.betterrail.ui.components.StationCard
+import com.betterrail.ui.components.ThemeBackground
+import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.components.menuOffset
 import com.betterrail.ui.components.pressScale
@@ -163,88 +165,91 @@ fun SelectStationScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(colors.secondaryBackground)) {
-        if (!via) {
-            // RN keeps the keyboard closed for riders with favorites to pick from
-            StationSearchBar(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, onBack = onClose)
-        } else {
-            Row(
-                Modifier.fillMaxWidth().background(colors.secondaryBackground).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = colors.text)
-                }
-                Spacer(Modifier.weight(1f))
-                if (key.trainStartId != null && key.trainStartId in key.stationIds) {
-                    IconButton(onClick = { showTrainStartInfo = true }) {
-                        TintedIcon(Icons.Filled.Info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+    Box(Modifier.fillMaxSize().background(colors.secondaryBackground)) {
+        ThemeBackground(fade = ThemeBackgroundFade.Uniform, surface = colors.secondaryBackground)
+        Column(Modifier.fillMaxSize()) {
+            if (!via) {
+                // RN keeps the keyboard closed for riders with favorites to pick from
+                StationSearchBar(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, onBack = onClose)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = colors.text)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (key.trainStartId != null && key.trainStartId in key.stationIds) {
+                        IconButton(onClick = { showTrainStartInfo = true }) {
+                            TintedIcon(Icons.Filled.Info, colors.link, 24.dp, contentDescription = stringResource(R.string.routeDetails_trainStartsHereInfoTitle))
+                        }
                     }
                 }
             }
-        }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().imePadding(),
-            contentPadding = PaddingValues(top = 12.dp),
-        ) {
-            // An unmatched search falls back to recents and favorites, as RN's empty list does
-            if (!via && (query.isEmpty() || results.isEmpty())) {
-                item(key = "recents") {
-                    RecentSearches(recents.map { it.station }, language, onPick = { id ->
-                        com.betterrail.data.telemetry.Analytics.track("recent_station_selected")
-                        pickStation(id)
-                    }, onHide = viewModel::removeRecent)
-                }
-                if (recentCount > 1) {
-                    item(key = "favorites") {
-                        FavoriteRoutes(
-                            favorites = favorites,
-                            language = language,
-                            stationName = { viewModel.station(it)?.name(language).orEmpty() },
-                            imageUri = { viewModel.station(it)?.imageUri },
-                            onPick = { route ->
-                                scope.launch {
-                                    val (o, d) = viewModel.pickFavorite(route)
-                                    onClose()
-                                    if (key.list != null) onPicked(o, d)
-                                }
-                            },
-                            onRename = viewModel::renameFavorite,
-                            onDelete = viewModel::deleteFavorite,
-                            onReorder = viewModel::reorderFavorites,
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().imePadding(),
+                contentPadding = PaddingValues(top = 12.dp),
+            ) {
+                // An unmatched search falls back to recents and favorites, as RN's empty list does
+                if (!via && (query.isEmpty() || results.isEmpty())) {
+                    item(key = "recents") {
+                        RecentSearches(recents.map { it.station }, language, onPick = { id ->
+                            com.betterrail.data.telemetry.Analytics.track("recent_station_selected")
+                            pickStation(id)
+                        }, onHide = viewModel::removeRecent)
+                    }
+                    if (recentCount > 1) {
+                        item(key = "favorites") {
+                            FavoriteRoutes(
+                                favorites = favorites,
+                                language = language,
+                                stationName = { viewModel.station(it)?.name(language).orEmpty() },
+                                imageUri = { viewModel.station(it)?.imageUri },
+                                onPick = { route ->
+                                    scope.launch {
+                                        val (o, d) = viewModel.pickFavorite(route)
+                                        onClose()
+                                        if (key.list != null) onPicked(o, d)
+                                    }
+                                },
+                                onRename = viewModel::renameFavorite,
+                                onDelete = viewModel::deleteFavorite,
+                                onReorder = viewModel::reorderFavorites,
+                            )
+                        }
+                    }
+                } else {
+                    items(results, key = { it.id }) { station ->
+                        val badges = buildList {
+                            if (via && station.id == key.trainStartId) add("★ " + stringResource(R.string.routeDetails_trainStartsHere))
+                            if (via && station.id in key.samePlatformIds) add("✓ " + stringResource(R.string.routeDetails_samePlatform))
+                            else if (via && station.id in key.acrossPlatformIds) add("✓ " + stringResource(R.string.routeDetails_acrossPlatform))
+                        }
+                        StationCard(
+                            name = station.name(language),
+                            imageUri = station.imageUri,
+                            onClick = { pickStation(station.id) },
+                            loading = replacing == station.id,
+                            badges = badges,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp)
+                                .then(
+                                    if (via && station.id == key.currentStationId) {
+                                        Modifier.border(3.dp, colors.link, RoundedCornerShape(6.dp))
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         )
                     }
                 }
-            } else {
-                items(results, key = { it.id }) { station ->
-                    val badges = buildList {
-                        if (via && station.id == key.trainStartId) add("★ " + stringResource(R.string.routeDetails_trainStartsHere))
-                        if (via && station.id in key.samePlatformIds) add("✓ " + stringResource(R.string.routeDetails_samePlatform))
-                        else if (via && station.id in key.acrossPlatformIds) add("✓ " + stringResource(R.string.routeDetails_acrossPlatform))
-                    }
-                    StationCard(
-                        name = station.name(language),
-                        imageUri = station.imageUri,
-                        onClick = { pickStation(station.id) },
-                        loading = replacing == station.id,
-                        badges = badges,
-                        modifier = Modifier
-                            .animateItem()
-                            .padding(horizontal = 12.dp)
-                            .padding(bottom = 12.dp)
-                            .then(
-                                if (via && station.id == key.currentStationId) {
-                                    Modifier.border(3.dp, colors.link, RoundedCornerShape(6.dp))
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    )
-                }
+                item(key = "footer") { Spacer(Modifier.navigationBarsPadding()) }
             }
-            item(key = "footer") { Spacer(Modifier.navigationBarsPadding()) }
         }
     }
 
@@ -297,7 +302,7 @@ internal fun StationSearchBar(query: String, onValueChange: (String) -> Unit, au
         unfocusedPlaceholderColor = hint,
     )
     Row(
-        Modifier.fillMaxWidth().background(colors.secondaryBackground).statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
