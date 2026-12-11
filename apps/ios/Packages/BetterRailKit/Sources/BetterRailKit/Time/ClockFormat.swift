@@ -53,8 +53,9 @@ public enum ClockFormat {
         guard parts.count >= 2 else { return nil }
         let hour = JSCoercion.number(parts[0])
         let minute = JSCoercion.number(parts[1])
-        guard hour.isFinite, minute.isFinite else { return nil }
-        let minutes = Int(hour.rounded(.towardZero)) * 60 + Int(minute.rounded(.towardZero)) + delayMinutes
+        let total = hour.rounded(.towardZero) * 60 + minute.rounded(.towardZero) + Double(delayMinutes)
+        // Beyond a JS Date's range (±8.64e15 ms) RN's date is invalid and its formatting throws
+        guard total.isFinite, abs(total) < 1.44e11, let minutes = Int(exactly: total) else { return nil }
         return clock(minutesOfDay: ((minutes % 1440) + 1440) % 1440, use12Hour: use12Hour)
     }
 

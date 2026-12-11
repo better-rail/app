@@ -83,8 +83,14 @@ public enum WebLinks {
             IsraelTime.day(fromAPI: "\(match.output.1)-\(match.output.2)-\(match.output.3)") != nil
         else { return nil }
         let (_, year, month, day, _, _) = match.output
-        return IsraelTime.calendar.date(
-            from: DateComponents(year: Int(year), month: Int(month), day: Int(day), hour: hour, minute: minute)
-        )
+        let components = DateComponents(year: Int(year), month: Int(month), day: Int(day), hour: hour, minute: minute)
+        guard let date = IsraelTime.calendar.date(from: components) else { return nil }
+        // A time in the skipped DST hour normalizes to another one; RN reads it as invalid
+        let back = IsraelTime.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let same =
+            [back.year, back.month, back.day, back.hour, back.minute] == [
+                components.year, components.month, components.day, hour, minute,
+            ]
+        return same ? date : nil
     }
 }

@@ -7,6 +7,8 @@ import Testing
 struct FeatureFlagsTests {
     @Test func vouchersStayOnUntilFlagsLoadThenAMissingFlagTurnsThemOff() {
         #expect(FeatureFlagSnapshot().vouchersEnabled)
+        // The SDK returns undefined for an empty flag map
+        #expect(FeatureFlagSnapshot(loaded: true).vouchersEnabled)
         #expect(!FeatureFlagSnapshot(loaded: true, values: ["force-app-update": .bool(true)]).vouchersEnabled)
         #expect(!FeatureFlagSnapshot(loaded: true, values: ["jerusalem-vouchers": .bool(false)]).vouchersEnabled)
         #expect(FeatureFlagSnapshot(loaded: true, values: ["jerusalem-vouchers": .bool(true)]).vouchersEnabled)

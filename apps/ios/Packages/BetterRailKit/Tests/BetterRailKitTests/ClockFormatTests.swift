@@ -14,6 +14,7 @@ struct ClockFormatTests {
         #expect(ClockFormat.delayedTime(afternoon, delayMinutes: 10, use12Hour: false) == "15:15")
         #expect(ClockFormat.delayedTime(afternoon, delayMinutes: 0, use12Hour: false) == nil)
         #expect(ClockFormat.delayedClockTime("08:58", delayMinutes: 7, use12Hour: false) == "09:05")
+        #expect(ClockFormat.delayedClockTime("1e20:00", delayMinutes: 7, use12Hour: false) == nil)
         #expect(ClockFormat.clockTime("15:05", use12Hour: false) == "15:05")
         #expect(ClockFormat.clockTime("15:05", use12Hour: true) == "3:05 PM")
         #expect(ClockFormat.clockTime("2026-01-01T13:05:00.000Z", use12Hour: false) == "15:05")

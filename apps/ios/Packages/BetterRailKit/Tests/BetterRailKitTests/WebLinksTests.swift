@@ -59,6 +59,9 @@ struct WebLinksTests {
         #expect(bad?.time == now)
         #expect(bad?.trip == nil)
         #expect(bad?.viaStationId == nil)
+        // 02:30 is skipped when Israel's clocks move forward
+        let skipped = "https://better-rail.co.il/routes/3700/4600?date=2026-03-27&time=02:30"
+        #expect(WebLinks.route(fromURL: skipped, now: now)?.time == now)
     }
 
     @Test func otherPagesArentRoutes() {

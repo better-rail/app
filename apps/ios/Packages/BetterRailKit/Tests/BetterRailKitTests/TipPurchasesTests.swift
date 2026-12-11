@@ -63,8 +63,24 @@ private final class TipHarness: TipStore, TipLedgerStore {
         events.append("record")
     }
 
+    /// What persist wrote last: the ledger as it was when the write began
+    var disk = TipLedger()
+    var holdNextPersist = false
+    private var persistGate: CheckedContinuation<Void, Never>?
+
+    func releasePersist() {
+        persistGate?.resume()
+        persistGate = nil
+    }
+
     func persist() async throws {
         try call("persist")
+        let snapshot = ledger
+        if holdNextPersist {
+            holdNextPersist = false
+            await withCheckedContinuation { persistGate = $0 }
+        }
+        disk = snapshot
         events.append("persist")
     }
 
@@ -105,6 +121,28 @@ struct TipPurchaseProcessorTests {
         #expect(s.ledger.totalTip == 10)
         #expect(s.calls["product"] == 1)
         #expect(s.events == ["record", "persist", "track", "finish"])
+    }
+
+    @Test func concurrentTipsCantOverwriteEachOthersSavedLedger() async throws {
+        let s = TipHarness()
+        s.holdNextPersist = true
+        let second = TipPurchase(transactionId: "transaction-2", productId: purchase.productId)
+        async let first: Bool = s.processor.process(purchase)
+        async let other: Bool = s.processor.process(second)
+        // Both recorded while the first write, holding only the first tip, is still in flight
+        while s.calls["record"] != 2 { await Task.yield() }
+        s.releasePersist()
+        _ = try await (first, other)
+
+        #expect(s.disk.totalTip == 20)
+        #expect(Set(s.disk.recordedTipTransactionIds) == ["transaction-1", "transaction-2"])
+        #expect(s.calls["finish"] == 2)
+    }
+
+    @Test func ledgersSavedBeforeTransactionIdsExistedDecodeWithRNDefaults() throws {
+        let old = try JSONDecoder().decode(TipLedger.self, from: Data(#"{"totalTip":15}"#.utf8))
+        #expect(old == TipLedger(totalTip: 15, recordedTipTransactionIds: []))
+        #expect(try JSONDecoder().decode(TipLedger.self, from: Data("{}".utf8)) == TipLedger())
     }
 
     @Test func theSameConsumableCanBeTippedAgainWithANewTransactionId() async throws {

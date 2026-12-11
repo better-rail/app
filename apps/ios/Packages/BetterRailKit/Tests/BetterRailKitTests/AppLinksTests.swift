@@ -45,6 +45,15 @@ struct AppLinksTests {
         #expect(AppLink.parse("liveactivity://?trains=101,202") == .liveRide)
         #expect(AppLink.parse("liveactivity://open") == .liveRide)
         #expect(AppLink.parse("betterrail://unknown-screen") == nil)
+        #expect(AppLink.parse("betterrail://settings/unknown") == nil)
+        #expect(AppLink.parse("betterrail://settings/tip-jar") == .screen(.settings(.tipJar)))
+        #expect(AppLink.parse("betterrail://station-hours?stationId=3700") == .screen(.stationHours(stationId: "3700")))
+        #expect(AppLink.parse("betterrail://widget-onboarding/step-2") == .screen(.widgetOnboarding(step: 2)))
+        // Expo also registers the bundle id as a scheme
+        #expect(
+            AppLink.parse("il.co.better-rail://fares?originId=3700&destinationId=4600")
+                == .fares(originId: "3700", destinationId: "4600")
+        )
         #expect(AppLink.parse("betterrail://") == .home)
         // A route list link without its time redirects to the planner
         #expect(AppLink.parse("betterrail://route-list?originId=1&destinationId=2") == .home)

@@ -49,6 +49,16 @@ public struct TipLedger: Sendable, Codable, Hashable {
         self.recordedTipTransactionIds = recordedTipTransactionIds
     }
 
+    private enum CodingKeys: String, CodingKey { case totalTip, recordedTipTransactionIds }
+
+    /// RN's defaults for each field: settings from before `recordedTipTransactionIds` existed hold only `totalTip`
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        totalTip = try container.decodeIfPresent(Double.self, forKey: .totalTip) ?? 0
+        recordedTipTransactionIds =
+            try container.decodeIfPresent([String].self, forKey: .recordedTipTransactionIds) ?? []
+    }
+
     public func hasRecordedTip(_ transactionId: String) -> Bool {
         recordedTipTransactionIds.contains(transactionId)
     }
@@ -76,7 +86,8 @@ public protocol TipStore: Sendable {
 public protocol TipLedgerStore: AnyObject {
     func hasRecordedTip(_ transactionId: String) -> Bool
     func recordTip(_ transactionId: String, amount: Double)
-    /// Saves the total and the transaction ids together
+    /// Saves the current total and transaction ids together. The processor never runs two at once, so the last write
+    /// holds every recorded tip.
     func persist() async throws
 }
 
@@ -95,6 +106,8 @@ public final class TipPurchaseProcessor {
     private let onTrackingError: @MainActor (any Error) -> Void
     private var inFlight: [String: Task<Bool, any Error>] = [:]
     private var finished: Set<String> = []
+    /// The latest ledger write; each waits for the one before, so an older snapshot can't land last
+    private var lastCommit: Task<Void, any Error>?
 
     public init(
         store: any TipStore, ledger: any TipLedgerStore, track: @escaping @MainActor (TipProduct) throws -> Void,
@@ -133,13 +146,25 @@ public final class TipPurchaseProcessor {
         }
 
         // Retried even when an earlier attempt updated memory but failed to save
-        try await ledger.persist()
+        try await commitLedger()
         if let product {
             do { try track(product) } catch { onTrackingError(error) }
         }
         try await store.finish(purchase)
         finished.insert(purchase.transactionId)
         return product != nil
+    }
+
+    /// Writes the ledger after every earlier write has settled, so a transaction is finished only once a write that
+    /// includes it is durable.
+    private func commitLedger() async throws {
+        let previous = lastCommit
+        let commit = Task {
+            _ = await previous?.result
+            try await self.ledger.persist()
+        }
+        lastCommit = commit
+        try await commit.value
     }
 }
 

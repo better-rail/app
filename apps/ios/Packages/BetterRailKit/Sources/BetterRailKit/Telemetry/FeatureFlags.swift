@@ -7,7 +7,7 @@ public enum FeatureFlagValue: Sendable, Hashable {
 }
 
 /// The flags PostHog sent last, as posthog-react-native's hooks read them. Before any arrive, every flag is unknown
-/// (nil), which is not `false`; once they load, a flag the response lacks reads `false`.
+/// (nil), which is not `false`; once a non-empty map loads, a flag it lacks reads `false`.
 public struct FeatureFlagSnapshot: Sendable, Hashable {
     public static let jerusalemVouchers = "jerusalem-vouchers"
     public static let forceAppUpdate = "force-app-update"
@@ -24,9 +24,10 @@ public struct FeatureFlagSnapshot: Sendable, Hashable {
         self.payloads = payloads
     }
 
-    /// `getFeatureFlag`: nil until flags load, then `false` for a missing flag.
+    /// `getFeatureFlag`: nil until flags load, then `false` for a missing flag. An empty map reads as not loaded, as
+    /// the SDK returns undefined for it.
     public func value(_ key: String) -> FeatureFlagValue? {
-        loaded ? values[key] ?? .bool(false) : nil
+        loaded && !values.isEmpty ? values[key] ?? .bool(false) : nil
     }
 
     /// `useVouchersEnabled`: the Jerusalem vouchers kill switch is on unless the flag explicitly evaluates to false.

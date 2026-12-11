@@ -25,6 +25,8 @@ public enum AppLink: Sendable, Hashable {
     /// A tapped recurring ride reminder: opens only when both stations exist; sets the planner's stations, date and
     /// "departure" and opens the route list at the departure.
     case recurringRideReminder(RecurringRideReminder)
+    /// Any other expo-router screen reachable by URL
+    case screen(AppScreen)
 }
 
 /// expo-router's route list params (`RouteListScreen`).
@@ -118,9 +120,14 @@ extension AppLink {
         RecurringRideReminder.find(in: userInfo).map { .recurringRideReminder($0) }
     }
 
-    /// The expo-router screens a link can open; other screens aren't linkable in the native app.
+    /// The schemes expo-router opens: the app's own, and the bundle-id scheme Expo also registers
+    static let routerSchemes: Set<String> = ["betterrail", "il.co.better-rail"]
+
+    /// The expo-router screen a link opens; nil for a path that isn't a screen (RN's not-found page).
     private static func expoRoute(_ url: String) -> AppLink? {
-        guard let parsed = JSCoercion.url(url), parsed.scheme?.lowercased() == "betterrail" else { return nil }
+        guard let parsed = JSCoercion.url(url), let scheme = parsed.scheme?.lowercased(),
+            routerSchemes.contains(scheme)
+        else { return nil }
         let path = ((parsed.host(percentEncoded: false) ?? "") + parsed.path(percentEncoded: false))
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let params = JSCoercion.firstQueryValues(of: parsed)
@@ -144,7 +151,7 @@ extension AppLink {
         case "fares":
             return .fares(originId: nonEmpty("originId"), destinationId: nonEmpty("destinationId"))
         default:
-            return nil
+            return AppScreen.at(path: path, param: nonEmpty).map { .screen($0) }
         }
     }
 }
