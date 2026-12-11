@@ -17,26 +17,26 @@ installs as an in-place upgrade over the RN app.
 
 ## Identifiers that must not change
 
-| Item | Value |
-| --- | --- |
-| Team | `UE6BVYPPFX` |
-| App | `il.co.better-rail` (iPhone only, `UIDeviceFamily = 1`, as `supportsTablet: false` today) |
-| Widget extension | `il.co.better-rail.BetterRailWidget` (kind `"BetterRailWidget"`, legacy `IntentConfiguration` with `RouteIntent`) |
-| Intents extension | `il.co.better-rail.StationIntent` (SiriKit `RouteIntent` options and defaults) |
-| Notification service extension | `il.co.better-rail.NotificationService` |
-| Watch app / watch widget | `il.co.better-rail.watchkitapp`, `il.co.better-rail.watchkitapp.BetterRailWidget` (kind `"BetterRailWidget"`) |
-| App Group | `group.il.co.better-rail` (all six targets) |
-| Keychain group | `$(AppIdentifierPrefix)group.il.co.better-rail`, first in the list so it stays the default group |
-| Live Activity | `BetterRailActivityAttributes`: same type name and attribute JSON (including `orignStation`, string times, `scheduleId`). `apps/api` builds push-to-start and update payloads against it: `attributes.activityStartDate` is seconds since 2001, while `aps.timestamp` and `stale-date` are Unix seconds |
-| AlarmKit metadata | `ArrivalAlarmMetadata { rideId }` |
-| APNs | `aps-environment` per variant; topics `il.co.better-rail` and `il.co.better-rail.push-type.liveactivity` |
-| URL schemes | `betterrail`, `widget`, `liveactivity` (and every link format `use-deep-linking.ts` accepts) |
-| Associated domains | `applinks:` and `activitycontinuation:better-rail.co.il` |
-| `NSUserActivityTypes` | `RouteIntent`, `il.co.better-rail.expo.index_route` (Handoff) |
-| Quick actions | type `favorite-<routeId>`, `userInfo {originId, destinationId}` |
-| WatchConnectivity | application context `{"0": "originId:X,destinationId:Y[,label:L]", …}`; user info from the watch `{favoritesOrder: [routeId]}` |
-| Info.plist | `NSSupportsLiveActivities`, `…FrequentUpdates`, `UIBackgroundModes [fetch, remote-notification]`, `NSAlarmKitUsageDescription` (localized), calendar usage strings, `CFBundleLocalizations` en/he/ar/ru, portrait only, `LSApplicationQueriesSchemes [twitter, instagram]`; plus a `PrivacyInfo.xcprivacy` per target (RN's CocoaPods step generates today's) |
-| IAP | `better_rail_tip_1` … `better_rail_tip_4` (consumable) |
+| Item                           | Value                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Team                           | `UE6BVYPPFX`                                                                                                                                                                                                                                                                                                                                                  |
+| App                            | `il.co.better-rail` (iPhone only, `UIDeviceFamily = 1`, as `supportsTablet: false` today)                                                                                                                                                                                                                                                                     |
+| Widget extension               | `il.co.better-rail.BetterRailWidget` (kind `"BetterRailWidget"`, legacy `IntentConfiguration` with `RouteIntent`)                                                                                                                                                                                                                                             |
+| Intents extension              | `il.co.better-rail.StationIntent` (SiriKit `RouteIntent` options and defaults)                                                                                                                                                                                                                                                                                |
+| Notification service extension | `il.co.better-rail.NotificationService`                                                                                                                                                                                                                                                                                                                       |
+| Watch app / watch widget       | `il.co.better-rail.watchkitapp`, `il.co.better-rail.watchkitapp.BetterRailWidget` (kind `"BetterRailWidget"`)                                                                                                                                                                                                                                                 |
+| App Group                      | `group.il.co.better-rail` (all six targets)                                                                                                                                                                                                                                                                                                                   |
+| Keychain group                 | `$(AppIdentifierPrefix)group.il.co.better-rail`, first in the list so it stays the default group                                                                                                                                                                                                                                                              |
+| Live Activity                  | `BetterRailActivityAttributes`: same type name and attribute JSON (including `orignStation`, string times, `scheduleId`). `apps/api` builds push-to-start and update payloads against it: `attributes.activityStartDate` is seconds since 2001, while `aps.timestamp` and `stale-date` are Unix seconds                                                       |
+| AlarmKit metadata              | `ArrivalAlarmMetadata { rideId }`                                                                                                                                                                                                                                                                                                                             |
+| APNs                           | `aps-environment` per variant; topics `il.co.better-rail` and `il.co.better-rail.push-type.liveactivity`                                                                                                                                                                                                                                                      |
+| URL schemes                    | `betterrail`, `widget`, `liveactivity` (and every link format `use-deep-linking.ts` accepts)                                                                                                                                                                                                                                                                  |
+| Associated domains             | `applinks:` and `activitycontinuation:better-rail.co.il`                                                                                                                                                                                                                                                                                                      |
+| `NSUserActivityTypes`          | `RouteIntent`, `il.co.better-rail.expo.index_route` (Handoff)                                                                                                                                                                                                                                                                                                 |
+| Quick actions                  | type `favorite-<routeId>`, `userInfo {originId, destinationId}`                                                                                                                                                                                                                                                                                               |
+| WatchConnectivity              | application context `{"0": "originId:X,destinationId:Y[,label:L]", …}`; user info from the watch `{favoritesOrder: [routeId]}`                                                                                                                                                                                                                                |
+| Info.plist                     | `NSSupportsLiveActivities`, `…FrequentUpdates`, `UIBackgroundModes [fetch, remote-notification]`, `NSAlarmKitUsageDescription` (localized), calendar usage strings, `CFBundleLocalizations` en/he/ar/ru, portrait only, `LSApplicationQueriesSchemes [twitter, instagram]`; plus a `PrivacyInfo.xcprivacy` per target (RN's CocoaPods step generates today's) |
+| IAP                            | `better_rail_tip_1` … `better_rail_tip_4` (consumable)                                                                                                                                                                                                                                                                                                        |
 
 Note: the existing "App Intents" target is a SiriKit Intents extension (`StationIntent`). The repo has no `AppIntent`
 types yet. The `NextTrainIntent` / `StartRideIntent` prototypes from 2026-09 were never merged.
@@ -72,15 +72,15 @@ three apps.
 
 ### Generator (`bun apps/ios/scripts/generate.ts`)
 
-| Source | Output |
-| --- | --- |
-| `packages/stations` (+ photos) | `stations.json` as a `BetterRailKit` resource (one copy for every target, replacing the five `stationsData.json` copies), photos in an asset catalog |
-| `apps/mobile/src/i18n/{en,he,ar,ru}.json` | `Localizable.xcstrings` String Catalog: `plan.leaveAt` keys kept, `%{x}` → positional `%1$@`, `one`/`other` → plural variations |
-| Target `.lproj` strings (widget, intent, watch, Info.plist) | merged into per-target catalogs (`InfoPlist.xcstrings`, `Widget.xcstrings`) |
-| `apps/mobile/src/theme/accent-themes.ts`, `color.ts`, `palette.ts`, spacing, typography | `AccentThemes.swift`, `Palette.swift`, `Metrics.swift` |
-| `apps/mobile/src/data/island-platforms.ts` | `IslandPlatforms.swift` |
-| Heebo, licensed Fontef Tel Aviv fonts, theme art, `AppIcon.icon` | app bundle (the build fails without the licensed fonts, as on RN and Android) |
-| `ios-native/sounds/alarm_*.caf` | app bundle (AlarmKit and previews look them up in `Bundle.main`) |
+| Source                                                                                  | Output                                                                                                                                               |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/stations` (+ photos)                                                          | `stations.json` as a `BetterRailKit` resource (one copy for every target, replacing the five `stationsData.json` copies), photos in an asset catalog |
+| `apps/mobile/src/i18n/{en,he,ar,ru}.json`                                               | `Localizable.xcstrings` String Catalog: `plan.leaveAt` keys kept, `%{x}` → positional `%1$@`, `one`/`other` → plural variations                      |
+| Target `.lproj` strings (widget, intent, watch, Info.plist)                             | merged into per-target catalogs (`InfoPlist.xcstrings`, `Widget.xcstrings`)                                                                          |
+| `apps/mobile/src/theme/accent-themes.ts`, `color.ts`, `palette.ts`, spacing, typography | `AccentThemes.swift`, `Palette.swift`, `Metrics.swift`                                                                                               |
+| `apps/mobile/src/data/island-platforms.ts`                                              | `IslandPlatforms.swift`                                                                                                                              |
+| Heebo, licensed Fontef Tel Aviv fonts, theme art, `AppIcon.icon`                        | app bundle (the build fails without the licensed fonts, as on RN and Android)                                                                        |
+| `ios-native/sounds/alarm_*.caf`                                                         | app bundle (AlarmKit and previews look them up in `Bundle.main`)                                                                                     |
 
 Strings that only the native app needs go in `scripts/string-overrides/*.json`, the same mechanism Android uses.
 
@@ -139,16 +139,16 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
 
 **Storage** (new data lives in the App Group container so extensions can read it):
 
-| Data | New home |
-| --- | --- |
-| Favorites, recent searches, recurring rides, vouchers | versioned Codable files, written by the app only. No App Group copies in 3.0: the existing readers need only `defaultRoute` (the widget reads its configured intent, the watch its own favorites) |
-| Settings (theme, color scheme, filters, profile, alarm sound, display toggles, prompt counters, tip totals) | typed `@Observable SettingsStore` over App Group `UserDefaults` |
-| Route plan (last origin/destination) | `SettingsStore`, which also keeps writing `defaultRoute` for `StationIntent` |
-| Live ride (`ride.id`, `route`, `rideCount`, alarm stops) | Codable file in the App Group, next to `arrival-alarm.json` |
-| Arrival alarm, Live Activity registrations, push-to-start token | **unchanged**, already native (`arrival-alarm.json`, standard defaults) |
-| Device identity | **unchanged** Keychain item, read in place with expo-secure-store's lookup: service `app:no-auth`, then its authenticated and plain `app` variants; account `Data("device_identity")`; `AfterFirstUnlockThisDeviceOnly`. A locked read is not `errSecItemNotFound`: never create a new identity on a locked read |
-| Language | `AppleLanguages` in standard defaults (native per-app language). Import rule as in RN (`i18n.ts`, `_layout.tsx`): a language picked in iOS Settings (`AppleLanguages` differs from `syncedAppleLanguage`, both standard defaults) wins over `appLanguage` (AsyncStorage) |
-| Analytics identity | posthog-ios, seeded with `content.distinct_id` (fallback `content.anonymous_id`) and `opted_out` from `.posthog-rn.json` |
+| Data                                                                                                        | New home                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Favorites, recent searches, recurring rides, vouchers                                                       | versioned Codable files, written by the app only. No App Group copies in 3.0: the existing readers need only `defaultRoute` (the widget reads its configured intent, the watch its own favorites)                                                                                                                |
+| Settings (theme, color scheme, filters, profile, alarm sound, display toggles, prompt counters, tip totals) | typed `@Observable SettingsStore` over App Group `UserDefaults`                                                                                                                                                                                                                                                  |
+| Route plan (last origin/destination)                                                                        | `SettingsStore`, which also keeps writing `defaultRoute` for `StationIntent`                                                                                                                                                                                                                                     |
+| Live ride (`ride.id`, `route`, `rideCount`, alarm stops)                                                    | Codable file in the App Group, next to `arrival-alarm.json`                                                                                                                                                                                                                                                      |
+| Arrival alarm, Live Activity registrations, push-to-start token                                             | **unchanged**, already native (`arrival-alarm.json`, standard defaults)                                                                                                                                                                                                                                          |
+| Device identity                                                                                             | **unchanged** Keychain item, read in place with expo-secure-store's lookup: service `app:no-auth`, then its authenticated and plain `app` variants; account `Data("device_identity")`; `AfterFirstUnlockThisDeviceOnly`. A locked read is not `errSecItemNotFound`: never create a new identity on a locked read |
+| Language                                                                                                    | `AppleLanguages` in standard defaults (native per-app language). Import rule as in RN (`i18n.ts`, `_layout.tsx`): a language picked in iOS Settings (`AppleLanguages` differs from `syncedAppleLanguage`, both standard defaults) wins over `appLanguage` (AsyncStorage)                                         |
+| Analytics identity                                                                                          | posthog-ios, seeded with `content.distinct_id` (fallback `content.anonymous_id`) and `opted_out` from `.posthog-rn.json`                                                                                                                                                                                         |
 
 **Legacy import (`LegacyImport`)**, modeled on Android's `LegacyMigration`:
 
@@ -163,7 +163,7 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
   (merge by route id); vouchers are `root.vouchers.vouchers` (merge by `confirmationCode`, keep the saved `phone`, keep
   each voucher until 24 hours after arrival, Israel time).
   Import `showHourIndex` and `useAlternateTimeFont`, which Android drops today; fix Android too. A store that is
-  present but can't be parsed is *unreadable*, not empty.
+  present but can't be parsed is _unreadable_, not empty.
 - **Per-store ledger.** Stores: `routePlan`, `recentSearches`, `favorites`, `settings`, `ride`, `user`, `vouchers`,
   `recurringRides`, `appFlags` (`telemetry_disabled`, `appInstallDate`, `lastInAppReview`, `device_last_sync`,
   `posthog_user_properties[_sent]`, `seenLiveAnnouncement`), `language`, `posthog`.
@@ -210,23 +210,24 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
     stored settings fall back to default.
 - **Liquid Glass mapping.**
 
-  | RN | SwiftUI |
-  | --- | --- |
-  | `expo-glass-effect` `GlassView` buttons and chips | `.glassEffect(.regular.tint(…).interactive())`, `.buttonStyle(.glass / .glassProminent)`, grouped in `GlassEffectContainer` |
-  | Native header items (`unstable_headerRightItems`, `Stack.Toolbar`) | `.toolbar` with `ToolbarItem` / `ToolbarSpacer`, SF Symbols |
-  | Opaque themed headers (`enableLegacyHeaderAppearance`) | `.toolbarBackground(.visible)` in the theme color, matching RN today (see open questions) |
-  | Bottom sheet over route details | `safeAreaBar` / `.safeAreaInset(edge: .bottom)` glass panel |
-  | Form sheets with transparent glass background | default iOS 26 sheet material, `.presentationBackground` only where RN sets a color |
-  | `@expo/ui` ContextMenu / MenuView / Menu | `.contextMenu`, `Menu` |
-  | `@expo/ui` DatePicker, stepper, segmented control | `DatePicker`, `Stepper`, `Picker(.segmented)` |
-  | Burnt toasts | small glass toast overlay |
-  | `react-native-haptic-feedback` | `.sensoryFeedback` |
-  | Station morph (Reanimated shared transition) | root overlay + `matchedGeometryEffect` on the station cards, on top of a fade push. Spike against `.navigationTransition(.zoom)` first: zoom morphs the whole screen, RN morphs only the cards |
-  | LegendList with `initialScrollIndex` | `ScrollView` + `LazyVStack` + `.scrollPosition(id:)` with an initial anchor (avoids the RN blank-gap problem) |
-  | Hour index scrubber + bubble | custom `DragGesture` strip, `.contentTransition(.numericText())` |
-  | `react-native-video` onboarding clips | `VideoPlayer` / `AVPlayerLayer` |
-  | `@ttsalpha/qrcode` | CoreImage `CIQRCodeGenerator` |
-  | In-app browser, calendar, share, review | `SFSafariViewController`, `EKEventEditViewController`, `ShareLink`, `requestReview` |
+  | RN                                                                 | SwiftUI                                                                                                                                                                                        |
+  | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `expo-glass-effect` `GlassView` buttons and chips                  | `.glassEffect(.regular.tint(…).interactive())`, `.buttonStyle(.glass / .glassProminent)`, grouped in `GlassEffectContainer`                                                                    |
+  | Native header items (`unstable_headerRightItems`, `Stack.Toolbar`) | `.toolbar` with `ToolbarItem` / `ToolbarSpacer`, SF Symbols                                                                                                                                    |
+  | Opaque themed headers (`enableLegacyHeaderAppearance`)             | `.toolbarBackground(.visible)` in the theme color, matching RN today (see open questions)                                                                                                      |
+  | Bottom sheet over route details                                    | `safeAreaBar` / `.safeAreaInset(edge: .bottom)` glass panel                                                                                                                                    |
+  | Form sheets with transparent glass background                      | default iOS 26 sheet material, `.presentationBackground` only where RN sets a color                                                                                                            |
+  | `@expo/ui` ContextMenu / MenuView / Menu                           | `.contextMenu`, `Menu`                                                                                                                                                                         |
+  | `@expo/ui` DatePicker, stepper, segmented control                  | `DatePicker`, `Stepper`, `Picker(.segmented)`                                                                                                                                                  |
+  | Burnt toasts                                                       | small glass toast overlay                                                                                                                                                                      |
+  | `react-native-haptic-feedback`                                     | `.sensoryFeedback`                                                                                                                                                                             |
+  | Station morph (Reanimated shared transition)                       | root overlay + `matchedGeometryEffect` on the station cards, on top of a fade push. Spike against `.navigationTransition(.zoom)` first: zoom morphs the whole screen, RN morphs only the cards |
+  | LegendList with `initialScrollIndex`                               | `ScrollView` + `LazyVStack` + `.scrollPosition(id:)` with an initial anchor (avoids the RN blank-gap problem)                                                                                  |
+  | Hour index scrubber + bubble                                       | custom `DragGesture` strip, `.contentTransition(.numericText())`                                                                                                                               |
+  | `react-native-video` onboarding clips                              | `VideoPlayer` / `AVPlayerLayer`                                                                                                                                                                |
+  | `@ttsalpha/qrcode`                                                 | CoreImage `CIQRCodeGenerator`                                                                                                                                                                  |
+  | In-app browser, calendar, share, review                            | `SFSafariViewController`, `EKEventEditViewController`, `ShareLink`, `requestReview`                                                                                                            |
+
 - **RTL and language.** Layout direction comes from the app language, not the system. Changing the language writes
   `AppleLanguages` and rebuilds the root scene, with `.environment(\.locale)` and `\.layoutDirection`. That replaces
   `react-native-restart` and `setLayoutDirection`. A language picked in iOS Settings wins at launch (see the import
@@ -265,6 +266,7 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
      are queued and handled once (RN queues until hydration and clears handled reminder responses).
 
 Not ported:
+
 - Dead code: the paywall stub, `station-hours`, announcements (behind kill switches), `live-permissions` (Android only).
 - Live announcement onboarding (decided 2026-12-11).
 
@@ -332,6 +334,7 @@ shipping when the native app does.
   - Delete legacy RN files two releases later.
 
 **Follow-ups after parity** (behavior changes, so not part of the rewrite):
+
 - Migrate the widget to `AppIntentConfiguration` with `CustomIntentMigratedAppIntent` (`intentClassName = "RouteIntent"`,
   same parameter names), so placed widgets keep their routes. Then drop the `StationIntent` extension.
 - App Shortcuts and Siri (`NextTrainIntent`, `StartRideIntent` as `LiveActivityIntent`, compiled into the app target

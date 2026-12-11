@@ -116,3 +116,13 @@ web-build/
 # apps/server
 # ---------------------------------------------------------------------------
 /apps/server/db
+
+# ---------------------------------------------------------------------------
+# apps/ios
+# ---------------------------------------------------------------------------
+# XcodeGen output: regenerate with `xcodegen generate` in apps/ios
+/apps/ios/*.xcodeproj
+/apps/ios/.logs/
+/apps/ios/.build/
+/apps/ios/Packages/*/.build/
+/apps/ios/Packages/*/.swiftpm/

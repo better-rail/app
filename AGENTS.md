@@ -1,9 +1,14 @@
 # Agent notes
 
-## Keep the two Android apps in step
+## Keep the three apps in step
 
-`apps/android` (native Kotlin + Compose) is a rewrite of the React Native app in `apps/mobile`, which still ships on iOS and is the source of truth for data, strings and theme tokens. A change to app behavior goes into both:
+`apps/android` (native Kotlin + Compose) and `apps/ios` (native SwiftUI, in progress) are rewrites of the React Native app in `apps/mobile`, which still ships on iOS and is the source of truth for data, strings and theme tokens. A change to app behavior goes into all three:
 
-- A change in `apps/mobile` that affects Android users (route search, list, route details, rides, settings, strings) needs the matching change in `apps/android`, usually in the Kotlin file that mirrors the RN one (its doc comments name the RN source, e.g. `RouteLogic.kt` ↔ `search-routes.ts`, `route-list-query.ts`).
-- A change in `apps/android` that fixes or changes shared behavior goes back into `apps/mobile` too.
-- Port the tests along with the logic (`bun test` in `apps/mobile`, `./gradlew :app:testDebugUnitTest` in `apps/android`).
+- A change in `apps/mobile` (route search, list, route details, rides, settings, strings) needs the matching change in `apps/android` and `apps/ios`, usually in the Kotlin or Swift file that mirrors the RN one (its doc comments name the RN source, e.g. `RouteLogic.kt` ↔ `search-routes.ts`, `route-list-query.ts`; `RouteNormalization.swift` ↔ `route-api.ts`).
+- A change in `apps/android` or `apps/ios` that fixes or changes shared behavior goes back into `apps/mobile` and the other native app too.
+- Port the tests along with the logic (`bun test` in `apps/mobile`, `./gradlew :app:testDebugUnitTest` in `apps/android`, `swift test` in `apps/ios/Packages/BetterRailKit`).
+- Strings, stations and theme tokens reach the native apps through their generators (`bun apps/android/scripts/generate.ts`, `bun apps/ios/scripts/generate.ts`); rerun both after changing the RN sources.
+
+## iOS builds go through slot.sh
+
+Every iOS build, test and simulator run (`xcodebuild`, `swift build`, `swift test`, `simctl`) goes through `apps/ios/scripts/slot.sh build -- …` or `slot.sh sim -- …`, a machine-wide queue shared by all worktrees. See `apps/ios/README.md`.

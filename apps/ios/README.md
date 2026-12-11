@@ -1,0 +1,75 @@
+# Better Rail — native iOS (SwiftUI)
+
+The SwiftUI rewrite of the React Native app's iOS build; see `MIGRATION_PLAN.md`. `apps/mobile` stays the source of
+truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift 6 language mode.
+
+## Layout
+
+- `Packages/BetterRailKit`: the shared Swift package. `BetterRailKit` is Foundation only (iOS, watchOS, macOS) and holds
+  models, stations, the API client and logic; `BetterRailActivity` (ActivityKit), `BetterRailAlarm` (AlarmKit),
+  `BetterRailUI` (SwiftUI theme and shared views) and `LegacyImport` (RN data import) sit on top. Each file's doc
+  comment names the RN source it mirrors.
+- `App/`: the SwiftUI app (a placeholder screen for now).
+- `project.yml`: XcodeGen spec. The `.xcodeproj` is gitignored.
+- `scripts/generate.ts`: generator; `scripts/slot.sh`: the build queue.
+
+## Generate
+
+Run from the repo root after changing a source below. Output is checked in and marked as generated; don't edit it.
+
+```sh
+bun apps/ios/scripts/generate.ts
+```
+
+| Source                                                                         | Output                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/stations`                                                            | `BetterRailKit/Resources/stations.json`                                                                                                                                                                                                                                          |
+| `apps/mobile/src/i18n/{en,he,ar,ru}.json`                                      | `App/Resources/Localizable.xcstrings` (`plan.leaveAt` keys, `%{x}` → `%1$@` in English order, plural count → `%lld`, `one`/`other` → plural variations; `liveAnnounce` dropped; a missing translation ships the English text marked `needs_review`, as RN falls back to English) |
+| `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `BetterRailUI/Generated/AccentThemes.swift`                                                                                                                                                                                                                                      |
+| `apps/mobile/src/data/island-platforms.ts`                                     | `BetterRailKit/Generated/IslandPlatforms.swift`                                                                                                                                                                                                                                  |
+
+Strings only the native app needs go in `scripts/string-overrides/{en,he,ar,ru}.json` (same key paths as the RN files).
+An override only fills a key the RN file lacks; an RN value always wins and the generator warns.
+
+Read strings with `Localized.string("plan.title")` or `Localized.string("voucher.booked", count)` (`BetterRailUI`).
+
+Not generated yet (binary assets, later phases): station photos (asset catalog), Heebo, Suez One, Secular One and the
+licensed Fontef Tel Aviv fonts, theme backgrounds and swatches, custom glyphs (`clock`, `important`, `railway-station`,
+…), `AppIcon.icon`, alarm sounds (`ios-native/sounds/alarm_*.caf`), target `.lproj` strings (widget, intent, watch,
+`InfoPlist.xcstrings`), and the base palette, spacing and typography tokens.
+
+## Build and test
+
+Every build, test and simulator run goes through `scripts/slot.sh` (below). From `apps/ios`:
+
+```sh
+scripts/slot.sh build -- swift test --package-path Packages/BetterRailKit
+xcodegen generate
+scripts/slot.sh build -- xcodebuild -project BetterRail.xcodeproj -scheme BetterRail \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/DerivedData build
+```
+
+The app installs as `il.co.better-rail.native`, next to the RN app.
+
+- Test fixtures live in `Packages/BetterRailKit/Tests/<Target>Tests/Fixtures/` (copied into the test bundle; read them
+  with `Fixture.data("name")`). Package resources go in `Sources/<Target>/Resources/` and load through `Bundle.module`;
+  declare them in `Package.swift`.
+- Code that needs ActivityKit or AlarmKit goes inside `#if os(iOS) && canImport(…)`. The macOS and watchOS SDKs ship a
+  partial ActivityKit, so `canImport` alone isn't enough for `swift test` on the Mac.
+
+## slot.sh
+
+A machine-wide queue (locks in `/tmp/betterrail-slots`), shared by every worktree, so parallel agents don't overload the
+Mac.
+
+```sh
+scripts/slot.sh build -- <cmd…>   # xcodebuild, swift build/test: at most 2 at once
+scripts/slot.sh sim -- <cmd…>     # simulator runs: 1 at once (also holds a build slot); SIM_UDID is exported
+scripts/slot.sh status            # held and queued slots
+```
+
+A queued job prints one line and waits. The command's full output goes to `.logs/<time>-<worktree>-<kind>-….log`.
+The terminal gets the log path, the exit code (passed through), the duration and a summary: errors and warnings in this
+worktree's files, failing tests and test totals, and the last 30 lines on failure. A crashed job releases its slot.
+`sim` jobs reuse one simulator, `BR-Test` (iOS 27.1). It's created and booted on first use and never once per job; this
+runtime only supports the iPhone Duo.

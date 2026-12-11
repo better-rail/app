@@ -1,0 +1,46 @@
+name: BetterRail
+options:
+  bundleIdPrefix: il.co.better-rail
+  createIntermediateGroups: true
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "26.0"
+
+# Generate with `xcodegen generate` in apps/ios; the .xcodeproj is gitignored.
+packages:
+  BetterRailKit:
+    path: Packages/BetterRailKit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: UE6BVYPPFX
+    CODE_SIGN_STYLE: Automatic
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+    # The String Catalog is generated (scripts/generate.ts); don't let builds sync extracted keys into it
+    SWIFT_EMIT_LOC_STRINGS: "NO"
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  BetterRail:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: BetterRailKit
+        products: [BetterRailKit, BetterRailUI]
+    settings:
+      base:
+        # Side-by-side with the RN app for development; the real id (il.co.better-rail) comes with the target move
+        PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        PRODUCT_NAME: BetterRail
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: Better Rail
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
