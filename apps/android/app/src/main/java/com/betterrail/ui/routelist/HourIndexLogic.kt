@@ -5,15 +5,11 @@ import java.time.LocalDate
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 data class HourIndexEntry(val hour: Int, val index: Int)
 
 const val HOUR_INDEX_MAX_FONT_SCALE = 1.3f
-const val HOUR_LABEL_SIZE = 11f
-const val HOUR_LABEL_LINE_HEIGHT = 17f
-
-// Keeps the first and last labels off the list's edges
-private const val VERTICAL_INSET = 16f
 
 /**
  * The first route of each hour on [date], or on the list's first day without one. Days before [from] (the evening
@@ -36,23 +32,24 @@ fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?, from: Loc
     return entries
 }
 
-/** The row under the finger; [y] is measured from the top of the touch area, which starts [slop] above the bar. */
-fun hourIndexAt(y: Float, slop: Float, barHeight: Float, count: Int): Int {
-    if (barHeight <= 0f || count <= 0) return -1
-    return floor((y - slop) / (barHeight / count)).toInt().coerceIn(0, count - 1)
-}
+/** A list's scroll range, estimated from the average height of the rows on screen. */
+data class ScrollGeometry(val rowCount: Int, val averageRow: Float, val range: Float) {
+    /** How far down the list is, 0 to 1, for the row at the top and how far it's scrolled past. */
+    fun fraction(firstIndex: Int, firstOffset: Int): Float = ((firstIndex * averageRow + firstOffset) / range).coerceIn(0f, 1f)
 
-/** The bubble's top, centred on row [index] of a bar at [barTop] and kept inside the container (RN trackTouch). */
-fun bubbleTop(index: Int, count: Int, barTop: Float, barHeight: Float, bubbleHeight: Float, containerHeight: Float): Float {
-    val rowHeight = barHeight / count
-    val rowCentre = barTop + index * rowHeight + rowHeight / 2
-    return min(max(rowCentre - bubbleHeight / 2, 0f), containerHeight - bubbleHeight)
-}
+    /** The row and offset into it that put the list at [fraction] of its range. */
+    fun position(fraction: Float): Pair<Int, Int> {
+        val target = fraction.coerceIn(0f, 1f) * range
+        val index = floor(target / averageRow).toInt().coerceIn(0, max(rowCount - 1, 0))
+        return index to (target - index * averageRow).roundToInt().coerceAtLeast(0)
+    }
 
-/** Labels follow the system text size up to 1.3×, but shrink so every hour fits in [availableHeight] (dp). */
-fun hourLabelScale(fontScale: Float, availableHeight: Float, count: Int): Float {
-    val fit = if (availableHeight > 0f && count > 0) (availableHeight - VERTICAL_INSET) / (count * HOUR_LABEL_LINE_HEIGHT) else Float.POSITIVE_INFINITY
-    return minOf(fontScale, HOUR_INDEX_MAX_FONT_SCALE, fit)
+    companion object {
+        fun of(rowCount: Int, averageRow: Float, viewport: Int, padding: Int): ScrollGeometry? {
+            if (rowCount <= 0 || averageRow <= 0f) return null
+            return ScrollGeometry(rowCount, averageRow, max(1f, rowCount * averageRow + padding - viewport))
+        }
+    }
 }
 
 enum class RowKind { Route, DateHeader, Other }

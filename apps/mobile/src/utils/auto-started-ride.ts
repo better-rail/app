@@ -11,7 +11,7 @@ import type { RouteItem } from "@/services/api"
 import { RouteApi } from "@/services/api/route-api"
 import { useRideStore } from "@/models/ride/ride"
 import { formatDateForAPI, timezoneCorrection } from "@/utils/helpers/date-helpers"
-import { isRideOver } from "@/utils/helpers/ride-helpers"
+import { getRideOnTrains, isRideOver } from "@/utils/helpers/ride-helpers"
 import { autoStartedRide } from "@/utils/ios-helpers"
 import { getRideId, getRideRoute, setRideRoute } from "@/utils/storage/background-storage"
 import { trackEvent } from "@/services/analytics"
@@ -46,8 +46,7 @@ export const findRideRoute = async (
   const routes = await routeApi.getRoutes(String(originId), String(destinationId), date, time, {
     viaStation: viaStationId ? String(viaStationId) : undefined,
   })
-  const trains = trainNumbers.join(",")
-  return routes.find((route) => route.trains.map((train) => train.trainNumber).join(",") === trains)
+  return getRideOnTrains(routes, trainNumbers, viaStationId)
 }
 
 /** Shows a ride started outside the app in the ride store, when the store doesn't have one already. */

@@ -98,6 +98,16 @@ export function getSelectedRide(routes: RouteItem[], rideTrainNumbers: number[])
   )
 }
 
+/**
+ * The route on these trains, carrying the rider's chosen transfer station: the API doesn't echo it, and without it a
+ * refetch falls back to the default transfer station of the same trains.
+ */
+export function getRideOnTrains(routes: RouteItem[], rideTrainNumbers: number[], viaStationId?: number) {
+  const route = getSelectedRide(routes, rideTrainNumbers)
+  if (!route || !viaStationId) return route
+  return { ...route, viaStationId: String(viaStationId) }
+}
+
 export function getRideStatus(
   route: RouteItem,
   train: Train | undefined,

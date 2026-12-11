@@ -312,7 +312,7 @@ fun AlarmSoundScreen(onBack: () -> Unit, viewModel: AlarmSoundViewModel = hiltVi
                 Row(Modifier.semantics { if (isPlaying) stateDescription = playing }, verticalAlignment = Alignment.CenterVertically) {
                     SettingRow(
                         title = stringResource(soundName(sound)),
-                        checkmark = selected == sound,
+                        selected = selected == sound,
                         modifier = Modifier.weight(1f),
                         accessory = if (isPlaying) ({ PlayingIndicator() }) else null,
                         onClick = {

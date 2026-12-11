@@ -187,23 +187,23 @@ export function RouteCard(props: RouteCardProps) {
               style={[styles.headerText, mainTrain.originPlatformChanged && styles.platformChangedText]}
               tx="routeDetails.platform"
             />
+            {/* Platform 0 is one the railway hasn't assigned (yet, or at all at some stations) */}
             <Text
               style={[
                 styles.trainNumberText,
                 { marginLeft: spacing[1] },
                 mainTrain.originPlatformChanged && styles.platformChangedText,
+                mainTrain.originPlatform > 0 ? undefined : styles.unknownPlatformText,
               ]}
             >
-              {mainTrain.originPlatform}
+              {mainTrain.originPlatform > 0 ? mainTrain.originPlatform : "—"}
             </Text>
           </View>
 
-          {mainTrain.originPlatform > 0 && (
-            <View style={styles.platformBadge}>
-              <Text style={styles.headerText} tx="routeDetails.trainNo" />
-              <Text style={[styles.platformText, { marginLeft: spacing[1] }]}>{mainTrain.trainNumber}</Text>
-            </View>
-          )}
+          <View style={styles.platformBadge}>
+            <Text style={styles.headerText} tx="routeDetails.trainNo" />
+            <Text style={[styles.platformText, { marginLeft: spacing[1] }]}>{mainTrain.trainNumber}</Text>
+          </View>
         </View>
       )}
 
@@ -371,6 +371,9 @@ const styles = StyleSheet.create((theme, rt) => ({
   platformBadge: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  unknownPlatformText: {
+    color: theme.colors.dim,
   },
   platformText: {
     ...labelFontStyle(theme, 12, "700"),

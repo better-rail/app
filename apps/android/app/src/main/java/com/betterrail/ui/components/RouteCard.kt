@@ -4,7 +4,6 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -209,14 +208,15 @@ private fun TrainInfoHeader(route: RouteItem) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Platform 0 is one not assigned yet (RN showed "0" and hid the train number instead)
-        if (train.originPlatform > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.routeDetails_platform).uppercaseInApp(), style = skin.label(11f, FontWeight.SemiBold), color = if (train.originPlatformChanged) colors.destroy else colors.dim, letterSpacing = 0.5.sp)
-                Text(" ${train.originPlatform}", style = skin.label(12f, FontWeight.Bold), color = changed)
-            }
-        } else {
-            Spacer(Modifier)
+        // Platform 0 is one the railway hasn't assigned (yet, or at all at some stations): a dimmed dash keeps the header's shape
+        val platformKnown = train.originPlatform > 0
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.routeDetails_platform).uppercaseInApp(), style = skin.label(11f, FontWeight.SemiBold), color = if (train.originPlatformChanged) colors.destroy else colors.dim, letterSpacing = 0.5.sp)
+            Text(
+                if (platformKnown) " ${train.originPlatform}" else " —",
+                style = skin.label(12f, FontWeight.Bold),
+                color = if (platformKnown) changed else colors.dim,
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.routeDetails_trainNo).uppercaseInApp(), style = skin.label(11f, FontWeight.SemiBold), color = colors.dim, letterSpacing = 0.5.sp)

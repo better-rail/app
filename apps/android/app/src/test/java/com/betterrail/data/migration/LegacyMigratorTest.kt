@@ -12,7 +12,7 @@ import java.io.IOException
 import java.time.LocalDateTime
 
 class LegacyMigratorTest {
-    private val root = """{"favoriteRoutes": {"routes": [{"id": "x", "originId": "3700", "destinationId": "4600"}]}, "settings": {"showHourIndex": true}}"""
+    private val root = """{"favoriteRoutes": {"routes": [{"id": "x", "originId": "3700", "destinationId": "4600"}]}, "settings": {"showRouteCardHeader": true}}"""
 
     private class FakeSources(
         var asyncStorage: SourceRead<Map<String, String?>>,

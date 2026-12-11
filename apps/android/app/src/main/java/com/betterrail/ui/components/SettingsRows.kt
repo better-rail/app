@@ -2,7 +2,6 @@ package com.betterrail.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -13,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -24,8 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
@@ -63,7 +63,7 @@ fun SettingsDivider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(if (colors.isDark) colors.inputPlaceholderBackground else colors.background))
 }
 
-/** One row: an optional emoji, the title, and a chevron, checkmark or switch at the end. */
+/** One row: an optional emoji or radio button, the title, and a chevron or switch at the end. */
 @Composable
 fun SettingRow(
     title: String,
@@ -71,7 +71,8 @@ fun SettingRow(
     icon: String? = null,
     chevron: Boolean = false,
     externalLink: Boolean = false,
-    checkmark: Boolean = false,
+    /** A single-choice option: a leading radio button, picked when true */
+    selected: Boolean? = null,
     toggle: Boolean? = null,
     onToggle: ((Boolean) -> Unit)? = null,
     accessory: (@Composable () -> Unit)? = null,
@@ -80,7 +81,8 @@ fun SettingRow(
     val colors = BetterRailTheme.colors
     val rowModifier = when {
         toggle != null && onToggle != null -> Modifier.toggleable(toggle, role = Role.Switch, onValueChange = onToggle)
-        onClick != null -> Modifier.clickable(onClick = onClick).semantics { if (checkmark) selected = true }
+        selected != null && onClick != null -> Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+        onClick != null -> Modifier.clickable(onClick = onClick)
         else -> Modifier
     }
     Row(
@@ -88,6 +90,13 @@ fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Text(icon, style = BetterRailTheme.skin.label(18f))
+        if (selected != null) {
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.label),
+            )
+        }
         Text(
             title,
             style = BetterRailTheme.skin.label(16.5f),
@@ -97,7 +106,6 @@ fun SettingRow(
         accessory?.invoke()
         if (externalLink) TintedIcon(R.drawable.symbol_open_in_new, colors.dim.copy(alpha = 0.6f), 20.dp)
         if (chevron) TintedIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, colors.dim.copy(alpha = 0.6f), 24.dp)
-        if (checkmark) TintedIcon(Icons.Filled.Check, colors.accentText, 24.dp)
         if (toggle != null) {
             Switch(
                 checked = toggle,

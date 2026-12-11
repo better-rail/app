@@ -2,18 +2,15 @@ package com.betterrail.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -21,8 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -230,7 +231,7 @@ fun LanguageScreen(onBack: () -> Unit) {
     SettingsScaffold(stringResource(R.string.settings_language), onBack) {
         SettingsGroup {
             options.forEach { (language, label) ->
-                SettingRow(label, checkmark = language == current, onClick = { if (language != current) AppLocale.set(context, language) })
+                SettingRow(label, selected = language == current, onClick = { if (language != current) AppLocale.set(context, language) })
             }
         }
     }
@@ -295,19 +296,6 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltView
                 viewModel.update { it.copy(colorScheme = pref.value) }
             }
         }
-
-        SettingsGroupTitle(stringResource(R.string.settings_routeList))
-        SettingsGroup {
-            SettingRow(
-                stringResource(R.string.settings_showHourIndex),
-                toggle = settings.showHourIndex,
-                onToggle = { value ->
-                    Analytics.track(if (value) "hour_index_enabled" else "hour_index_disabled", mapOf("source" to "settings"))
-                    Analytics.setUserProperty("hour_index_enabled", value.toString())
-                    viewModel.update { it.copy(showHourIndex = value) }
-                },
-            )
-        }
     }
 }
 
@@ -351,33 +339,36 @@ private fun ThemePicker(selected: String, onSelect: (String) -> Unit) {
 @Composable
 private fun ColorSchemePicker(value: ColorSchemePreference, onChange: (ColorSchemePreference) -> Unit) {
     val colors = BetterRailTheme.colors
-    var expanded by remember { mutableStateOf(false) }
     val labels = mapOf(
         ColorSchemePreference.Automatic to R.string.settings_colorSchemeAutomatic,
         ColorSchemePreference.Light to R.string.settings_colorSchemeLight,
         ColorSchemePreference.Dark to R.string.settings_colorSchemeDark,
     )
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { expanded = true }.padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.settings_colorScheme), style = BetterRailTheme.skin.label(16.5f), color = colors.text, modifier = Modifier.weight(1f))
-        // The menu hangs from the value, at the row's end, as the RN picker
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(labels.getValue(value)), style = BetterRailTheme.skin.label(16f), color = colors.accentText)
-                Text(" ▾", color = colors.dim)
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(200.dp)) {
-            ColorSchemePreference.entries.forEach { pref ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(labels.getValue(pref))) },
-                        trailingIcon = if (pref == value) ({ Text("✓") }) else null,
-                        onClick = {
-                            expanded = false
-                            onChange(pref)
-                        },
-                    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_colorScheme), style = BetterRailTheme.skin.label(16.5f), color = colors.text)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            val options = ColorSchemePreference.entries
+            options.forEachIndexed { index, pref ->
+                ToggleButton(
+                    checked = pref == value,
+                    onCheckedChange = { if (pref != value) onChange(pref) },
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    colors = ToggleButtonDefaults.colors(
+                        checkedContainerColor = colors.primary,
+                        checkedContentColor = colors.whiteText,
+                        containerColor = colors.inputPlaceholderBackground,
+                        contentColor = colors.text,
+                    ),
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                ) {
+                    Text(stringResource(labels.getValue(pref)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
