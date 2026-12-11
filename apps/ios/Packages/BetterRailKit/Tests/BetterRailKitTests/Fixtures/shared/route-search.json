@@ -1,0 +1,145 @@
+{
+  "description": "searchRoutes (search-routes.ts) vectors. Times are Israel wall-clock; routes are timetables by API date.",
+  "timetables": {
+    "afterMidnight": {
+      "2026-12-09": [
+        { "departureTime": "2026-12-09T22:29", "arrivalTime": "2026-12-09T23:27", "trains": [184] },
+        { "departureTime": "2026-12-09T23:41", "arrivalTime": "2026-12-10T01:27", "trains": [780] }
+      ],
+      "2026-12-10": [
+        { "departureTime": "2026-12-10T00:28", "arrivalTime": "2026-12-10T01:27", "trains": [2] },
+        { "departureTime": "2026-12-10T05:29", "arrivalTime": "2026-12-10T06:27", "trains": [102] }
+      ]
+    },
+    "afterMidnightDelayed": {
+      "2026-12-09": [
+        { "departureTime": "2026-12-09T22:29", "arrivalTime": "2026-12-09T23:27", "trains": [184] },
+        { "departureTime": "2026-12-09T23:41", "arrivalTime": "2026-12-10T01:27", "trains": [780, 781], "delays": [0, 20] }
+      ],
+      "2026-12-10": [
+        { "departureTime": "2026-12-10T00:28", "arrivalTime": "2026-12-10T01:27", "trains": [2] },
+        { "departureTime": "2026-12-10T05:29", "arrivalTime": "2026-12-10T06:27", "trains": [102] }
+      ]
+    },
+    "sundayOnly": {
+      "2026-12-06": [{ "departureTime": "2026-12-06T06:00", "arrivalTime": "2026-12-06T06:20", "trains": [1] }]
+    },
+    "fourDaysLater": {
+      "2026-12-08": [{ "departureTime": "2026-12-08T06:00", "arrivalTime": "2026-12-08T06:20", "trains": [1] }]
+    },
+    "morningOnly": {
+      "2026-12-04": [{ "departureTime": "2026-12-04T06:00", "arrivalTime": "2026-12-04T06:20", "trains": [2] }]
+    },
+    "afternoon": {
+      "2026-12-04": [
+        { "departureTime": "2026-12-04T13:00", "arrivalTime": "2026-12-04T13:20", "trains": [3] },
+        { "departureTime": "2026-12-04T16:29", "arrivalTime": "2026-12-04T16:49", "trains": [4] }
+      ]
+    },
+    "lateAfternoon": {
+      "2026-12-04": [{ "departureTime": "2026-12-04T16:30", "arrivalTime": "2026-12-04T16:50", "trains": [5] }]
+    },
+    "empty": {}
+  },
+  "cases": [
+    {
+      "name": "keeps the previous evening's trains that are still on their way",
+      "timetable": "afterMidnight",
+      "requestedTime": "2026-12-10T00:30",
+      "expected": {
+        "trainNumbers": [780, 2, 102],
+        "resolvedTime": "2026-12-10T00:30",
+        "resultType": "normal",
+        "warning": null
+      }
+    },
+    {
+      "name": "drops the previous evening's trains once arrived",
+      "timetable": "afterMidnight",
+      "requestedTime": "2026-12-10T01:40",
+      "expected": { "trainNumbers": [2, 102], "resolvedTime": "2026-12-10T01:40", "resultType": "normal", "warning": null }
+    },
+    {
+      "name": "counts the last leg's delay",
+      "timetable": "afterMidnightDelayed",
+      "requestedTime": "2026-12-10T01:40",
+      "expected": {
+        "trainNumbers": [780, 2, 102],
+        "resolvedTime": "2026-12-10T01:40",
+        "resultType": "normal",
+        "warning": null
+      }
+    },
+    {
+      "name": "drops a delayed train once arrived",
+      "timetable": "afterMidnightDelayed",
+      "requestedTime": "2026-12-10T01:50",
+      "expected": { "trainNumbers": [2, 102], "resolvedTime": "2026-12-10T01:50", "resultType": "normal", "warning": null }
+    },
+    {
+      "name": "a failed previous-day request doesn't fail the search",
+      "timetable": "afterMidnight",
+      "failingDates": ["2026-12-09"],
+      "requestedTime": "2026-12-10T00:30",
+      "expected": { "trainNumbers": [2, 102], "resolvedTime": "2026-12-10T00:30", "resultType": "normal", "warning": null }
+    },
+    {
+      "name": "looks ahead to the next day with trains",
+      "timetable": "sundayOnly",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": {
+        "trainNumbers": [1],
+        "resolvedTime": "2026-12-06T15:00",
+        "resultType": "different-date",
+        "warning": { "requestedTime": "2026-12-04T15:00", "routesDate": "2026-12-06T06:00", "warningType": "different-date" }
+      }
+    },
+    {
+      "name": "gives up after three days ahead",
+      "timetable": "fourDaysLater",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": { "error": "not-found" }
+    },
+    {
+      "name": "an empty timetable is not found",
+      "timetable": "empty",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": { "error": "not-found" }
+    },
+    {
+      "name": "a failed request stays an error",
+      "timetable": "sundayOnly",
+      "failingDates": ["2026-12-05"],
+      "requestedTime": "2026-12-04T15:00",
+      "expected": { "error": "request-failed" }
+    },
+    {
+      "name": "flags a day whose closest train is 90 minutes away or more",
+      "timetable": "morningOnly",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": {
+        "trainNumbers": [2],
+        "resolvedTime": "2026-12-04T15:00",
+        "resultType": "different-hour",
+        "warning": { "requestedTime": "2026-12-04T15:00", "routesDate": "2026-12-04T06:00", "warningType": "different-hour" }
+      }
+    },
+    {
+      "name": "a train 89 minutes away is normal",
+      "timetable": "afternoon",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": { "trainNumbers": [3, 4], "resolvedTime": "2026-12-04T15:00", "resultType": "normal", "warning": null }
+    },
+    {
+      "name": "a train exactly 90 minutes away is a different hour",
+      "timetable": "lateAfternoon",
+      "requestedTime": "2026-12-04T15:00",
+      "expected": {
+        "trainNumbers": [5],
+        "resolvedTime": "2026-12-04T15:00",
+        "resultType": "different-hour",
+        "warning": { "requestedTime": "2026-12-04T15:00", "routesDate": "2026-12-04T16:30", "warningType": "different-hour" }
+      }
+    }
+  ]
+}

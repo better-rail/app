@@ -1,0 +1,48 @@
+{
+  "description": "filterRouteData (settings.ts) vectors. A yyyy-MM-dd row is a date header; any other row names a route.",
+  "groups": [
+    {
+      "name": "drops routes over the change limit and orphaned date headers",
+      "routes": {
+        "direct": { "legs": 1 },
+        "oneChange": { "legs": 2 },
+        "twoChanges": { "legs": 3 }
+      },
+      "rows": ["2026-01-05", "direct", "oneChange", "2026-01-06", "twoChanges", "2026-01-07", "oneChange"],
+      "cases": [
+        {
+          "hideSlowTrains": false,
+          "maxChanges": null,
+          "expected": ["2026-01-05", "direct", "oneChange", "2026-01-06", "twoChanges", "2026-01-07", "oneChange"]
+        },
+        { "hideSlowTrains": false, "maxChanges": 0, "expected": ["2026-01-05", "direct"] },
+        { "hideSlowTrains": false, "maxChanges": 1, "expected": ["2026-01-05", "direct", "oneChange", "2026-01-07", "oneChange"] }
+      ]
+    },
+    {
+      "name": "hides slow trains",
+      "routes": {
+        "fast": { "legs": 1 },
+        "slow": { "legs": 1, "isMuchLonger": true },
+        "slowChange": { "legs": 2, "isMuchLonger": true }
+      },
+      "rows": ["2026-01-05", "fast", "slow", "2026-01-06", "slowChange"],
+      "cases": [
+        { "hideSlowTrains": true, "maxChanges": null, "expected": ["2026-01-05", "fast"] },
+        { "hideSlowTrains": false, "maxChanges": 0, "expected": ["2026-01-05", "fast", "slow"] }
+      ]
+    },
+    {
+      "name": "counts a route a later train beats as slow",
+      "routes": {
+        "fast": { "legs": 2 },
+        "overtaken": { "legs": 2, "overtaken": true }
+      },
+      "rows": ["2026-01-05", "overtaken", "fast"],
+      "cases": [
+        { "hideSlowTrains": true, "maxChanges": null, "expected": ["2026-01-05", "fast"] },
+        { "hideSlowTrains": false, "maxChanges": null, "expected": ["2026-01-05", "overtaken", "fast"] }
+      ]
+    }
+  ]
+}

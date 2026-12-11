@@ -56,7 +56,12 @@ scripts/slot.sh build -- xcodebuild -project BetterRail.xcodeproj -scheme Better
 The app installs as `il.co.better-rail.native`, next to the RN app.
 
 - Test fixtures live in `Packages/BetterRailKit/Tests/<Target>Tests/Fixtures/` (copied into the test bundle; read them
-  with `Fixture.data("name")`). Package resources go in `Sources/<Target>/Resources/` and load through `Bundle.module`;
+  with `Fixture.data("name")`).
+- Fixtures shared with the RN tests (inputs and expected outputs, so the two implementations can't drift) live in
+  `apps/mobile/test/fixtures/*.json`, which the bun tests import. The generator copies them verbatim into
+  `BetterRailKitTests/Fixtures/shared/` (checked in; read them with `Fixture.shared("name", as:)`), since SwiftPM
+  resources can't reach outside the package and a symlink isn't copied reliably. Edit the RN file, then run the
+  generator: `SharedFixturesTests` fails while a copy is stale. Package resources go in `Sources/<Target>/Resources/` and load through `Bundle.module`;
   declare them in `Package.swift`.
 - Code that needs ActivityKit or AlarmKit goes inside `#if os(iOS) && canImport(…)`. The macOS and watchOS SDKs ship a
   partial ActivityKit, so `canImport` alone isn't enough for `swift test` on the Mac.
