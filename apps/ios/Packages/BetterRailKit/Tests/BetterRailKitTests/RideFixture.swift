@@ -35,7 +35,7 @@ enum RideFixture {
     /// The two-leg route (1 -> (10, 11) -> 2, then 2 -> (20) -> 3), departing `departingIn` minutes from `now()`; pass a
     /// negative value for a route in progress.
     static func route(departingIn minutes: Int) throws -> RouteItem {
-        let file = try JSONDecoder().decode(File.self, from: Fixture.data("ride-route"))
+        let file = try Fixture.shared("ride-route", as: File.self)
         let departure = try now().addingRideMinutes(minutes)
         let at = { (minute: Int) in departure.addingRideMinutes(minute) }
         let trains = file.trains.map { leg in
