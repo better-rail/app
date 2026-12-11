@@ -43,8 +43,9 @@ public struct RideProgress: Sendable, Hashable {
 
 /// Ride progress (`use-ride-progress/utils.ts`, `get-stop-stations-status.ts`).
 extension RouteItem {
-    /// Station, status, countdown and timeline at `now`, all from this route and clock.
-    public func rideProgress(at now: Date) -> RideProgress {
+    /// Station, status, countdown and timeline at `now`, all from this route and clock. `enabled` (RN's
+    /// `isRideOnThisRoute`) gates the timeline only.
+    public func rideProgress(at now: Date, enabled: Bool) -> RideProgress {
         let nextStationId = closestStation(at: now)
         let delay = rideStateDelay(nextStationId: nextStationId, now: now)
         let status = rideStatus(
@@ -53,7 +54,7 @@ extension RouteItem {
         return RideProgress(
             state: state,
             minutesLeft: statusEndDate(state, now: now).map { RideProgress.minutesUntil($0, now: now) },
-            stations: stopStationStates(nextStationId: nextStationId, status: status)
+            stations: stopStationStates(nextStationId: nextStationId, status: status, enabled: enabled)
         )
     }
 
@@ -83,9 +84,11 @@ extension RouteItem {
         case .waitForTrain:
             return activityStartDate
         case .inExchange:
-            // Since the previous train's arrival; the widget falls back to now without one
-            let arrival = previousTrain(atStation: state.nextStationId)?.arrivalTime ?? now
-            return arrival.addingRideMinutes(state.delay)
+            // Since the incoming train's forecast arrival; state.delay is the onward train's departure forecast
+            guard let previous = previousTrain(atStation: state.nextStationId) else {
+                return now.addingRideMinutes(state.delay)  // the widget's fallback
+            }
+            return previous.arrivalTime.addingRideMinutes(previous.arrivalDelay)
         case .inTransit where train.originStationId == state.nextStationId && departure > now:
             let previous = previousTrain(atStation: state.nextStationId) ?? train
             return previous.departureTime.addingRideMinutes(state.delay)

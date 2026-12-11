@@ -46,25 +46,52 @@ struct RideProgressTests {
     // From Android's RideLogicTest: the composed state route details shows every minute
     @Test func followsTheRideFromThePlatformToTheTransferAndTheDestination() throws {
         let now = try RideFixture.now()
-        #expect(try RideFixture.route(departingIn: 10).rideProgress(at: now).state.status == .waitForTrain)
-        #expect(try RideFixture.route(departingIn: -15).rideProgress(at: now).state.status == .inTransit)
-        let exchange = try RideFixture.route(departingIn: -35).rideProgress(at: now)
+        func status(_ minutes: Int) throws -> RideStatus {
+            try RideFixture.route(departingIn: minutes).rideProgress(at: now, enabled: true).state.status
+        }
+        #expect(try status(10) == .waitForTrain)
+        #expect(try status(-15) == .inTransit)
+        let exchange = try RideFixture.route(departingIn: -35).rideProgress(at: now, enabled: true)
         #expect(exchange.state == RideState(status: .inExchange, delay: 0, nextStationId: 2))
         // The second leg leaves at minute 40
         #expect(exchange.minutesLeft == 5)
-        #expect(try RideFixture.route(departingIn: -61).rideProgress(at: now).state.status == .arrived)
+        #expect(try status(-61) == .arrived)
     }
 
-    // ActivityUtils.swift's getStatusStartDate: an exchange starts when the incoming train arrives
-    @Test func anExchangeStartsOnTheIncomingTrainsArrival() throws {
-        let route = try RideFixture.route(departingIn: -35)
+    // RN passes `enabled: isRideOnThisRoute`: another route's details show no timeline, but still count down
+    @Test func aDisabledTimelineKeepsTheCountdown() throws {
+        let route = try RideFixture.route(departingIn: -15)
+        let now = try RideFixture.now()
+        let enabled = route.rideProgress(at: now, enabled: true)
+        let disabled = route.rideProgress(at: now, enabled: false)
+        #expect(!enabled.stations.isEmpty)
+        #expect(disabled.stations.isEmpty)
+        #expect(disabled.state == enabled.state)
+        #expect(disabled.minutesLeft != nil)
+        #expect(disabled.minutesLeft == enabled.minutesLeft)
+    }
+
+    // ActivityUtils.swift's getStatusStartDate
+    @Test func waitingStartsWhenTheActivityStarted() throws {
+        let route = try RideFixture.route(departingIn: 10)
         let now = try RideFixture.now()
         let start = now.addingRideMinutes(-60)
-        let exchange = RideState(status: .inExchange, delay: 2, nextStationId: 2)
-        #expect(
-            route.statusStartDate(exchange, activityStartDate: start, now: now)
-                == route.trains[0].arrivalTime.addingRideMinutes(2))
         let waiting = RideState(status: .waitForTrain, delay: 0, nextStationId: 1)
         #expect(route.statusStartDate(waiting, activityStartDate: start, now: now) == start)
+    }
+
+    // Change at 4: the incoming train arrives 10:20 + 1, the onward one leaves 10:25 + 10
+    @Test func anExchangeRunsFromTheIncomingArrivalForecastToTheOnwardDepartureForecast() throws {
+        let t0 = try RideFixture.date("2026-12-09T10:00:00")
+        let at = { (minute: Int) in t0.addingRideMinutes(minute) }
+        let route = RideFixture.route([
+            RideFixture.train(1, 1, 4, departure: at(0), arrival: at(20), forecasts: [1: 0, 4: 1]),
+            RideFixture.train(4, 4, 7, departure: at(25), arrival: at(40), forecasts: [4: 10, 7: 0]),
+        ])
+        let now = at(22)
+        let state = route.rideProgress(at: now, enabled: true).state
+        #expect(state == RideState(status: .inExchange, delay: 10, nextStationId: 4))
+        #expect(route.statusStartDate(state, activityStartDate: at(-30), now: now) == at(21))
+        #expect(route.statusEndDate(state, now: now) == at(35))
     }
 }
