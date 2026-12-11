@@ -126,3 +126,7 @@ web-build/
 /apps/ios/.build/
 /apps/ios/Packages/*/.build/
 /apps/ios/Packages/*/.swiftpm/
+/apps/ios/TargetsCheck/*.xcodeproj
+/apps/ios/TargetsCheck/Generated/
+/apps/ios/TargetsCheck/.build/
+/apps/ios/TargetsCheck/screenshots/
