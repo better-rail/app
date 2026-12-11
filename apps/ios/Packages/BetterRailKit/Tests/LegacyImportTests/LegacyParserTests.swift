@@ -10,7 +10,7 @@ struct LegacyParserTests {
         #expect(settings.hideSlowTrains)
         #expect(settings.trainSearchCount == 2)
         #expect(settings.profileCode == 0)
-        #expect(settings.accentTheme == "default")
+        #expect(settings.accentTheme == .default)
         // Android dropped these two
         #expect(settings.showHourIndex)
         #expect(settings.useAlternateTimeFont)
@@ -25,7 +25,7 @@ struct LegacyParserTests {
         #expect(!current.hideSlowTrains)
         #expect(current.trainSearchCount == 0)
         #expect(current.profileCode == 19)
-        #expect(current.accentTheme == "haifa")
+        #expect(current.accentTheme == .haifa)
         #expect(current.maxChanges == nil)
     }
 

@@ -67,6 +67,7 @@ public final class DataReset {
 
     private let stores: [any PersistentStore]
     private let settings: SettingsStore
+    private let bookkeeping: AppBookkeeping?
     private let marker: URL?
     private let legacy: LegacyStorageLocation
     private let cancelPendingImport: @MainActor () async -> Void
@@ -78,12 +79,13 @@ public final class DataReset {
     ///   - cleanUp: the app's own part, run before anything is erased: end the live ride and its alarm (RN's
     ///     `resetRideStore`), reset analytics, sign out of vouchers
     public init(
-        stores: [any PersistentStore], settings: SettingsStore, directory: URL?,
+        stores: [any PersistentStore], settings: SettingsStore, bookkeeping: AppBookkeeping? = nil, directory: URL?,
         legacy: LegacyStorageLocation = .app, cancelPendingImport: @escaping @MainActor () async -> Void,
         cleanUp: @escaping @MainActor () async throws -> Void = {}
     ) {
         self.stores = stores
         self.settings = settings
+        self.bookkeeping = bookkeeping
         self.marker = directory?.appending(path: Self.markerName)
         self.legacy = legacy
         self.cancelPendingImport = cancelPendingImport
@@ -109,6 +111,7 @@ public final class DataReset {
             do { try await store.reset() } catch { failed.append(String(describing: type(of: store))) }
         }
         do { try await settings.reset() } catch { failed.append("settings") }
+        bookkeeping?.reset()
         do {
             for directory in try legacy.existingDirectories() {
                 do {

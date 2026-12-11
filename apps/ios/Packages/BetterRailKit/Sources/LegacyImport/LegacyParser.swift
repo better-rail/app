@@ -1,5 +1,4 @@
 import BetterRailKit
-import BetterRailUI
 import Foundation
 
 extension LegacySnapshot {
@@ -130,8 +129,7 @@ public enum LegacyParser {
         settings.showHourIndex = LegacyJSON.bool(node["showHourIndex"]) ?? false
         settings.colorScheme = LegacyJSON.string(node["colorScheme"]).flatMap { LegacyColorScheme(rawValue: $0) } ?? .automatic
         // RN's hidden themes (neon, pixel, …) aren't shipped natively, so they become the classic look
-        settings.accentTheme = LegacyJSON.string(node["accentTheme"]).flatMap { AccentThemes.ids.contains($0) ? $0 : nil }
-            ?? "default"
+        settings.accentTheme = LegacyJSON.string(node["accentTheme"]).flatMap(AccentTheme.init) ?? .default
         settings.showThemeBackground = LegacyJSON.bool(node["showThemeBackground"]) ?? false
         settings.useAlternateTimeFont = LegacyJSON.bool(node["useAlternateTimeFont"]) ?? false
         // The old "hideCollectorTrains" counts only while the new key is missing

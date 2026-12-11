@@ -19,11 +19,11 @@ let package = Package(
         .target(name: "BetterRailAlarm", dependencies: ["BetterRailKit"]),
         // Resources: the generated Localizable.xcstrings, shared by the app and every extension
         .target(name: "BetterRailUI", dependencies: ["BetterRailKit"], resources: [.process("Resources")]),
-        .target(name: "LegacyImport", dependencies: ["BetterRailKit", "BetterRailUI"]),
+        .target(name: "LegacyImport", dependencies: ["BetterRailKit"]),
         .testTarget(name: "BetterRailKitTests", dependencies: ["BetterRailKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailActivityTests", dependencies: ["BetterRailActivity"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailAlarmTests", dependencies: ["BetterRailAlarm"]),
-        .testTarget(name: "BetterRailUITests", dependencies: ["BetterRailUI"]),
+        .testTarget(name: "BetterRailUITests", dependencies: ["BetterRailUI", "BetterRailKit"]),
         .testTarget(name: "LegacyImportTests", dependencies: ["LegacyImport"], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

@@ -87,8 +87,7 @@ public struct LegacySettings: Sendable, Hashable {
     public var showRouteCardHeader = false
     public var showHourIndex = false
     public var colorScheme = LegacyColorScheme.automatic
-    /// One of the public themes (`AccentThemes.ids`)
-    public var accentTheme = "default"
+    public var accentTheme = AccentTheme.default
     public var showThemeBackground = false
     public var useAlternateTimeFont = false
     public var hideSlowTrains = false
