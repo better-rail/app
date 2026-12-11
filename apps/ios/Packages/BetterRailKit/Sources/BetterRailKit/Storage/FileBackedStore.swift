@@ -31,6 +31,9 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
     @ObservationIgnored private let prepare: @MainActor (inout Payload) -> Void
     @ObservationIgnored private var lastWrite: Task<Void, any Error>?
     @ObservationIgnored private var importsClosed = false
+    /// Goes up with every reset: work started before one (a read, a write) can't land after it
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var isResetting = false
 
     public init(
         file: VersionedFile<Payload>, initial: Payload, prepare: @escaping @MainActor (inout Payload) -> Void = { _ in }
@@ -45,19 +48,20 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
 
     /// Reads the file, unless it was already read. Call again after `.unavailable`.
     public func load() async {
-        guard status != .ready else { return }
+        guard status != .ready, !isResetting else { return }
+        let started = generation
         let contents: StoredContents<Payload>
         do {
             contents = try await file.read()
         } catch StoreError.unreadable {
-            if status != .ready { status = .unreadable }
+            if status != .ready, started == generation { status = .unreadable }
             return
         } catch {
-            if status != .ready { status = .unavailable }
+            if status != .ready, started == generation { status = .unavailable }
             return
         }
         // Another load or a reset got there first
-        guard status != .ready else { return }
+        guard status != .ready, started == generation else { return }
         switch contents {
         case .missing:
             value = initial
@@ -83,8 +87,9 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
         return result
     }
 
-    /// Waits until every change made so far is on disk.
+    /// Waits until every change made so far is on disk, writing the store again if the last write failed.
     public func save() async throws {
+        if writeError != nil, status == .ready, !isResetting { enqueueWrite() }
         try await lastWrite?.value
     }
 
@@ -94,7 +99,7 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
         _ imported: Payload, merge: (_ native: Payload, _ imported: Payload) -> Payload
     ) async throws -> ImportOutcome {
         if status != .ready { await load() }
-        guard !importsClosed else { throw StoreError.importClosed }
+        guard !importsClosed, !isResetting else { throw StoreError.importClosed }
         try requireReady()
 
         let outcome: ImportOutcome
@@ -112,11 +117,14 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
     }
 
     /// Deletes the file and starts empty, even an unreadable store. Imports are refused from then on in this process.
+    /// Changes are refused until the removal is done.
     public func reset() async throws {
         importsClosed = true
+        isResetting = true
+        generation += 1
+        defer { isResetting = false }
         value = initial
         hasNativeEdits = false
-        status = .ready
         writeError = nil
         // After any write in flight, so it can't land after the removal
         let previous = lastWrite
@@ -127,9 +135,11 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
         }
         lastWrite = removal
         try await removal.value
+        status = .ready
     }
 
     private func requireReady() throws {
+        if isResetting { throw StoreError.resetting }
         switch status {
         case .ready: return
         case .notLoaded: throw StoreError.notLoaded
@@ -143,8 +153,11 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
         let payload = value
         let edited = hasNativeEdits
         let file = file
+        let started = generation
         lastWrite = Task {
             _ = await previous?.result
+            // A reset since erased this change
+            guard started == self.generation else { return }
             do {
                 try await file.write(payload, nativeEdited: edited)
                 self.writeError = nil

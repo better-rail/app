@@ -62,16 +62,48 @@ public struct AppFlags: Sendable, Hashable {
     }
 }
 
+/// The tip ledger's file (`tips.json`): RN's ledger as imported, and every tip counted here with its amount, so a
+/// retried import replaces the baseline instead of adding it again.
+public struct StoredTips: Codable, Sendable, Hashable {
+    public struct Tip: Codable, Sendable, Hashable {
+        public var transactionId: String
+        public var amount: Double
+
+        public init(transactionId: String, amount: Double) {
+            self.transactionId = transactionId
+            self.amount = amount
+        }
+    }
+
+    public var legacy: TipLedger?
+    public var native: [Tip]
+
+    public init(legacy: TipLedger? = nil, native: [Tip] = []) {
+        self.legacy = legacy
+        self.native = native
+    }
+
+    /// RN's tips, then each native one RN didn't already count
+    public var ledger: TipLedger {
+        let legacyIds = Set(legacy?.recordedTipTransactionIds ?? [])
+        let added = native.filter { !legacyIds.contains($0.transactionId) }
+        return TipLedger(
+            totalTip: (legacy?.totalTip ?? 0) + added.reduce(0) { $0 + $1.amount },
+            recordedTipTransactionIds: (legacy?.recordedTipTransactionIds ?? []) + added.map(\.transactionId))
+    }
+}
+
 /// Settings, the route plan and app flags in the App Group's defaults, one key per value under RN's names, plus the
-/// app language in the standard defaults. Every change is written at once.
+/// app language in the standard defaults. The tip ledger is its own file, so a tip is durable before it's finished.
+///
+/// Nothing is read or written until `load()` finds protected data available: before the first unlock the defaults read
+/// as empty, and caching that would pass the defaults off as the rider's settings.
 @MainActor
 @Observable
 public final class SettingsStore: TipLedgerStore {
     public enum Key {
         public static let seenUrgentMessagesIds = "seenUrgentMessagesIds"
         public static let profileCode = "profileCode"
-        public static let totalTip = "totalTip"
-        public static let recordedTipTransactionIds = "recordedTipTransactionIds"
         public static let showRouteCardHeader = "showRouteCardHeader"
         public static let showHourIndex = "showHourIndex"
         public static let colorScheme = "colorScheme"
@@ -90,38 +122,71 @@ public final class SettingsStore: TipLedgerStore {
         public static let appInstallDate = "appInstallDate"
         public static let lastInAppReview = "lastInAppReview"
         public static let disableTelemetry = "disableTelemetry"
-        /// The groups the rider changed natively, so a legacy import merges instead of replacing them
+        /// The preferences (by key, plus `routePlan` and `language`) the rider changed natively, which an import keeps
         public static let nativeEdited = "nativeEditedSettings"
         /// Standard defaults: the app's iOS language, and the one the app last wrote there (`i18n.ts`)
         public static let appleLanguages = "AppleLanguages"
         public static let syncedAppleLanguage = "syncedAppleLanguage"
-
-        static let settings: [String] = [
-            seenUrgentMessagesIds, profileCode, totalTip, recordedTipTransactionIds, showRouteCardHeader, showHourIndex,
-            colorScheme, accentTheme, showThemeBackground, useAlternateTimeFont, hideSlowTrains, maxChanges,
-            trainSearchCount, seenTrainInfoPrompt, arrivalAlarmSound,
-        ]
     }
 
-    /// What a legacy import tracks native edits by
-    enum Group: String { case settings, routePlan, language }
+    public enum Status: Sendable, Equatable {
+        case notLoaded
+        case ready
+        /// Protected data isn't available yet (before the first unlock): `load()` again later
+        case unavailable
+    }
+
+    public static let tipsFileName = "tips.json"
+    /// Created on every load: creating a protected file fails before the first unlock, even where reading wouldn't
+    static let probeName = ".settings-probe"
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let standardDefaults: UserDefaults
+    @ObservationIgnored private let directory: URL?
+    @ObservationIgnored public let tips: FileBackedStore<StoredTips>
     @ObservationIgnored private var importsClosed = false
 
-    public private(set) var settings: AppSettings
-    public private(set) var routePlan: RoutePlan
-    public private(set) var flags: AppFlags
-    public private(set) var language: AppLanguage
+    public private(set) var status = Status.notLoaded
+    /// The settings without tips, which live in `tips`
+    private var stored = AppSettings()
+    public private(set) var routePlan = RoutePlan()
+    public private(set) var flags = AppFlags()
+    public private(set) var language = AppLanguage.english
 
     /// - Parameters:
     ///   - defaults: the App Group's suite (`AppGroup.defaults`)
     ///   - standardDefaults: where iOS keeps the app's language
-    public init(defaults: UserDefaults, standardDefaults: UserDefaults = .standard) {
+    ///   - directory: where `tips.json` lives (the App Group container)
+    public init(defaults: UserDefaults, standardDefaults: UserDefaults = .standard, directory: URL?) {
         self.defaults = defaults
         self.standardDefaults = standardDefaults
-        settings = Self.readSettings(defaults)
+        self.directory = directory
+        tips = FileBackedStore(
+            file: VersionedFile(directory: directory, name: Self.tipsFileName, schema: StoreSchema(version: 1)),
+            initial: StoredTips())
+    }
+
+    public static func appGroup() -> SettingsStore? {
+        AppGroup.defaults.map { SettingsStore(defaults: $0, directory: AppGroup.containerURL) }
+    }
+
+    /// The settings, with the tip ledger from `tips.json`
+    public var settings: AppSettings {
+        var settings = stored
+        settings.tips = tips.value.ledger
+        return settings
+    }
+
+    /// Reads the defaults and the tips once protected data is available. Call again after `.unavailable`.
+    public func load() async {
+        guard status != .ready else { return }
+        guard Self.protectedDataAvailable(in: directory) else {
+            status = .unavailable
+            return
+        }
+        await tips.load()
+        guard status != .ready else { return }
+        stored = Self.readSettings(defaults)
         routePlan = RoutePlan(
             originId: defaults.string(forKey: Key.routePlanOrigin),
             destinationId: defaults.string(forKey: Key.routePlanDestination))
@@ -130,68 +195,76 @@ public final class SettingsStore: TipLedgerStore {
             lastInAppReview: defaults.object(forKey: Key.lastInAppReview) as? Date,
             disableTelemetry: defaults.object(forKey: Key.disableTelemetry) as? Bool)
         language = AppLanguage(languageCode: Self.appleLanguage(standardDefaults))
-    }
-
-    public static func appGroup() -> SettingsStore? {
-        AppGroup.defaults.map { SettingsStore(defaults: $0) }
+        status = .ready
     }
 
     // MARK: Settings
 
-    /// Changes settings and writes the keys that changed
-    public func update(_ body: (inout AppSettings) -> Void) {
-        var next = settings
+    /// Changes settings and writes the keys that changed. Tips change only through `recordTip`.
+    public func update(_ body: (inout AppSettings) -> Void) throws {
+        try requireReady()
+        var next = stored
         body(&next)
-        guard next != settings else { return }
-        write(next)
-        markEdited(.settings)
+        markEdited(write(next))
     }
 
     /// Counts a search toward the train info prompt, up to the threshold (`recordTrainSearch`)
-    public func recordTrainSearch() {
-        guard settings.trainSearchCount < AppSettings.trainInfoPromptSearchThreshold else { return }
-        update { $0.trainSearchCount += 1 }
+    public func recordTrainSearch() throws {
+        guard stored.trainSearchCount < AppSettings.trainInfoPromptSearchThreshold else { return }
+        try update { $0.trainSearchCount += 1 }
     }
 
     // MARK: Tips
 
     public func hasRecordedTip(_ transactionId: String) -> Bool { settings.tips.hasRecordedTip(transactionId) }
 
+    /// Counts the tip in memory; `persist()` makes it durable. Before the tips are loaded nothing is counted and
+    /// `persist()` throws, so the transaction stays unfinished.
     public func recordTip(_ transactionId: String, amount: Double) {
-        update { $0.tips.recordTip(transactionId, amount: amount) }
+        guard status == .ready, !hasRecordedTip(transactionId) else { return }
+        try? tips.update { $0.native.append(StoredTips.Tip(transactionId: transactionId, amount: amount)) }
     }
 
-    /// Both tip keys are already written together by `recordTip`
-    public func persist() async throws {}
+    /// Returns once every counted tip is on disk, both the total and the ids in one file
+    public func persist() async throws {
+        try requireReady()
+        if tips.status != .ready { await tips.load() }
+        guard tips.status == .ready else { throw StoreError.unavailable }
+        try await tips.save()
+    }
 
     // MARK: Route plan
 
     /// Saves the planner's stations. With both set, also writes `defaultRoute` for the Siri intent, as RN does.
-    public func setRoutePlan(_ plan: RoutePlan) {
+    public func setRoutePlan(_ plan: RoutePlan) throws {
+        try requireReady()
         guard plan != routePlan else { return }
         writeRoutePlan(plan)
-        markEdited(.routePlan)
+        markEdited(["routePlan"])
     }
 
-    public func switchDirection() {
-        setRoutePlan(RoutePlan(originId: routePlan.destinationId, destinationId: routePlan.originId))
+    public func switchDirection() throws {
+        try setRoutePlan(RoutePlan(originId: routePlan.destinationId, destinationId: routePlan.originId))
     }
 
     // MARK: Flags
 
     /// Records the first launch's date once (`planner-screen-header.tsx`)
-    public func recordAppInstallIfNeeded(now: Date = Date()) {
+    public func recordAppInstallIfNeeded(now: Date = Date()) throws {
+        try requireReady()
         guard flags.appInstallDate == nil else { return }
         flags.appInstallDate = now
         defaults.set(now, forKey: Key.appInstallDate)
     }
 
-    public func setLastInAppReview(_ date: Date) {
+    public func setLastInAppReview(_ date: Date) throws {
+        try requireReady()
         flags.lastInAppReview = date
         defaults.set(date, forKey: Key.lastInAppReview)
     }
 
-    public func setDisableTelemetry(_ disabled: Bool) {
+    public func setDisableTelemetry(_ disabled: Bool) throws {
+        try requireReady()
         flags.disableTelemetry = disabled
         defaults.set(disabled, forKey: Key.disableTelemetry)
     }
@@ -199,9 +272,10 @@ public final class SettingsStore: TipLedgerStore {
     // MARK: Language
 
     /// Makes `language` the app's iOS language from the next launch, and marks it as the app's own choice
-    public func setLanguage(_ language: AppLanguage) {
+    public func setLanguage(_ language: AppLanguage) throws {
+        try requireReady()
         writeLanguage(language)
-        markEdited(.language)
+        markEdited(["language"])
     }
 
     /// The language picked in iOS Settings → Better Rail → Language since the app last wrote it, if any
@@ -216,40 +290,56 @@ public final class SettingsStore: TipLedgerStore {
 
     // MARK: Legacy import
 
-    /// RN's `root.settings`, already through `hydrateSettingsStore`'s rules. After a native change the rider's
-    /// settings stay; counters and the tip ledger are combined, so nothing counted is lost or counted twice.
+    /// RN's `root.settings`, already through `hydrateSettingsStore`'s rules. A preference the rider changed natively
+    /// keeps their value and the rest take RN's; counters are combined, and RN's tip ledger becomes the tips' baseline
+    /// (replaced on a retry, so it's never counted twice).
     @discardableResult
-    public func importLegacy(settings imported: AppSettings) throws -> ImportOutcome {
-        guard !importsClosed else { throw StoreError.importClosed }
-        guard isEdited(.settings) else {
-            write(imported)
-            return .imported
+    public func importLegacy(settings imported: AppSettings) async throws -> ImportOutcome {
+        try await prepareImport()
+        _ = try await tips.importLegacy(StoredTips(legacy: imported.tips)) { native, imported in
+            var merged = native
+            merged.legacy = imported.legacy
+            return merged
         }
-        var merged = settings
-        merged.tips = settings.tips.merging(imported.tips)
-        merged.trainSearchCount = max(settings.trainSearchCount, imported.trainSearchCount)
-        merged.seenTrainInfoPrompt = settings.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
-        merged.seenUrgentMessagesIds += imported.seenUrgentMessagesIds.filter {
-            !settings.seenUrgentMessagesIds.contains($0)
+
+        let edited = editedKeys()
+        var merged = imported
+        func keep<T>(_ key: String, _ path: WritableKeyPath<AppSettings, T>) {
+            if edited.contains(key) { merged[keyPath: path] = stored[keyPath: path] }
         }
-        guard merged != settings else { return .keptNative }
+        keep(Key.profileCode, \.profileCode)
+        keep(Key.showRouteCardHeader, \.showRouteCardHeader)
+        keep(Key.showHourIndex, \.showHourIndex)
+        keep(Key.colorScheme, \.colorScheme)
+        keep(Key.accentTheme, \.accentTheme)
+        keep(Key.showThemeBackground, \.showThemeBackground)
+        keep(Key.useAlternateTimeFont, \.useAlternateTimeFont)
+        keep(Key.hideSlowTrains, \.hideSlowTrains)
+        keep(Key.maxChanges, \.maxChanges)
+        keep(Key.arrivalAlarmSound, \.arrivalAlarmSound)
+        merged.trainSearchCount = max(stored.trainSearchCount, imported.trainSearchCount)
+        merged.seenTrainInfoPrompt = stored.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
+        merged.seenUrgentMessagesIds =
+            stored.seenUrgentMessagesIds
+            + imported.seenUrgentMessagesIds.filter { !stored.seenUrgentMessagesIds.contains($0) }
+
         write(merged)
-        return .merged
+        return edited.isDisjoint(with: Self.plist(AppSettings()).keys) ? .imported : .merged
     }
 
     /// RN's `root.routePlan` (station ids)
     @discardableResult
-    public func importLegacy(routePlan imported: RoutePlan) throws -> ImportOutcome {
-        guard !importsClosed else { throw StoreError.importClosed }
-        guard !isEdited(.routePlan) else { return .keptNative }
+    public func importLegacy(routePlan imported: RoutePlan) async throws -> ImportOutcome {
+        try await prepareImport()
+        guard !editedKeys().contains("routePlan") else { return .keptNative }
         writeRoutePlan(imported)
         return .imported
     }
 
     /// RN's loose flags. The earlier install date and the later review win; a telemetry choice made natively stays.
     @discardableResult
-    public func importLegacy(flags imported: AppFlags) throws -> ImportOutcome {
-        guard !importsClosed else { throw StoreError.importClosed }
+    public func importLegacy(flags imported: AppFlags) async throws -> ImportOutcome {
+        try await prepareImport()
         var merged = flags
         merged.appInstallDate = [flags.appInstallDate, imported.appInstallDate].compactMap(\.self).min()
         merged.lastInAppReview = [flags.lastInAppReview, imported.lastInAppReview].compactMap(\.self).max()
@@ -264,9 +354,9 @@ public final class SettingsStore: TipLedgerStore {
 
     /// RN's `appLanguage`. As at RN's launch (`_layout.tsx`), a language picked in iOS Settings wins over it.
     @discardableResult
-    public func importLegacy(appLanguage imported: AppLanguage?) throws -> ImportOutcome {
-        guard !importsClosed else { throw StoreError.importClosed }
-        guard !isEdited(.language) else { return .keptNative }
+    public func importLegacy(appLanguage imported: AppLanguage?) async throws -> ImportOutcome {
+        try await prepareImport()
+        guard !editedKeys().contains("language") else { return .keptNative }
         guard let chosen = languageChangedInIOSSettings ?? imported else { return .keptNative }
         writeLanguage(chosen)
         return .imported
@@ -274,10 +364,14 @@ public final class SettingsStore: TipLedgerStore {
 
     // MARK: Reset
 
-    /// "Delete all data": settings, the route plan (and `defaultRoute`) and the flags go; the telemetry choice and the
-    /// language stay. Imports are refused from then on in this process.
-    public func reset() {
+    /// "Delete all data": settings, tips, the route plan (and `defaultRoute`) and the flags go; the telemetry choice
+    /// and the language stay. Imports are refused from then on in this process.
+    public func reset() async throws {
         importsClosed = true
+        // Writing the defaults while they read as empty would lose the telemetry choice and the language
+        if status != .ready { await load() }
+        try requireReady()
+        try await tips.reset()
         write(AppSettings())
         writeRoutePlan(RoutePlan())
         defaults.removeObject(forKey: Key.defaultRoute)
@@ -290,22 +384,44 @@ public final class SettingsStore: TipLedgerStore {
 
     // MARK: Storage
 
-    func isEdited(_ group: Group) -> Bool {
-        defaults.stringArray(forKey: Key.nativeEdited)?.contains(group.rawValue) ?? false
+    private func requireReady() throws {
+        switch status {
+        case .ready: return
+        case .notLoaded: throw StoreError.notLoaded
+        case .unavailable: throw StoreError.unavailable
+        }
     }
 
-    private func markEdited(_ group: Group) {
+    /// Loads first, so an import never merges into settings read before the first unlock
+    private func prepareImport() async throws {
+        if status != .ready { await load() }
+        guard !importsClosed else { throw StoreError.importClosed }
+        try requireReady()
+    }
+
+    func editedKeys() -> Set<String> {
+        Set(defaults.stringArray(forKey: Key.nativeEdited) ?? [])
+    }
+
+    private func markEdited(_ keys: [String]) {
         let edited = defaults.stringArray(forKey: Key.nativeEdited) ?? []
-        guard !edited.contains(group.rawValue) else { return }
-        defaults.set(edited + [group.rawValue], forKey: Key.nativeEdited)
+        let added = keys.filter { !edited.contains($0) }
+        guard !added.isEmpty else { return }
+        defaults.set(edited + added, forKey: Key.nativeEdited)
     }
 
-    private func write(_ next: AppSettings) {
-        let old = Self.plist(settings)
+    /// Writes the keys that changed and returns them. Tips aren't written here.
+    @discardableResult
+    private func write(_ next: AppSettings) -> [String] {
+        let old = Self.plist(stored)
+        var changed: [String] = []
         for (key, value) in Self.plist(next) where !Self.isEqual(old[key] ?? nil, value) {
             if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            changed.append(key)
         }
-        settings = next
+        stored = next
+        stored.tips = TipLedger()
+        return changed
     }
 
     private func writeRoutePlan(_ plan: RoutePlan) {
@@ -325,6 +441,19 @@ public final class SettingsStore: TipLedgerStore {
         self.language = language
     }
 
+    private static func protectedDataAvailable(in directory: URL?) -> Bool {
+        guard let directory else { return false }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data().write(
+                to: directory.appending(path: probeName),
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private static func appleLanguage(_ defaults: UserDefaults) -> String? {
         defaults.stringArray(forKey: Key.appleLanguages)?.first
     }
@@ -333,8 +462,6 @@ public final class SettingsStore: TipLedgerStore {
         [
             Key.seenUrgentMessagesIds: settings.seenUrgentMessagesIds,
             Key.profileCode: settings.profileCode,
-            Key.totalTip: settings.tips.totalTip,
-            Key.recordedTipTransactionIds: settings.tips.recordedTipTransactionIds,
             Key.showRouteCardHeader: settings.showRouteCardHeader,
             Key.showHourIndex: settings.showHourIndex,
             Key.colorScheme: settings.colorScheme.rawValue,
@@ -364,8 +491,6 @@ public final class SettingsStore: TipLedgerStore {
 
         settings.seenUrgentMessagesIds = value(Key.seenUrgentMessagesIds) ?? []
         settings.profileCode = value(Key.profileCode) ?? 0
-        settings.tips = TipLedger(
-            totalTip: value(Key.totalTip) ?? 0, recordedTipTransactionIds: value(Key.recordedTipTransactionIds) ?? [])
         settings.showRouteCardHeader = value(Key.showRouteCardHeader) ?? false
         settings.showHourIndex = value(Key.showHourIndex) ?? false
         settings.colorScheme = value(Key.colorScheme, String.self).flatMap(ColorSchemePreference.init) ?? .automatic
@@ -381,18 +506,5 @@ public final class SettingsStore: TipLedgerStore {
             value(Key.arrivalAlarmSound, String.self).flatMap(ArrivalAlarmSound.init)?.rawValue
             ?? ArrivalAlarmSound.default.rawValue
         return settings
-    }
-}
-
-extension TipLedger {
-    /// Both ledgers' tips, each counted once. Overlapping ids mean the same tips were counted on both sides, so the
-    /// larger total stands rather than counting them twice.
-    public func merging(_ other: TipLedger) -> TipLedger {
-        let known = Set(recordedTipTransactionIds)
-        let added = other.recordedTipTransactionIds.filter { !known.contains($0) }
-        let overlaps = added.count < other.recordedTipTransactionIds.count
-        return TipLedger(
-            totalTip: overlaps ? max(totalTip, other.totalTip) : totalTip + other.totalTip,
-            recordedTipTransactionIds: recordedTipTransactionIds + added)
     }
 }

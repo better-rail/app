@@ -19,12 +19,17 @@ private struct TempStorage {
 
     func file(_ name: String) -> URL { directory.appending(path: name) }
 
+    @MainActor func settings() -> SettingsStore {
+        SettingsStore(defaults: defaults, standardDefaults: standardDefaults, directory: directory)
+    }
+
     func setPermissions(_ permissions: Int, of url: URL) throws {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
     }
 
     func remove() {
         try? setPermissions(0o755, of: directory)
+        try? setPermissions(0o755, of: directory.appending(path: "Documents"))
         try? FileManager.default.removeItem(at: directory)
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         UserDefaults(suiteName: standardSuiteName)?.removePersistentDomain(forName: standardSuiteName)
@@ -116,6 +121,13 @@ struct StorageTests {
         #expect(afterFailure.routes == routes)
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: temp.directory.path)
         #expect(leftovers == [FavoritesStore.fileName])
+
+        // `save()` retries the failed write
+        try temp.setPermissions(0o755, of: temp.directory)
+        try await store.save()
+        let retried = FavoritesStore(directory: temp.directory)
+        await retried.load()
+        #expect(retried.routes == Array(routes.dropFirst()))
     }
 
     @Test func theImportReplacesAStoreOnlyUntilTheRiderChangesIt() async throws {
@@ -164,44 +176,116 @@ struct StorageTests {
         #expect(ride.ride == LiveRide(rideCount: 5))
     }
 
-    @Test func theSettingsImportKeepsNativeChangesAndCombinesTips() throws {
+    @Test func aRetriedImportKeepsAPhoneTheRiderCleared() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        let rn = VouchersState(phone: "0501234567")
+        let store = VouchersStore(directory: temp.directory)
+        try await store.importLegacy(rn)
+        #expect(store.phone == "0501234567")
+
+        try store.setPhone("")
+        try await store.importLegacy(rn)
+        #expect(store.phone == "")
+    }
+
+    @Test func theSettingsImportKeepsOnlyThePreferencesTheRiderChanged() async throws {
         let temp = try TempStorage()
         defer { temp.remove() }
         var rn = AppSettings()
         rn.accentTheme = .haifa
         rn.hideSlowTrains = true
-        rn.tips = TipLedger(totalTip: 10, recordedTipTransactionIds: ["a"])
+        rn.profileCode = 3
+        rn.trainSearchCount = 1
 
-        let fresh = SettingsStore(defaults: temp.defaults, standardDefaults: temp.standardDefaults)
-        #expect(try fresh.importLegacy(settings: rn) == .imported)
-        #expect(SettingsStore(defaults: temp.defaults, standardDefaults: temp.standardDefaults).settings == rn)
-
-        let other = try TempStorage()
-        defer { other.remove() }
-        let store = SettingsStore(defaults: other.defaults, standardDefaults: other.standardDefaults)
-        store.update { $0.accentTheme = .telAviv }
-        store.recordTip("b", amount: 5)
-        #expect(try store.importLegacy(settings: rn) == .merged)
+        let store = temp.settings()
+        await store.load()
+        try store.recordTrainSearch()
+        try store.update { $0.accentTheme = .telAviv }
+        #expect(try await store.importLegacy(settings: rn) == .merged)
         #expect(store.settings.accentTheme == .telAviv)
-        #expect(!store.settings.hideSlowTrains)
-        #expect(store.settings.tips == TipLedger(totalTip: 15, recordedTipTransactionIds: ["b", "a"]))
+        // A search or a theme change doesn't drop RN's other preferences
+        #expect(store.settings.hideSlowTrains && store.settings.profileCode == 3)
+        #expect(store.settings.trainSearchCount == 1)
 
-        store.setRoutePlan(RoutePlan(originId: "3700"))
-        #expect(try store.importLegacy(routePlan: RoutePlan(originId: "4600", destinationId: "680")) == .keptNative)
+        try store.setRoutePlan(RoutePlan(originId: "3700"))
+        #expect(
+            try await store.importLegacy(routePlan: RoutePlan(originId: "4600", destinationId: "680")) == .keptNative)
         #expect(store.routePlan == RoutePlan(originId: "3700"))
     }
 
-    @Test func theRoutePlanKeepsWritingDefaultRouteForTheIntent() throws {
+    @Test func tipsAreDurableAndARetriedImportCountsRNsOnce() async throws {
         let temp = try TempStorage()
         defer { temp.remove() }
-        let store = SettingsStore(defaults: temp.defaults, standardDefaults: temp.standardDefaults)
+        var rn = AppSettings()
+        // An older RN ledger: a total without transaction ids
+        rn.tips = TipLedger(totalTip: 10)
 
-        store.setRoutePlan(RoutePlan(originId: "4600"))
+        let store = temp.settings()
+        await store.load()
+        store.recordTip("b", amount: 5)
+        try await store.persist()
+        try await store.importLegacy(settings: rn)
+        try await store.importLegacy(settings: rn)
+        #expect(store.settings.tips == TipLedger(totalTip: 15, recordedTipTransactionIds: ["b"]))
+
+        // The total and the ids come back together from one file
+        let relaunched = temp.settings()
+        await relaunched.load()
+        #expect(relaunched.settings.tips == TipLedger(totalTip: 15, recordedTipTransactionIds: ["b"]))
+    }
+
+    @Test func settingsArentReadOrWrittenBeforeProtectedDataIsAvailable() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        temp.defaults.set("haifa", forKey: SettingsStore.Key.accentTheme)
+        // As before the first unlock: no protected file can be created
+        try temp.setPermissions(0o555, of: temp.directory)
+
+        let store = temp.settings()
+        await store.load()
+        #expect(store.status == .unavailable)
+        #expect(throws: StoreError.unavailable) { try store.update { $0.accentTheme = .telAviv } }
+        await #expect(throws: StoreError.unavailable) { try await store.importLegacy(settings: AppSettings()) }
+        await #expect(throws: StoreError.unavailable) { try await store.persist() }
+
+        try temp.setPermissions(0o755, of: temp.directory)
+        await store.load()
+        #expect(store.status == .ready)
+        #expect(store.settings.accentTheme == .haifa)
+    }
+
+    @Test func theRoutePlanKeepsWritingDefaultRouteForTheIntent() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        let store = temp.settings()
+        await store.load()
+
+        try store.setRoutePlan(RoutePlan(originId: "4600"))
         #expect(temp.defaults.object(forKey: "defaultRoute") == nil)
-        store.setRoutePlan(RoutePlan(originId: "4600", destinationId: "680"))
-        store.switchDirection()
+        try store.setRoutePlan(RoutePlan(originId: "4600", destinationId: "680"))
+        try store.switchDirection()
         // The format IntentHandler reads: `array(forKey:) as? [String]`, origin first
         #expect(temp.defaults.array(forKey: "defaultRoute") as? [String] == ["680", "4600"])
+    }
+
+    @Test func aChangeDuringAResetCantBringTheDataBack() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        let store = FavoritesStore(directory: temp.directory)
+        await store.load()
+        try store.add(favorite("4600", "680"))
+
+        let reset = Task { try await store.reset() }
+        await Task.yield()
+        #expect(throws: StoreError.resetting) { try store.add(favorite("3700", "680")) }
+        try await reset.value
+        try await store.save()
+
+        #expect(!FileManager.default.fileExists(atPath: temp.file(FavoritesStore.fileName).path))
+        let relaunched = FavoritesStore(directory: temp.directory)
+        await relaunched.load()
+        #expect(relaunched.routes.isEmpty)
     }
 
     @Test func deleteAllDataErasesTheStoresAndTheRNStorage() async throws {
@@ -218,12 +302,15 @@ struct StorageTests {
         await vouchers.load()
         #expect(vouchers.status == .unreadable)
 
-        let settings = SettingsStore(defaults: temp.defaults, standardDefaults: temp.standardDefaults)
-        settings.update { $0.accentTheme = .jerusalem }
-        settings.setRoutePlan(RoutePlan(originId: "4600", destinationId: "680"))
-        settings.setDisableTelemetry(true)
-        settings.recordAppInstallIfNeeded()
-        settings.setLanguage(.hebrew)
+        let settings = temp.settings()
+        await settings.load()
+        try settings.update { $0.accentTheme = .jerusalem }
+        try settings.setRoutePlan(RoutePlan(originId: "4600", destinationId: "680"))
+        try settings.setDisableTelemetry(true)
+        try settings.recordAppInstallIfNeeded()
+        try settings.setLanguage(.hebrew)
+        settings.recordTip("a", amount: 5)
+        try await settings.persist()
 
         let library = temp.directory.appending(path: "Library")
         let documents = temp.directory.appending(path: "Documents")
@@ -238,15 +325,20 @@ struct StorageTests {
 
         let cancelled = Flag()
         let reset = DataReset(
-            stores: [favorites, vouchers, ride], settings: settings, defaults: temp.defaults, legacy: legacy,
+            stores: [favorites, vouchers, ride], settings: settings, directory: temp.directory, legacy: legacy,
             cancelPendingImport: { cancelled.value = true })
-        try await reset.run()
+
+        // Documents can't be listed, so RN's folders there may survive: the reset fails and stays pending
+        try temp.setPermissions(0o000, of: documents)
+        await #expect(throws: DataResetError.self) { try await reset.run() }
+        #expect(try reset.isPending())
+        try temp.setPermissions(0o755, of: documents)
+        try await reset.resumeIfInterrupted()
 
         #expect(cancelled.value)
-        #expect(!reset.isPending)
-        for name in [FavoritesStore.fileName, VouchersStore.fileName, LiveRideStore.fileName] {
-            #expect(!FileManager.default.fileExists(atPath: temp.file(name).path))
-        }
+        #expect(try !reset.isPending())
+        let erased = [FavoritesStore.fileName, VouchersStore.fileName, LiveRideStore.fileName, SettingsStore.tipsFileName]
+        for name in erased { #expect(!FileManager.default.fileExists(atPath: temp.file(name).path)) }
         #expect(favorites.routes.isEmpty && vouchers.status == .ready && ride.ride == LiveRide())
         for directory in rnDirectories { #expect(!FileManager.default.fileExists(atPath: directory.path)) }
         #expect(FileManager.default.fileExists(atPath: unrelated.path))
@@ -259,6 +351,6 @@ struct StorageTests {
 
         // An import still in flight can't bring anything back
         await #expect(throws: StoreError.importClosed) { try await favorites.importLegacy([favorite("4600", "680")]) }
-        #expect(throws: StoreError.importClosed) { try settings.importLegacy(settings: AppSettings()) }
+        await #expect(throws: StoreError.importClosed) { try await settings.importLegacy(settings: AppSettings()) }
     }
 }

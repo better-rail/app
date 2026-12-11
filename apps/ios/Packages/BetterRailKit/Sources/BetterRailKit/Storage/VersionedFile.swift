@@ -32,6 +32,8 @@ public enum StoreError: Error, Sendable, Equatable {
     /// The file can't be read right now (protected data before the first unlock, no App Group): load again later
     case unavailable
     case notLoaded
+    /// "Delete all data" is erasing the store
+    case resetting
     /// "Delete all data" ran in this process, so a pending import can't bring the data back
     case importClosed
 }

@@ -21,13 +21,32 @@ public struct LegacyStorageLocation: Sendable {
         applicationSupport.appending(path: bundleIdentifier).appending(path: "RCTAsyncLocalStorage_V1")
     }
 
-    /// Every RN storage folder that exists
-    public func existingDirectories() -> [URL] {
-        let fileManager = FileManager.default
-        let preV2 = ((try? fileManager.contentsOfDirectory(atPath: documents.path)) ?? [])
-            .filter { $0.hasPrefix("R") && $0.contains("AsyncLocalStorage") }
+    /// Every RN storage folder that exists. Throws when it can't tell, rather than taking an unreadable folder for none.
+    public func existingDirectories() throws -> [URL] {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: documents.path)
+        } catch where Self.isMissing(error) {
+            names = []
+        }
+        let preV2 = names.filter { $0.hasPrefix("R") && $0.contains("AsyncLocalStorage") }
             .map { documents.appending(path: $0) }
-        return ([asyncStorageDirectory] + preV2).filter { fileManager.fileExists(atPath: $0.path) }
+        return try ([asyncStorageDirectory] + preV2).filter { try Self.itemExists(at: $0) }
+    }
+
+    /// False only for an item confirmed missing
+    static func itemExists(at url: URL) throws -> Bool {
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            return true
+        } catch where isMissing(error) {
+            return false
+        }
+    }
+
+    static func isMissing(_ error: any Error) -> Bool {
+        guard let error = error as? CocoaError else { return false }
+        return error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
     }
 }
 
@@ -40,41 +59,47 @@ public struct DataResetError: Error, Sendable {
 /// except the telemetry choice and the language, and the RN app's AsyncStorage, so a delayed import or a rollback to
 /// the RN build can't bring the data back. The Keychain device identity stays, as in RN.
 ///
-/// A pending marker is written first and cleared once every step succeeded, so an interrupted reset finishes on the
-/// next launch: call `resumeIfInterrupted()` before the legacy import.
+/// A pending marker file is written before anything is erased and removed once every step succeeded, so an interrupted
+/// reset finishes on the next launch: call `resumeIfInterrupted()` before the legacy import.
 @MainActor
 public final class DataReset {
-    public static let pendingKey = "dataResetPending"
+    public static let markerName = "data-reset-pending"
 
     private let stores: [any PersistentStore]
     private let settings: SettingsStore
-    private let defaults: UserDefaults
+    private let marker: URL?
     private let legacy: LegacyStorageLocation
     private let cancelPendingImport: @MainActor () async -> Void
     private let cleanUp: @MainActor () async throws -> Void
 
     /// - Parameters:
-    ///   - defaults: where the pending marker is kept (the App Group's suite)
+    ///   - directory: where the pending marker is kept (the App Group container)
     ///   - cancelPendingImport: stops a legacy import in flight and marks it done, so it never runs again
     ///   - cleanUp: the app's own part, run before anything is erased: end the live ride and its alarm (RN's
     ///     `resetRideStore`), reset analytics, sign out of vouchers
     public init(
-        stores: [any PersistentStore], settings: SettingsStore, defaults: UserDefaults,
+        stores: [any PersistentStore], settings: SettingsStore, directory: URL?,
         legacy: LegacyStorageLocation = .app, cancelPendingImport: @escaping @MainActor () async -> Void,
         cleanUp: @escaping @MainActor () async throws -> Void = {}
     ) {
         self.stores = stores
         self.settings = settings
-        self.defaults = defaults
+        self.marker = directory?.appending(path: Self.markerName)
         self.legacy = legacy
         self.cancelPendingImport = cancelPendingImport
         self.cleanUp = cleanUp
     }
 
-    public var isPending: Bool { defaults.bool(forKey: Self.pendingKey) }
+    /// Throws when the marker can't be checked
+    public func isPending() throws -> Bool {
+        guard let marker else { throw StoreError.unavailable }
+        return try LegacyStorageLocation.itemExists(at: marker)
+    }
 
     public func run() async throws {
-        defaults.set(true, forKey: Self.pendingKey)
+        guard let marker else { throw StoreError.unavailable }
+        // On disk before anything is erased; a failed write erases nothing
+        try Data().write(to: marker, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         // First, so nothing it imports lands after the erase
         await cancelPendingImport()
 
@@ -83,18 +108,26 @@ public final class DataReset {
         for store in stores {
             do { try await store.reset() } catch { failed.append(String(describing: type(of: store))) }
         }
-        settings.reset()
-        for directory in legacy.existingDirectories() {
-            do { try FileManager.default.removeItem(at: directory) } catch { failed.append("legacy") }
+        do { try await settings.reset() } catch { failed.append("settings") }
+        do {
+            for directory in try legacy.existingDirectories() {
+                do {
+                    try FileManager.default.removeItem(at: directory)
+                } catch {
+                    if !LegacyStorageLocation.isMissing(error) { failed.append("legacy") }
+                }
+            }
+        } catch {
+            failed.append("legacy")
         }
 
         guard failed.isEmpty else { throw DataResetError(failedSteps: failed) }
-        defaults.removeObject(forKey: Self.pendingKey)
+        try FileManager.default.removeItem(at: marker)
     }
 
     /// Finishes a reset the app was killed or failed in the middle of
     public func resumeIfInterrupted() async throws {
-        guard isPending else { return }
+        guard try isPending() else { return }
         try await run()
     }
 }
