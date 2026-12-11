@@ -47,7 +47,10 @@ export const findRideRoute = async (
     viaStation: viaStationId ? String(viaStationId) : undefined,
   })
   const trains = trainNumbers.join(",")
-  return routes.find((route) => route.trains.map((train) => train.trainNumber).join(",") === trains)
+  const route = routes.find((route) => route.trains.map((train) => train.trainNumber).join(",") === trains)
+  // The API doesn't echo the chosen transfer; without it a refetch falls back to the default transfer station.
+  if (!route || !viaStationId) return route
+  return { ...route, viaStationId: String(viaStationId) }
 }
 
 /** Shows a ride started outside the app in the ride store, when the store doesn't have one already. */
