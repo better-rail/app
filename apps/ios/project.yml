@@ -41,6 +41,7 @@ targets:
         # Side-by-side with the RN app for development; the real id (il.co.better-rail) comes with the target move
         PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail.native
         PRODUCT_NAME: BetterRail
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Better Rail
