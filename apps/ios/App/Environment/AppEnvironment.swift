@@ -1,0 +1,298 @@
+import BetterRailActivity
+import BetterRailAlarm
+import BetterRailKit
+import Foundation
+import LegacyImport
+import Observation
+import UIKit
+import UserNotifications
+import WidgetKit
+
+/// The composition root: owns the stores, the API and query layer and the controllers, and runs the launch sequence.
+/// Views get it (and the router) through `.environment`.
+@MainActor
+@Observable
+final class AppEnvironment {
+    // Stores
+    @ObservationIgnored let settings: SettingsStore
+    @ObservationIgnored let favorites: FavoritesStore
+    @ObservationIgnored let recentSearches: RecentSearchesStore
+    @ObservationIgnored let recurringRides: RecurringRidesStore
+    @ObservationIgnored let vouchers: VouchersStore
+    @ObservationIgnored let liveRide: LiveRideStore
+    @ObservationIgnored let bookkeeping: AppBookkeeping
+    @ObservationIgnored let planner = PlannerState()
+    @ObservationIgnored let stations: Stations
+
+    // Services
+    @ObservationIgnored let api: APIClient
+    @ObservationIgnored let queryClient: QueryClient
+    @ObservationIgnored let routes: RouteRepository
+    @ObservationIgnored let liveActivities: LiveActivitiesController
+    @ObservationIgnored let alarmDevice: SchedulerArrivalAlarmDevice
+    @ObservationIgnored let arrivalAlarms: ArrivalAlarms
+    @ObservationIgnored let deviceSync: DeviceSync
+    @ObservationIgnored let importer: LegacyImportCoordinator
+    @ObservationIgnored let dataReset: DataReset
+    @ObservationIgnored let tipJar: TipJar
+    @ObservationIgnored let telemetry: Telemetry
+    @ObservationIgnored let pushTokens: PushTokens
+    @ObservationIgnored let router = Router()
+
+    @ObservationIgnored private var links = PendingLinkQueue()
+    @ObservationIgnored private var launched = false
+    @ObservationIgnored private var alarmsRefreshed = false
+    @ObservationIgnored private var deviceSyncStarted = false
+    @ObservationIgnored private var favoritesPublished = false
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+    nonisolated static let appVersion =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+
+    /// - Parameters:
+    ///   - directory: the App Group container, where every store lives
+    ///   - defaults: the App Group's defaults
+    init(
+        directory: URL?, defaults: UserDefaults, api: APIClient, analytics: any AnalyticsClient,
+        crashes: any CrashReporter, tipStore: any TipStore, liveActivitySystem: any LiveActivitySystem,
+        alarmSystem: any ArrivalAlarmSystem
+    ) {
+        let telemetry = Telemetry(analytics: analytics, crashes: crashes)
+        self.telemetry = telemetry
+        self.api = api
+        let stations = (try? Stations.bundled.get()) ?? Stations([])
+        self.stations = stations
+        let pushTokens = PushTokens()
+        self.pushTokens = pushTokens
+
+        let settings = SettingsStore(defaults: defaults, directory: directory)
+        let favorites = FavoritesStore(directory: directory)
+        let recentSearches = RecentSearchesStore(directory: directory)
+        let recurringRides = RecurringRidesStore(directory: directory)
+        let vouchers = VouchersStore(directory: directory)
+        let liveRide = LiveRideStore(directory: directory)
+        let bookkeeping = AppBookkeeping(defaults: defaults)
+        self.settings = settings
+        self.favorites = favorites
+        self.recentSearches = recentSearches
+        self.recurringRides = recurringRides
+        self.vouchers = vouchers
+        self.liveRide = liveRide
+        self.bookkeeping = bookkeeping
+
+        // TODO(phase 4): skip "no routes" and suspended-request errors, as RN's QueryCache does
+        let queryClient = QueryClient { queryName, error in
+            Task { @MainActor in telemetry.capture(error, tags: ["source": "query", "query": queryName]) }
+        }
+        self.queryClient = queryClient
+        routes = RouteRepository(api: RouteAPI(client: api, stations: stations), client: queryClient)
+
+        let liveActivities = LiveActivitiesController(
+            system: liveActivitySystem, rideAPI: RideAPI(client: api), background: UIKitBackgroundExecution())
+        self.liveActivities = liveActivities
+        let alarmDevice = SchedulerArrivalAlarmDevice(
+            scheduler: ArrivalAlarmScheduler(store: ArrivalAlarmStore(directory: directory), system: alarmSystem),
+            alarmChanged: { await liveActivities.redrawForArrivalAlarm(rideId: $0) })
+        self.alarmDevice = alarmDevice
+
+        let identities = DeviceIdentityStore(item: ExpoSecureStoreItem.deviceIdentity)
+        let importer = LegacyImportCoordinator(
+            targets: LegacyImportTargets(
+                favorites: favorites, recentSearches: recentSearches, recurringRides: recurringRides,
+                vouchers: vouchers, liveRide: liveRide, settings: settings, bookkeeping: bookkeeping,
+                alarms: ArrivalAlarmStore(directory: directory), identities: identities),
+            ledgerDirectory: directory,
+            isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable })
+        self.importer = importer
+        // TODO(phase 4): `cleanUp` ends the live ride and its alarm, resets analytics and signs out of vouchers
+        dataReset = DataReset(
+            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide], settings: settings,
+            bookkeeping: bookkeeping, directory: directory,
+            cancelPendingImport: { await importer.cancel() },
+            didFinish: { try await importer.resetDidFinish() })
+
+        deviceSync = DeviceSync(
+            backend: DeviceAPI(client: api, identities: identities), identities: identities, lastSync: bookkeeping,
+            authority: importer.deviceSyncAuthority,
+            rides: { try await recurringRides.loadedRides() },
+            inputs: {
+                DeviceSyncInputs(
+                    locale: await settings.language, appVersion: Self.appVersion,
+                    apnsToken: try await pushTokens.value(), pushToStartToken: await liveActivities.pushToStartToken())
+            })
+
+        arrivalAlarms = ArrivalAlarms(
+            rides: LiveRideAlarmAdapter(store: liveRide), device: alarmDevice, server: RideAlarmAPI(client: api),
+            texts: AlarmTexts(stations: stations),
+            selectedSound: { settings.settings.arrivalAlarmSound },
+            locale: { settings.language.rawValue },
+            requestNotificationPermission: {
+                (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]))
+                    ?? false
+            },
+            devicePushToken: { try await pushTokens.value() },
+            track: { telemetry.track($0, $1) })
+
+        tipJar = TipJar(store: tipStore, ledger: settings, telemetry: telemetry)
+    }
+
+    static func live() -> AppEnvironment {
+        AppEnvironment(
+            directory: AppGroup.containerURL, defaults: AppGroup.defaults ?? .standard, api: APIClient(),
+            analytics: NoopAnalytics(), crashes: NoopCrashReporter(), tipStore: StoreKitTipStore(),
+            liveActivitySystem: ActivityKitSystem(), alarmSystem: AlarmKitArrivalAlarmSystem())
+    }
+
+    // MARK: Launch
+
+    /// Runs once from `didFinishLaunching`, after Live Activity monitoring started. Every consumer of imported data waits
+    /// for its gate; the import runs now, once protected data becomes available, and on every foreground.
+    func launch() {
+        guard !launched else { return }
+        launched = true
+
+        pushTokens.onChange = { [weak self] _ in self?.syncDeviceIfStarted() }
+        pushTokens.register()
+
+        let gates = importer.gates
+        Task { await telemetry.start(after: gates.telemetry) }
+        Task { await tipJar.start(after: gates.tips) }
+        Task { await startQuickActions(after: gates.favorites) }
+        Task { await startDeviceSync(after: gates.deviceSync) }
+
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(
+                forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.runImport() } },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.willEnterForeground() }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.queryFocus(true) }
+            },
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.queryFocus(false) }
+            },
+        ]
+
+        runImport()
+    }
+
+    /// Loads the stores, finishes an interrupted "Delete all data", then runs an import pass.
+    private func runImport() {
+        Task {
+            await settings.load()
+            for store in [favorites, recentSearches, recurringRides, vouchers, liveRide] as [any PersistentStore] {
+                await store.load()
+            }
+            do {
+                try await dataReset.resumeIfInterrupted()
+            } catch is DataResetError {
+                // Still pending for the next pass; it already cancelled the import, so the pass below changes nothing
+            } catch {
+                // Can't tell whether a reset is pending: importing now could bring erased data back
+                return
+            }
+            await importer.run()
+            importPassFinished()
+        }
+    }
+
+    private func importPassFinished() {
+        // RN's hydration: the planner's and the ride's stores are read
+        guard settings.status == .ready, liveRide.status == .ready else { return }
+        if !links.isReady, let link = links.markReady() { open(link) }
+        if !alarmsRefreshed {
+            alarmsRefreshed = true
+            Task { await arrivalAlarms.refresh() }
+        }
+    }
+
+    private func willEnterForeground() {
+        runImport()
+        if alarmsRefreshed { Task { await arrivalAlarms.refresh() } }
+        if deviceSyncStarted { Task { await deviceSync.sync(resetRetries: true) } }
+        if favoritesPublished { publishQuickActions() }
+        Task { await tipJar.recover() }
+    }
+
+    private func queryFocus(_ active: Bool) {
+        Task { [queryClient] in
+            if active { await queryClient.appDidBecomeActive() } else { await queryClient.appDidResignActive() }
+        }
+    }
+
+    // MARK: Gated consumers
+
+    private func startDeviceSync(after gate: ImportGate) async {
+        guard (try? await gate.wait()) != nil else { return }
+        deviceSyncStarted = true
+        // The first value syncs now; every change to the rides syncs again
+        for await _ in Observations({ self.recurringRides.rides }) {
+            await deviceSync.sync()
+        }
+    }
+
+    private func syncDeviceIfStarted() {
+        guard deviceSyncStarted else { return }
+        Task { await deviceSync.sync() }
+    }
+
+    private func startQuickActions(after gate: ImportGate) async {
+        guard let resolution = try? await gate.wait() else { return }
+        for await routes in Observations({ self.favorites.routes }) {
+            // Given up: an empty list isn't the rider's, so don't publish it over the RN app's
+            if !favoritesPublished, resolution == .givenUp, routes.isEmpty { continue }
+            favoritesPublished = true
+            publishQuickActions()
+        }
+        // TODO(phase 4): publish to the watch (`WCSession` application context) with the same gate
+    }
+
+    private func publishQuickActions() {
+        QuickActions.publish(favorites.routes, stations: stations, language: settings.language)
+    }
+
+    // MARK: Links
+
+    /// A URL, Handoff, quick action or notification tap. Waits until the stores are read; only the latest waits.
+    func receive(_ link: AppLink) {
+        if let ready = links.receive(link) { open(ready) }
+    }
+
+    private func open(_ link: AppLink) {
+        let resolution = link.resolve(stations: stations)
+        if let event = resolution.event { telemetry.track(event.name, event.properties) }
+        if let change = resolution.planner {
+            try? settings.setRoutePlan(RoutePlan(originId: change.originId, destinationId: change.destinationId))
+            if let date = change.date { planner.date = date }
+            if let dateType = change.dateType { planner.dateType = dateType }
+        }
+        if resolution.isWidgetTap {
+            WidgetCenter.shared.reloadAllTimelines()
+            // TODO(phase 5): donate the RouteIntent once the shared intent file is in the app target
+        }
+        switch resolution.navigation {
+        case .none: break
+        case .home: router.goHome()
+        case .deepLinkedRouteList(let params): router.openDeepLinkedList(params)
+        case .open(let route): router.open(route)
+        case .activeRide:
+            // TODO(phase 4): skip when the ride's own route details are on top (`isViewingRideRoute`)
+            guard liveRide.ride.route != nil else { return }
+            router.openActiveRide()
+        }
+    }
+
+    // MARK: Background pushes
+
+    /// The arrival-alarm push woke the app: move the alarm, in case the notification service extension couldn't (RN's
+    /// `better-rail-arrival-alarm-notification` task). Moving it twice to the same time is harmless.
+    func handleBackgroundPush(_ push: ArrivalAlarmPush?) async -> UIBackgroundFetchResult {
+        guard let push else { return .noData }
+        let moved = await alarmDevice.move(
+            rideId: push.rideId, alarmId: push.alarmId.uuidString, fireDates: push.fireDates)
+        return moved ? .newData : .noData
+    }
+}

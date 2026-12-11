@@ -47,10 +47,10 @@ targets:
     platform: iOS
     sources:
       - path: ../App
-        excludes: [Info.plist]
+        excludes: [Info.plist, BetterRail.entitlements]
     dependencies:
       - package: BetterRailKit
-        products: [BetterRailKit, BetterRailUI]
+        products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
       - target: BetterRailWidget
       - target: StationIntent
       - target: BetterRailNotificationService
