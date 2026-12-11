@@ -92,8 +92,20 @@ struct LinkRoutingTests {
         var queue = PendingLinkQueue()
         #expect(queue.receive(.home) == nil)
         #expect(queue.receive(.liveRide) == nil)
-        #expect(queue.markReady() == .liveRide)
         #expect(queue.markReady() == nil)
+        #expect(queue.markRideReady() == .liveRide)
+        #expect(queue.markRideReady() == nil)
         #expect(queue.receive(.home) == .home)
+    }
+
+    @Test func rideLinksWaitForTheRideWhileOthersOpenOnceTheStoresAreRead() {
+        var queue = PendingLinkQueue()
+        #expect(queue.receive(.screen(.activeRide)) == nil)
+        #expect(queue.markReady() == nil)
+        #expect(queue.receive(.liveRide) == nil)
+        // A newer link replaces the waiting one
+        #expect(queue.receive(.home) == .home)
+        #expect(queue.markRideReady() == nil)
+        #expect(queue.receive(.liveRide) == .liveRide)
     }
 }

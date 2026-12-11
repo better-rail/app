@@ -1,15 +1,41 @@
+import BetterRailKit
 import Foundation
+import Synchronization
 
 /// Looks up the generated `Localizable.xcstrings` (this package's resource, so extensions resolve it too) by its RN key
 /// path ("plan.leaveAt").
+///
+/// Lookups follow `language`, which the app sets from its own state: `Bundle.localizedString` fixes its localization
+/// once per process, so an in-app language switch reads the language's `.lproj` bundle instead.
 public enum Localized {
-    /// The bundle holding the compiled catalog
-    public static var bundle: Bundle { .module }
+    private static let current = Mutex<AppLanguage?>(nil)
+
+    /// The app's language; nil follows the language the process launched in
+    public static var language: AppLanguage? {
+        get { current.withLock { $0 } }
+        set { current.withLock { $0 = newValue } }
+    }
+
+    /// The bundle lookups read: the language's `.lproj` inside the package's bundle
+    public static var bundle: Bundle { language.map(bundle(for:)) ?? .module }
+
+    /// For formatting: the language with the device's region
+    public static var locale: Locale {
+        guard let language else { return .current }
+        return Locale(languageCode: Locale.LanguageCode(language.rawValue), languageRegion: Locale.current.region)
+    }
+
+    public static func bundle(for language: AppLanguage) -> Bundle {
+        guard let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"), let bundle = Bundle(path: path)
+        else { return .module }
+        return bundle
+    }
 
     /// A plain or interpolated string. Arguments go in the English string's placeholder order (`%{name}` became `%1$@`)
     /// and are passed as text, so numbers are safe: `string("routeDetails.carsCount", 3)`.
     public static func string(
-        _ key: String, _ arguments: any CustomStringConvertible..., bundle: Bundle = Localized.bundle, locale: Locale = .current
+        _ key: String, _ arguments: any CustomStringConvertible..., bundle: Bundle = Localized.bundle,
+        locale: Locale = Localized.locale
     ) -> String {
         let format = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
         guard format.contains("%") else { return format }
@@ -21,7 +47,9 @@ public enum Localized {
     }
 
     /// A plural entry (`one`/`other` in the RN files); its only placeholder is the count (`%1$lld`).
-    public static func plural(_ key: String, count: Int, bundle: Bundle = Localized.bundle, locale: Locale = .current) -> String {
+    public static func plural(_ key: String, count: Int, bundle: Bundle = Localized.bundle, locale: Locale = Localized.locale)
+        -> String
+    {
         let format = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
         return String(format: format, locale: locale, arguments: [count])
     }

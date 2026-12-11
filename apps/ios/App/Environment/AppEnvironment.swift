@@ -1,6 +1,7 @@
 import BetterRailActivity
 import BetterRailAlarm
 import BetterRailKit
+import BetterRailUI
 import Foundation
 import LegacyImport
 import Observation
@@ -26,6 +27,7 @@ final class AppEnvironment {
 
     // Services
     @ObservationIgnored let api: APIClient
+    @ObservationIgnored let routeAPI: RouteAPI
     @ObservationIgnored let queryClient: QueryClient
     @ObservationIgnored let routes: RouteRepository
     @ObservationIgnored let liveActivities: LiveActivitiesController
@@ -39,9 +41,13 @@ final class AppEnvironment {
     @ObservationIgnored let pushTokens: PushTokens
     @ObservationIgnored let router = Router()
 
+    /// The app's language, which the root view's locale, layout direction and string lookups follow
+    private(set) var language = AppLanguage.launched
+
     @ObservationIgnored private var links = PendingLinkQueue()
     @ObservationIgnored private var launched = false
-    @ObservationIgnored private var alarmsRefreshed = false
+    /// The RN ride is resolved and a push-started ride had its chance to be adopted
+    @ObservationIgnored private var rideReady = false
     @ObservationIgnored private var deviceSyncStarted = false
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -85,7 +91,9 @@ final class AppEnvironment {
             Task { @MainActor in telemetry.capture(error, tags: ["source": "query", "query": queryName]) }
         }
         self.queryClient = queryClient
-        routes = RouteRepository(api: RouteAPI(client: api, stations: stations), client: queryClient)
+        let routeAPI = RouteAPI(client: api, stations: stations)
+        self.routeAPI = routeAPI
+        routes = RouteRepository(api: routeAPI, client: queryClient)
 
         let liveActivities = LiveActivitiesController(
             system: liveActivitySystem, rideAPI: RideAPI(client: api), background: UIKitBackgroundExecution())
@@ -134,6 +142,7 @@ final class AppEnvironment {
             track: { telemetry.track($0, $1) })
 
         tipJar = TipJar(store: tipStore, ledger: settings, telemetry: telemetry)
+        Localized.language = language
     }
 
     static func live() -> AppEnvironment {
@@ -159,6 +168,8 @@ final class AppEnvironment {
         Task { await tipJar.start(after: gates.tips) }
         Task { await startQuickActions(after: gates.favorites) }
         Task { await startDeviceSync(after: gates.deviceSync) }
+        Task { await startRide(after: gates.ride) }
+        Task { await followLanguage() }
 
         let center = NotificationCenter.default
         observers = [
@@ -186,32 +197,47 @@ final class AppEnvironment {
             for store in [favorites, recentSearches, recurringRides, vouchers, liveRide] as [any PersistentStore] {
                 await store.load()
             }
-            do {
-                try await dataReset.resumeIfInterrupted()
-            } catch is DataResetError {
-                // Still pending for the next pass; it already cancelled the import, so the pass below changes nothing
-            } catch {
-                // Can't tell whether a reset is pending: importing now could bring erased data back
-                return
-            }
+            guard await finishInterruptedReset() else { return }
             await importer.run()
             importPassFinished()
         }
+    }
+
+    /// False when it can't tell whether a reset is pending: importing then could bring erased data back
+    private func finishInterruptedReset() async -> Bool {
+        do {
+            guard try dataReset.isPending() else { return true }
+            try await dataReset.run()
+            // The erased rides delete the device on the server
+            await deviceSync.sync()
+        } catch is DataResetError {
+            // Still pending for the next pass; it already cancelled the import, so the pass changes nothing
+        } catch {
+            return false
+        }
+        return true
+    }
+
+    /// "Delete all data", then the server's copy of the device
+    func deleteAllData() async throws {
+        try await dataReset.run()
+        await deviceSync.sync()
     }
 
     private func importPassFinished() {
         // RN's hydration: the planner's and the ride's stores are read
         guard settings.status == .ready, liveRide.status == .ready else { return }
         if !links.isReady, let link = links.markReady() { open(link) }
-        if !alarmsRefreshed {
-            alarmsRefreshed = true
-            Task { await arrivalAlarms.refresh() }
-        }
     }
 
     private func willEnterForeground() {
         runImport()
-        if alarmsRefreshed { Task { await arrivalAlarms.refresh() } }
+        if rideReady {
+            Task {
+                await adoptAutoStartedRide()
+                await arrivalAlarms.refresh()
+            }
+        }
         if deviceSyncStarted { Task { await deviceSync.sync(resetRetries: true) } }
         if favoritesPublished { publishQuickActions() }
         Task { await tipJar.recover() }
@@ -231,6 +257,48 @@ final class AppEnvironment {
         // The first value syncs now; every change to the rides syncs again
         for await _ in Observations({ self.recurringRides.rides }) {
             await deviceSync.sync()
+        }
+    }
+
+    /// Once the RN ride is resolved: adopt a push-started ride, then let ride links open and catch the alarm up
+    private func startRide(after gate: ImportGate) async {
+        guard (try? await gate.wait()) != nil else { return }
+        // TODO(phase 4): a stored ride whose activity is gone stops (`isRideActive`), then adopts as below
+        await adoptAutoStartedRide()
+        rideReady = true
+        if let link = links.markRideReady() { open(link) }
+        await arrivalAlarms.refresh()
+    }
+
+    /// Shows a ride the server started with push-to-start, looking its route up again by its trains, since the push
+    /// can't carry it (`adoptAutoStartedRide`)
+    private func adoptAutoStartedRide() async {
+        guard liveRide.status == .ready, liveRide.ride.id == nil,
+            let ride = await liveActivities.autoStartedRide(),
+            let departure = IsraelTime.date(fromAPI: ride.departureTime)
+        else { return }
+        let (date, hour) = RouteSearch.apiDateAndHour(departure)
+        guard
+            let routes = try? await routeAPI.getRoutes(
+                originId: String(ride.originId), destinationId: String(ride.destinationId), date: date, hour: hour,
+                viaStation: ride.viaStationId.map(String.init)),
+            let route = routes.rideOnTrains(trainNumbers: ride.trainNumbers, viaStationId: ride.viaStationId),
+            liveRide.ride.id == nil
+        else { return }
+        try? liveRide.update {
+            $0.id = ride.rideId
+            $0.route = route
+        }
+    }
+
+    /// The settings' language drives string lookups and, through `language`, the root's locale and direction
+    private func followLanguage() async {
+        for await language in Observations({ self.settings.status == .ready ? self.settings.language : nil }) {
+            guard let language, language != self.language || Localized.language != language else { continue }
+            Localized.language = language
+            self.language = language
+            // RN restarts into the planner; presented modals wouldn't rebuild in the new language
+            router.goHome()
         }
     }
 

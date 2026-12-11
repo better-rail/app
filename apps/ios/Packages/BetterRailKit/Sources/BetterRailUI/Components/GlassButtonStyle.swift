@@ -2,7 +2,7 @@ import BetterRailKit
 import SwiftUI
 
 /// RN's `Button` (`components/button/button.tsx`) on Liquid Glass: a tinted, interactive glass slab at least 55pt
-/// tall with the theme's button font.
+/// tall (up to 66pt with Dynamic Type) with the theme's button font.
 ///
 /// Holds glass: never animate the opacity of a container around it (`glass-under-faded-ancestor`); fade an opaque
 /// cover instead. Group neighbouring glass buttons in a `GlassEffectContainer`.
@@ -24,6 +24,7 @@ public struct GlassButtonStyle: ButtonStyle {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// `tint` replaces the variant's color, like a `backgroundColor` passed to the RN button
     public init(variant: Variant = .primary, size: Size = .regular, tint: Color? = nil) {
@@ -39,7 +40,7 @@ public struct GlassButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             .padding(Spacing[4])
-            .frame(maxWidth: .infinity, minHeight: 55)
+            .frame(maxWidth: .infinity, minHeight: 55 * min(max(Typography.fontScale(dynamicTypeSize), 1), 1.2))
             .glassSurface(tint: glassTint, interactive: isEnabled, in: .rect(cornerRadius: 16, style: .continuous))
     }
 

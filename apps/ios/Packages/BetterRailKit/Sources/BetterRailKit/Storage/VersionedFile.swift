@@ -1,8 +1,16 @@
 import Foundation
 
-/// The App Group every target shares (`group.il.co.better-rail`).
+/// The App Group every target shares: `group.il.co.better-rail` in the shipping app. A target names it in its Info.plist
+/// (`BetterRailAppGroup`, from the `APP_GROUP_IDENTIFIER` build setting), so a side-by-side build gets its own group
+/// instead of the installed app's data.
 public enum AppGroup {
-    public static let identifier = "group.il.co.better-rail"
+    public static let infoKey = "BetterRailAppGroup"
+    public static let shipping = "group.il.co.better-rail"
+
+    public static let identifier: String = {
+        guard let name = Bundle.main.object(forInfoDictionaryKey: infoKey) as? String, !name.isEmpty else { return shipping }
+        return name
+    }()
 
     /// Nil when the entitlement is missing
     public static var containerURL: URL? {

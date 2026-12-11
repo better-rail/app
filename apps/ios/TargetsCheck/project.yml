@@ -47,7 +47,7 @@ targets:
     platform: iOS
     sources:
       - path: ../App
-        excludes: [Info.plist, BetterRail.entitlements]
+        excludes: [Info.plist, "*.entitlements"]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]

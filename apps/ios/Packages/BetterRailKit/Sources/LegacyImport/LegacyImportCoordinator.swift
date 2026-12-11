@@ -263,6 +263,7 @@ public final class LegacyImportCoordinator {
         await targets.settings.load()
         await targets.favorites.load()
         await targets.recurringRides.load()
+        await targets.liveRide.load()
     }
 
     /// False when the ledger can't be read yet (before the first unlock)
@@ -313,6 +314,14 @@ public final class LegacyImportCoordinator {
                 gates.favorites.resolve(.complete)
             } else if ledger.isAbandoned(.favorites) {
                 gates.favorites.resolve(.givenUp)
+            }
+        }
+
+        if targets.liveRide.status == .ready {
+            if resetFinished || ledger.isDone(.ride) {
+                gates.ride.resolve(.complete)
+            } else if ledger.isAbandoned(.ride) {
+                gates.ride.resolve(.givenUp)
             }
         }
 

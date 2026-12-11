@@ -105,6 +105,9 @@ public final class LegacyImportGates {
     public let tips = ImportGate()
     /// The first watch or quick-action publish: favorites are imported. `.givenUp`: publish only a non-empty list.
     public let favorites = ImportGate()
+    /// Anything that reads the live ride: opening the active ride, adopting a push-started ride, the arrival alarm's
+    /// first refresh. `.givenUp`: the RN ride was unreadable, so the native store holds only rides started here.
+    public let ride = ImportGate()
     public let telemetry = TelemetryGate()
 
     nonisolated init() {}

@@ -427,17 +427,21 @@ function copyFonts() {
     copyFileSync(join(source, name), join(target, name))
     console.log(`wrote ${relative(root, join(target, name))}`)
   }
-  // Fontef's Tel Aviv fonts are licensed to the app only and gitignored: copied when this checkout has them, and the
-  // themes fall back to Heebo Bold without them
+  // Fontef's Tel Aviv fonts are licensed to the app only and gitignored: mirrored from this checkout's copy (emptied
+  // when it has none), and the themes fall back to Heebo Bold without them
   const licensed = join(source, "licensed")
-  if (!existsSync(licensed)) {
+  const licensedTarget = join(target, "Licensed")
+  const licensedFiles = existsSync(licensed) ? readdirSync(licensed).filter((n) => /\.(ttf|otf)$/.test(n)) : []
+  if (licensedFiles.length === 0) {
+    rmSync(licensedTarget, { recursive: true, force: true })
     console.warn("apps/mobile/assets/fonts/licensed is missing: the Tel Aviv theme falls back to Heebo")
     return
   }
-  mkdirSync(join(target, "Licensed"), { recursive: true })
-  for (const name of readdirSync(licensed).filter((n) => /\.(ttf|otf)$/.test(n))) {
-    copyFileSync(join(licensed, name), join(target, "Licensed", name))
-    console.log(`wrote ${relative(root, join(target, "Licensed", name))} (gitignored)`)
+  mkdirSync(licensedTarget, { recursive: true })
+  for (const name of readdirSync(licensedTarget)) if (!licensedFiles.includes(name)) rmSync(join(licensedTarget, name), { recursive: true })
+  for (const name of licensedFiles) {
+    copyFileSync(join(licensed, name), join(licensedTarget, name))
+    console.log(`wrote ${relative(root, join(licensedTarget, name))} (gitignored)`)
   }
 }
 

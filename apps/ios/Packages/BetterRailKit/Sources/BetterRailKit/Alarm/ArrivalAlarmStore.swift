@@ -9,7 +9,7 @@ public struct ArrivalAlarmStore: Sendable {
         case unreadable
     }
 
-    public static let appGroup = "group.il.co.better-rail"
+    public static var appGroup: String { AppGroup.identifier }
     /// Where builds before the store moved to a file kept the alarm, in the App Group's defaults
     public static let legacyKey = "arrivalAlarm"
     public static let fileName = "arrival-alarm.json"
@@ -27,7 +27,7 @@ public struct ArrivalAlarmStore: Sendable {
 
     /// The App Group container, shared by the app, the extension and the widget
     public static var appGroupStore: ArrivalAlarmStore {
-        ArrivalAlarmStore(directory: FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup))
+        ArrivalAlarmStore(directory: AppGroup.containerURL)
     }
 
     public func load() -> ArrivalAlarmState? {

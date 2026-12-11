@@ -10,6 +10,9 @@
 		<string>ar</string>
 		<string>ru</string>
 	</array>
+	<!-- The App Group the kit's `AppGroup` reads -->
+	<key>BetterRailAppGroup</key>
+	<string>$(APP_GROUP_IDENTIFIER)</string>
 	<!-- RN's schemes, and the bundle-id scheme Expo registers -->
 	<key>CFBundleURLTypes</key>
 	<array>

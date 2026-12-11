@@ -22,14 +22,16 @@ public struct GlassChipStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            // RN pads 1pt more vertically once the text grows
-            .padding(.horizontal, Spacing[3])
-            .padding(.vertical, dynamicTypeSize > .large ? 1 : 0)
+            // RN's padding follows the font scale: horizontally up to 1.5x, and a scaled 1pt vertically once it grows
+            .padding(.horizontal, Spacing[3] * min(fontScale, 1.5))
+            .padding(.vertical, fontScale > 1 ? fontScale : 0)
             .overlay {
                 if variant == .transparent { Capsule().strokeBorder(theme.colors.separator, lineWidth: 1) }
             }
             .glassSurface(tint: tint, interactive: true, in: .capsule)
     }
+
+    private var fontScale: CGFloat { Typography.fontScale(dynamicTypeSize) }
 
     private var tint: Color? {
         switch variant {

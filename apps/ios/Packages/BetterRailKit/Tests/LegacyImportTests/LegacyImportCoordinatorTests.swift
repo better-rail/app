@@ -97,12 +97,15 @@ struct LegacyImportCoordinatorTests {
         await coordinator.run()
         #expect(coordinator.ledger?.attempts.isEmpty == true && coordinator.ledger?.done.isEmpty == true)
         #expect(!coordinator.gates.favorites.isResolved)
+        // The (empty) native ride is loaded but isn't the rider's yet: an active-ride link must keep waiting
+        #expect(targets.liveRide.status == .ready && !coordinator.gates.ride.isResolved)
 
         // Readable, but protected data is still off: standard defaults aren't trusted, so only the language waits
         setPermissions(0o644, harness.rootFile)
         harness.protectedDataAvailable = false
         await coordinator.run()
         #expect(targets.favorites.routes.map(\.id) == ["37004600", "46003700"])
+        #expect(coordinator.gates.ride.resolution == .complete && targets.liveRide.ride.rideCount > 0)
         #expect(coordinator.ledger?.done.contains(LegacyStore.language.rawValue) == false)
         #expect(coordinator.ledger?.attempts.isEmpty == true)
         #expect(!coordinator.isFinished)

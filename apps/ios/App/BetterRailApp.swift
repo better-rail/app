@@ -1,4 +1,5 @@
 import BetterRailKit
+import BetterRailUI
 import SwiftUI
 
 @main
@@ -21,7 +22,14 @@ private struct AppRoot: View {
     @EnvironmentObject private var sceneDelegate: SceneDelegate
 
     var body: some View {
+        let language = environment.language
+        let settings = environment.settings.settings
+        // A language switch rebuilds the hierarchy, so every string is looked up again in the new language
         RootView()
+            .id(language)
+            .environment(\.locale, language.locale)
+            .environment(\.layoutDirection, language.layoutDirection)
+            .appTheme(settings.accentTheme, colorScheme: settings.colorScheme)
             .onOpenURL { url in
                 if let link = AppLink.parse(url.absoluteString) { environment.receive(link) }
             }

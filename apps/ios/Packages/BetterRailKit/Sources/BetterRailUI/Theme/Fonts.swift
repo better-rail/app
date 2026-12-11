@@ -81,12 +81,19 @@ extension Font {
 }
 
 extension Typography {
+    /// Body text's size at each Dynamic Type size
+    private static let bodySizes: [(DynamicTypeSize, Double)] = [
+        (.xSmall, 14), (.small, 15), (.medium, 16), (.large, 17), (.xLarge, 19), (.xxLarge, 21), (.xxxLarge, 23),
+        (.accessibility1, 28), (.accessibility2, 33), (.accessibility3, 40), (.accessibility4, 47), (.accessibility5, 53),
+    ]
+
     /// The largest Dynamic Type size within RN's `maxFontSizeMultiplier` (body text grows 17 → 21pt at xxLarge)
     public static var maxDynamicTypeSize: DynamicTypeSize {
-        let bodySizes: [(DynamicTypeSize, Double)] = [
-            (.large, 17), (.xLarge, 19), (.xxLarge, 21), (.xxxLarge, 23), (.accessibility1, 28), (.accessibility2, 33),
-            (.accessibility3, 40), (.accessibility4, 47), (.accessibility5, 53),
-        ]
-        return bodySizes.last { $0.1 / 17 <= maxFontSizeMultiplier }?.0 ?? .large
+        bodySizes.last { $0.1 / 17 <= maxFontSizeMultiplier }?.0 ?? .large
+    }
+
+    /// RN's `fontScale`: body text's size relative to the default (1 at `.large`)
+    public static func fontScale(_ size: DynamicTypeSize) -> CGFloat {
+        (bodySizes.first { $0.0 == size }?.1 ?? 17) / 17
     }
 }

@@ -33,6 +33,14 @@ struct LocalizedTests {
         #expect(Localized.plural("voucher.forPassengers", count: count, bundle: try bundle(language)) == expected)
     }
 
+    @Test func lookupsFollowAnInAppLanguageSwitch() {
+        defer { Localized.language = nil }
+        Localized.language = .hebrew
+        #expect(Localized.string("plan.title") == "תכנון מסלול")
+        Localized.language = .english
+        #expect(Localized.string("plan.title") == "Trip Plan")
+    }
+
     @Test func missingTranslationFallsBackToEnglish() throws {
         #expect(Localized.string("common.allow", bundle: try bundle("ar")) == "Allow")
     }

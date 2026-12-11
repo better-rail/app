@@ -32,21 +32,26 @@ targets:
     platform: iOS
     sources:
       - path: App
-        excludes: [Info.plist, BetterRail.entitlements]
+        excludes: [Info.plist, "*.entitlements"]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
-    # The shipping app's groups, so the stores, the alarm file and the device identity resolve as they will in 3.0
-    entitlements:
-      path: App/BetterRail.entitlements
-      properties:
-        com.apple.security.application-groups: [group.il.co.better-rail]
-        keychain-access-groups: ["$(AppIdentifierPrefix)group.il.co.better-rail"]
-        aps-environment: development
     settings:
+      configs:
+        # Side by side with the RN app: its own App Group and Keychain group, so it never reads or changes the
+        # installed app's data (the website's AASA doesn't list it, so no associated domains)
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail.native
+          CODE_SIGN_ENTITLEMENTS: App/BetterRail-SideBySide.entitlements
+          APS_ENVIRONMENT: development
+        # The shipping identity, groups and associated domains
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail
+          CODE_SIGN_ENTITLEMENTS: App/BetterRail.entitlements
+          APS_ENVIRONMENT: production
       base:
-        # Side-by-side with the RN app for development; the real id (il.co.better-rail) comes with the target move
-        PRODUCT_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        # Entitlements and Info.plist (`BetterRailAppGroup`, read by the kit's `AppGroup`) take it from here
+        APP_GROUP_IDENTIFIER: group.$(PRODUCT_BUNDLE_IDENTIFIER)
         PRODUCT_NAME: BetterRail
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: "YES"

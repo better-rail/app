@@ -7,15 +7,21 @@ import SwiftUI
 /// The planner (`(main)/index`): the root screen, with links to every route for checking the navigation.
 struct PlannerPlaceholder: View {
     @Environment(Router.self) private var router
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Localized.string("plan.title")).font(.title.bold())
-                    Text("index").font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(Localized.string("plan.title"))
+                        .font(theme.headingFont(size: 28))
+                        .foregroundStyle(theme.colors.accentText)
+                    Text(verbatim: "index · \(theme.accent.rawValue)").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("route.index")
+                Button(Localized.string("plan.find")) { router.open(.settings(.uiSettings)) }
+                    .buttonStyle(.themedGlass())
+                    .listRowBackground(Color.clear)
             }
             Section("Routes") {
                 ForEach(Self.samples, id: \.self) { route in
@@ -51,6 +57,7 @@ struct PlannerPlaceholder: View {
 struct RoutePlaceholder: View {
     let route: Route
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -63,6 +70,18 @@ struct RoutePlaceholder: View {
                 .textSelection(.enabled)
             ForEach(route.next, id: \.self) { next in
                 Button(next.path) { router.open(next) }
+            }
+            // Enough of the two settings screens to check the theme and the language switch
+            if route == .settings(.language) {
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    Button(language.rawValue) { try? environment.settings.setLanguage(language) }
+                        .accessibilityIdentifier("language.\(language.rawValue)")
+                }
+            }
+            if route == .settings(.uiSettings) {
+                ForEach(AccentTheme.allCases, id: \.self) { accent in
+                    Button(accent.rawValue) { try? environment.settings.update { $0.accentTheme = accent } }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: route.presentation == .formSheet ? nil : .infinity, alignment: .topLeading)

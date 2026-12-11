@@ -143,26 +143,50 @@ extension AppLink {
 }
 
 /// Links that arrive before the app may navigate (a cold launch, or before the legacy import read the stores). Only
-/// the latest waits, as RN prefers the latest URL to a stale launch one, and each is handed out once.
+/// the latest waits, as RN prefers the latest URL to a stale launch one, and each is handed out once. A link to the
+/// ride in progress also waits for the ride: the RN ride imported and any push-started ride adopted.
 public struct PendingLinkQueue: Sendable {
     public private(set) var isReady = false
+    public private(set) var isRideReady = false
     private var pending: AppLink?
 
     public init() {}
 
-    /// The link to open now, or nil when it waits
+    /// The link to open now, or nil when it waits. Either way it replaces a link still waiting.
     public mutating func receive(_ link: AppLink) -> AppLink? {
-        guard isReady else {
-            pending = link
-            return nil
-        }
+        pending = canOpen(link) ? nil : link
+        return pending == nil ? link : nil
+    }
+
+    /// The stores are read; returns the link that waited, unless it still waits for the ride
+    public mutating func markReady() -> AppLink? {
+        isReady = true
+        return release()
+    }
+
+    /// The ride is resolved
+    public mutating func markRideReady() -> AppLink? {
+        isRideReady = true
+        return release()
+    }
+
+    private mutating func release() -> AppLink? {
+        guard let link = pending, canOpen(link) else { return nil }
+        pending = nil
         return link
     }
 
-    /// Navigation is allowed from now on; returns the link that waited, if any
-    public mutating func markReady() -> AppLink? {
-        isReady = true
-        defer { pending = nil }
-        return pending
+    private func canOpen(_ link: AppLink) -> Bool {
+        isReady && (isRideReady || !link.opensRide)
+    }
+}
+
+extension AppLink {
+    /// Opens the ride in progress, so it needs the live ride resolved
+    public var opensRide: Bool {
+        switch self {
+        case .liveRide, .screen(.activeRide): true
+        default: false
+        }
     }
 }
