@@ -13,7 +13,7 @@ private final class MemoryItem: SecureItemStore {
     func delete() throws(KeychainError) { value.withLock { $0 = nil } }
 }
 
-private final class Backend: DeviceSyncBackend {
+final class Backend: DeviceSyncBackend {
     let calls = Mutex<[String]>([])
     func syncDevice(body: Data) async throws { calls.withLock { $0.append("put") } }
     func deleteDevice() async throws { calls.withLock { $0.append("delete") } }
@@ -44,8 +44,8 @@ private final class Harness {
 
     var defaults: UserDefaults { UserDefaults(suiteName: suiteName)! }
 
-    /// Fresh stores and a fresh coordinator over the same files, as a new launch has
-    func launch() -> (LegacyImportCoordinator, LegacyImportTargets) {
+    /// Fresh stores and a fresh coordinator over the same files, as a new launch has. `snapshot` replaces the fixture.
+    func launch(snapshot: LegacySnapshot? = nil) -> (LegacyImportCoordinator, LegacyImportTargets) {
         let clock: @Sendable () -> Date = { now }
         let targets = LegacyImportTargets(
             favorites: FavoritesStore(directory: directory, now: clock),
@@ -64,13 +64,27 @@ private final class Harness {
             targets: targets, ledgerDirectory: directory,
             isProtectedDataAvailable: { [unowned self] in self.protectedDataAvailable },
             legacyDefaults: { LegacyDefaults(appleLanguages: ["he"], syncedAppleLanguage: "he") },
-            readSnapshot: { LegacySnapshot.read(storage: reader, defaults: $0, now: now, deviceTimeZone: israel) }
+            readSnapshot: {
+                snapshot ?? LegacySnapshot.read(storage: reader, defaults: $0, now: now, deviceTimeZone: israel)
+            }
         )
         return (coordinator, targets)
     }
 
     var rootFile: URL { legacy.storage.appending(path: AsyncStorageReader.fileName(forKey: "root")) }
+
+    func sync(_ coordinator: LegacyImportCoordinator, _ targets: LegacyImportTargets, _ backend: Backend) -> DeviceSync {
+        let rides = targets.recurringRides
+        return DeviceSync(
+            backend: backend, identities: targets.identities, lastSync: targets.bookkeeping,
+            authority: coordinator.deviceSyncAuthority,
+            rides: { try await rides.loadedRides() },
+            inputs: { DeviceSyncInputs(locale: .hebrew, appVersion: "3.0.0", apnsToken: "apns", pushToStartToken: nil) })
+    }
 }
+
+private let nativeRide = RecurringRide(
+    id: "native", originId: 3700, destinationId: 4600, departureTime: "08:00", days: [1], leadMinutes: 5, mode: .notify)
 
 @MainActor
 struct LegacyImportCoordinatorTests {
@@ -81,8 +95,8 @@ struct LegacyImportCoordinatorTests {
         // Before the first unlock: the RN files can't be read
         setPermissions(0, harness.rootFile)
         await coordinator.run()
-        #expect(coordinator.ledger == LegacyImportLedger())
-        #expect(targets.favorites.status != .ready && !coordinator.gates.favorites.isResolved)
+        #expect(coordinator.ledger?.attempts.isEmpty == true && coordinator.ledger?.done.isEmpty == true)
+        #expect(!coordinator.gates.favorites.isResolved)
 
         // Readable, but protected data is still off: standard defaults aren't trusted, so only the language waits
         setPermissions(0o644, harness.rootFile)
@@ -99,17 +113,30 @@ struct LegacyImportCoordinatorTests {
         #expect(coordinator.isFinished)
     }
 
-    @Test func anUnreadableStoreIsGivenUpAfterFiveLaunches() async throws {
+    // Given-up data is never authoritative: no DELETE, telemetry off, tips held
+    @Test func anUnreadableStoreIsGivenUpAfterFiveLaunchesWithoutBeingTrusted() async throws {
         let harness = try Harness("corrupt-root")
         for launch in 1...LegacyImportCoordinator.maxAttempts {
-            let (coordinator, _) = harness.launch()
+            let (coordinator, targets) = harness.launch()
             await coordinator.run()
             // A retry in the same process doesn't count
             await coordinator.run()
             #expect(coordinator.ledger?.attempts[LegacyStore.recurringRides.rawValue] == launch)
             let givenUp = launch == LegacyImportCoordinator.maxAttempts
             #expect(coordinator.ledger?.isResolved(.recurringRides) == givenUp)
-            #expect(coordinator.gates.deviceSync.isResolved == givenUp)
+            #expect(coordinator.currentDeviceSyncAuthority() == (givenUp ? .withoutDelete : .held))
+            #expect(coordinator.gates.deviceSync.resolution == (givenUp ? .givenUp : nil))
+            #expect(coordinator.gates.telemetry.decision == (givenUp ? TelemetryDecision(enabled: false, distinctId: "01939a6e-5c1b-7c2e-8f3a-0d4b5e6f7a8b") : nil))
+            #expect(!coordinator.gates.tips.isResolved)
+            guard givenUp else { continue }
+
+            // The server may still hold the RN rides: an empty list holds, the rider's own rides sync
+            let backend = Backend()
+            let sync = harness.sync(coordinator, targets, backend)
+            #expect(try await sync.syncNow() == .held)
+            try targets.recurringRides.save(nativeRide)
+            #expect(try await sync.syncNow() == .synced)
+            #expect(backend.calls.withLock { $0 } == ["put"])
         }
     }
 
@@ -129,10 +156,45 @@ struct LegacyImportCoordinatorTests {
         try FileManager.default.removeItem(at: blocked)
         await coordinator.run()
         #expect(targets.favorites.routes.map(\.id) == ["37004600", "46003700"])
-        #expect(coordinator.gates.favorites.isResolved)
+        #expect(coordinator.gates.favorites.resolution == .complete)
     }
 
-    @Test func aResetCancelsTheImportForGood() async throws {
+    // After a finished import, a relaunch still waits for the native stores to load before syncing or publishing
+    @Test func aRelaunchWaitsForTheNativeStoresToLoad() async throws {
+        let harness = try Harness("current")
+        let (first, _) = harness.launch()
+        await first.run()
+        #expect(first.isFinished)
+
+        let files = [RecurringRidesStore.fileName, FavoritesStore.fileName].map { harness.directory.appending(path: $0) }
+        for file in files { setPermissions(0, file) }
+        let (coordinator, targets) = harness.launch()
+        await coordinator.run()
+        #expect(coordinator.currentDeviceSyncAuthority() == .held)
+        #expect(!coordinator.gates.deviceSync.isResolved && !coordinator.gates.favorites.isResolved)
+        let backend = Backend()
+        #expect(try await harness.sync(coordinator, targets, backend).syncNow() == .held)
+        #expect(backend.calls.withLock { $0 }.isEmpty)
+
+        for file in files { setPermissions(0o644, file) }
+        await coordinator.run()
+        #expect(coordinator.gates.deviceSync.resolution == .complete && coordinator.gates.favorites.isResolved)
+        #expect(targets.recurringRides.rides.map(\.id) == ["weekly", "later"])
+    }
+
+    @Test func aNativeRideAddedWhileRNStorageWasLockedKeepsTheRNRides() async throws {
+        let harness = try Harness("current")
+        let (coordinator, targets) = harness.launch()
+        setPermissions(0, harness.rootFile)
+        await coordinator.run()
+        try targets.recurringRides.save(nativeRide)
+
+        setPermissions(0o644, harness.rootFile)
+        await coordinator.run()
+        #expect(targets.recurringRides.rides.map(\.id) == ["native", "weekly", "later"])
+    }
+
+    @Test func aResetHoldsTheGatesUntilTheEraseAndCancelsTheImportForGood() async throws {
         let harness = try Harness("current")
         let (coordinator, targets) = harness.launch()
         // The RN files stay, so only the coordinator's marker keeps them out
@@ -141,20 +203,28 @@ struct LegacyImportCoordinatorTests {
             stores: [targets.favorites, targets.recentSearches, targets.recurringRides, targets.vouchers, targets.liveRide],
             settings: targets.settings, bookkeeping: targets.bookkeeping, directory: harness.directory,
             legacy: LegacyStorageLocation(applicationSupport: elsewhere, documents: elsewhere),
-            cancelPendingImport: { await coordinator.cancel() })
+            cancelPendingImport: { await coordinator.cancel() },
+            didFinish: { try await coordinator.resetDidFinish() },
+            cleanUp: {
+                // The import was cancelled, but nothing may act on the old data before the erase
+                await coordinator.run()
+                #expect(!coordinator.gates.favorites.isResolved && !coordinator.gates.telemetry.gate.isResolved)
+                #expect(coordinator.currentDeviceSyncAuthority() == .held)
+            })
 
         let importing = Task { await coordinator.run() }
         try await reset.run()
         await importing.value
         await coordinator.run()
         #expect(targets.favorites.routes.isEmpty && targets.recurringRides.rides.isEmpty)
-        #expect(targets.bookkeeping.legacyPostHogDistinctId == nil)
-        #expect(coordinator.gates.deviceSync.isResolved && coordinator.gates.telemetry.gate.isResolved)
+        #expect(coordinator.gates.favorites.resolution == .complete && coordinator.gates.tips.isResolved)
+        #expect(coordinator.currentDeviceSyncAuthority() == .full)
+        // Never known before the reset: off until the rider chooses
+        #expect(coordinator.gates.telemetry.decision == TelemetryDecision(enabled: false, distinctId: nil))
 
         let (later, laterTargets) = harness.launch()
         await later.run()
         #expect(later.ledger?.cancelled == true && later.isFinished)
-        await laterTargets.favorites.load()
         #expect(laterTargets.favorites.routes.isEmpty)
         #expect(laterTargets.settings.settings == AppSettings())
     }
@@ -165,15 +235,9 @@ struct LegacyImportCoordinatorTests {
         await coordinator.run()
 
         let backend = Backend()
-        let rides = targets.recurringRides
-        let sync = DeviceSync(
-            backend: backend, identities: targets.identities, lastSync: targets.bookkeeping,
-            isResolved: coordinator.gates.deviceSync.check,
-            rides: { await rides.rides },
-            inputs: { DeviceSyncInputs(locale: .hebrew, appVersion: "3.0.0", apnsToken: "apns", pushToStartToken: nil) })
         // The native list is empty and an identity is stored: an open gate would DELETE the device
-        #expect(rides.rides.isEmpty)
-        #expect(try await sync.syncNow() == .held)
+        #expect(targets.recurringRides.rides.isEmpty)
+        #expect(try await harness.sync(coordinator, targets, backend).syncNow() == .held)
         #expect(backend.calls.withLock { $0 }.isEmpty)
     }
 
@@ -223,7 +287,31 @@ struct LegacyImportCoordinatorTests {
         let (readable, _) = current.launch()
         await readable.run()
         #expect(
-            await readable.gates.telemetry.resolved()
+            try await readable.gates.telemetry.resolved()
                 == TelemetryDecision(enabled: true, distinctId: "01939a6e-5c1b-7c2e-8f3a-0d4b5e6f7a8b"))
+    }
+
+    // `root.user` wins over `telemetry_disabled`, as in RN, even when the fallback was read launches earlier
+    @Test func aLaterReadUserOptOutWinsOverTheFallback() async throws {
+        let harness = try Harness("current")
+        let (first, _) = harness.launch(snapshot: parse(root: #"{"user": "oops"}"#, ["telemetry_disabled": "false"]))
+        await first.run()
+        #expect(!first.gates.telemetry.gate.isResolved)
+
+        let (later, targets) = harness.launch(
+            snapshot: parse(root: #"{"user": {"disableTelemetry": true}}"#, ["telemetry_disabled": "false"]))
+        await later.run()
+        #expect(later.gates.telemetry.decision?.enabled == false)
+        #expect(targets.settings.flags.disableTelemetry == true)
+    }
+
+    @Test func aCancelledWaiterStopsWaiting() async throws {
+        let gate = ImportGate()
+        let waiter = Task { try await gate.wait() }
+        await Task.yield()
+        waiter.cancel()
+        await #expect(throws: CancellationError.self) { try await waiter.value }
+        gate.resolve(.complete)
+        #expect(try await gate.wait() == .complete)
     }
 }

@@ -71,16 +71,20 @@ public final class DataReset {
     private let marker: URL?
     private let legacy: LegacyStorageLocation
     private let cancelPendingImport: @MainActor () async -> Void
+    private let didFinish: @MainActor () async throws -> Void
     private let cleanUp: @MainActor () async throws -> Void
 
     /// - Parameters:
     ///   - directory: where the pending marker is kept (the App Group container)
     ///   - cancelPendingImport: stops a legacy import in flight and marks it done, so it never runs again
+    ///   - didFinish: runs once everything was erased, before the marker goes: releases what waited on the import
+    ///     (`LegacyImportCoordinator.resetDidFinish`). A failure keeps the reset pending.
     ///   - cleanUp: the app's own part, run before anything is erased: end the live ride and its alarm (RN's
     ///     `resetRideStore`), reset analytics, sign out of vouchers
     public init(
         stores: [any PersistentStore], settings: SettingsStore, bookkeeping: AppBookkeeping? = nil, directory: URL?,
         legacy: LegacyStorageLocation = .app, cancelPendingImport: @escaping @MainActor () async -> Void,
+        didFinish: @escaping @MainActor () async throws -> Void = {},
         cleanUp: @escaping @MainActor () async throws -> Void = {}
     ) {
         self.stores = stores
@@ -89,6 +93,7 @@ public final class DataReset {
         self.marker = directory?.appending(path: Self.markerName)
         self.legacy = legacy
         self.cancelPendingImport = cancelPendingImport
+        self.didFinish = didFinish
         self.cleanUp = cleanUp
     }
 
@@ -124,6 +129,9 @@ public final class DataReset {
             failed.append("legacy")
         }
 
+        if failed.isEmpty {
+            do { try await didFinish() } catch { failed.append("didFinish") }
+        }
         guard failed.isEmpty else { throw DataResetError(failedSteps: failed) }
         try FileManager.default.removeItem(at: marker)
     }

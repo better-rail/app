@@ -166,8 +166,16 @@ struct StorageTests {
         let legacy = RecurringRide(
             id: "rn", originId: 3700, destinationId: 680, departureTime: "09:00", days: [1], leadMinutes: 10,
             mode: .auto)
-        #expect(try await rides.importLegacy([legacy]) == .keptNative)
-        #expect(rides.rides == [native])
+        // RN rides the rider never had here follow theirs, up to the server's limit
+        #expect(try await rides.importLegacy([legacy]) == .merged)
+        #expect(rides.rides == [native, legacy])
+        let many = (0..<RecurringRidesState.maxRides).map { index in
+            RecurringRide(
+                id: "rn-\(index)", originId: 3700, destinationId: 680, departureTime: "09:00", days: [1],
+                leadMinutes: 10, mode: .auto)
+        }
+        try await rides.importLegacy(many)
+        #expect(rides.rides.count == RecurringRidesState.maxRides && rides.rides.prefix(2) == [native, legacy])
 
         let ride = LiveRideStore(directory: temp.directory)
         await ride.load()

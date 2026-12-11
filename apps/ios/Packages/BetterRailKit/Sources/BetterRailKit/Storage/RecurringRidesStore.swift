@@ -54,13 +54,28 @@ public final class RecurringRidesStore: PersistentStore {
         }
     }
 
-    /// RN's `root.recurringRides.rides`. After a native change the rider's rides stay as they are: merging could pass
-    /// the server's limit or bring back rides the server already let go.
+    /// The saved rides for the device sync. Loads them first and throws rather than reading as empty.
+    public func loadedRides() async throws -> [RecurringRide] {
+        await load()
+        switch status {
+        case .ready: return rides
+        case .notLoaded: throw StoreError.notLoaded
+        case .unreadable: throw StoreError.unreadable
+        case .unavailable: throw StoreError.unavailable
+        }
+    }
+
+    /// RN's `root.recurringRides.rides`. After a native change, RN rides the rider never had here (live or deleted)
+    /// follow theirs, up to the server's limit, as on Android.
     @discardableResult
     public func importLegacy(_ rides: [RecurringRide]) async throws -> ImportOutcome {
         let now = now()
         let imported = SyncedList(values: RecurringRidesState(loading: rides, now: now).rides, at: now)
-        return try await storage.importLegacy(imported) { native, _ in native }
+        return try await storage.importLegacy(imported) { native, imported in
+            var merged = native.merging(imported.values, at: now)
+            merged.setValues(Array(merged.values.prefix(RecurringRidesState.maxRides)), at: now)
+            return merged
+        }
     }
 
     private func change(_ body: (inout RecurringRidesState, Date) -> Void) throws {

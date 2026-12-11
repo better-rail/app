@@ -192,7 +192,7 @@ struct DeviceSyncTests {
         let backend: Backend
         let lastSync = MemoryLastSync()
         let rides: Locked<[RecurringRide]>
-        let resolved = Locked(true)
+        let resolved = Locked(DeviceSyncAuthority.full)
         let sync: DeviceSync
 
         /// `perPass`: what each read of the rides returns, in order, before falling back to `rides`
@@ -206,7 +206,7 @@ struct DeviceSyncTests {
             self.rides = saved
             sync = DeviceSync(
                 backend: backend, identities: identities, lastSync: lastSync,
-                isResolved: { resolved.withLock { $0 } },
+                authority: { resolved.withLock { $0 } },
                 rides: {
                     if let next = queued.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { return next }
                     return saved.withLock { $0 }
@@ -248,17 +248,20 @@ struct DeviceSyncTests {
     // An unread ride list must never look empty: that would delete the device and its identity
     @Test func nothingIsSentUntilTheRidesAndIdentityAreResolved() async throws {
         let deleting = Harness(rides: [], stored: identity)
-        deleting.resolved.withLock { $0 = false }
+        deleting.resolved.withLock { $0 = .held }
+        #expect(try await deleting.sync.syncNow() == .held)
+        // Given-up RN rides may still be on the server: never delete them
+        deleting.resolved.withLock { $0 = .withoutDelete }
         #expect(try await deleting.sync.syncNow() == .held)
         #expect(deleting.backend.deletes.withLock { $0 } == 0)
         #expect(deleting.item.value.withLock { $0 } != nil)
 
         let syncing = Harness(rides: [ride])
-        syncing.resolved.withLock { $0 = false }
+        syncing.resolved.withLock { $0 = .held }
         #expect(try await syncing.sync.syncNow() == .held)
         #expect(syncing.backend.syncs.withLock { $0.isEmpty })
 
-        syncing.resolved.withLock { $0 = true }
+        syncing.resolved.withLock { $0 = .withoutDelete }
         #expect(try await syncing.sync.syncNow() == .synced)
     }
 

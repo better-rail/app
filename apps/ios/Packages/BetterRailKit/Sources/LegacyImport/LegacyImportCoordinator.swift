@@ -6,15 +6,36 @@ import Foundation
 struct LegacyImportLedger: Codable, Sendable, Equatable {
     /// Imported, or absent in the RN data
     var done: Set<String> = []
-    /// Still unreadable after `maxAttempts` launches
+    /// Still unreadable after `maxAttempts` launches. Never authoritative: see `DeviceSyncAuthority.withoutDelete`.
     var abandoned: Set<String> = []
     /// Launches that found the store unreadable
     var attempts: [String: Int] = [:]
-    /// "Delete all data" ran: nothing is ever imported again
+    /// "Delete all data" started: nothing is ever imported again
     var cancelled = false
+    /// ... and erased everything, so the (now empty) native stores are the rider's
+    var resetFinished = false
 
-    func isResolved(_ store: LegacyStore) -> Bool {
-        cancelled || done.contains(store.rawValue) || abandoned.contains(store.rawValue)
+    // RN's telemetry sources, kept until all three are read, as they may resolve on different launches
+    var userDisableTelemetry: Bool?
+    var telemetryDisabledKey: Bool?
+    var posthogOptedOut: Bool?
+    /// The combined choice was written to the settings
+    var telemetryChoiceWritten = false
+
+    func isDone(_ store: LegacyStore) -> Bool { done.contains(store.rawValue) }
+    func isAbandoned(_ store: LegacyStore) -> Bool { abandoned.contains(store.rawValue) }
+
+    /// Nothing more to do for it: imported, absent, given up, or the import was cancelled
+    func isResolved(_ store: LegacyStore) -> Bool { cancelled || isDone(store) || isAbandoned(store) }
+
+    static let telemetryStores: [LegacyStore] = [.user, .appFlags, .posthog]
+
+    /// RN's choice once all three sources are settled: `user.disableTelemetry`, else `telemetry_disabled`, and off
+    /// when PostHog was opted out or any source was given up
+    var telemetryDisabled: Bool? {
+        guard Self.telemetryStores.allSatisfy({ isDone($0) || isAbandoned($0) }) else { return nil }
+        if Self.telemetryStores.contains(where: isAbandoned) { return true }
+        return (userDisableTelemetry ?? telemetryDisabledKey ?? false) || posthogOptedOut == true
     }
 }
 
@@ -52,9 +73,12 @@ public struct LegacyImportTargets {
 
 /// Imports the RN app's data store by store and opens the gates that wait on it (Android's `LegacyMigrator`).
 ///
-/// Call `run()` at launch and again from `protectedDataDidBecomeAvailable`. A store is marked done only once its write
-/// succeeded; an unreadable one retries on later launches and is given up after `maxAttempts`; a locked read never
-/// counts. `cancel()` (from `DataReset`) stops it for good, across launches.
+/// Call `run()` at launch and again from `protectedDataDidBecomeAvailable` and on foreground. A store is marked done
+/// only once its write succeeded; an unreadable one retries on later launches and is given up after `maxAttempts`; a
+/// locked read never counts. A gate opens only once its native store loaded.
+///
+/// "Delete all data": `cancel()` (`DataReset`'s `cancelPendingImport`) stops the import for good, across launches,
+/// and holds every gate not yet open; `resetDidFinish()` (its `didFinish`) releases them against the erased stores.
 @MainActor
 public final class LegacyImportCoordinator {
     public static let ledgerFileName = "legacy-import.json"
@@ -70,6 +94,7 @@ public final class LegacyImportCoordinator {
 
     private(set) var ledger: LegacyImportLedger?
     private var cancelled = false
+    private var resetFinished = false
     private var identityReadable = false
     /// Stores counted as an attempt in this process: only launches count
     private var attemptedThisProcess: Set<LegacyStore> = []
@@ -94,9 +119,27 @@ public final class LegacyImportCoordinator {
         self.readSnapshot = readSnapshot
     }
 
-    /// Every store resolved (or the import cancelled) and the gates open
+    /// Every store resolved and every gate it can open is open
     public var isFinished: Bool {
-        cancelled || (LegacyStore.allCases.allSatisfy { ledger?.isResolved($0) ?? false } && identityReadable)
+        if cancelled { return resetFinished }
+        return LegacyStore.allCases.allSatisfy { ledger?.isResolved($0) ?? false } && identityReadable
+    }
+
+    /// A reset started and hasn't finished: nothing may act on the stores
+    private var resetting: Bool { cancelled && !resetFinished }
+
+    /// For `DeviceSync(authority:)`, asked on every sync pass
+    public nonisolated var deviceSyncAuthority: @Sendable () async -> DeviceSyncAuthority {
+        { await self.currentDeviceSyncAuthority() }
+    }
+
+    func currentDeviceSyncAuthority() -> DeviceSyncAuthority {
+        guard !resetting, let ledger, targets.recurringRides.status == .ready else { return .held }
+        if resetFinished { return .full }
+        guard identityReadable else { return .held }
+        if ledger.isDone(.recurringRides) { return .full }
+        if ledger.isAbandoned(.recurringRides) { return .withoutDelete }
+        return .held
     }
 
     /// One pass over the stores still pending; passes run one at a time.
@@ -110,68 +153,116 @@ public final class LegacyImportCoordinator {
         await task.value
     }
 
-    /// Stops the import for good: a pass in flight writes nothing more, and later launches import nothing. Every gate
-    /// opens, since the native stores are now the rider's. `DataReset`'s `cancelPendingImport`.
+    /// Stops the import for good: a pass in flight writes nothing more and later launches import nothing. Gates not yet
+    /// open stay closed until `resetDidFinish()`.
     public func cancel() async {
         cancelled = true
         await running?.value
         var ledger = ledger ?? LegacyImportLedger()
         ledger.cancelled = true
         self.ledger = ledger
-        // In memory at least; the RN files are erased next, so a lost marker can't bring data back
+        // Best effort; `resetDidFinish` writes it again, and the RN files are erased in between
         try? await ledgerFile.write(ledger, nativeEdited: false)
-        await targets.settings.load()
+    }
+
+    /// The reset erased everything: the gates open against the empty stores and the kept privacy choice. Throws when
+    /// that can't be recorded, so `DataReset` stays pending and runs again.
+    public func resetDidFinish() async throws {
+        cancelled = true
+        resetFinished = true
+        var ledger = ledger ?? LegacyImportLedger()
+        ledger.cancelled = true
+        ledger.resetFinished = true
+        self.ledger = ledger
+        await loadStores()
         updateGates()
+        try await ledgerFile.write(ledger, nativeEdited: false)
     }
 
     private func pass() async {
         if cancelled {
-            await targets.settings.load()
+            await loadStores()
             updateGates()
             return
         }
         guard await loadLedger(), var ledger = self.ledger else { return }
-        if ledger.cancelled { cancelled = true }
-        // The telemetry decision reads the settings' flags
-        await targets.settings.load()
+        if ledger.cancelled {
+            cancelled = true
+            resetFinished = ledger.resetFinished
+        }
+        await loadStores()
         await probeIdentity()
         updateGates()
+        guard !cancelled else { return }
         let pending = LegacyStore.allCases.filter { !ledger.isResolved($0) }
-        guard !pending.isEmpty else { return }
 
-        let available = isProtectedDataAvailable()
-        let defaults = available ? legacyDefaults() : LegacyDefaults()
-        let read = readSnapshot
-        var snapshot = await Task.detached { read(defaults) }.value
-        // Before the first unlock the standard defaults read empty, which would pass for "no language picked"
-        if !available { snapshot.language = .locked }
+        if !pending.isEmpty {
+            let available = isProtectedDataAvailable()
+            let defaults = available ? legacyDefaults() : LegacyDefaults()
+            let read = readSnapshot
+            var snapshot = await Task.detached { read(defaults) }.value
+            // Before the first unlock the standard defaults read empty, which would pass for "no language picked"
+            if !available { snapshot.language = .locked }
 
-        for store in pending {
-            guard !cancelled else { return }
-            switch snapshot.status(of: store) {
-            case .locked:
-                continue
-            case .unreadable:
-                guard attemptedThisProcess.insert(store).inserted else { continue }
-                let attempts = (ledger.attempts[store.rawValue] ?? 0) + 1
-                ledger.attempts[store.rawValue] = attempts
-                if attempts >= Self.maxAttempts { ledger.abandoned.insert(store.rawValue) }
-            case .absent:
-                ledger.done.insert(store.rawValue)
-            case .present:
-                do {
-                    guard try await write(store, snapshot) else { continue }
-                } catch StoreError.importClosed, StoreError.resetting {
-                    return
-                } catch {
-                    // The native store can't be written yet; retried on the next pass without counting
-                    continue
-                }
+            for store in pending {
                 guard !cancelled else { return }
-                ledger.done.insert(store.rawValue)
+                switch snapshot.status(of: store) {
+                case .locked:
+                    continue
+                case .unreadable:
+                    guard attemptedThisProcess.insert(store).inserted else { continue }
+                    let attempts = (ledger.attempts[store.rawValue] ?? 0) + 1
+                    ledger.attempts[store.rawValue] = attempts
+                    if attempts >= Self.maxAttempts { ledger.abandoned.insert(store.rawValue) }
+                case .absent:
+                    ledger.done.insert(store.rawValue)
+                case .present:
+                    do {
+                        guard try await write(store, snapshot) else { continue }
+                    } catch StoreError.importClosed, StoreError.resetting {
+                        return
+                    } catch {
+                        // The native store can't be written yet; retried on the next pass without counting
+                        continue
+                    }
+                    guard !cancelled else { return }
+                    record(store, snapshot, in: &ledger)
+                    ledger.done.insert(store.rawValue)
+                }
+                await save(ledger)
             }
-            await save(ledger)
         }
+        await writeTelemetryChoice(&ledger)
+    }
+
+    /// The RN telemetry sources, so `user` can win over `telemetry_disabled` whatever order they're read in
+    private func record(_ store: LegacyStore, _ snapshot: LegacySnapshot, in ledger: inout LegacyImportLedger) {
+        switch store {
+        case .user: ledger.userDisableTelemetry = snapshot.user.value?.disableTelemetry
+        case .appFlags: ledger.telemetryDisabledKey = snapshot.appFlags.value?.telemetryDisabled
+        case .posthog: ledger.posthogOptedOut = snapshot.posthog.value?.optedOut
+        default: break
+        }
+    }
+
+    /// Writes RN's choice to the settings once it's settled; a choice the rider made natively stays.
+    private func writeTelemetryChoice(_ ledger: inout LegacyImportLedger) async {
+        guard !cancelled, !ledger.telemetryChoiceWritten, let disabled = ledger.telemetryDisabled else { return }
+        do {
+            try await targets.settings.importLegacy(disableTelemetry: disabled)
+        } catch {
+            return
+        }
+        guard !cancelled else { return }
+        ledger.telemetryChoiceWritten = true
+        await save(ledger)
+    }
+
+    /// Reads the native stores the gates look at; each stays as it is until it can be read
+    private func loadStores() async {
+        await targets.settings.load()
+        await targets.favorites.load()
+        await targets.recurringRides.load()
     }
 
     /// False when the ledger can't be read yet (before the first unlock)
@@ -192,7 +283,7 @@ public final class LegacyImportCoordinator {
     }
 
     private func save(_ ledger: LegacyImportLedger) async {
-        // `cancel()` writes the final ledger
+        // `cancel()` and `resetDidFinish()` write the final ledger
         guard !cancelled else { return }
         self.ledger = ledger
         // Best effort: a store imported again next launch merges with what's there
@@ -214,15 +305,36 @@ public final class LegacyImportCoordinator {
     }
 
     private func updateGates() {
-        func resolved(_ store: LegacyStore) -> Bool { cancelled || (ledger?.isResolved(store) ?? false) }
-        if resolved(.favorites) { gates.favorites.resolve() }
-        if resolved(.settings) { gates.tips.resolve() }
-        if resolved(.recurringRides) && (cancelled || identityReadable) { gates.deviceSync.resolve() }
-        if resolved(.user) && resolved(.appFlags) && resolved(.posthog) && targets.settings.status == .ready {
-            let disabled =
-                targets.settings.flags.disableTelemetry == true || targets.bookkeeping.legacyPostHogOptedOut == true
+        guard !resetting, let ledger else { return }
+        let settings = targets.settings
+
+        if targets.favorites.status == .ready {
+            if resetFinished || ledger.isDone(.favorites) {
+                gates.favorites.resolve(.complete)
+            } else if ledger.isAbandoned(.favorites) {
+                gates.favorites.resolve(.givenUp)
+            }
+        }
+
+        // The baseline must be known: a given-up settings store keeps tips held
+        if settings.status == .ready, settings.tips.status == .ready, resetFinished || ledger.isDone(.settings) {
+            gates.tips.resolve(.complete)
+        }
+
+        switch currentDeviceSyncAuthority() {
+        case .held: break
+        case .full: gates.deviceSync.resolve(.complete)
+        case .withoutDelete: gates.deviceSync.resolve(.givenUp)
+        }
+
+        // The settings hold the choice: RN's once settled, the rider's own, or the one a reset kept (never known: off)
+        if settings.status == .ready, resetFinished || ledger.telemetryChoiceWritten {
+            let givenUp = LegacyImportLedger.telemetryStores.contains(where: ledger.isAbandoned)
             gates.telemetry.resolve(
-                TelemetryDecision(enabled: !disabled, distinctId: targets.bookkeeping.legacyPostHogDistinctId))
+                TelemetryDecision(
+                    enabled: settings.flags.disableTelemetry == false,
+                    distinctId: targets.bookkeeping.legacyPostHogDistinctId),
+                givenUp ? .givenUp : .complete)
         }
     }
 
@@ -261,8 +373,8 @@ public final class LegacyImportCoordinator {
             }
             try await targets.liveRide.importLegacy(legacy.liveRide(device: state))
         case .user:
-            guard let user = snapshot.user.value else { return false }
-            try await settings.importLegacy(flags: AppFlags(disableTelemetry: user.disableTelemetry))
+            // Only the telemetry choice, recorded in the ledger and written once settled
+            guard snapshot.user.value != nil else { return false }
         case .vouchers:
             guard let vouchers = snapshot.vouchers.value else { return false }
             try await targets.vouchers.importLegacy(vouchers)
@@ -271,11 +383,9 @@ public final class LegacyImportCoordinator {
             try await targets.recurringRides.importLegacy(rides.rides)
         case .appFlags:
             guard let flags = snapshot.appFlags.value else { return false }
-            // After `user`, so `root.user.disableTelemetry` wins over `telemetry_disabled`, as in RN
+            // `telemetry_disabled` waits in the ledger: it's only RN's fallback for `user.disableTelemetry`
             try await settings.importLegacy(
-                flags: AppFlags(
-                    appInstallDate: flags.appInstallDate, lastInAppReview: flags.lastInAppReview,
-                    disableTelemetry: flags.telemetryDisabled))
+                flags: AppFlags(appInstallDate: flags.appInstallDate, lastInAppReview: flags.lastInAppReview))
             targets.bookkeeping.importLegacy(
                 deviceLastSync: flags.deviceLastSync, posthogUserProperties: flags.posthogUserProperties,
                 posthogUserPropertiesSent: flags.posthogUserPropertiesSent,

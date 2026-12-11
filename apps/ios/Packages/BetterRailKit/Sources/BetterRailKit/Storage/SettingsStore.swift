@@ -263,10 +263,12 @@ public final class SettingsStore: TipLedgerStore {
         defaults.set(date, forKey: Key.lastInAppReview)
     }
 
+    /// The rider's own choice in Privacy; an import never overrides it
     public func setDisableTelemetry(_ disabled: Bool) throws {
         try requireReady()
         flags.disableTelemetry = disabled
         defaults.set(disabled, forKey: Key.disableTelemetry)
+        markEdited([Key.disableTelemetry])
     }
 
     // MARK: Language
@@ -349,6 +351,17 @@ public final class SettingsStore: TipLedgerStore {
         if let date = merged.lastInAppReview { defaults.set(date, forKey: Key.lastInAppReview) }
         if let disabled = merged.disableTelemetry { defaults.set(disabled, forKey: Key.disableTelemetry) }
         flags = merged
+        return .imported
+    }
+
+    /// RN's telemetry choice, once fully known (`user.disableTelemetry`, else `telemetry_disabled`, or off when it
+    /// couldn't be read). A choice the rider made natively stays.
+    @discardableResult
+    public func importLegacy(disableTelemetry imported: Bool) async throws -> ImportOutcome {
+        try await prepareImport()
+        guard !editedKeys().contains(Key.disableTelemetry) else { return .keptNative }
+        flags.disableTelemetry = imported
+        defaults.set(imported, forKey: Key.disableTelemetry)
         return .imported
     }
 

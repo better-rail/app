@@ -1,31 +1,54 @@
 import BetterRailKit
 import Foundation
 
-/// Opens once, when the data it guards is the rider's (imported, known to be absent, or given up on). Never closes.
+/// How the data a gate guards was resolved
+public enum ImportResolution: Sendable, Hashable {
+    /// Imported, known to be absent, or erased by "Delete all data": the native store is the rider's
+    case complete
+    /// The RN data stayed unreadable and was given up: the native store holds only what the rider added here, so
+    /// don't publish its emptiness as theirs
+    case givenUp
+}
+
+/// Opens once, when the data it guards is resolved and its native store is loaded. Never closes.
 @MainActor
 public final class ImportGate {
-    public private(set) var isResolved = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    public private(set) var resolution: ImportResolution?
+    private var waiters: [UUID: CheckedContinuation<ImportResolution, any Error>] = [:]
 
     nonisolated init() {}
 
-    /// Returns once the gate is open.
-    public func wait() async {
-        guard !isResolved else { return }
-        await withCheckedContinuation { waiters.append($0) }
+    public var isResolved: Bool { resolution != nil }
+
+    /// Returns once the gate is open; throws `CancellationError` when the waiting task is cancelled.
+    public func wait() async throws -> ImportResolution {
+        if let resolution { return resolution }
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if let resolution {
+                    continuation.resume(returning: resolution)
+                } else if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancelWaiter(id) }
+        }
     }
 
-    /// For `DeviceSync(isResolved:)`
-    public nonisolated var check: @Sendable () async -> Bool {
-        { await self.isResolved }
+    func resolve(_ resolution: ImportResolution) {
+        guard self.resolution == nil else { return }
+        self.resolution = resolution
+        let waiting = waiters.values
+        waiters = [:]
+        for waiter in waiting { waiter.resume(returning: resolution) }
     }
 
-    func resolve() {
-        guard !isResolved else { return }
-        isResolved = true
-        let waiting = waiters
-        waiters = []
-        for waiter in waiting { waiter.resume() }
+    private func cancelWaiter(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
     }
 }
 
@@ -44,7 +67,8 @@ public struct TelemetryDecision: Sendable, Hashable {
 }
 
 /// No PostHog event, flag request or Sentry capture until the opt-out (`root.user.disableTelemetry`,
-/// `telemetry_disabled`) and the PostHog identity are read; while either is unreadable, telemetry stays off.
+/// `telemetry_disabled`) and the PostHog identity are read. While they're unreadable telemetry stays off, and if they
+/// are given up it resolves as off: only the Privacy switch turns it on.
 @MainActor
 public final class TelemetryGate {
     public let gate = ImportGate()
@@ -55,28 +79,31 @@ public final class TelemetryGate {
 
     public var isEnabled: Bool { decision?.enabled ?? false }
 
-    /// Waits for the decision.
-    public func resolved() async -> TelemetryDecision {
-        await gate.wait()
+    /// Waits for the decision; throws `CancellationError` when the waiting task is cancelled.
+    public func resolved() async throws -> TelemetryDecision {
+        _ = try await gate.wait()
         return decision ?? TelemetryDecision(enabled: false, distinctId: nil)
     }
 
-    func resolve(_ decision: TelemetryDecision) {
+    func resolve(_ decision: TelemetryDecision, _ resolution: ImportResolution) {
         guard self.decision == nil else { return }
         self.decision = decision
-        gate.resolve()
+        gate.resolve(resolution)
     }
 }
 
-/// What must wait for the legacy import before it acts.
+/// What must wait for the legacy import before it acts. Each opens only once its native store is loaded, and "Delete
+/// all data" opens them only after the erase.
 @MainActor
 public final class LegacyImportGates {
-    /// `PUT /device` and `DELETE /device`: the recurring rides are imported and the Keychain identity is readable.
-    /// RN deletes the device when the ride list is empty, so an unread list must never look empty.
+    /// Opens when the device sync may send something; `DeviceSync` asks `LegacyImportCoordinator.deviceSyncAuthority`
+    /// on every pass. `.givenUp`: PUT only, never DELETE.
     public let deviceSync = ImportGate()
-    /// Any StoreKit transaction: `recordedTipTransactionIds` and `totalTip` are imported
+    /// Any StoreKit transaction: `recordedTipTransactionIds` and `totalTip` are imported. Stays closed while the tip
+    /// baseline is unknown, including when RN's settings were given up: a transaction left unfinished is safe, one
+    /// counted twice isn't.
     public let tips = ImportGate()
-    /// The first watch or quick-action publish: favorites are imported
+    /// The first watch or quick-action publish: favorites are imported. `.givenUp`: publish only a non-empty list.
     public let favorites = ImportGate()
     public let telemetry = TelemetryGate()
 

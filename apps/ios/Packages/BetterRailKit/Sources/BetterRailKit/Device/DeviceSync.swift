@@ -9,6 +9,17 @@ public protocol DeviceSyncBackend: Sendable {
 
 extension DeviceAPI: DeviceSyncBackend {}
 
+/// What the sync may send, given what's known about the saved rides and the identity.
+public enum DeviceSyncAuthority: Sendable, Hashable {
+    /// The rides or the identity aren't known yet: send nothing
+    case held
+    /// The saved rides are the rider's: PUT, or DELETE when there are none
+    case full
+    /// The RN rides couldn't be read and were given up: PUT the native rides, never DELETE, since the server may still
+    /// hold the RN ones
+    case withoutDelete
+}
+
 /// Where the hash of the state the server last accepted is kept (RN's `device_last_sync` key). As RN's storage, an
 /// unreadable value reads as nil (one extra sync) and a failed write is dropped.
 public protocol LastSyncStore: Sendable {
@@ -38,7 +49,7 @@ public struct DeviceSyncInputs: Sendable, Hashable {
 /// Nothing changed means no request, so syncing on every launch and foreground is cheap.
 public actor DeviceSync {
     public enum Outcome: Sendable, Equatable {
-        /// `isResolved` said no: nothing was sent. Sync again once it says yes.
+        /// `authority` held it: nothing was sent. Sync again once it allows it.
         case held
         /// No rides: the device was deleted on the server, if it was ever there
         case deleted
@@ -53,7 +64,7 @@ public actor DeviceSync {
     private let backend: any DeviceSyncBackend
     private let identities: DeviceIdentityStore
     private let lastSync: any LastSyncStore
-    private let isResolved: @Sendable () async -> Bool
+    private let authority: @Sendable () async -> DeviceSyncAuthority
     private let rides: @Sendable () async throws -> [RecurringRide]
     private let inputs: @Sendable () async throws -> DeviceSyncInputs
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -63,13 +74,14 @@ public actor DeviceSync {
     private var retryAttempt = 0
 
     /// - Parameters:
-    ///   - isResolved: whether the saved recurring rides and the identity are the rider's (imported, or known to be
-    ///     absent). Until then neither PUT nor DELETE is sent: RN deletes the device when the ride list is empty, so an
-    ///     unread list must never look empty.
+    ///   - authority: whether the saved recurring rides and the identity are the rider's (imported, known to be absent,
+    ///     or erased by a reset). RN deletes the device when the ride list is empty, so an unread list must never look
+    ///     empty.
     ///   - rides: the saved rides, from a read that throws rather than reading as empty
+    ///     (`RecurringRidesStore.loadedRides()`)
     public init(
         backend: any DeviceSyncBackend, identities: DeviceIdentityStore, lastSync: any LastSyncStore,
-        isResolved: @escaping @Sendable () async -> Bool,
+        authority: @escaping @Sendable () async -> DeviceSyncAuthority,
         rides: @escaping @Sendable () async throws -> [RecurringRide],
         inputs: @escaping @Sendable () async throws -> DeviceSyncInputs,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -77,7 +89,7 @@ public actor DeviceSync {
         self.backend = backend
         self.identities = identities
         self.lastSync = lastSync
-        self.isResolved = isResolved
+        self.authority = authority
         self.rides = rides
         self.inputs = inputs
         self.sleep = sleep
@@ -86,10 +98,12 @@ public actor DeviceSync {
     /// One sync pass (RN `syncNow`). Only the queue runs it: actors are reentrant, so two passes could otherwise
     /// interleave and an older pass DELETE after a newer one PUT.
     private func pass() async throws -> Outcome {
-        guard await isResolved() else { return .held }
+        let authority = await authority()
+        guard authority != .held else { return .held }
 
         let current = try await rides()
         if current.isEmpty {
+            guard authority == .full else { return .held }
             // Nothing to remind about: forget the device on the server too, if it was ever there
             if try await identities.peek() != nil { try await backend.deleteDevice() }
             await lastSync.save(nil)
