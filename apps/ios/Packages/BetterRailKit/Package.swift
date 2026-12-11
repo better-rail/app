@@ -21,7 +21,7 @@ let package = Package(
         .target(name: "BetterRailUI", dependencies: ["BetterRailKit"], resources: [.process("Resources")]),
         .target(name: "LegacyImport", dependencies: ["BetterRailKit"]),
         .testTarget(name: "BetterRailKitTests", dependencies: ["BetterRailKit"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "BetterRailActivityTests", dependencies: ["BetterRailActivity"]),
+        .testTarget(name: "BetterRailActivityTests", dependencies: ["BetterRailActivity"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailAlarmTests", dependencies: ["BetterRailAlarm"]),
         .testTarget(name: "BetterRailUITests", dependencies: ["BetterRailUI"]),
         .testTarget(name: "LegacyImportTests", dependencies: ["LegacyImport"]),

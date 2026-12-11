@@ -58,6 +58,9 @@ The app installs as `il.co.better-rail.native`, next to the RN app.
 - Test fixtures live in `Packages/BetterRailKit/Tests/<Target>Tests/Fixtures/` (copied into the test bundle; read them
   with `Fixture.data("name")`). Package resources go in `Sources/<Target>/Resources/` and load through `Bundle.module`;
   declare them in `Package.swift`.
+- The `live-activity-*.json` fixtures in `BetterRailActivityTests` are the APNs bodies apps/api posts, captured from its
+  own builders. After changing `devices/auto-start.ts`, `rides/notify.ts` or `push/apns.ts`, regenerate them from the
+  repo root with `bun apps/ios/scripts/live-activity-fixtures.ts` and run the tests.
 - Code that needs ActivityKit or AlarmKit goes inside `#if os(iOS) && canImport(…)`. The macOS and watchOS SDKs ship a
   partial ActivityKit, so `canImport` alone isn't enough for `swift test` on the Mac.
 

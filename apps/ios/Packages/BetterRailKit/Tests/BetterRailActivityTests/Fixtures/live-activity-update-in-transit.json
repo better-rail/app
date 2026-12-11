@@ -1,0 +1,13 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "update",
+    "content-state": {
+      "nextStationId": 2800,
+      "delay": 5,
+      "status": "inTransit"
+    },
+    "stale-date": 1794721035,
+    "dismissal-date": 1794728340
+  }
+}
