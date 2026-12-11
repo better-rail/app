@@ -3,16 +3,16 @@
     "timestamp": 1794720900,
     "event": "update",
     "content-state": {
-      "nextStationId": 2300,
       "delay": 3,
       "status": "waitForTrain",
-      "platform": 4
+      "nextStationId": 2300,
+      "platform": 2
     },
     "stale-date": 1794721035,
     "dismissal-date": 1794728220,
     "alert": {
-      "title": "Get on the train",
-      "body": "Platform 4"
+      "title": "Hop on board!",
+      "body": "Take the train from Platform 2 to Herzliya."
     }
   }
 }

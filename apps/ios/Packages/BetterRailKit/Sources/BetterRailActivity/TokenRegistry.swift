@@ -3,24 +3,34 @@ import Foundation
 
 // Tracks each Live Activity's push token and server ride ID, keyed by activity ID, so a token (or its rotation) is always
 // tied to the activity it belongs to and never starts a second ride (`targets/widget/Live Activity/TokenRegistry.swift`).
+// Unlike RN, a rotation the server didn't acknowledge is kept and retried on the next token event or launch.
 
 public struct ActivityRegistration: Sendable, Hashable {
+    /// The activity's latest token
     public var token: String?
     /// nil until the server answers the start request.
     public var rideId: String?
+    /// The token the server has for the ride
+    public var acknowledgedToken: String?
+    /// A rotation being sent now, so a replay of the same token doesn't send it twice
+    var sendingToken: String?
     /// Set when the server didn't start the ride.
     public var failure: RideStartFailure?
 
-    public init(token: String? = nil, rideId: String? = nil, failure: RideStartFailure? = nil) {
+    public init(
+        token: String? = nil, rideId: String? = nil, acknowledgedToken: String? = nil, failure: RideStartFailure? = nil
+    ) {
         self.token = token
         self.rideId = rideId
+        self.acknowledgedToken = acknowledgedToken
         self.failure = failure
     }
 }
 
-/// Keeps each registered activity's ride ID and token across launches. ActivityKit hands a relaunched app the
+/// Keeps each registered activity's ride ID and tokens across launches. ActivityKit hands a relaunched app the
 /// activities (and push tokens) of earlier launches, and without these the registry would start a second ride for them.
-/// Standard defaults key `liveActivityRegistrations`: activity ID → `["rideId": …, "token": …]`.
+/// Standard defaults key `liveActivityRegistrations`: activity ID → `["rideId": …, "token": …, "pendingToken": …]`.
+/// `token` is the one the server has, as RN wrote it; `pendingToken` a newer one it hasn't acknowledged yet.
 public struct ActivityRegistrationStore: Sendable {
     public static let key = "liveActivityRegistrations"
     /// Thread-safe, though not marked Sendable
@@ -30,19 +40,21 @@ public struct ActivityRegistrationStore: Sendable {
         self.defaults = defaults
     }
 
-    /// Activity ID → registration with both a ride ID and a token.
+    /// Activity ID → registration with a ride ID and an acknowledged token.
     public func load() -> [String: ActivityRegistration] {
         let stored = defaults.dictionary(forKey: Self.key) as? [String: [String: String]] ?? [:]
         return stored.compactMapValues { entry in
             guard let rideId = entry["rideId"], let token = entry["token"] else { return nil }
-            return ActivityRegistration(token: token, rideId: rideId)
+            return ActivityRegistration(token: entry["pendingToken"] ?? token, rideId: rideId, acknowledgedToken: token)
         }
     }
 
     public func save(_ registrations: [String: ActivityRegistration]) {
         let stored = registrations.compactMapValues { registration -> [String: String]? in
-            guard let rideId = registration.rideId, let token = registration.token else { return nil }
-            return ["rideId": rideId, "token": token]
+            guard let rideId = registration.rideId, let acknowledged = registration.acknowledgedToken else { return nil }
+            var entry = ["rideId": rideId, "token": acknowledged]
+            if let token = registration.token, token != acknowledged { entry["pendingToken"] = token }
+            return entry
         }
         defaults.set(stored, forKey: Self.key)
     }
@@ -51,6 +63,7 @@ public struct ActivityRegistrationStore: Sendable {
 /// What the server needs after an activity reports a push token.
 public enum TokenRegistration: Sendable, Hashable {
     case startRide
+    /// Send the token, then report the outcome with `tokenUpdated`
     case updateToken(rideId: String)
     case nothing
 }
@@ -92,26 +105,50 @@ public actor TokenRegistry {
         if endedActivityIds.contains(activityId) { return .nothing }
 
         var registration = registrations[activityId] ?? ActivityRegistration()
-        if registration.token == token { return .nothing }
+        if registration.token == nil {
+            registration.token = token
+            registrations[activityId] = registration
+            return .startRide
+        }
 
-        let isFirstToken = registration.token == nil
+        let changed = registration.token != token
         registration.token = token
-        registrations[activityId] = registration
-
-        if isFirstToken { return .startRide }
         // A rotation during the start request is sent once `setRideId` returns the latest token.
-        guard let rideId = registration.rideId else { return .nothing }
+        guard let rideId = registration.rideId else {
+            registrations[activityId] = registration
+            return .nothing
+        }
+        // The server has it, or it's being sent; an unacknowledged token is sent again
+        if registration.acknowledgedToken == token || registration.sendingToken == token {
+            registrations[activityId] = registration
+            if changed { store.save(registrations) }
+            return .nothing
+        }
+        registration.sendingToken = token
+        registrations[activityId] = registration
         store.save(registrations)
         return .updateToken(rideId: rideId)
     }
 
-    /// Stores the server's ride ID and returns the activity's latest token, or nil if the activity ended meanwhile.
-    public func setRideId(activityId: String, rideId: String) -> String? {
+    /// Stores the server's ride ID for the start request that sent `sentToken`. Returns the activity's latest token, or
+    /// nil if the activity ended meanwhile. A different latest token is being sent: report it with `tokenUpdated`.
+    public func setRideId(activityId: String, rideId: String, sentToken: String) -> String? {
         guard var registration = registrations[activityId] else { return nil }
         registration.rideId = rideId
+        registration.acknowledgedToken = sentToken
+        if let token = registration.token, token != sentToken { registration.sendingToken = token }
         registrations[activityId] = registration
         store.save(registrations)
         return registration.token
+    }
+
+    /// The outcome of sending a rotated token. A failed one stays pending and is sent again on the next token event.
+    public func tokenUpdated(activityId: String, token: String, succeeded: Bool) {
+        guard var registration = registrations[activityId] else { return }
+        if registration.sendingToken == token { registration.sendingToken = nil }
+        if succeeded { registration.acknowledgedToken = token }
+        registrations[activityId] = registration
+        if succeeded { store.save(registrations) }
     }
 
     public func markFailed(activityId: String, failure: RideStartFailure) {
@@ -136,6 +173,10 @@ public actor TokenRegistry {
     /// False for an activity this registry never saw, e.g. one whose ride never started before the app was relaunched.
     public func isKnown(activityId: String) -> Bool {
         registrations[activityId] != nil || endedActivityIds.contains(activityId)
+    }
+
+    func registration(activityId: String) -> ActivityRegistration? {
+        registrations[activityId]
     }
 
     public func awaitRideId(activityId: String, timeout: TimeInterval) async -> RideRegistrationResult {

@@ -74,14 +74,15 @@ public final class LiveActivitiesController: Sendable {
 
     /// - Parameters:
     ///   - initialState: the activity's state when it starts; tests pin it.
-    ///   - background: `UIKitBackgroundExecution()` in the app, so a locked phone doesn't cut the start request off.
+    ///   - background: `UIKitBackgroundExecution()` in the app, so a locked phone doesn't cut the start request off;
+    ///     `ForegroundExecution()` only in tests.
     public init(
         system: any LiveActivitySystem,
         rideAPI: RideAPI,
         initialState: @escaping @Sendable (ActivityRoute) throws -> BetterRailActivityAttributes.ContentState = {
             try $0.currentState()
         },
-        background: any BackgroundExecution = ForegroundExecution(),
+        background: any BackgroundExecution,
         defaults: UserDefaults = .standard,
         registry: TokenRegistry? = nil,
         rideStartTimeout: TimeInterval = LiveActivitiesController.rideStartTimeout,
@@ -107,11 +108,17 @@ public final class LiveActivitiesController: Sendable {
         }
         if alreadyMonitoring { return }
 
-        // A push-started activity exists before the app launches, so activityUpdates never reports it. Only those are
-        // picked up here: an activity the app started in an earlier launch already has a server ride.
-        for activity in system.activities where activity.attributes.scheduleId != nil && activity.state == .active {
-            monitorLiveActivity(activity)
-            monitorLiveActivityTokenChanges(activity)
+        // Activities from before this launch never show up in activityUpdates. A push-started one may still need its
+        // first registration; one with a stored ride (started in an earlier launch, also by the RN app) is watched for
+        // rotations, and its stored token keeps it from starting a second ride.
+        let launchActivities = system.activities.filter { $0.state == .active }
+        let launchObservers = Task {
+            for activity in launchActivities {
+                let hasRide = await registry.rideId(activityId: activity.id) != nil
+                guard activity.attributes.scheduleId != nil || hasRide else { continue }
+                monitorLiveActivity(activity)
+                monitorLiveActivityTokenChanges(activity)
+            }
         }
 
         Task {
@@ -126,6 +133,7 @@ public final class LiveActivitiesController: Sendable {
         Task {
             // Subscribing makes ActivityKit flush every pending token, the activities' update tokens included. Let the
             // observers above attach first, or a push-started activity's update token reaches nobody and isn't replayed.
+            await launchObservers.value
             try? await Task.sleep(for: pushToStartDelay)
             for await token in system.pushToStartTokenUpdates {
                 defaults.set(token.hexString, forKey: Self.pushToStartTokenKey)
@@ -168,7 +176,7 @@ public final class LiveActivitiesController: Sendable {
         case .startRide:
             registerLiveActivity(activity, token: hexToken)
         case .updateToken(let rideId):
-            _ = try? await rideAPI.updateRideToken(rideId: rideId, token: hexToken)
+            await sendRotatedToken(hexToken, rideId: rideId, activityId: activity.id)
         case .nothing:
             break
         }
@@ -192,16 +200,22 @@ public final class LiveActivitiesController: Sendable {
                 return
             }
 
-            guard let latestToken = await registry.setRideId(activityId: activity.id, rideId: rideId) else {
+            guard let latestToken = await registry.setRideId(activityId: activity.id, rideId: rideId, sentToken: token) else {
                 // The activity ended (or the start timed out) while the request was in flight.
                 _ = try? await rideAPI.endRide(rideId: rideId)
                 return
             }
 
             if latestToken != token {
-                _ = try? await rideAPI.updateRideToken(rideId: rideId, token: latestToken)
+                await sendRotatedToken(latestToken, rideId: rideId, activityId: activity.id)
             }
         }
+    }
+
+    /// A failed send stays pending in the registry and is retried on the next token event or launch.
+    private func sendRotatedToken(_ token: String, rideId: String, activityId: String) async {
+        let succeeded = (try? await rideAPI.updateRideToken(rideId: rideId, token: token)) == true
+        await registry.tokenUpdated(activityId: activityId, token: token, succeeded: succeeded)
     }
 
     // MARK: - Rides

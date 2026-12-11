@@ -42,11 +42,14 @@ globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
 const { buildActivityStartPayload } = await import("../../api/src/devices/auto-start")
 const { sendApnNotification } = await import("../../api/src/push/apns")
 const { sendNotification } = await import("../../api/src/rides/notify")
+const { buildNotifications } = await import("../../api/src/utils/ride-utils")
 const { Provider, Status } = await import("../../api/src/types/notification")
+const { LanguageCode } = await import("../../api/src/locales/i18n")
 type RailApiRouteItem = import("../../api/src/types/rail-response").RailApiRouteItem
 type RecurringRide = import("../../api/src/types/device").RecurringRide
 type NotificationPayload = import("../../api/src/types/notification").NotificationPayload
 type RouteItem = import("../../api/src/types/rail").RouteItem
+type Ride = import("../../api/src/types/ride").Ride
 type Logger = import("../../api/src/logs").Logger
 
 const capture = async (send: () => Promise<unknown>) => {
@@ -133,21 +136,84 @@ const pushToStart = await capture(async () => {
   await sendApnNotification("push-to-start-token", payload.aps, "immediate")
 })
 
-// The server's own route shape; notify.ts only reads its arrival time
-const route = { arrivalTime: Date.parse("2026-11-15T09:31:00+02:00") } as RouteItem
+// The same ride as the server tracks it (`types/rail.ts`, times in ms); the first train has a forecast at the change
+const israel = (time: string) => Date.parse(`2026-11-15T${time}+02:00`)
+const stop = (stationId: number, stationName: string, arrival: string, departure: string) => ({
+  stationId,
+  stationName,
+  platform: 1,
+  arrivalTime: israel(arrival),
+  departureTime: israel(departure),
+})
+const route: RouteItem = {
+  delay: 3,
+  isExchange: true,
+  duration: israel("09:31:00") - israel("07:45:00"),
+  departureTime: israel("07:45:00"),
+  arrivalTime: israel("09:31:00"),
+  trains: [
+    {
+      trainNumber: 131,
+      originStationId: 2300,
+      originStationName: "Haifa Hof HaKarmel",
+      destinationStationId: 3700,
+      destinationStationName: "Tel Aviv - Savidor Center",
+      departureTime: israel("07:45:00"),
+      arrivalTime: israel("08:41:00"),
+      originPlatform: 2,
+      destinationPlatform: 3,
+      stopStations: [stop(2800, "Binyamina", "08:05:00", "08:06:00")],
+      lastStop: "Herzliya",
+      delay: 3,
+      stationDelays: { 3700: 5 },
+    },
+    {
+      trainNumber: 7031,
+      originStationId: 3700,
+      originStationName: "Tel Aviv - Savidor Center",
+      destinationStationId: 680,
+      destinationStationName: "Jerusalem - Yitzhak Navon",
+      departureTime: israel("08:52:00"),
+      arrivalTime: israel("09:31:00"),
+      originPlatform: 5,
+      destinationPlatform: 1,
+      stopStations: [stop(8600, "Ben Gurion Airport", "09:05:00", "09:06:00")],
+      lastStop: "Jerusalem - Yitzhak Navon",
+      delay: 2,
+    },
+  ],
+}
+const ride = {
+  rideId: "ride-1",
+  token: "update-token",
+  provider: Provider.ios,
+  locale: LanguageCode.en,
+  departureDate: "2026-11-15T07:45:00",
+  originId: 2300,
+  destinationId: 680,
+  trains: [131, 7031],
+  stationForecasts: true,
+  lastNotificationId: 0,
+} as Ride
+
+// The production state builders (`buildNotifications`), each posted as the ride would post it
+const notifications = buildNotifications(route, ride, false)
+const pick = (description: string, match: (notification: NotificationPayload) => boolean) => {
+  const notification = notifications.find(match)
+  if (!notification) throw new Error(`no ${description} notification`)
+  return notification
+}
 const silent = { info() {}, warn() {}, error() {}, child: () => silent } as Logger
-const update = (state: NotificationPayload["state"], alert?: NotificationPayload["alert"]) =>
-  capture(() => sendNotification({ id: 1, token: "update-token", provider: Provider.ios, state, alert }, route, silent))
+const send = (notification: NotificationPayload) => capture(() => sendNotification(notification, route, silent))
 
 const fixtures: Record<string, unknown> = {
   "push-to-start": pushToStart,
-  // Waiting for the train: the server adds the platform it changed to since the start
-  "update-wait-for-train": await update(
-    { nextStationId: 2300, delay: 3, status: Status.waitForTrain, platform: 4 },
-    { title: "Get on the train", text: "Platform 4" },
-  ),
-  "update-in-transit": await update({ nextStationId: 2800, delay: 5, status: Status.inTransit }),
-  "end-arrived": await update({ nextStationId: 680, delay: 2, status: Status.arrived }, { title: "Arrived", text: "Bye" }),
+  "update-wait-for-train": await send(pick("get-on", (n) => n.state.status === Status.waitForTrain && !!n.alert)),
+  "update-in-transit": await send(pick("next station", (n) => n.state.status === Status.inTransit && !n.alert)),
+  "update-get-off": await send(pick("get-off", (n) => n.state.status === Status.getOff)),
+  // At the change: counts down to the next train's departure, from its platform
+  "update-in-exchange": await send(pick("change", (n) => n.state.status === Status.inExchange && !n.alert)),
+  "end-arrived": await send(pick("arrival", (n) => n.state.status === Status.arrived)),
 }
 
 mkdirSync(out, { recursive: true })

@@ -82,13 +82,14 @@ public enum RailAPI {
 
 /// The train's live position. Since December 2026 the server fills `calcDiffMinutes` from `etaDiffTimes`.
 public struct TrainPosition: Sendable, Codable, Hashable {
-    public var calcDiffMinutes: Int
+    /// Nil when the API sends the position without a delay; read it as 0 where a delay is needed
+    public var calcDiffMinutes: Int?
     /// The last station the train reached. Absent when there's no live position.
     public var currentLastStation: Int?
     /// 0 while the train stands at currentLastStation; otherwise the station it's heading to.
     public var nextStation: Int?
 
-    public init(calcDiffMinutes: Int, currentLastStation: Int? = nil, nextStation: Int? = nil) {
+    public init(calcDiffMinutes: Int?, currentLastStation: Int? = nil, nextStation: Int? = nil) {
         self.calcDiffMinutes = calcDiffMinutes
         self.currentLastStation = currentLastStation
         self.nextStation = nextStation
@@ -96,7 +97,7 @@ public struct TrainPosition: Sendable, Codable, Hashable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        calcDiffMinutes = try container.decodeLenientInt(forKey: .calcDiffMinutes) ?? 0
+        calcDiffMinutes = try container.decodeLenientInt(forKey: .calcDiffMinutes)
         currentLastStation = try container.decodeLenientInt(forKey: .currentLastStation)
         nextStation = try container.decodeLenientInt(forKey: .nextStation)
     }
