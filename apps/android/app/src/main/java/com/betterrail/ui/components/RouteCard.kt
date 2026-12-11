@@ -67,11 +67,11 @@ fun RouteCard(
     isActiveRide: Boolean = false,
     /** The rider holds a Jerusalem voucher for this route: a gold card with a ticket by the departure */
     voucherLabel: String? = null,
+    twelveHour: Boolean = use12HourClock(),
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     val language = currentLanguage()
-    val twelveHour = use12HourClock()
     val stops = route.trains.size - 1
     val departure = route.trains.first().departureTime
     val arrival = route.trains.last().arrivalTime

@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { Platform } from "react-native"
 import { useUnistyles } from "react-native-unistyles"
 import { Stack } from "expo-router/stack"
 import { ThemeProvider, useTheme } from "expo-router/react-navigation"
@@ -34,7 +35,10 @@ export default function MainLayout() {
             presentation: "fullScreenModal",
           }}
         />
-        <Stack.Screen name="route-list" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="route-list"
+          options={{ headerShown: false, animation: Platform.OS === "android" ? "fade" : undefined }}
+        />
         <Stack.Screen name="route-details" options={{ headerShown: false }} />
         <Stack.Screen name="station-hours" options={formSheetOptions} />
         <Stack.Screen name="filter" options={formSheetOptions} />
