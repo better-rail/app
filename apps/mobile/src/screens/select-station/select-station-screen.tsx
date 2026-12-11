@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 import { View, Pressable, Platform, Alert, Image } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { Screen, Text, StationCard, FavoriteRoutes } from "@/components"
+import { ThemeBackground } from "@/components/theme-background/theme-background"
 import type { StationCardBadge } from "@/components/station-card/station-card"
 import { useShallow } from "zustand/react/shallow"
 import { useRoutePlanStore, useRecentSearchesStore, useFavoritesStore } from "@/models"
@@ -174,6 +175,7 @@ export function SelectStationScreen() {
       </View>
 
       <View style={styles.listContainer}>
+        <ThemeBackground fade="uniform" surface="secondaryBackground" />
         <LegendList
           ref={listRef}
           data={listData}
