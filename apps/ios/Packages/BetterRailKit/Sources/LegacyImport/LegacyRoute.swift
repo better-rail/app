@@ -192,7 +192,8 @@ extension KeyedDecodingContainer {
     /// A whole number JSON may carry as a float
     fileprivate func lenientInt(_ key: Key) -> Int? {
         if let int = try? decodeIfPresent(Int.self, forKey: key) { return int }
-        guard let double = try? decodeIfPresent(Double.self, forKey: key), double.isFinite else { return nil }
-        return Int(double.rounded())
+        // Int(exactly:) is nil for a value Int can't hold (1e30) instead of trapping
+        guard let double = try? decodeIfPresent(Double.self, forKey: key) else { return nil }
+        return Int(exactly: double.rounded())
     }
 }

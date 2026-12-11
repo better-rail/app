@@ -19,9 +19,10 @@ final class Container {
     }
 
     deinit {
-        _ = try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: storage.path(percentEncoded: false))
+        // Undo any lock a test applied, outermost first, so the copy can be removed
+        for folder in [storage.deletingLastPathComponent(), storage] { setPermissions(0o755, folder) }
         for file in (try? FileManager.default.contentsOfDirectory(at: storage, includingPropertiesForKeys: nil)) ?? [] {
-            _ = try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path(percentEncoded: false))
+            setPermissions(0o644, file)
         }
         try? FileManager.default.removeItem(at: url)
     }
@@ -42,11 +43,20 @@ final class Container {
     }
 }
 
+func setPermissions(_ permissions: Int, _ url: URL) {
+    _ = try? FileManager.default.setAttributes(
+        [.posixPermissions: permissions], ofItemAtPath: url.path(percentEncoded: false))
+}
+
 /// Parses a `root` blob and loose keys as they'd come out of AsyncStorage
-func parse(root: String? = nil, _ plain: [String: String] = [:], defaults: LegacyDefaults = LegacyDefaults())
-    -> LegacySnapshot
-{
+func parse(
+    root: String? = nil, _ plain: [String: String] = [:], defaults: LegacyDefaults = LegacyDefaults(),
+    unreadable: [String: String] = [:], deviceTimeZone: TimeZone = israel
+) -> LegacySnapshot {
     var values = plain
     values["root"] = root
-    return LegacyParser.parse(AsyncStorageValues(values: values), defaults: defaults, now: now, deviceTimeZone: israel)
+    return LegacyParser.parse(
+        AsyncStorageValues(values: values, unreadableKeys: unreadable), defaults: defaults, now: now,
+        deviceTimeZone: deviceTimeZone
+    )
 }

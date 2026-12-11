@@ -6,7 +6,7 @@ extension LegacySnapshot {
     /// Reads and parses the RN app's data. Pure apart from reading the files; writes nothing.
     /// - Parameters:
     ///   - now: for the rules that drop departed one-time rides and vouchers a day past arrival
-    ///   - deviceTimeZone: the zone RN's timestamps (alarm fire dates, voucher times) were read in
+    ///   - deviceTimeZone: the zone RN's wall-clock timestamps (voucher and overtaking times) were read in
     public static func read(
         storage: AsyncStorageReader = .live(), defaults: LegacyDefaults = .standard(), now: Date = .now,
         deviceTimeZone: TimeZone = .current
@@ -163,7 +163,7 @@ public enum LegacyParser {
         if let stored = node["arrivalAlarm"], !LegacyJSON.isNull(stored) {
             // Imported without it, the device's real alarm would be cancelled
             guard let object = LegacyJSON.object(stored),
-                let parsed = arrivalAlarm(object, deviceTimeZone: deviceTimeZone)
+                let parsed = arrivalAlarm(object)
             else { throw LegacyJSON.Failure("arrivalAlarm") }
             alarm = parsed
         }
@@ -178,16 +178,16 @@ public enum LegacyParser {
         return LegacyRide(state: state, rideCount: LegacyJSON.int(node["rideCount"]) ?? 0)
     }
 
-    /// Nil when it can't be matched to the device's alarm: no ids, lead time or stops.
-    private static func arrivalAlarm(_ node: [String: Any], deviceTimeZone: TimeZone) -> ArrivalAlarm? {
-        let stops = (node["stops"] as? [Any] ?? []).compactMap { stop -> ArrivalAlarm.Stop? in
+    /// Nil when it can't be matched to the device's alarm: no ids, lead time or stops, or a stop that doesn't decode.
+    private static func arrivalAlarm(_ node: [String: Any]) -> ArrivalAlarm? {
+        let stops = LegacyJSON.all(node["stops"]) { stop -> ArrivalAlarm.Stop? in
             guard let stop = LegacyJSON.object(stop), let train = LegacyJSON.int(stop["train"]),
-                let millis = LegacyJSON.number(stop["fireDate"]),
-                let fireDate = IsraelTime.date(fromLegacyMillis: millis, deviceTimeZone: deviceTimeZone)
+                let millis = LegacyJSON.number(stop["fireDate"])
             else { return nil }
-            return ArrivalAlarm.Stop(train: train, fireDate: fireDate)
+            // Real epoch milliseconds, as the native module reported AlarmKit's dates (`RNBetterRail.swift`)
+            return ArrivalAlarm.Stop(train: train, fireDate: Date(timeIntervalSince1970: millis / 1000))
         }
-        guard let rideId = LegacyJSON.string(node["rideId"]), let alarmId = LegacyJSON.string(node["alarmId"]),
+        guard let stops, let rideId = LegacyJSON.string(node["rideId"]), let alarmId = LegacyJSON.string(node["alarmId"]),
             let leadMinutes = LegacyJSON.int(node["leadMinutes"]), !stops.isEmpty
         else { return nil }
         let sound = LegacyJSON.string(node["sound"]).flatMap { ArrivalAlarmSound(rawValue: $0)?.rawValue }
@@ -231,16 +231,20 @@ public enum LegacyParser {
                 let originId = LegacyJSON.int(entry["originId"]),
                 let destinationId = LegacyJSON.int(entry["destinationId"]),
                 let departureTime = LegacyJSON.string(entry["departureTime"]),
-                let days = (entry["days"] as? [Any])?.compactMap(LegacyJSON.int),
+                // Every weekday must read: a dropped one would sync as the rider removing that day
+                let days = LegacyJSON.all(entry["days"], LegacyJSON.int),
                 let leadMinutes = LegacyJSON.int(entry["leadMinutes"]),
                 let mode = LegacyJSON.string(entry["mode"]).flatMap({ RecurringRideMode(rawValue: $0) })
             else { throw LegacyJSON.Failure("ride fields") }
             return RecurringRide(
                 id: id, originId: originId, destinationId: destinationId,
-                viaStationId: LegacyJSON.int(entry["viaStationId"]), departureTime: departureTime, days: days,
-                date: LegacyJSON.string(entry["date"]), leadMinutes: leadMinutes, mode: mode,
-                enabled: LegacyJSON.bool(entry["enabled"]) ?? true,
-                skipDates: (entry["skipDates"] as? [Any])?.compactMap(LegacyJSON.string) ?? []
+                viaStationId: try LegacyJSON.optional(entry["viaStationId"], "viaStationId", LegacyJSON.int),
+                departureTime: departureTime, days: days,
+                date: try LegacyJSON.optional(entry["date"], "date", LegacyJSON.string), leadMinutes: leadMinutes,
+                mode: mode, enabled: try LegacyJSON.optional(entry["enabled"], "enabled", LegacyJSON.bool) ?? true,
+                skipDates: try LegacyJSON.optional(entry["skipDates"], "skipDates") {
+                    LegacyJSON.all($0, LegacyJSON.string)
+                } ?? []
             )
         }
         return RecurringRidesState(loading: rides, now: now)
@@ -253,16 +257,26 @@ public enum LegacyParser {
         "posthog_user_properties_sent", "seenLiveAnnouncement",
     ]
 
-    /// Bookkeeping: lenient per key, and absent only when none was ever written
+    /// Bookkeeping, lenient per key except the telemetry opt-out; absent only when none was ever written. A key whose
+    /// file couldn't be read leaves the store unreadable, so the opt-out never looks resolved.
     static func appFlags(_ storage: AsyncStorageValues) -> LegacyRead<LegacyAppFlags> {
+        if let key = appFlagKeys.first(where: { storage.unreadableKeys[$0] != nil }) {
+            return .unreadable(reason: "\(key): \(storage.unreadableKeys[key] ?? "")")
+        }
         guard appFlagKeys.contains(where: { storage.values[$0] != nil }) else { return .absent }
         func value(_ key: String) -> Any? { storage.values[key].map(LegacyJSON.plain) }
         func properties(_ key: String) -> [String: String]? {
             LegacyJSON.object(value(key))?.compactMapValues(LegacyJSON.string)
         }
+        let telemetryDisabled: Bool?
+        do {
+            telemetryDisabled = try LegacyJSON.optional(value("telemetry_disabled"), "telemetry_disabled", LegacyJSON.bool)
+        } catch {
+            return .unreadable(reason: error.reason)
+        }
         return .present(
             LegacyAppFlags(
-                telemetryDisabled: LegacyJSON.bool(value("telemetry_disabled")),
+                telemetryDisabled: telemetryDisabled,
                 appInstallDate: LegacyJSON.isoDate(value("appInstallDate")),
                 lastInAppReview: LegacyJSON.isoDate(value("lastInAppReview")),
                 deviceLastSync: LegacyJSON.string(value("device_last_sync")),
@@ -295,15 +309,21 @@ public enum LegacyParser {
     static func posthog(_ storage: AsyncStorageValues) -> LegacyRead<LegacyPostHogIdentity> {
         switch storage.read(".posthog-rn.json") {
         case .present(let text):
-            guard let file = LegacyJSON.object(LegacyJSON.parse(text)) else {
-                return .unreadable(reason: ".posthog-rn.json isn't a JSON object")
+            // The opt-out gates every event: a malformed file is unreadable, never an identity that's opted in
+            guard let file = LegacyJSON.object(LegacyJSON.parse(text)), let content = LegacyJSON.object(file["content"])
+            else { return .unreadable(reason: ".posthog-rn.json has no content object") }
+            do {
+                var ids: [String] = []
+                for key in ["distinct_id", "anonymous_id"] {
+                    if let id = try LegacyJSON.optional(content[key], key, LegacyJSON.string) { ids.append(id) }
+                }
+                let optedOut = try LegacyJSON.optional(content["opted_out"], "opted_out", LegacyJSON.bool)
+                return .present(
+                    LegacyPostHogIdentity(distinctId: ids.first { !$0.isEmpty }, optedOut: optedOut ?? false)
+                )
+            } catch {
+                return .unreadable(reason: ".posthog-rn.json: \(error.reason)")
             }
-            let content = LegacyJSON.object(file["content"]) ?? [:]
-            let distinctId = [content["distinct_id"], content["anonymous_id"]].lazy.compactMap(LegacyJSON.string)
-                .first { !$0.isEmpty }
-            return .present(
-                LegacyPostHogIdentity(distinctId: distinctId, optedOut: LegacyJSON.bool(content["opted_out"]) ?? false)
-            )
         case .absent: return .absent
         case .unreadable(let reason): return .unreadable(reason: reason)
         case .locked: return .locked

@@ -57,6 +57,24 @@ enum LegacyJSON {
         return array
     }
 
+    /// A list whose every element reads as `T`; nil when it isn't a list or any element doesn't
+    static func all<T>(_ value: Any?, _ read: (Any?) -> T?) -> [T]? {
+        guard let array = value as? [Any] else { return nil }
+        var result: [T] = []
+        for element in array {
+            guard let item = read(element) else { return nil }
+            result.append(item)
+        }
+        return result
+    }
+
+    /// An optional field: absent or null is nil, any other value must read as `T`
+    static func optional<T>(_ value: Any?, _ field: String, _ read: (Any?) -> T?) throws(Failure) -> T? {
+        if isNull(value) { return nil }
+        guard let item = read(value) else { throw Failure("\(field) has the wrong type") }
+        return item
+    }
+
     /// `new Date().toISOString()`
     static func isoDate(_ value: Any?) -> Date? {
         guard let text = string(value) else { return nil }

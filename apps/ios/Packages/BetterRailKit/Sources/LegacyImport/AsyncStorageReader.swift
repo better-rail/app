@@ -56,31 +56,56 @@ public struct AsyncStorageReader: Sendable {
         )
     }
 
-    /// The folder AsyncStorage would open, or nil when the RN app never wrote one.
-    public func storageDirectory() -> URL? {
+    /// The folder AsyncStorage would open; absent when the RN app never wrote one. A path that can't be inspected is
+    /// locked or unreadable, never missing: that could pick the stale Documents copy or read the store as empty.
+    public func storageDirectory() -> LegacyRead<URL> {
         let current = applicationSupportDirectory.appending(path: bundleIdentifier, directoryHint: .isDirectory)
             .appending(path: Self.directoryName, directoryHint: .isDirectory)
-        // AsyncStorage migrates from Documents only while this folder doesn't exist, and leaves the old copy behind
-        if isDirectory(current) { return current }
-        let candidates = Self.legacyDirectoryNames
-            .map { documentsDirectory.appending(path: $0, directoryHint: .isDirectory) }
-            .filter(isDirectory)
-        // As AsyncStorage's migration does, the most recently written manifest wins
-        return candidates.max { manifestDate($0) < manifestDate($1) }
+        // AsyncStorage migrates from Documents only while this path doesn't exist, and leaves the old copy behind
+        switch Self.info(current) {
+        case .present(let info) where info.isDirectory: return .present(current)
+        case .present: return .unreadable(reason: "\(Self.directoryName) isn't a folder")
+        case .locked: return .locked
+        case .unreadable(let reason): return .unreadable(reason: reason)
+        case .absent: break
+        }
+        var newest: (url: URL, date: Date)?
+        for name in Self.legacyDirectoryNames {
+            let candidate = documentsDirectory.appending(path: name, directoryHint: .isDirectory)
+            switch Self.info(candidate) {
+            case .present(let info) where info.isDirectory: break
+            case .present, .absent: continue
+            case .locked: return .locked
+            case .unreadable(let reason): return .unreadable(reason: reason)
+            }
+            // As AsyncStorage's migration does, the most recently written manifest wins
+            let date: Date
+            switch Self.info(candidate.appending(path: "manifest.json")) {
+            case .present(let info): date = info.modified ?? .distantPast
+            case .absent: date = .distantPast
+            case .locked: return .locked
+            case .unreadable(let reason): return .unreadable(reason: reason)
+            }
+            if newest.map({ date > $0.date }) ?? true { newest = (candidate, date) }
+        }
+        return newest.map { .present($0.url) } ?? .absent
     }
 
     public func read(keys: Set<String> = importedKeys) -> LegacyRead<AsyncStorageValues> {
-        guard let directory = storageDirectory() else { return .absent }
-        let manifestURL = directory.appending(path: "manifest.json")
-        // A folder without a manifest is an empty store
-        guard FileManager.default.fileExists(atPath: manifestURL.path(percentEncoded: false)) else { return .absent }
-
+        let directory: URL
+        switch storageDirectory() {
+        case .present(let url): directory = url
+        case .absent: return .absent
+        case .locked: return .locked
+        case .unreadable(let reason): return .unreadable(reason: reason)
+        }
         let manifestText: String
-        switch readText(manifestURL) {
+        switch readText(directory.appending(path: "manifest.json")) {
         case .present(let text): manifestText = text
+        // A folder without a manifest is an empty store
+        case .absent: return .absent
         case .locked: return .locked
         case .unreadable(let reason): return .unreadable(reason: "manifest: \(reason)")
-        case .absent: return .absent
         }
         guard let data = manifestText.data(using: .utf8),
             let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -99,8 +124,8 @@ public struct AsyncStorageReader: Sendable {
             }
             switch readText(directory.appending(path: Self.fileName(forKey: key))) {
             case .present(let text): values.values[key] = text
-            // AsyncStorage reads a missing value file as no value
-            case .absent: continue
+            // The manifest says the value is there: a missing file is a damaged store, not an empty one
+            case .absent: values.unreadableKeys[key] = "value file missing"
             case .locked: return .locked
             case .unreadable(let reason): values.unreadableKeys[key] = reason
             }
@@ -138,18 +163,30 @@ public struct AsyncStorageReader: Sendable {
 
     private static func isMissingFileError(_ error: any Error) -> Bool {
         let error = error as NSError
-        return (error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError)
+        return (error.domain == NSCocoaErrorDomain
+            && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError))
             || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
     }
 
-    private func isDirectory(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory)
-            && isDirectory.boolValue
+    private struct FileInfo: Sendable {
+        var isDirectory: Bool
+        var modified: Date?
     }
 
-    private func manifestDate(_ directory: URL) -> Date {
-        let path = directory.appending(path: "manifest.json").path(percentEncoded: false)
-        return (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date) ?? .distantPast
+    /// Throwing, unlike `fileExists`, so a path that can't be inspected isn't taken for a missing one
+    private static func info(_ url: URL) -> LegacyRead<FileInfo> {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+            return .present(
+                FileInfo(
+                    isDirectory: attributes[.type] as? FileAttributeType == .typeDirectory,
+                    modified: attributes[.modificationDate] as? Date
+                )
+            )
+        } catch {
+            if isProtectedDataError(error) { return .locked }
+            if isMissingFileError(error) { return .absent }
+            return .unreadable(reason: (error as NSError).localizedDescription)
+        }
     }
 }

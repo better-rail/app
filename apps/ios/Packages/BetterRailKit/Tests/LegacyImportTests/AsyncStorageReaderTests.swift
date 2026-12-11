@@ -55,6 +55,24 @@ struct AsyncStorageReaderTests {
         #expect(container.reader.read() == .locked)
     }
 
+    // Taking an unreadable folder for a missing one would read the stale Documents copy, or nothing
+    @Test func aFolderThatCantBeInspectedIsLockedNotMissing() throws {
+        let container = try Container("current")
+        setPermissions(0, container.storage.deletingLastPathComponent())
+        #expect(container.reader.storageDirectory() == .locked)
+        #expect(container.reader.read() == .locked)
+    }
+
+    // The manifest says the value is in its own file: without that file the store is damaged, not empty
+    @Test func aMissingValueFileIsUnreadable() throws {
+        let container = try Container("current")
+        try FileManager.default.removeItem(at: container.storage.appending(path: AsyncStorageReader.fileName(forKey: "root")))
+        let snapshot = container.snapshot()
+        #expect(snapshot.recurringRides.status == .unreadable)
+        #expect(snapshot.favorites.status == .unreadable)
+        #expect(snapshot.language == .present(.hebrew))
+    }
+
     @Test func aCorruptManifestIsUnreadable() throws {
         let container = try Container("current")
         try Data("{\"root\":nu".utf8).write(to: container.storage.appending(path: "manifest.json"))

@@ -68,6 +68,38 @@ struct LegacyParserTests {
         #expect(alarm.sound == "road")
     }
 
+    @Test func alarmFireDatesAreRealInstantsAndEveryStopMustRead() throws {
+        // AlarmKit's dates came back as epoch milliseconds, whatever the device's zone
+        let alarm = #"{"rideId": "r", "alarmId": "a", "leadMinutes": 5, "stops": [{"train": 0, "fireDate": 1796293260000}%@]}"#
+        let tourist = parse(root: #"{"ride": {"arrivalAlarm": \#(alarm.replacingOccurrences(of: "%@", with: ""))}}"#, deviceTimeZone: .gmt)
+        let stops = try #require(tourist.ride.value?.state.arrivalAlarm?.stops)
+        #expect(stops == [.init(train: 0, fireDate: Date(timeIntervalSince1970: 1_796_293_260))])
+
+        // Imported with one stop of two, the other stop's alarm would be cancelled
+        let twoStops = alarm.replacingOccurrences(of: "%@", with: #", {"train": "1", "fireDate": 1796294000000}"#)
+        #expect(parse(root: #"{"ride": {"arrivalAlarm": \#(twoStops)}}"#).ride.status == .unreadable)
+    }
+
+    // A huge but finite number must not trap the import on every launch
+    @Test func anOutOfRangeRouteNumberDoesNotCrash() throws {
+        let train = #"{"trainNumber": 151, "originStationId": 3700, "destinationStationId": 4600, "departureTimeString": "2026-12-03T11:30:00", "arrivalTimeString": "2026-12-03T12:31:00", "delay": 1e30}"#
+        let route = #"{"departureTimeString": "2026-12-03T11:30:00", "arrivalTimeString": "2026-12-03T12:31:00", "delay": 1e30, "trains": [\#(train)]}"#
+        let ride = try #require(parse(root: #"{"ride": {"id": "r", "route": \#(route)}}"#).ride.value)
+        #expect(ride.state.route?.delay == 0)
+    }
+
+    // A dropped weekday or skip date would sync to the server as the rider's change
+    @Test func aRideWithAnUnreadableDayOrSkipDateIsUnreadable() {
+        func rides(_ extra: String) -> LegacyReadStatus {
+            parse(root: #"{"recurringRides": {"rides": [{"id": "w", "originId": 680, "destinationId": 3700, "departureTime": "07:00", "leadMinutes": 10, "mode": "auto", \#(extra)}]}}"#)
+                .recurringRides.status
+        }
+        #expect(rides(#""days": [1, 3], "skipDates": ["2026-12-09"]"#) == .present)
+        #expect(rides(#""days": [1, "3"]"#) == .unreadable)
+        #expect(rides(#""days": [1, 3], "skipDates": ["2026-12-09", 20261216]"#) == .unreadable)
+        #expect(rides(#""days": [1, 3], "enabled": "false""#) == .unreadable)
+    }
+
     // A wrong-shaped list or alarm is unreadable, never empty: an empty ride list would delete the device's registration
     @Test func wrongShapedDataIsUnreadableNotEmpty() {
         let ride = #"{"id": "weekly", "originId": 680, "destinationId": 3700, "departureTime": "07:00", "days": [0], "leadMinutes": 10, "mode": "notify", "enabled": true}"#
@@ -110,6 +142,12 @@ struct LegacyParserTests {
         let anonymous = parse([".posthog-rn.json": #"{"version":"v1","content":{"anonymous_id":"anon-1","opted_out":true}}"#])
         #expect(anonymous.posthog == .present(LegacyPostHogIdentity(distinctId: "anon-1", optedOut: true)))
         #expect(parse([".posthog-rn.json": "{\"version\":"]).posthog.status == .unreadable)
+
+        // A malformed opt-out never reads as opted in
+        for content in [#""oops""#, #"{"distinct_id": "d", "opted_out": "true"}"#, #"{"distinct_id": 5}"#] {
+            let file = #"{"version":"v1","content":\#(content)}"#
+            #expect(parse([".posthog-rn.json": file]).posthog.status == .unreadable, "\(content)")
+        }
     }
 
     @Test func readsTheTelemetryOptOutAndISODates() throws {
@@ -118,5 +156,9 @@ struct LegacyParserTests {
         let installed = try #require(flags.appInstallDate)
         #expect(abs(installed.timeIntervalSince1970 - 1_709_280_930.123) < 0.001)
         #expect(parse(["telemetry_disabled": "true"]).appFlags.value?.telemetryDisabled == true)
+
+        // An opt-out that can't be read is unresolved, not "telemetry on"
+        #expect(parse(["telemetry_disabled": "\"yes\""]).appFlags.status == .unreadable)
+        #expect(parse(["appInstallDate": "\"2024\""], unreadable: ["telemetry_disabled": "not UTF-8"]).appFlags.status == .unreadable)
     }
 }
