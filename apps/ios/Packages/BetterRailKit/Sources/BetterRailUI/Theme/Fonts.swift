@@ -41,10 +41,6 @@ public enum BetterRailFonts {
 public enum FontName {
     public static let suezOne = "SuezOne-Regular"
     public static let secularOne = "SecularOne-Regular"
-    public static let bebasNeue = "BebasNeue-Regular"
-    public static let doto = "Doto-Black"
-    public static let frankRuhlLibre = "FrankRuhlLibre-Regular"
-    public static let micro5 = "Micro5-Regular"
 
     /// Heebo's cut for a weight. Heebo has no SemiBold: Medium is what RN's iOS font matching picks for 600.
     public static func heebo(_ weight: Font.Weight) -> String {

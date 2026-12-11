@@ -180,6 +180,7 @@ extension EnvironmentValues {
 
 extension View {
     /// Applies the rider's theme and color scheme setting to this hierarchy
+    /// No root tint: RN leaves native controls in the system colors and tints only some (e.g. the ride date picker)
     public func appTheme(_ accent: AccentTheme, colorScheme: ColorSchemePreference) -> some View {
         appTheme(AppTheme(accent: accent, colorScheme: colorScheme))
     }

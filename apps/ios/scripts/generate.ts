@@ -409,12 +409,9 @@ async function textPresetLines(theme: Record<string, any>) {
 // ---------------------------------------------------------------------------
 // Fonts → BetterRailUI/Fonts (registered at runtime by BetterRailFonts)
 // ---------------------------------------------------------------------------
+// Heebo and the public themes' fonts; the hidden themes' alternate time fonts (Doto, Micro5, …) aren't shipped
 const bundledFonts = [
   ...["Thin", "Light", "Regular", "Medium", "Bold", "ExtraBold", "Black"].map((w) => `Heebo-${w}.otf`),
-  "BebasNeue-Regular.ttf",
-  "Doto-LED.ttf",
-  "FrankRuhlLibre-Black.ttf",
-  "Micro5-Regular.ttf",
   "SecularOne-Regular.ttf",
   "SuezOne-Regular.ttf",
 ]
@@ -423,7 +420,7 @@ function copyFonts() {
   const source = join(mobile, "assets/fonts")
   const target = join(kit, "BetterRailUI/Fonts")
   mkdirSync(target, { recursive: true })
-  const licenses = readdirSync(source).filter((name) => name.endsWith("-OFL.txt"))
+  const licenses = bundledFonts.map((name) => `${name.split("-")[0]}-OFL.txt`).filter((name) => existsSync(join(source, name)))
   const files = [...bundledFonts, ...licenses]
   for (const name of readdirSync(target)) if (name !== "Licensed" && !files.includes(name)) rmSync(join(target, name))
   for (const name of files) {
