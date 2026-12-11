@@ -18,6 +18,23 @@ final class TestClock: Sendable {
     }
 }
 
+/// Holds whoever waits on it until it's released
+actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+}
+
 /// AlarmKit for one app: both the app and the extension see the same alarms.
 final class FakeAlarmSystem: ArrivalAlarmSystem {
     struct State {
@@ -175,11 +192,11 @@ struct ArrivalAlarmSchedulerTests {
         }
         system.state.withLock { $0.alarms[orphan] = .waiting }
 
-        #expect(app.current()?.state == scheduled)
+        #expect(try app.current()?.state == scheduled)
         #expect(system.ids.contains(orphan))
 
         clock.advance(by: PendingSystemAlarm.lifetime)
-        let current = try #require(app.current())
+        let current = try #require(try app.current())
 
         #expect(!system.ids.contains(orphan))
         #expect(system.ids == Set(scheduled.stops.compactMap(\.systemAlarmId)))
@@ -194,7 +211,7 @@ struct ArrivalAlarmSchedulerTests {
         // The transfer's alarm rang and was stopped, so AlarmKit dropped it
         clock.advance(by: 11 * 60)
         system.cancel(id: try #require(scheduled.stops[0].systemAlarmId))
-        #expect(app.current()?.statuses == [0: .rang, 1: .scheduled])
+        #expect(try app.current()?.statuses == [0: .rang, 1: .scheduled])
 
         let push = ArrivalAlarmPush(
             rideId: "ride-1", alarmId: rideAlarmId,
@@ -231,7 +248,7 @@ struct ArrivalAlarmSchedulerTests {
         try await app.schedule(alarm())
 
         system.state.withLock { $0.authorization = .denied }
-        #expect(app.current()?.statuses == [0: .missed, 1: .missed])
+        #expect(try app.current()?.statuses == [0: .missed, 1: .missed])
         // Nothing can move without the permission
         let push = ArrivalAlarmPush(rideId: "ride-1", alarmId: rideAlarmId, fireDates: [1: clock.now.addingTimeInterval(40 * 60)])
         #expect(!(await app.move(push)))
@@ -243,10 +260,37 @@ struct ArrivalAlarmSchedulerTests {
         try await app.schedule(alarm())
         try Data("not json".utf8).write(to: temp.file)
 
-        #expect(app.current() == nil)
+        #expect(try app.current() == nil)
 
         #expect(system.ids.isEmpty)
         #expect(try record().state == nil)
+    }
+
+    @Test func aStoreThatCantBeOpenedIsUnavailableNotEmpty() async throws {
+        defer { temp.remove() }
+        let missing = ArrivalAlarmScheduler(
+            store: ArrivalAlarmStore(directory: temp.directory.appending(path: "missing")), system: system
+        )
+
+        #expect(throws: ArrivalAlarmStore.StoreError.unavailable) { try missing.current() }
+        let device = SchedulerArrivalAlarmDevice(scheduler: missing)
+        await #expect(throws: ArrivalAlarmDeviceError.unavailable) { try await device.current() }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func schedulingDoesntWaitForTheLiveActivityRedraw() async throws {
+        defer { temp.remove() }
+        let redraw = Gate()
+        let device = SchedulerArrivalAlarmDevice(scheduler: scheduler(), alarmChanged: { _ in await redraw.wait() })
+
+        let stops = try await device.schedule(
+            ArrivalAlarmScheduleRequest(
+                rideId: "ride-1", alarmId: rideAlarmId.uuidString.lowercased(), stopText: "Stop", sound: "default",
+                stops: [.init(train: 0, title: "Stop 0", fireDate: clock.now.addingTimeInterval(600))]
+            )
+        )
+
+        #expect(stops.map(\.train) == [0])
+        await redraw.release()
     }
 
     @Test func decodesTheAlarmPushTheServerSends() throws {

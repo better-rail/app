@@ -89,9 +89,9 @@ public struct ArrivalAlarmScheduler: Sendable {
         let ids = state.stops.compactMap(\.systemAlarmId)
 
         // A new intent, so this wins over any schedule before it, and loses to any schedule or cancel after.
-        let claimedAt = now()
         try change { record in
             record.intent += 1
+            let claimedAt = self.now()
             record.pending += ids.map { PendingSystemAlarm(id: $0, intent: record.intent, claimedAt: claimedAt) }
         }
 
@@ -122,8 +122,9 @@ public struct ArrivalAlarmScheduler: Sendable {
         }
     }
 
-    /// The alarm with what became of each stop's alarm. Also cancels the alarms nothing points to.
-    public func current() -> ArrivalAlarmCurrent? {
+    /// The alarm with what became of each stop's alarm, or nil when there's none. Also cancels the alarms nothing points
+    /// to. Throws `unavailable` when the store can't be read right now (ask again later), which isn't "no alarm".
+    public func current() throws(ArrivalAlarmStore.StoreError) -> ArrivalAlarmCurrent? {
         for attempt in 1...3 {
             let read: ArrivalAlarmRecord
             do {
@@ -133,7 +134,7 @@ public struct ArrivalAlarmScheduler: Sendable {
                 cancel()
                 return nil
             } catch {
-                return nil
+                throw .unavailable
             }
             let snapshot = takeSnapshot()
 
@@ -152,7 +153,7 @@ public struct ArrivalAlarmScheduler: Sendable {
                 return ArrivalAlarmCurrent(state: state, statuses: statuses(of: state, in: nil))
             }
         }
-        return nil
+        throw .unavailable
     }
 
     /// Moves the stops that didn't ring yet to the dates a push asked for. Returns false when it couldn't.
@@ -249,7 +250,7 @@ public struct ArrivalAlarmScheduler: Sendable {
         guard !trains.isEmpty else { return .done }
 
         let ids = moved.stops.filter { trains.contains($0.train) }.compactMap(\.systemAlarmId)
-        let claimedAt = now()
+        let claimedAt = self.now()
         record.pending += ids.map { PendingSystemAlarm(id: $0, revision: record.revision, claimedAt: claimedAt) }
         return .move(moved, trains: trains, ids: ids)
     }

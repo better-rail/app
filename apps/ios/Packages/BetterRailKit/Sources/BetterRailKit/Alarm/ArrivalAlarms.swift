@@ -74,10 +74,16 @@ public enum EnableArrivalAlarmResult: Sendable, Hashable {
     case tooLate
     case denied
     case failed
+    /// The rider set or turned off the alarm again while this one was being set, and that change won: show nothing
+    case superseded
 }
 
 /// The arrival alarm (`arrival-alarm.ts`): rings before the rider's stops, follows the delays the server pushes, and
 /// catches up with what the device did while the app wasn't running.
+///
+/// Changes to the device's alarm run one at a time in the order they're asked for, so the device ends with the latest,
+/// and an alarm only reaches the model if no change was asked for after it. Server requests (PUT, DELETE and retried
+/// DELETEs) also run one at a time in order, so a removal can't land after the alarm that replaced it.
 @MainActor
 public final class ArrivalAlarms {
     public static let leadMinutes = [3, 5, 7, 10, 15]
@@ -100,6 +106,10 @@ public final class ArrivalAlarms {
     private let track: Track
     private let now: () -> Date
 
+    /// Goes up with every schedule or cancel the model asks the device for
+    private(set) var intent = 0
+    private var deviceQueue: Task<Void, Never>?
+    private var serverQueue: Task<Void, Never>?
     // Serializes rapid taps and recovery after the app returns to the foreground.
     private var soundUpdates: Task<Void, Never>?
     /// Work the model doesn't wait for (RN's un-awaited promises)
@@ -138,19 +148,46 @@ public final class ArrivalAlarms {
         texts.stopTitle(stationId: route.trains[train].destinationStationId, isTransfer: train < route.trains.count - 1)
     }
 
-    /// Schedules the alarm's stops and returns them with when each will ring
-    private func schedule(_ alarm: ArrivalAlarm, route: RouteItem) async throws -> [ArrivalAlarm.Stop] {
-        let scheduled = try await device.schedule(
-            ArrivalAlarmScheduleRequest(
-                rideId: alarm.rideId, alarmId: alarm.alarmId, stopText: texts.stopText(),
-                sound: alarm.sound ?? ArrivalAlarmSound.default.rawValue,
-                stops: alarm.stops.map { .init(train: $0.train, title: stopTitle(route: route, train: $0.train), fireDate: $0.fireDate) }
-            )
-        )
-
-        return alarm.stops.map { stop in
-            ArrivalAlarm.Stop(train: stop.train, fireDate: scheduled.first { $0.train == stop.train }?.fireDate ?? stop.fireDate)
+    /// Runs `work` on the device after every device call asked for before it
+    private func onDevice<T: Sendable>(_ work: @escaping @Sendable (any ArrivalAlarmDevice) async -> T) -> Task<T, Never> {
+        let previous = deviceQueue
+        let device = device
+        let task = Task {
+            await previous?.value
+            return await work(device)
         }
+        deviceQueue = Task { _ = await task.value }
+        return task
+    }
+
+    /// Sends a request after every server request asked for before it
+    @discardableResult
+    private func onServer(_ work: @escaping @MainActor (ArrivalAlarms) async -> Void) -> Task<Void, Never> {
+        let previous = serverQueue
+        let task = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await work(self)
+        }
+        serverQueue = task
+        keep(task)
+        return task
+    }
+
+    /// Cancels the device's alarm; a schedule still in flight then doesn't reach the model.
+    private func cancelOnDevice() -> Task<Void, Never> {
+        intent += 1
+        return onDevice { await $0.cancel() }
+    }
+
+    private func readDevice() async -> Result<DeviceArrivalAlarm?, ArrivalAlarmDeviceError> {
+        await onDevice { device -> Result<DeviceArrivalAlarm?, ArrivalAlarmDeviceError> in
+            do throws(ArrivalAlarmDeviceError) {
+                return .success(try await device.current())
+            } catch {
+                return .failure(error)
+            }
+        }.value
     }
 
     /// Rings `leadMinutes` before each of the `chosen` stops, or the ones the rider chose before
@@ -183,11 +220,25 @@ public final class ArrivalAlarms {
         // A new id even when only the lead time or the stops change, so a push for the old setting can't move it.
         let sound = selectedSound()
         var alarm = ArrivalAlarm(rideId: rideId, alarmId: createAlarmId(), leadMinutes: leadMinutes, stops: stops, sound: sound)
+        let request = ArrivalAlarmScheduleRequest(
+            rideId: alarm.rideId, alarmId: alarm.alarmId, stopText: texts.stopText(), sound: sound,
+            stops: alarm.stops.map { .init(train: $0.train, title: stopTitle(route: route, train: $0.train), fireDate: $0.fireDate) }
+        )
 
-        do {
-            alarm.stops = try await schedule(alarm, route: route)
-        } catch {
-            return .failed
+        intent += 1
+        let intent = intent
+        let scheduled = await onDevice { device -> Result<[ArrivalAlarm.Stop], any Error> in
+            do {
+                return .success(try await device.schedule(request))
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        // The rider set or turned off the alarm again meanwhile, and the device has that change.
+        guard self.intent == intent else { return .superseded }
+        guard case .success(let times) = scheduled else { return .failed }
+        alarm.stops = alarm.stops.map { stop in
+            ArrivalAlarm.Stop(train: stop.train, fireDate: times.first { $0.train == stop.train }?.fireDate ?? stop.fireDate)
         }
 
         ride.arrivalAlarm = alarm
@@ -204,7 +255,7 @@ public final class ArrivalAlarms {
         // The extension can only move the alarm through a notification the rider allows.
         let granted = await requestNotificationPermission()
         // Not awaited: the alarm already rings without the server, it just won't follow delays yet.
-        inBackground { await $0.syncWithServer() }
+        onServer { await $0.syncNow() }
 
         return granted ? .enabled : .enabledWithoutUpdates
     }
@@ -251,7 +302,8 @@ public final class ArrivalAlarms {
         guard let alarm = ride.arrivalAlarm else { return nil }
         let sound = selectedSound()
         if (alarm.sound ?? ArrivalAlarmSound.default.rawValue) == sound { return nil }
-        let updated = await device.updateSound(rideId: alarm.rideId, alarmId: alarm.alarmId, sound: sound)
+        let (rideId, alarmId) = (alarm.rideId, alarm.alarmId)
+        let updated = await onDevice { await $0.updateSound(rideId: rideId, alarmId: alarmId, sound: sound) }.value
         guard var current = ride.arrivalAlarm, current.alarmId == alarm.alarmId else { return nil }
         guard updated else { return .failed }
         current.sound = sound
@@ -265,17 +317,26 @@ public final class ArrivalAlarms {
 
         ride.arrivalAlarm = nil
         track("arrival_alarm_disabled", ["lead_minutes": alarm.leadMinutes])
-        await device.cancel()
+        let cancelled = cancelOnDevice()
 
         // Retried on the next foreground, since the server would otherwise keep pushing moves for a gone alarm.
-        if let rideId, !rideId.isEmpty, !(await server.removeRideAlarm(rideId: rideId)) {
-            ride.pendingArrivalAlarmRemoval = rideId
+        var removal: Task<Void, Never>?
+        if let rideId, !rideId.isEmpty {
+            removal = onServer { model in
+                guard !(await model.server.removeRideAlarm(rideId: rideId)) else { return }
+                // Unless an alarm set since replaced the server's one
+                if model.ride.arrivalAlarm == nil { model.ride.pendingArrivalAlarmRemoval = rideId }
+            }
         }
+        await cancelled.value
+        await removal?.value
     }
 
-    private func retryRemoval(_ pendingRideId: String, rideId: String?) async {
+    private func retryRemoval(_ pendingRideId: String) async {
+        // An alarm set since replaced the server's one, or another removal went through
+        guard ride.pendingArrivalAlarmRemoval == pendingRideId else { return }
         // An ended ride took its server-side alarm with it.
-        if pendingRideId == rideId, !(await server.removeRideAlarm(rideId: pendingRideId)) { return }
+        if pendingRideId == ride.id, !(await server.removeRideAlarm(rideId: pendingRideId)) { return }
 
         if ride.pendingArrivalAlarmRemoval == pendingRideId {
             ride.pendingArrivalAlarmRemoval = nil
@@ -285,6 +346,11 @@ public final class ArrivalAlarms {
     /// Hands the alarm to the server, which pushes new times whenever the delay changes, and applies the times it
     /// answers with.
     public func syncWithServer() async {
+        await onServer { await $0.syncNow() }.value
+    }
+
+    /// Sends the alarm as it is when the request goes
+    private func syncNow() async {
         let state = ride
         let rang = state.arrivalAlarmRangStops
         let pending = state.arrivalAlarm?.stops.filter { !rang.contains($0.train) && $0.fireDate > now() } ?? []
@@ -311,15 +377,25 @@ public final class ArrivalAlarms {
 
         // Moved like a push, which leaves the stops that rang while the request was in flight.
         let fireDates = Dictionary(stops.map { ($0.train, $0.fireDate) }, uniquingKeysWith: { _, last in last })
-        if await device.move(rideId: rideId, alarmId: current.alarmId, fireDates: fireDates) {
+        let alarmId = current.alarmId
+        if await onDevice({ await $0.move(rideId: rideId, alarmId: alarmId, fireDates: fireDates) }).value {
             _ = await updateFromDevice(current, movedBy: "app")
         }
     }
 
+    private enum DeviceUpdate {
+        case updated
+        /// The device has another alarm, or none
+        case missing
+        /// The device couldn't say this time
+        case unavailable
+    }
+
     /// Updates the alarm with what the device has: the stops a push moved, the ones that rang, and the ones that won't
-    /// ring. False when the device doesn't have the alarm.
-    private func updateFromDevice(_ alarm: ArrivalAlarm, movedBy: String) async -> Bool {
-        guard let native = await device.current(), native.alarmId == alarm.alarmId else { return false }
+    /// ring.
+    private func updateFromDevice(_ alarm: ArrivalAlarm, movedBy: String) async -> DeviceUpdate {
+        guard case .success(let native) = await readDevice() else { return .unavailable }
+        guard let native, native.alarmId == alarm.alarmId else { return .missing }
 
         var rang = ride.arrivalAlarmRangStops
         var moved = false
@@ -355,7 +431,7 @@ public final class ArrivalAlarms {
         // The rider changed the alarm in the meantime, but what rang still did.
         if ride.arrivalAlarm?.alarmId != alarm.alarmId {
             ride.arrivalAlarmRangStops = rang
-            return true
+            return .updated
         }
 
         // Off once no stop is left to ring.
@@ -368,8 +444,8 @@ public final class ArrivalAlarms {
         // A stop gone without ringing, like after alarms were turned off in Settings, stays in the device's saved alarm,
         // which the Live Activity reads to show the alarm is set. Clear it, unless a stop just rang: "rang" includes
         // ringing right now, and clearing the saved alarm stops it.
-        if done && missed && !newlyRang { await device.cancel() }
-        return true
+        if done && missed && !newlyRang { await cancelOnDevice().value }
+        return .updated
     }
 
     /// Catches up with what happened to the alarm while the app wasn't running. Call at launch and whenever the app
@@ -377,31 +453,38 @@ public final class ArrivalAlarms {
     public func refresh() async {
         let state = ride
         if let pending = state.pendingArrivalAlarmRemoval {
-            inBackground { await $0.retryRemoval(pending, rideId: state.id) }
+            onServer { await $0.retryRemoval(pending) }
         }
         guard let alarm = state.arrivalAlarm else {
             // Reading the alarm also cancels any AlarmKit alarm left behind by a change that lost, like an extension
             // killed while moving it as the rider turned it off.
-            inBackground { _ = await $0.device.current() }
+            keep(onDevice { _ = try? await $0.current() })
             return
         }
 
         // The ride ended without the app noticing.
         if alarm.rideId != state.id {
             ride.arrivalAlarm = nil
-            await device.cancel()
+            await cancelOnDevice().value
             return
         }
 
-        if !(await updateFromDevice(alarm, movedBy: "extension")) {
-            ride.arrivalAlarm = nil
+        switch await updateFromDevice(alarm, movedBy: "extension") {
+        case .updated:
+            break
+        case .unavailable:
+            // Kept, and read again on the next foreground: a store that can't be read doesn't mean the alarm is gone.
+            return
+        case .missing:
+            // Unless the rider set a new alarm while the device was read
+            if ride.arrivalAlarm?.alarmId == alarm.alarmId { ride.arrivalAlarm = nil }
             return
         }
 
         _ = await applySound()
 
         // Covers any push the extension missed.
-        inBackground { await $0.syncWithServer() }
+        onServer { await $0.syncNow() }
     }
 
     /// Dev builds only: rings a sample transfer alarm, then a destination one, without a ride. Replaces any ride alarm.
@@ -413,36 +496,38 @@ public final class ArrivalAlarms {
         guard authorization == .authorized else { return }
 
         let now = now()
-        _ = try? await device.schedule(
-            ArrivalAlarmScheduleRequest(
-                rideId: "dev-test", alarmId: createAlarmId(), stopText: texts.stopText(), sound: selectedSound(),
-                stops: [
-                    .init(
-                        train: 0, title: texts.stopTitle(stationId: 3700, isTransfer: true),
-                        fireDate: now.addingTimeInterval(TimeInterval(seconds))
-                    ),
-                    .init(
-                        train: 1, title: texts.stopTitle(stationId: 4600, isTransfer: false),
-                        fireDate: now.addingTimeInterval(TimeInterval(seconds * 4))
-                    ),
-                ]
-            )
+        let request = ArrivalAlarmScheduleRequest(
+            rideId: "dev-test", alarmId: createAlarmId(), stopText: texts.stopText(), sound: selectedSound(),
+            stops: [
+                .init(
+                    train: 0, title: texts.stopTitle(stationId: 3700, isTransfer: true),
+                    fireDate: now.addingTimeInterval(TimeInterval(seconds))
+                ),
+                .init(
+                    train: 1, title: texts.stopTitle(stationId: 4600, isTransfer: false),
+                    fireDate: now.addingTimeInterval(TimeInterval(seconds * 4))
+                ),
+            ]
         )
+        intent += 1
+        _ = await onDevice { try? await $0.schedule(request) }.value
     }
 
-    private func inBackground(_ work: @escaping @MainActor (ArrivalAlarms) async -> Void) {
+    private func keep(_ task: Task<Void, Never>) {
         let id = UUID()
-        background[id] = Task { [weak self] in
-            guard let self else { return }
-            await work(self)
-            self.background[id] = nil
+        background[id] = task
+        Task { [weak self] in
+            await task.value
+            self?.background[id] = nil
         }
     }
 
     /// Waits for the work the model started without waiting, for tests
     func settle() async {
-        while let task = background.values.first {
-            await task.value
+        while !background.isEmpty {
+            let tasks = background.values
+            background = [:]
+            for task in tasks { await task.value }
         }
     }
 }
