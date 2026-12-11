@@ -102,6 +102,8 @@ class RideLogicTest {
         assertEquals(RideStatus.WaitForTrain, rideProgressAt(buildRoute(10 * MINUTE), NOW).status)
         assertEquals(RideStatus.InTransit, rideProgressAt(buildRoute(-15 * MINUTE), NOW).status)
         assertEquals(RideStatus.InExchange, rideProgressAt(buildRoute(-35 * MINUTE), NOW).status)
+        // The second leg left at minute 40; station 2 stays next for a minute of grace
+        assertEquals(RideStatus.InTransit, rideProgressAt(buildRoute(-40 * MINUTE - 30_000), NOW).status)
         assertEquals(RideStatus.Arrived, rideProgressAt(buildRoute(-61 * MINUTE), NOW).status)
     }
 

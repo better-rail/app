@@ -85,7 +85,8 @@ extension RouteItem {
 
             if let nextTrain, nextTrain.departureTime.addingRideMinutes(nextTrain.departureDelay) >= now {
                 return .inExchange
-            } else if timeToArrival >= 0 {
+            } else if timeToArrival >= 0 || train.trainNumber != trains.last?.trainNumber {
+                // Only the final leg arrives: once the onward train departs, the rider is on it
                 return .inTransit
             } else {
                 return .arrived

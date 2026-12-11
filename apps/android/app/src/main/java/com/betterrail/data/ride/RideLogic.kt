@@ -110,7 +110,8 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
         val timeToArrival = (train.arrivalMs(delay) - now) / 1000
         return when {
             nextTrain != null && nextTrain.departureMs(departureDelay(nextTrain)) >= now -> RideStatus.InExchange
-            timeToArrival >= 0 -> RideStatus.InTransit
+            // Only the final leg arrives: once the onward train departs, the rider is on it
+            timeToArrival >= 0 || train.trainNumber != route.trains.last().trainNumber -> RideStatus.InTransit
             else -> RideStatus.Arrived
         }
     }

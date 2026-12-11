@@ -55,6 +55,9 @@ struct RideProgressTests {
         #expect(exchange.state == RideState(status: .inExchange, delay: 0, nextStationId: 2))
         // The second leg leaves at minute 40
         #expect(exchange.minutesLeft == 5)
+        // The second leg left at minute 40; station 2 stays next for a minute of grace
+        let onward = try RideFixture.route(departingIn: -40).rideProgress(at: now.addingTimeInterval(30), enabled: true)
+        #expect(onward.state.status == .inTransit && onward.state.nextStationId == 2)
         #expect(try status(-61) == .arrived)
     }
 
