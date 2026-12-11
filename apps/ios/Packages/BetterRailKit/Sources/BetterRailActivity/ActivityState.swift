@@ -4,6 +4,8 @@ import Foundation
 // The state a Live Activity starts in (`getActivityCurrentState` and helpers in `targets/widget/Live Activity/
 // ActivityUtils.swift`). Unlike the app's ride status, it can be `getOff` locally, when the ride starts within a minute
 // of alighting; later states come from the server's pushes.
+// The route's times are read as Israel time (`IsraelTime`), whatever the device's zone. The widget read them in the
+// device's zone, which was wrong abroad; Israel time is the kit-wide rule, as on Android.
 
 public enum ActivityStateError: Error, Sendable, Hashable {
     case stationNotFound

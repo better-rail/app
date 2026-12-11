@@ -46,6 +46,20 @@ private final class FakeActivity: LiveActivityHandle {
         return stream
     }
 
+    /// A new token: readable from now on, and sent to the observers attached now
+    func rotate(to token: Data) {
+        let observers = storage.withLock {
+            $0.pushToken = token
+            return $0.tokenObservers
+        }
+        for observer in observers { observer.yield(token) }
+    }
+
+    /// A token sent once to the observers attached now, never readable: how ActivityKit's flush can lose it
+    func deliverOnce(_ token: Data) {
+        for observer in storage.withLock({ $0.tokenObservers }) { observer.yield(token) }
+    }
+
     func end() async {
         let observers = storage.withLock {
             $0.state = .ended
@@ -67,6 +81,8 @@ private final class FakeSystem: LiveActivitySystem {
         /// The push token a requested activity has from the start
         var tokenForRequests: Data?
         var requestCount = 0
+        /// Update tokens ActivityKit holds back until the push-to-start subscription flushes them
+        var pendingTokens: [(FakeActivity, Data)] = []
     }
 
     let storage = Mutex(Storage())
@@ -86,7 +102,12 @@ private final class FakeSystem: LiveActivitySystem {
 
     var pushToStartTokenUpdates: AsyncStream<Data> {
         let (stream, continuation) = AsyncStream.makeStream(of: Data.self)
-        storage.withLock { $0.pushToStartObservers.append(continuation) }
+        let flushed = storage.withLock {
+            $0.pushToStartObservers.append(continuation)
+            defer { $0.pendingTokens = [] }
+            return $0.pendingTokens
+        }
+        for (activity, token) in flushed { activity.deliverOnce(token) }
         return stream
     }
 
@@ -103,8 +124,12 @@ private final class FakeSystem: LiveActivitySystem {
         return activity
     }
 
-    func add(_ activity: FakeActivity) {
-        storage.withLock { $0.activities.append(activity) }
+    /// An activity from before the launch, with an update token the push-to-start subscription flushes
+    func add(_ activity: FakeActivity, pendingToken: Data? = nil) {
+        storage.withLock {
+            $0.activities.append(activity)
+            if let pendingToken { $0.pendingTokens.append((activity, pendingToken)) }
+        }
     }
 
     func sendPushToStartToken(_ token: Data) {
@@ -194,7 +219,8 @@ private func makeController(
     return LiveActivitiesController(
         system: system, rideAPI: RideAPI(client: client),
         initialState: { .init(delay: $0.trains[0].delay, nextStationId: $0.trains[0].orignStation, status: .waitForTrain) },
-        defaults: defaults, rideStartTimeout: rideStartTimeout, pushToStartDelay: .milliseconds(50)
+        background: ForegroundExecution(), defaults: defaults, rideStartTimeout: rideStartTimeout,
+        pushToStartDelay: .milliseconds(50)
     )
 }
 
@@ -324,8 +350,8 @@ struct LiveActivitiesControllerTests {
 
             async let start = result { () async throws(LiveActivityStartError) in try await controller.startRide(route: route) }
             try await eventually { !server.sent("POST", "ride").isEmpty }
-            // What the activity's token observer does with a rotated token
-            #expect(await controller.registry.registerToken(activityId: "requested-1", token: "02") == .nothing)
+            system.fakeActivities[0].rotate(to: Data([2]))
+            try await eventually { await controller.registry.registration(activityId: "requested-1")?.token == "02" }
             await gate.open()
 
             #expect(await start == .success("ride-1"))
@@ -335,16 +361,18 @@ struct LiveActivitiesControllerTests {
         }
     }
 
-    /// At launch only a push-started activity is registered: one the app started earlier already has its ride
+    /// At launch only a push-started activity is registered. Its update token comes once, when the push-to-start
+    /// subscription flushes it, so the token observers must be attached by then.
     @Test func launchRegistersPushStartedActivities() async throws {
         try await withDefaults { defaults in
             let system = FakeSystem()
             let started = route.trimmedForActivity()
-            system.add(FakeActivity(
-                id: "pushed", attributes: .init(activityStartDate: .now, route: started, scheduleId: "schedule-1"),
-                pushToken: Data([0xfe])
-            ))
-            system.add(FakeActivity(id: "earlier", attributes: .init(activityStartDate: .now, route: started), pushToken: Data([0xff])))
+            system.add(
+                FakeActivity(id: "pushed", attributes: .init(activityStartDate: .now, route: started, scheduleId: "schedule-1")),
+                pendingToken: Data([0xfe])
+            )
+            // Started by the app with no stored ride: not this launch's to register
+            system.add(FakeActivity(id: "unknown", attributes: .init(activityStartDate: .now, route: started)), pendingToken: Data([0xff]))
             let server = FakeServer(respond: startResponse)
             let controller = makeController(system, server, defaults)
 
@@ -362,6 +390,37 @@ struct LiveActivitiesControllerTests {
             system.sendPushToStartToken(Data([0x12, 0x34]))
             #expect(await controller.pushToStartToken() == "1234")
             #expect(defaults.string(forKey: "liveActivityPushToStartToken") == "1234")
+        }
+    }
+
+    /// A ride the RN app (or an earlier launch) started keeps getting its rotated tokens to the server, and a rotation
+    /// the server didn't take is sent again at the next launch
+    @Test func launchWatchesStoredRidesForRotations() async throws {
+        try await withDefaults { defaults in
+            defaults.set(["earlier": ["rideId": "ride-9", "token": "aa"]], forKey: "liveActivityRegistrations")
+            let attributes = BetterRailActivityAttributes(activityStartDate: .now, route: route.trimmedForActivity())
+            let patches = Mutex(0)
+            let server = FakeServer { request in
+                guard request.httpMethod == "PATCH" else { return startResponse(request) }
+                let count = patches.withLock { $0 += 1; return $0 }
+                return count == 1 ? (500, #"{"success":false}"#) : (200, #"{"success":true}"#)
+            }
+            let stored = { defaults.dictionary(forKey: "liveActivityRegistrations") as? [String: [String: String]] }
+
+            let system = FakeSystem()
+            let activity = FakeActivity(id: "earlier", attributes: attributes, pushToken: Data([0xaa]))
+            system.add(activity)
+            makeController(system, server, defaults).monitorLiveActivities()
+            activity.rotate(to: Data([0xbb]))
+            try await eventually { stored()?["earlier"]?["pendingToken"] == "bb" && patches.withLock { $0 } == 1 }
+
+            let relaunched = FakeSystem()
+            relaunched.add(FakeActivity(id: "earlier", attributes: attributes, pushToken: Data([0xbb])))
+            makeController(relaunched, server, defaults).monitorLiveActivities()
+            try await eventually { stored()?["earlier"] == ["rideId": "ride-9", "token": "bb"] }
+
+            #expect(server.sent("PATCH", "ride/updateToken").map { $0["token"] as? String } == ["bb", "bb"])
+            #expect(server.sent("POST", "ride").isEmpty)
         }
     }
 

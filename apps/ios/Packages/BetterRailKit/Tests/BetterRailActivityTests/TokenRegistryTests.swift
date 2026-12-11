@@ -20,8 +20,31 @@ struct TokenRegistryTests {
 
             #expect(await registry.registerToken(activityId: "A", token: "aa") == .nothing)
             #expect(await registry.registerToken(activityId: "A", token: "cc") == .updateToken(rideId: "ride-1"))
+            // `token` stays the one the server has, so an RN build reads it as before
             let stored = try #require(defaults.dictionary(forKey: key) as? [String: [String: String]])
-            #expect(stored == ["A": ["rideId": "ride-1", "token": "cc"]])
+            #expect(stored == ["A": ["rideId": "ride-1", "token": "aa", "pendingToken": "cc"]])
+
+            await registry.tokenUpdated(activityId: "A", token: "cc", succeeded: true)
+            #expect(defaults.dictionary(forKey: key) as? [String: [String: String]] == ["A": ["rideId": "ride-1", "token": "cc"]])
+        }
+    }
+
+    /// A rotation the server didn't take is sent again on the next token event, and after a relaunch
+    @Test func failedRotationIsRetried() async {
+        await withDefaults { defaults in
+            defaults.set(["A": ["rideId": "ride-1", "token": "aa"]], forKey: key)
+            let registry = TokenRegistry(store: ActivityRegistrationStore(defaults: defaults))
+            #expect(await registry.registerToken(activityId: "A", token: "bb") == .updateToken(rideId: "ride-1"))
+            // A replay while it's being sent isn't sent twice
+            #expect(await registry.registerToken(activityId: "A", token: "bb") == .nothing)
+            await registry.tokenUpdated(activityId: "A", token: "bb", succeeded: false)
+            #expect(await registry.registerToken(activityId: "A", token: "bb") == .updateToken(rideId: "ride-1"))
+            await registry.tokenUpdated(activityId: "A", token: "bb", succeeded: false)
+
+            let relaunched = TokenRegistry(store: ActivityRegistrationStore(defaults: defaults))
+            #expect(await relaunched.registerToken(activityId: "A", token: "bb") == .updateToken(rideId: "ride-1"))
+            await relaunched.tokenUpdated(activityId: "A", token: "bb", succeeded: true)
+            #expect(await relaunched.registerToken(activityId: "A", token: "bb") == .nothing)
         }
     }
 
@@ -32,7 +55,7 @@ struct TokenRegistryTests {
             #expect(await registry.registerToken(activityId: "A", token: "aa") == .startRide)
             #expect(defaults.dictionary(forKey: key) == nil)
 
-            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1") == "aa")
+            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1", sentToken: "aa") == "aa")
             #expect(defaults.dictionary(forKey: key) as? [String: [String: String]] == ["A": ["rideId": "ride-1", "token": "aa"]])
 
             await registry.delete(activityId: "A")
@@ -62,7 +85,9 @@ struct TokenRegistryTests {
             await registry.track(activityId: "A")
             #expect(await registry.registerToken(activityId: "A", token: "aa") == .startRide)
             #expect(await registry.registerToken(activityId: "A", token: "bb") == .nothing)
-            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1") == "bb")
+            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1", sentToken: "aa") == "bb")
+            // The start sends "bb" itself; "cc" rotates again
+            #expect(await registry.registerToken(activityId: "A", token: "bb") == .nothing)
             #expect(await registry.registerToken(activityId: "A", token: "cc") == .updateToken(rideId: "ride-1"))
         }
     }
@@ -76,7 +101,7 @@ struct TokenRegistryTests {
             _ = await registry.registerToken(activityId: "A", token: "aa")
             await registry.delete(activityId: "A")
 
-            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1") == nil)
+            #expect(await registry.setRideId(activityId: "A", rideId: "ride-1", sentToken: "aa") == nil)
             #expect(await registry.registerToken(activityId: "A", token: "bb") == .nothing)
             #expect(await registry.isKnown(activityId: "A"))
             #expect(await registry.awaitRideId(activityId: "A", timeout: 1) == .ended)
@@ -96,7 +121,7 @@ struct TokenRegistryTests {
             await registry.track(activityId: "noToken")
             #expect(await registry.awaitRideId(activityId: "noToken", timeout: 0.1) == .timedOut(hadToken: false))
             // Timing out drops the activity, so a ride ID landing later ends the server ride
-            #expect(await registry.setRideId(activityId: "noToken", rideId: "ride-2") == nil)
+            #expect(await registry.setRideId(activityId: "noToken", rideId: "ride-2", sentToken: "aa") == nil)
 
             await registry.track(activityId: "noAnswer")
             _ = await registry.registerToken(activityId: "noAnswer", token: "bb")

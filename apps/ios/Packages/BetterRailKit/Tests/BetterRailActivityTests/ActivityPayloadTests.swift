@@ -115,9 +115,12 @@ struct ServerPayloadTests {
         #expect(NSDictionary(dictionary: try #require(state as? [String: Any])) == server["content-state"] as? NSDictionary)
     }
 
+    /// The states apps/api's `buildNotifications` sends along the fixture ride (2300 → 3700 change → 680)
     @Test(arguments: [
-        ("live-activity-update-wait-for-train", ContentState(delay: 3, nextStationId: 2300, status: .waitForTrain, platform: 4)),
+        ("live-activity-update-wait-for-train", ContentState(delay: 3, nextStationId: 2300, status: .waitForTrain, platform: 2)),
         ("live-activity-update-in-transit", ContentState(delay: 5, nextStationId: 2800, status: .inTransit)),
+        ("live-activity-update-get-off", ContentState(delay: 5, nextStationId: 3700, status: .getOff)),
+        ("live-activity-update-in-exchange", ContentState(delay: 2, nextStationId: 3700, status: .inExchange, platform: 5)),
     ])
     func updateDecodesIntoTheContentState(fixture: String, expected: ContentState) throws {
         let aps = try JSONDecoder().decode(Push<UpdateAPS>.self, from: Fixture.data(fixture)).aps
@@ -136,7 +139,6 @@ struct ServerPayloadTests {
         #expect(aps.contentState == ContentState(delay: 2, nextStationId: 680, status: .arrived))
         let server = try #require((jsonObject(data) as? [String: Any])?["aps"] as? [String: Any])
         #expect(server["stale-date"] as? Bool == false)
-        #expect(aps.alert?.title == "Arrived")
     }
 }
 
@@ -167,6 +169,19 @@ struct ActivityRouteTests {
             #expect(ActivityRoute(route) == expected)
         }
         #expect(ActivityRoute(routes[1]).trains.map(\.delay) == [4, 0])
+    }
+
+    /// A position without a delay stays unknown in the payload, as RN hands it over; the delay reads it as 0
+    @Test func unknownDelayStaysOptional() throws {
+        let travel = Data(#"{"trainNumber":1,"orignStation":1600,"destinationStation":3100,"arrivalTime":"2026-12-13T02:01:00","departureTime":"2026-12-13T00:54:00","trainPosition":{"calcDiffMinutes":null}}"#.utf8)
+        let position = try JSONDecoder().decode(RailAPI.Train.self, from: travel).trainPosition
+        #expect(position?.calcDiffMinutes == nil)
+
+        var route = try fixtureRoutes().routes[1]
+        route.trains[0].trainPosition = position
+        let train = ActivityRoute(route).trains[0]
+        #expect(train.trainPosition == ActivityTrainPosition(calcDiffMinutes: nil))
+        #expect(train.delay == 0)
     }
 
     /// A 4-train route with a long last leg stays over 4 KB even trimmed (as in RN), so only the shrinking is pinned

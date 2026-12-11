@@ -1,0 +1,14 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "update",
+    "content-state": {
+      "nextStationId": 3700,
+      "status": "inExchange",
+      "delay": 2,
+      "platform": 5
+    },
+    "stale-date": 1794721035,
+    "dismissal-date": 1794728160
+  }
+}

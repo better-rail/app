@@ -44,4 +44,14 @@ struct ActivityStateTests {
         let state = try route.currentState(now: now)
         #expect(state == .init(delay: 2, nextStationId: nextStationId, status: status))
     }
+
+    /// A rider abroad (or a phone set to another zone) gets the same state: the times are Israel time, not the device's
+    @Test func deviceTimeZoneDoesntShiftTheRoute() throws {
+        let deviceZone = NSTimeZone.default
+        NSTimeZone.default = try #require(TimeZone(identifier: "America/New_York"))
+        defer { NSTimeZone.default = deviceZone }
+
+        let now = try #require(IsraelTime.date(fromAPI: "2026-11-15T08:42:30"))
+        #expect(try route.currentState(now: now) == .init(delay: 2, nextStationId: 3700, status: .getOff))
+    }
 }
