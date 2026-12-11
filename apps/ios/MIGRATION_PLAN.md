@@ -347,8 +347,9 @@ shipping when the native app does.
 1. **Minimum iOS:** decided 2026-12-11, iOS 26. Users below 26 keep the last RN build (the App Store serves the last
    compatible version); JS fixes can still reach them through EAS Update on that build's runtime version.
 2. **watchOS minimum:** decided 2026-12-11, watchOS 26 for the watch app and watch widget, matching iOS 26.
-3. **Headers:** opaque themed headers (as in RN) vs iOS 26 transparent glass bars. Guy decides from a side-by-side
-   prototype of both on the planner and route list, built early in phase 3.
+3. **Headers:** decided 2026-12-12: match RN per screen. Planner draws its own header, route list and route details keep a
+   transparent bar over the station photo, stacks using the legacy appearance (settings and similar) keep opaque themed
+   bars, form sheets keep RN's sheet background. Spike screenshots: `apps/ios/Spikes/screenshots/headers/`.
 4. **Live announcement onboarding:** decided 2026-12-11, not ported (as on Android).
 5. **Version number:** decided 2026-12-11, the first native release is 3.0.0 (the App Store has 2.8.11 live).
 6. **Storage:** decided 2026-12-11, versioned Codable files behind a repository interface (screens see value types only), with sync-ready records (stable id, `updatedAt`, delete markers) for a future Cloudflare sync. SwiftData stays a later, local swap.
