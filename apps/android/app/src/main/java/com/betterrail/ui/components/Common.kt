@@ -62,7 +62,6 @@ private fun Modifier.pressScaleImpl(
     holdRipple: MutableInteractionSource?,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     val hold = holdRipple?.let { remember(it) { HoldRipple(it) } }
     if (hold != null) {
         LaunchedEffect(interaction, hold) {
@@ -74,13 +73,16 @@ private fun Modifier.pressScaleImpl(
             }
         }
     }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && holdRipple == null) activeScale else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
-        label = "pressScale",
-    )
-    return this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+    val scaleModifier = if (hold == null) {
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) activeScale else 1f,
+            animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
+            label = "pressScale",
+        )
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    } else Modifier
+    return this.then(scaleModifier)
         .combinedClickable(
             interactionSource = interaction,
             indication = null,

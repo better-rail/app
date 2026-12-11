@@ -135,6 +135,12 @@ private val slideUp = NavDisplay.transitionSpec {
     EnterTransition.None togetherWith slideOutVertically(spring(dampingRatio = 0.9f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)) { it }
 }
 
+// The RN route list's Android `fade`: react-native-screens crossfades both screens for 150 ms, on push and pop
+private val routeListFade = run {
+    val crossfade = { fadeIn(tween(150)) togetherWith fadeOut(tween(150)) }
+    NavDisplay.transitionSpec { crossfade() } + NavDisplay.popTransitionSpec { crossfade() }
+}
+
 private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
     val index = lastIndexOf(old)
     if (index >= 0) set(index, new)
@@ -255,7 +261,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 },
                             )
                         }
-                        entry<RouteListKey>(metadata = RouteListDetailSceneStrategy.list()) { key ->
+                        entry<RouteListKey>(metadata = RouteListDetailSceneStrategy.list() + routeListFade) { key ->
                             // Beside the list (two panes), the details opened from it
                             val detailsBeside = { backStack.size >= 2 && backStack.last() is RouteDetailsKey && backStack[backStack.lastIndex - 1] == key }
                             RouteListScreen(

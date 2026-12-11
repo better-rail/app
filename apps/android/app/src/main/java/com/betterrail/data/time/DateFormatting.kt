@@ -40,8 +40,11 @@ fun AppLanguage.locale(): Locale = when (this) {
 /** Ports of the date-fns formatting the RN screens use, with the same per-locale wording. */
 object DateFormatting {
 
+    private val clock12 = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+    private val clock24 = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
     fun time(time: LocalDateTime, use12Hour: Boolean = false): String =
-        time.format(DateTimeFormatter.ofPattern(if (use12Hour) "h:mm a" else "HH:mm", Locale.US))
+        time.format(if (use12Hour) clock12 else clock24)
 
     /** A bare "HH:mm" string from the API's full-route stations, or a full ISO date-time. */
     fun clockTime(text: String, use12Hour: Boolean = false): String {

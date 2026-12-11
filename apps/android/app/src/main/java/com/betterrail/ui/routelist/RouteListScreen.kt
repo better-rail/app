@@ -268,13 +268,6 @@ private fun RouteList(
     val searchedDay = viewModel.requestedTime.toLocalDate()
     // Opens on the train closest to the requested time
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex, initialFirstVisibleItemScrollOffset = with(density) { 16.dp.roundToPx() })
-    val topRoute = rememberTopRouteIndex(data, listState)
-    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute, searchedDay) else emptyList()
-    val showHourIndex = hourEntries.size >= 4 && density.fontScale <= HOUR_INDEX_MAX_FONT_SCALE
-    val showHeader = ui.settings.showRouteCardHeader
-    val now = rememberClock()
-    val twelveHour = use12HourClock()
     val stickyOffset = with(density) { DATE_HEADER_HEIGHT.roundToPx() }
     val topPadding = with(density) { 16.dp.roundToPx() }
     // The target row sits at the very top of the list, below a later day's pinned date header
@@ -283,13 +276,14 @@ private fun RouteList(
         val underSticky = item is RouteListItem.Route && item.route.trains[0].departureTime.toLocalDate().let { it != today && it >= searchedDay }
         return topPadding - if (underSticky) stickyOffset else 0
     }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex, initialFirstVisibleItemScrollOffset = scrollOffsetFor(initialIndex))
+    val topRoute = rememberTopRouteIndex(data, listState)
+    val hourEntries = if (ui.settings.showHourIndex) hourIndexEntries(data, topRoute, searchedDay) else emptyList()
+    val showHourIndex = hourEntries.size >= 4 && density.fontScale <= HOUR_INDEX_MAX_FONT_SCALE
+    val showHeader = ui.settings.showRouteCardHeader
+    val now = rememberClock()
+    val twelveHour = use12HourClock()
     SideEffect { viewModel.firstRowsShown() }
-    // Once per list entry: coming back from route details keeps the position the rider left
-    var positioned by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!positioned) listState.scrollToItem(initialIndex, scrollOffsetFor(initialIndex))
-        positioned = true
-    }
     // The list stays put across filter changes, so re-anchor on the closest train
     var firstFilter by remember { mutableStateOf(true) }
     LaunchedEffect(ui.settings.hideSlowTrains, ui.settings.maxChanges) {
@@ -308,7 +302,7 @@ private fun RouteList(
                 bottom = 12.dp + navigationBarsBottom(),
             ),
         ) {
-            data.forEachIndexed { index, item ->
+            data.forEach { item ->
                 when (item) {
                     is RouteListItem.DateHeader -> {
                         val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language)) }
@@ -318,11 +312,13 @@ private fun RouteList(
                     }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
                         val route = item.route
-                        var menu by remember { mutableStateOf(false) }
+                        // Composed from the first long press on, so its dismiss animation still plays
+                        var menu by remember { mutableStateOf<Boolean?>(null) }
                         val press = remember { PressPosition() }
                         Box(Modifier.animateItem().padding(bottom = 12.dp).trackPress(press)) {
                             RouteCard(
                                 route = route,
+                                twelveHour = twelveHour,
                                 showHeader = showHeader,
                                 hideSlowTrains = ui.settings.hideSlowTrains,
                                 isPast = isRouteInThePast(route.trains.last().arrivalTime, route.trains.last().delay, now),
@@ -334,7 +330,7 @@ private fun RouteList(
                                 isActiveRide = isOnRideTrains(rideRoute, route),
                                 voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },
                             )
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
+                            if (menu != null) DropdownMenu(expanded = menu == true, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.routeDetails_addToCalendar)) },
                                     onClick = {
