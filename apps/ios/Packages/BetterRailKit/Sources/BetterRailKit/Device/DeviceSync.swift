@@ -58,7 +58,7 @@ public actor DeviceSync {
     private let inputs: @Sendable () async throws -> DeviceSyncInputs
     private let sleep: @Sendable (Duration) async throws -> Void
 
-    private var tail: Task<Void, Never>?
+    private var tail: Task<Result<Outcome, any Error>, Never>?
     private var retry: Task<Void, Never>?
     private var retryAttempt = 0
 
@@ -83,8 +83,9 @@ public actor DeviceSync {
         self.sleep = sleep
     }
 
-    /// One sync pass (`syncNow`); callers outside tests use `sync`, which runs one pass at a time.
-    public func syncNow() async throws -> Outcome {
+    /// One sync pass (RN `syncNow`). Only the queue runs it: actors are reentrant, so two passes could otherwise
+    /// interleave and an older pass DELETE after a newer one PUT.
+    private func pass() async throws -> Outcome {
         guard await isResolved() else { return .held }
 
         let current = try await rides()
@@ -112,30 +113,38 @@ public actor DeviceSync {
     /// Syncs the device, one pass at a time. A failed sync stays unsynced and is retried a few times. Pass
     /// `resetRetries` on foreground, so a sync that ran out of retries gets them back.
     @discardableResult
-    public func sync(resetRetries: Bool = false) -> Task<Void, Never> {
+    public func sync(resetRetries: Bool = false) -> Task<Result<Outcome, any Error>, Never> {
         retry?.cancel()
         let previous = tail
         let task = Task {
-            await previous?.value
-            await self.runPass(resetRetries: resetRetries)
+            _ = await previous?.value
+            return await self.runPass(resetRetries: resetRetries)
         }
         tail = task
         return task
     }
 
-    private func runPass(resetRetries: Bool) async {
+    /// Queues a sync like `sync` and waits for its outcome.
+    public func syncNow(resetRetries: Bool = false) async throws -> Outcome {
+        try await sync(resetRetries: resetRetries).value.get()
+    }
+
+    private func runPass(resetRetries: Bool) async -> Result<Outcome, any Error> {
         if resetRetries { retryAttempt = 0 }
         do {
-            _ = try await syncNow()
+            let outcome = try await pass()
             retryAttempt = 0
+            return .success(outcome)
         } catch {
-            guard retryAttempt < Self.retryDelays.count else { return }
-            let delay = Self.retryDelays[retryAttempt]
-            retryAttempt += 1
-            retry = Task { [sleep] in
-                guard (try? await sleep(delay)) != nil, !Task.isCancelled else { return }
-                self.sync()
+            if retryAttempt < Self.retryDelays.count {
+                let delay = Self.retryDelays[retryAttempt]
+                retryAttempt += 1
+                retry = Task { [sleep] in
+                    guard (try? await sleep(delay)) != nil, !Task.isCancelled else { return }
+                    self.sync()
+                }
             }
+            return .failure(error)
         }
     }
 

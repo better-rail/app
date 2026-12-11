@@ -114,11 +114,11 @@ final class ScriptedAlarmDevice: ArrivalAlarmDevice {
     let alarm = Mutex<DeviceArrivalAlarm?>(nil)
     let unavailable = Mutex(false)
     private let scheduled = Mutex(0)
-    private let gate: Gate?
+    private let gate: AlarmGate?
     private let held: Int
 
     /// Holds the `held`th schedule (from 0) until `gate` opens
-    init(holding held: Int = 0, on gate: Gate? = nil) {
+    init(holding held: Int = 0, on gate: AlarmGate? = nil) {
         self.held = held
         self.gate = gate
     }
@@ -152,7 +152,7 @@ final class ScriptedAlarmDevice: ArrivalAlarmDevice {
 /// Records requests as they reach the server; a DELETE waits for `deletes`, then fails
 final class ScriptedAlarmServer: RideAlarmServer {
     let received = Mutex<[String]>([])
-    let deletes = Gate()
+    let deletes = AlarmGate()
 
     func setRideAlarm(_ request: SetRideAlarmRequest) async -> [ArrivalAlarm.Stop]? {
         received.withLock { $0.append("PUT \(request.alarmId)") }
@@ -198,7 +198,7 @@ struct ArrivalAlarmOrderTests {
     }
 
     @Test func anOlderAlarmThatFinishesSchedulingLaterDoesntReplaceANewerOne() async {
-        let gate = Gate()
+        let gate = AlarmGate()
         let device = ScriptedAlarmDevice(holding: 0, on: gate)
         let model = alarms(device)
 
@@ -216,7 +216,7 @@ struct ArrivalAlarmOrderTests {
     }
 
     @Test func turningTheAlarmOffWhileANewOneIsBeingSetLeavesNone() async {
-        let gate = Gate()
+        let gate = AlarmGate()
         let device = ScriptedAlarmDevice(holding: 1, on: gate)
         let model = alarms(device)
         #expect(await model.enable(leadMinutes: 7) == .enabled)

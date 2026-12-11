@@ -110,6 +110,8 @@ public struct DeviceAPI: Sendable {
         } catch {
             throw DeviceAPIError(message: "Couldn't build the device request", status: nil)
         }
+        // Axios's default, as RN sends it
+        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         request.setValue(identity.deviceId, forHTTPHeaderField: "X-Device-Id")
         request.setValue("Bearer \(identity.secret)", forHTTPHeaderField: "Authorization")
         return request

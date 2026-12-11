@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Synchronization
 import Testing
 
@@ -156,6 +157,44 @@ struct VoucherAPITests {
         #expect(try await api(ok).order(params) == "98765")
     }
 
+    @Test func aTrainWithoutANumberDoesntFailTheDay() async throws {
+        let body = """
+            {"result":{"success":true,"errorMessage":null,"data":[\
+            {"trainNumber":null,"departureDate":"2026-10-15","remaining":3},\
+            {"trainNumber":512,"departureDate":"2026-10-15","remaining":0}]}}
+            """
+        let capacity = try await api(VoucherTransport(body: body)).getRemainingCapacity(date: "2026-10-15")
+        #expect(capacity[0].trainNumber == nil)
+        #expect(capacity.first { $0.trainNumber == 512 }?.remaining == 0)
+    }
+
+    // Over a local server, so the cookie goes through the voucher session's own cookie handling (a URLProtocol stub
+    // would bypass it)
+    @Test func theSignInCookieFromVerifyingReachesCapacityAndOrder() async throws {
+        let server = try LocalVoucherServer()
+        let port = try await server.start()
+        defer { server.stop() }
+        let baseURL = try #require(URL(string: "http://127.0.0.1:\(port)/common/api/v1"))
+        defer {
+            for cookie in HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] {
+                HTTPCookieStorage.shared.deleteCookie(cookie)
+            }
+        }
+        let api = VoucherAPI(language: .hebrew, baseURL: baseURL)
+
+        try await api.verifyCode(phone: "0501234567", code: "12345")
+        _ = try await api.getCapacityLimit(trainNumber: 512, departureDate: "2026-10-15")
+        let params = OrderVoucherParams(
+            trainNumber: 512, departureDate: "2026-10-15", fromStationId: 4600, toStationId: 680, passengers: 1
+        )
+        #expect(try await api.order(params) == "123456789012")
+
+        let cookies = server.cookies.withLock { $0 }
+        #expect(cookies["Otp/Verify"] == .some(nil))
+        #expect(cookies["TripReservation/GetCapacityLimit"]??.contains("authToken=abc") == true)
+        #expect(cookies["TripReservation/OrderSeatForTrip"]??.contains("authToken=abc") == true)
+    }
+
     @Test func anExpiredSignInAndAnHTTPErrorAreToldApart() async throws {
         let expired = await #expect(throws: VoucherAPIError.self) {
             try await api(VoucherTransport(status: 401, body: "")).getCapacityLimit(
@@ -173,6 +212,106 @@ struct VoucherAPITests {
         #expect(VoucherFailure.reason(for: try #require(serverError)) == "SOME_STATUS")
         #expect(VoucherFailure.reason(for: VoucherAPIError.httpStatus(502, serverMessage: nil)) == "http_502")
         #expect(VoucherFailure(VoucherAPIError.connection) == .connection)
+    }
+}
+
+/// An HTTP server on 127.0.0.1 standing in for rail-api.rail.co.il, one request per connection: verifying sets the
+/// sign-in cookie, and every request's `Cookie` header is kept by path.
+private final class LocalVoucherServer: Sendable {
+    let cookies = Mutex<[String: String?]>([:])
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "voucher-test-server")
+
+    init() throws {
+        listener = try NWListener(using: .tcp, on: .any)
+    }
+
+    func start() async throws -> UInt16 {
+        let queue = queue
+        listener.newConnectionHandler = { [self] connection in
+            connection.start(queue: queue)
+            receive(on: connection, buffer: Data())
+        }
+        let listener = listener
+        let resumed = Flag()
+        return try await withCheckedThrowingContinuation { continuation in
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: if resumed.set() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
+                case .failed(let error): if resumed.set() { continuation.resume(throwing: error) }
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    func stop() {
+        listener.cancel()
+    }
+
+    private func receive(on connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] data, _, isComplete, error in
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            if let request = Self.parse(buffer) {
+                respond(path: request.path, cookie: request.cookie, on: connection)
+            } else if isComplete || error != nil {
+                connection.cancel()
+            } else {
+                receive(on: connection, buffer: buffer)
+            }
+        }
+    }
+
+    /// The path below the API base and the `Cookie` header, once the headers and body are in.
+    private static func parse(_ buffer: Data) -> (path: String, cookie: String?)? {
+        guard let end = buffer.firstRange(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let lines = String(decoding: buffer[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...]
+                .trimmingCharacters(in: .whitespaces)
+        }
+        guard buffer.count - end.upperBound >= Int(headers["content-length"] ?? "") ?? 0 else { return nil }
+        let target = lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+        let path = String(target.split(separator: "?").first ?? "")
+            .replacingOccurrences(of: "/common/api/v1/", with: "")
+        return (path, headers["cookie"])
+    }
+
+    private func respond(path: String, cookie: String?, on connection: NWConnection) {
+        cookies.withLock { $0[path] = .some(cookie) }
+        var setCookie = ""
+        let data: String
+        switch path {
+        case "Otp/Verify":
+            setCookie = "Set-Cookie: authToken=abc; Path=/; HttpOnly\r\n"
+            data = "null"
+        case "TripReservation/GetCapacityLimit":
+            data =
+                #"{"trainNumber":512,"departureDate":"2026-10-15","currentPassengers":0,"maxPassengersPerCustomerPerTrip":4}"#
+        default:
+            data = #"{"confirmationCode":"123456789012"}"#
+        }
+        let body = Data(#"{"result":{"success":true,"errorMessage":null,"data":\#(data)}}"#.utf8)
+        let head =
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n"
+            + "Connection: close\r\n\(setCookie)\r\n"
+        connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+/// Set once; `set()` says whether this call set it.
+private final class Flag: Sendable {
+    private let value = Mutex(false)
+
+    func set() -> Bool {
+        value.withLock { done in
+            defer { done = true }
+            return !done
+        }
     }
 }
 

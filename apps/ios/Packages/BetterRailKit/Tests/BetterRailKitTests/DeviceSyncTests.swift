@@ -123,6 +123,7 @@ struct DeviceAPITests {
         #expect(request.url?.absoluteString == "https://api.better-rail.co.il/api/v1/device")
         #expect(request.value(forHTTPHeaderField: "X-Device-Id") == identity.deviceId)
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(identity.secret)")
+        #expect(request.value(forHTTPHeaderField: "Accept") == "application/json, text/plain, */*")
         #expect(request.httpBody == Data("{}".utf8))
     }
 
@@ -152,6 +153,8 @@ struct DeviceSyncTests {
         let identities: DeviceIdentityStore
         let syncs = Mutex<[Data]>([])
         let deletes = Mutex(0)
+        let calls = Mutex<[String]>([])
+        let deleteDelay = Mutex<Duration?>(nil)
 
         init(identities: DeviceIdentityStore) {
             self.identities = identities
@@ -161,9 +164,12 @@ struct DeviceSyncTests {
         func syncDevice(body: Data) async throws {
             _ = try await identities.identity()
             syncs.withLock { $0.append(body) }
+            calls.withLock { $0.append("put") }
         }
 
         func deleteDevice() async throws {
+            if let delay = deleteDelay.withLock({ $0 }) { try await Task.sleep(for: delay) }
+            calls.withLock { $0.append("delete") }
             try await identities.clear()
             deletes.withLock { $0 += 1 }
         }
@@ -189,17 +195,22 @@ struct DeviceSyncTests {
         let resolved = Locked(true)
         let sync: DeviceSync
 
-        init(rides: [RecurringRide], stored: DeviceIdentity? = nil) {
+        /// `perPass`: what each read of the rides returns, in order, before falling back to `rides`
+        init(rides: [RecurringRide], stored: DeviceIdentity? = nil, perPass: [[RecurringRide]] = []) {
             item = MemoryItem(stored)
             let identities = DeviceIdentityStore(item: item)
             backend = Backend(identities: identities)
             let saved = Locked(rides)
+            let queued = Locked(perPass)
             let resolved = resolved
             self.rides = saved
             sync = DeviceSync(
                 backend: backend, identities: identities, lastSync: lastSync,
                 isResolved: { resolved.withLock { $0 } },
-                rides: { saved.withLock { $0 } },
+                rides: {
+                    if let next = queued.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) { return next }
+                    return saved.withLock { $0 }
+                },
                 inputs: {
                     DeviceSyncInputs(locale: .hebrew, appVersion: "3.2.0", apnsToken: "apns", pushToStartToken: nil)
                 }
@@ -249,6 +260,16 @@ struct DeviceSyncTests {
 
         syncing.resolved.withLock { $0 = true }
         #expect(try await syncing.sync.syncNow() == .synced)
+    }
+
+    // Actors are reentrant: unqueued, the newer pass would PUT while the older one waits on its DELETE
+    @Test func passesRunOneAtATimeSoAnOlderDeleteCantFollowANewerPut() async throws {
+        let harness = Harness(rides: [], stored: identity, perPass: [[], [ride]])
+        harness.backend.deleteDelay.withLock { $0 = .milliseconds(100) }
+        let older = await harness.sync.sync()
+        #expect(try await harness.sync.syncNow() == .synced)
+        #expect(try await older.value.get() == .deleted)
+        #expect(harness.backend.calls.withLock { $0 } == ["delete", "put"])
     }
 
     @Test func aLockedKeychainFailsTheSyncInsteadOfRegisteringAgain() async throws {

@@ -23,10 +23,12 @@ public struct VoucherConfig: Sendable, Hashable {
     }
 }
 
+/// A row of `GetTrainsWithRemainingCapacity`. Rows can come without a train number; RN skips past them when it looks a
+/// train up, so one such row mustn't fail the whole day.
 public struct TrainRemainingCapacity: Sendable, Codable, Hashable {
-    public var trainNumber: Int
-    public var departureDate: String
-    public var remaining: Int
+    public var trainNumber: Int?
+    public var departureDate: String?
+    public var remaining: Int?
 }
 
 public struct CapacityLimit: Sendable, Codable, Hashable {
@@ -75,7 +77,7 @@ public enum VoucherAPIError: Error, Sendable {
 
 /// Israel Rail's Jerusalem entry vouchers (`voucher-api.ts`), called straight from the device so riders' phone numbers
 /// and SMS codes never pass through our server. Verifying a code sets a 5-minute `authToken` cookie that the capacity
-/// and order calls rely on; the transport's session keeps it (`URLSession.shared` stores it in the shared cookie store).
+/// and order calls rely on; `session` keeps it as RN's networking does.
 public struct VoucherAPI: Sendable {
     public static let baseURL = URL(string: "https://rail-api.rail.co.il/common/api/v1")!
     /// The key rail.co.il ships publicly
@@ -86,8 +88,21 @@ public struct VoucherAPI: Sendable {
     /// Sent as the rail API's `languageId`
     public var language: AppLanguage
 
+    /// RN's session (`RCTHTTPRequestHandler`): the shared cookie store, every cookie accepted. `URLSession.shared` only
+    /// accepts cookies from the main document's domain.
+    public static func sessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpShouldSetCookies = true
+        configuration.httpCookieAcceptPolicy = .always
+        configuration.httpCookieStorage = .shared
+        return configuration
+    }
+
+    public static let session = URLSession(configuration: sessionConfiguration())
+
     public init(
-        language: AppLanguage, transport: any HTTPTransport = URLSessionTransport(), baseURL: URL = VoucherAPI.baseURL
+        language: AppLanguage, transport: any HTTPTransport = URLSessionTransport(session: VoucherAPI.session),
+        baseURL: URL = VoucherAPI.baseURL
     ) {
         client = APIClient(configuration: APIConfiguration(baseURL: baseURL), transport: transport)
         client.timeout = 20

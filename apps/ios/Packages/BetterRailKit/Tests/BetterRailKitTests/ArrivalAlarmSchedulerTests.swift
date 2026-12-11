@@ -4,7 +4,7 @@ import Testing
 
 @testable import BetterRailKit
 
-final class TestClock: Sendable {
+final class AlarmTestClock: Sendable {
     private let date: Mutex<Date>
 
     init(_ date: Date) {
@@ -19,7 +19,7 @@ final class TestClock: Sendable {
 }
 
 /// Holds whoever waits on it until it's released
-actor Gate {
+actor AlarmGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -79,7 +79,7 @@ final class FakeAlarmSystem: ArrivalAlarmSystem {
 
 struct ArrivalAlarmSchedulerTests {
     let temp: TempAlarmStore
-    let clock = TestClock(Date(timeIntervalSince1970: 1_797_140_000))
+    let clock = AlarmTestClock(Date(timeIntervalSince1970: 1_797_140_000))
     let system = FakeAlarmSystem()
     let rideAlarmId = UUID()
 
@@ -279,7 +279,7 @@ struct ArrivalAlarmSchedulerTests {
 
     @Test(.timeLimit(.minutes(1))) func schedulingDoesntWaitForTheLiveActivityRedraw() async throws {
         defer { temp.remove() }
-        let redraw = Gate()
+        let redraw = AlarmGate()
         let device = SchedulerArrivalAlarmDevice(scheduler: scheduler(), alarmChanged: { _ in await redraw.wait() })
 
         let stops = try await device.schedule(
