@@ -113,7 +113,7 @@ struct LegacyImportCoordinatorTests {
         #expect(coordinator.isFinished)
     }
 
-    // Given-up data is never authoritative: no DELETE, telemetry off, tips held
+    // Given-up data is never authoritative: no DELETE, telemetry off, tips from an empty baseline
     @Test func anUnreadableStoreIsGivenUpAfterFiveLaunchesWithoutBeingTrusted() async throws {
         let harness = try Harness("corrupt-root")
         for launch in 1...LegacyImportCoordinator.maxAttempts {
@@ -127,7 +127,8 @@ struct LegacyImportCoordinatorTests {
             #expect(coordinator.currentDeviceSyncAuthority() == (givenUp ? .withoutDelete : .held))
             #expect(coordinator.gates.deviceSync.resolution == (givenUp ? .givenUp : nil))
             #expect(coordinator.gates.telemetry.decision == (givenUp ? TelemetryDecision(enabled: false, distinctId: "01939a6e-5c1b-7c2e-8f3a-0d4b5e6f7a8b") : nil))
-            #expect(!coordinator.gates.tips.isResolved)
+            #expect(coordinator.gates.tips.resolution == (givenUp ? .givenUp : nil))
+            #expect(targets.settings.settings.tips == TipLedger())
             guard givenUp else { continue }
 
             // The server may still hold the RN rides: an empty list holds, the rider's own rides sync

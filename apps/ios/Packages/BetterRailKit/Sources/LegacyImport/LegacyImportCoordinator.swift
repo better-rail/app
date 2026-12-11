@@ -316,9 +316,13 @@ public final class LegacyImportCoordinator {
             }
         }
 
-        // The baseline must be known: a given-up settings store keeps tips held
-        if settings.status == .ready, settings.tips.status == .ready, resetFinished || ledger.isDone(.settings) {
-            gates.tips.resolve(.complete)
+        // Given-up settings leave the tips' legacy baseline empty
+        if settings.status == .ready, settings.tips.status == .ready {
+            if resetFinished || ledger.isDone(.settings) {
+                gates.tips.resolve(.complete)
+            } else if ledger.isAbandoned(.settings) {
+                gates.tips.resolve(.givenUp)
+            }
         }
 
         switch currentDeviceSyncAuthority() {

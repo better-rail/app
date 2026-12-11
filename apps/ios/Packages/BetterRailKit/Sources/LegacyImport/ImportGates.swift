@@ -99,9 +99,9 @@ public final class LegacyImportGates {
     /// Opens when the device sync may send something; `DeviceSync` asks `LegacyImportCoordinator.deviceSyncAuthority`
     /// on every pass. `.givenUp`: PUT only, never DELETE.
     public let deviceSync = ImportGate()
-    /// Any StoreKit transaction: `recordedTipTransactionIds` and `totalTip` are imported. Stays closed while the tip
-    /// baseline is unknown, including when RN's settings were given up: a transaction left unfinished is safe, one
-    /// counted twice isn't.
+    /// Any StoreKit transaction: `recordedTipTransactionIds` and `totalTip` are imported. `.givenUp`: RN's settings
+    /// were given up and tips start from an empty baseline (StoreKit re-delivers only unfinished transactions, and RN
+    /// saved each before finishing it, so a double count is unlikely).
     public let tips = ImportGate()
     /// The first watch or quick-action publish: favorites are imported. `.givenUp`: publish only a non-empty list.
     public let favorites = ImportGate()
