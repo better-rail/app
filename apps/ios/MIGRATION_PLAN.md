@@ -352,8 +352,7 @@ shipping when the native app does.
 4. **Live announcement onboarding:** decided 2026-12-11, not ported (as on Android).
 5. **Version number:** decided 2026-12-11, the first native release is 3.0.0 (the App Store has 2.8.11 live).
 6. **Storage:** decided 2026-12-11, versioned Codable files behind a repository interface (screens see value types only), with sync-ready records (stable id, `updatedAt`, delete markers) for a future Cloudflare sync. SwiftData stays a later, local swap.
-7. **In-app language change vs widgets and Siri:** deferred (2026-12-11). Whether widgets, the Siri intent and
-   permission prompts must follow an in-app language change immediately, or may catch up later. Revisit in phase 3.
+7. **In-app language change vs widgets and Siri:** decided 2026-12-12: keep RN behavior (widgets, Siri, permission prompts, share sheet follow the system language; only in-app UI follows the app language).
 8. **Offline after a cold launch:** decided 2026-12-11, no disk cache in 3.0: results stay in memory only, as in RN
    (align with RN first; a disk cache is a possible later feature).
 9. **Package split:** decided 2026-12-11, one local package with separate ActivityKit and AlarmKit targets (above), so
