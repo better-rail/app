@@ -92,6 +92,7 @@ describe("liveDelayMissingShare", () => {
   const NOW = Date.parse("2026-12-07T14:10:00Z")
   const leg = (departure: string, arrival: string, calcDiffMinutes?: number, runStart = "15:00") =>
     ({
+      trainNumber: Number(departure.replace(":", "")),
       departureTime: `2026-12-07T${departure}:00`,
       arrivalTime: `2026-12-07T${arrival}:00`,
       trainPosition: calcDiffMinutes === undefined ? null : { calcDiffMinutes },
@@ -124,5 +125,9 @@ describe("liveDelayMissingShare", () => {
     expect(liveDelayMissingShare(answer(leg("15:39", "16:44"), leg("16:19", "17:50", 4)), NOW)).toBeUndefined()
     expect(liveDelayMissingShare(answer(leg("15:39", "16:44"), leg("16:05", "17:50", undefined, "16:05")), NOW)).toBeUndefined()
     expect(liveDelayMissingShare(undefined, NOW)).toBeUndefined()
+  })
+
+  test("counts a train shared by several itineraries once", () => {
+    expect(liveDelayMissingShare(answer(leg("15:39", "16:44"), leg("15:39", "16:44")), NOW)).toBeUndefined()
   })
 })

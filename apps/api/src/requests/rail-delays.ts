@@ -72,7 +72,9 @@ const runStart = ({ routeStations, departureTime }: Train): number | undefined =
  */
 export const liveDelayMissingShare = (result: RailApiGetRoutesResult | undefined, now = Date.now()): number | undefined => {
   const trains = (result?.result?.travels ?? []).flatMap((travel) => travel?.trains ?? [])
-  const onTheWay = trains.filter(
+  // Once per run: itineraries with a transfer often share their first train.
+  const runs = [...new Map(trains.map((train) => [`${train.trainNumber} ${train.departureTime}`, train])).values()]
+  const onTheWay = runs.filter(
     (train) =>
       israelEpoch(train.departureTime) <= now &&
       now <= israelEpoch(train.arrivalTime) &&
