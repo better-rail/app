@@ -179,7 +179,8 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
   - Tips: import `recordedTipTransactionIds` and `totalTip` before handling any transaction; save a transaction's id and
     amount together before `finish()` (RN persists before finishing too).
   - Telemetry: no PostHog event, flag request or Sentry capture until the opt-out (`root.user.disableTelemetry`,
-    `telemetry_disabled`) and the PostHog identity are read. Android keeps both SDKs off while they're unreadable.
+    `telemetry_disabled`) and the PostHog identity are read, so the first flag request uses the imported distinct id.
+    Android keeps both SDKs off while they're unreadable.
   - Watch and quick actions: the first favorites publish waits until favorites are imported.
 - **Ride continuity.**
   - Live Activity monitoring starts in the app delegate at launch, before any screen or the import, as the RN plugin
@@ -257,6 +258,9 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
    - `reloadAllTimelines` on route and favorite changes, and installed-widget analytics.
    - PostHog flags with RN's semantics: "not loaded yet" is not `false`. Jerusalem vouchers are on unless the flag is
      `false`; `force-app-update` compares its version-string payload to the app version; `show-train-info-prompt`.
+     Opted-out riders still load flags (decided 2026-12-12), as posthog-react-native's `optOut()` only drops captures:
+     posthog-ios starts opted out, so it requests remote config and `/flags` with the rider's distinct id but sends no
+     events, person properties or lifecycle events, and Sentry stays closed (`TelemetryMode`).
      Target a `force-app-update` minimum of 3.0.0 only at iOS 26+, or riders kept on the RN build are sent to an update
      they can't install.
    - Sentry (`sentry-cocoa`, new project `ios`, disabled by telemetry opt-out).

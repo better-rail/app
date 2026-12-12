@@ -309,6 +309,24 @@ struct LegacyImportCoordinatorTests {
         #expect(targets.settings.flags.disableTelemetry == true)
     }
 
+    // RN's opt-out drops captures but still loads flags as the imported person; a Debug build sends nothing
+    @Test func anOptedOutRiderStillLoadsFlagsButCapturesNothing() async throws {
+        let harness = try Harness("current")
+        let identity = #"{"version":"v1","content":{"anonymous_id":"anon-1","distinct_id":"rider-1","opted_out":true}}"#
+        let (coordinator, _) = harness.launch(
+            snapshot: parse(root: #"{"user": {"disableTelemetry": true}}"#, [".posthog-rn.json": identity]))
+        await coordinator.run()
+        let decision = try await coordinator.gates.telemetry.resolved()
+        #expect(decision == TelemetryDecision(enabled: false, distinctId: "rider-1"))
+
+        let optedOut = TelemetryMode(enabled: decision.enabled, allowedInBuild: true)
+        #expect(!optedOut.capture && optedOut.featureFlags)
+        let optedIn = TelemetryMode(enabled: true, allowedInBuild: true)
+        #expect(optedIn.capture && optedIn.featureFlags)
+        let debug = TelemetryMode(enabled: true, allowedInBuild: false)
+        #expect(!debug.capture && !debug.featureFlags)
+    }
+
     @Test func aCancelledWaiterStopsWaiting() async throws {
         let gate = ImportGate()
         let waiter = Task { try await gate.wait() }

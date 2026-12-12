@@ -85,7 +85,8 @@ The app installs as `il.co.better-rail.native`, next to the RN app.
 ## Analytics, feature flags and crash reports
 
 PostHog (EU, posthog-ios) and Sentry (sentry-cocoa, project `better-rail/ios`) start only after the legacy import read
-the telemetry opt-out, and not at all while it's on. The Sentry DSN is the `SENTRY_DSN` build setting in `project.yml`.
+the telemetry opt-out. While it's on, Sentry stays off and PostHog starts opted out: it loads flags, as the RN app does,
+but captures nothing. The Sentry DSN is the `SENTRY_DSN` build setting in `project.yml`.
 The PostHog key comes from `EXPO_PUBLIC_POSTHOG_API_KEY` (the env var RN's EAS build reads), or `POSTHOG_API_KEY` in a
 gitignored `Config/Telemetry.local.xcconfig`; without one, nothing is sent and the flags stay unknown. Debug builds send
 nothing unless launched with `-TelemetryInDebug YES`, and take flag overrides as `-FeatureFlags "force-app-update=9.0.0;show-train-info-prompt=true"`.

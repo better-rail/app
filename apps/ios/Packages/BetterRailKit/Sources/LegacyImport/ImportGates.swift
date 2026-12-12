@@ -55,9 +55,9 @@ public final class ImportGate {
 /// What telemetry may do at launch, once the opt-out and the PostHog identity are read. Afterwards the Privacy switch
 /// drives it.
 public struct TelemetryDecision: Sendable, Hashable {
-    /// Sentry captures, PostHog events and flag requests may run
+    /// Sentry captures, PostHog events and person properties may run. PostHog's flags load either way (`TelemetryMode`).
     public var enabled: Bool
-    /// The RN app's PostHog id, to seed posthog-ios with so the person carries over
+    /// The RN app's PostHog id, to seed posthog-ios with so the person carries over (and the flag request uses it)
     public var distinctId: String?
 
     public init(enabled: Bool, distinctId: String?) {
@@ -66,9 +66,26 @@ public struct TelemetryDecision: Sendable, Hashable {
     }
 }
 
+/// What runs for a telemetry choice. Opting out stops every capture but not PostHog's flag request, as
+/// posthog-react-native's `optOut()` drops events and `$set`s yet still loads flags with the same distinct id, so the
+/// `force-app-update` and `jerusalem-vouchers` switches reach every rider.
+public struct TelemetryMode: Sendable, Hashable {
+    /// PostHog events, person properties and Sentry
+    public var capture: Bool
+    /// PostHog's remote config and `/flags` requests, nothing else
+    public var featureFlags: Bool
+
+    /// - Parameter allowedInBuild: false in a Debug build launched without `-TelemetryInDebug YES`: nothing runs
+    public init(enabled: Bool, allowedInBuild: Bool) {
+        capture = enabled && allowedInBuild
+        featureFlags = allowedInBuild
+    }
+}
+
 /// No PostHog event, flag request or Sentry capture until the opt-out (`root.user.disableTelemetry`,
-/// `telemetry_disabled`) and the PostHog identity are read. While they're unreadable telemetry stays off, and if they
-/// are given up it resolves as off: only the Privacy switch turns it on.
+/// `telemetry_disabled`) and the PostHog identity are read, so the first flag request already uses the imported
+/// distinct id. While they're unreadable telemetry stays off, and if they are given up it resolves as off: only the
+/// Privacy switch turns it on. Off still loads flags (`TelemetryMode`).
 @MainActor
 public final class TelemetryGate {
     public let gate = ImportGate()

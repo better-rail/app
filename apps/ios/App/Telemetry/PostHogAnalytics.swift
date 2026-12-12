@@ -1,10 +1,12 @@
 import BetterRailKit
 import Foundation
-import PostHog
+@_spi(PostHogInternal) import PostHog
 
 /// posthog-ios with RN's settings (`services/analytics`): the EU host, no `$feature_flag_called` events, app lifecycle
 /// events on (posthog-react-native's default), and no touch autocapture, screens, session replay, surveys or push
-/// tracking. The project key is the `POSTHOG_API_KEY` build setting (RN's `EXPO_PUBLIC_POSTHOG_API_KEY`).
+/// tracking. Opted out, it captures nothing (no events, `$set`s or integrations) but still loads remote config and
+/// flags, as posthog-react-native. The project key is the `POSTHOG_API_KEY` build setting (RN's
+/// `EXPO_PUBLIC_POSTHOG_API_KEY`).
 final class PostHogAnalytics: AnalyticsClient {
     static let host = "https://eu.i.posthog.com"
 
@@ -18,7 +20,7 @@ final class PostHogAnalytics: AnalyticsClient {
         self.apiKey = apiKey.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    func start(distinctId: String?) -> Bool {
+    func start(distinctId: String?, optedOut: Bool) -> Bool {
         guard !started else { return true }
         guard let apiKey else { return false }
         let config = PostHogConfig(projectToken: apiKey, host: Self.host)
@@ -33,9 +35,11 @@ final class PostHogAnalytics: AnalyticsClient {
         config.enableSwizzling = false
         // The RN app's anonymous id, so the person carries over; ignored once posthog-ios has its own
         if let distinctId, !distinctId.isEmpty { config.bootstrap = PostHogBootstrapConfig(anonymousId: distinctId) }
+        // The Privacy switch is the consent store: an opt-out posthog-ios saved on an earlier launch mustn't outrank it,
+        // or its integrations could capture before `optOut()` runs
+        config.persistOptOut = false
+        config.optOut = optedOut
         PostHogSDK.shared.setup(config)
-        // PostHog keeps an opt-out across launches; it only starts while the rider allows it
-        PostHogSDK.shared.optIn()
         started = true
         subscription = PostHogSDK.shared.onFeatureFlags { [weak self] loaded in
             MainActor.assumeIsolated { self?.flagsLoaded(errorsLoading: loaded.errorsLoading) }

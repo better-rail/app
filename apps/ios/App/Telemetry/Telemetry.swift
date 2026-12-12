@@ -6,8 +6,9 @@ import UIKit
 /// PostHog's surface, as the app uses it (`services/analytics`)
 @MainActor
 protocol AnalyticsClient: AnyObject {
-    /// Starts the SDK as the RN app's person (`distinctId`), or a new one, opted in. False when it can't run (no key).
-    func start(distinctId: String?) -> Bool
+    /// Starts the SDK as the RN app's person (`distinctId`), or a new one. Opted out, it only loads flags. False when it
+    /// can't run (no key).
+    func start(distinctId: String?, optedOut: Bool) -> Bool
     func capture(_ event: String, properties: [String: any Sendable])
     func trackPurchase(_ product: TipProduct)
     /// A `$set` of person properties
@@ -30,7 +31,7 @@ protocol CrashReporter: AnyObject {
 
 final class NoopAnalytics: AnalyticsClient {
     var onFeatureFlags: (@MainActor (FeatureFlagSnapshot) -> Void)?
-    func start(distinctId: String?) -> Bool { false }
+    func start(distinctId: String?, optedOut: Bool) -> Bool { false }
     func capture(_ event: String, properties: [String: any Sendable]) {}
     func trackPurchase(_ product: TipProduct) {}
     func setPersonProperties(_ properties: [String: String]) {}
@@ -46,8 +47,9 @@ final class NoopCrashReporter: CrashReporter {
 }
 
 /// Analytics and crash reports behind the telemetry gate: nothing reaches either SDK until the RN opt-out and PostHog
-/// identity are read, and nothing at all while telemetry is off. Events before that are dropped, as Android keeps both
-/// SDKs off. Debug builds send nothing (RN's `__DEV__` opt-out) unless launched with `-TelemetryInDebug YES`.
+/// identity are read. Events before that are dropped, as Android keeps both SDKs off. While telemetry is off PostHog
+/// only loads flags, as posthog-react-native does opted out (`TelemetryMode`). Debug builds send nothing (RN's
+/// `__DEV__` opt-out) unless launched with `-TelemetryInDebug YES`.
 @MainActor
 final class Telemetry {
     private let analytics: any AnalyticsClient
@@ -120,19 +122,18 @@ final class Telemetry {
     }
 
     private func apply(enabled: Bool, distinctId: String?) {
-        let enabled = enabled && Self.isAllowedInThisBuild
-        isEnabled = enabled
-        if enabled {
+        let mode = TelemetryMode(enabled: enabled, allowedInBuild: Self.isAllowedInThisBuild)
+        isEnabled = mode.capture
+        if mode.capture {
             crashes.start()
             for (key, value) in tags { crashes.setTag(value, key: key) }
-            if analyticsStarted {
-                analytics.setOptedOut(false)
-            } else {
-                analyticsStarted = analytics.start(distinctId: distinctId)
-            }
         } else {
-            if analyticsStarted { analytics.setOptedOut(true) }
             crashes.close()
+        }
+        if analyticsStarted {
+            analytics.setOptedOut(!mode.capture)
+        } else if mode.featureFlags {
+            analyticsStarted = analytics.start(distinctId: distinctId, optedOut: !mode.capture)
         }
     }
 
