@@ -19,7 +19,7 @@ import time
 
 import analyze
 
-UDID = os.environ.get("SIM_UDID", "8789FDEC-AAA9-498E-A7FD-59028DA83B5F")
+UDID = os.environ["SIM_UDID"]  # the slot.sh sim job's simulator
 BUNDLE = "il.co.better-rail"
 ROW = 0.036  # a date picker wheel row, as a screen fraction
 

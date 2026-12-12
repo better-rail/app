@@ -20,8 +20,10 @@ The native app is as fast as the RN app or faster on all three metrics, and uses
   host's 1-minute load average was 6.5–19.7 (median 9.8).
 - **More native runs:** a further block of 5 native runs at load 10–23 agrees: launch 2473 ms, first rows 340 ms,
   navigation settled 667 ms, rows settled 623 ms (medians).
-- **Native's first paint wasn't right, though.** It was quick but showed the wrong frames (see below). A fix is in this
-  commit; its timing still has to be measured.
+- **Native's first paint wasn't right, though.** It was quick but showed the wrong frames (see below). The fix makes
+  the frames right and costs about 80–100 ms on the tap ("Fix: before/after").
+- **These numbers are from the base commit,** when the list still opened with the zoom transition. `ebb2bdd1` has
+  since switched it to the standard push; the before/after below is measured on that.
 
 ## Method
 
@@ -64,8 +66,8 @@ The native app is as fast as the RN app or faster on all three metrics, and uses
 - **First rows uses whiteness, so it only works in light mode.**
 - **Recorders.** argent's screen recorder (30 fps) lost real time under this load: it showed a planner seconds after
   screenshots did. The simctl recorder was used instead.
-- **The transitions differ.** Native uses the zoom transition (the decided interim style, to become RN's slide in the
-  final parity pass), and RN slides. The navigation-settled numbers include each app's own animation.
+- **The transitions differed in the baseline.** At the base commit native used the zoom transition and RN slides. The
+  navigation-settled numbers include each app's own animation.
 
 ## Profile: native tap → route list (Time Profiler, before the fix)
 
@@ -87,29 +89,51 @@ The native app is as fast as the RN app or faster on all three metrics, and uses
   - RN (`frames/rn-tap.png`) and Android (`RouteListViewModel`'s `peekSearch` first frame) draw the cached rows at the
     right position from the first frame.
 
-## Fixes in this commit
+## Fix: the route list opens on the prefetched rows
 
 - **The route list opens on the prefetched rows.**
   - `PlannerScreen`'s prefetch keeps its latest result in `PlannerState.prefetchedSearch`, which isn't observed.
   - `RouteListModel` is seeded with it when the key (stations and time) matches. Its observation then refetches and
     updates as before. "Delete all data" clears it.
-  - The first frame now has the rows at 08:05, with no spinner and no jump (`frames/native-after-tap-trial.png`).
+  - The first frame now has the rows at 08:05, with no spinner and no jump.
   - The screens look the same once settled.
-- **`Localized.bundle(for:)` caches the language's bundle**, so the path is looked up once per language.
+- **`Localized.bundle(for:)` also caches the language's bundle**, so the path is looked up once per language.
 
-**Before/after timing: not measured yet.** The after block (`summary-after-discarded.md`) ran at load averages of
-120–550, while the before block it alternated with ran at 10–23. Its runs after 10:59 also overlapped another agent's
-use of the simulator, so it was discarded. To measure it:
+### Before/after
 
-```sh
-scripts/slot.sh sim -- scripts/perf/compare.sh .build/qa/performance/after 2 5 \
-  before=.build/qa/performance/apps/native/BetterRail.app after=.build/qa/performance/apps/native-fixed/BetterRail.app
-```
+Measured at `47c3461e`, which uses the standard push transition. "Before" is the same build with
+`RouteListScreen` passing `cached: nil` (the seed off); "after" is the commit as is. Release simulator builds, 10 runs
+each in alternating blocks of 5. Each block waited for a load average under 30 (block loads 29.6, 5.3, 28.0, 2.7; runs
+1.7–26.5).
+
+| Metric | Before median / p90 | After median / p90 |
+|---|---|---|
+| Cold launch → planner drawn | 2050 / 2150 ms | 1909 / 2043 ms |
+| Tap → first route rows on screen | 268 / 293 ms | 346 / 360 ms |
+| Tap → navigation and rows settled | 580 / 590 ms | 678 / 697 ms |
+| Memory at the planner / route list | 37 / 58 MB | 37 / 56 MB |
+
+**The fix doesn't speed anything up; it trades about 80–100 ms for correct frames.**
+
+- **Before** (`frames/head-before-tap.png`): the push starts sooner, about 210 ms after the tap. It slides in a spinner,
+  then rows at 00:02, then they jump to 08:05, all during the slide.
+- **After** (`frames/head-after-tap.png`): the push starts about 270 ms after the tap, because the rows are built before
+  the first frame. The list slides in with the 08:05 rows and nothing changes after that.
+- **Compared with RN:** "after" settles in about the time RN did in the baseline (680 / 717 ms). RN also builds its rows
+  before its push.
+- **The launch difference is host load, not the fix.** Launch code is the same in both builds, and the after blocks ran
+  at lower load. So if anything, the tap cost is understated.
+
+The seed is in the tree because RN and Android both draw the right rows from the first frame. Taking it out (pass
+`cached: nil`) gets back the 80–100 ms along with the spinner and the jump.
+
+The first after block (`summary-after-discarded.md`) is void. It ran at load 120–550 and overlapped another agent's use
+of the simulator.
 
 ## Reproduce
 
 ```sh
-# inside one `scripts/slot.sh sim -- …` job; app paths are Release simulator builds
-scripts/perf/compare.sh <out> 2 5 native=<native.app> rn=<rn.app>
+# inside one `scripts/slot.sh sim -- …` job (uses its $SIM_UDID); app paths are Release simulator builds
+scripts/perf/compare.sh <out> 2 5 native=<native.app> rn=<rn.app>   # MAX_LOAD (default 30) gates each block
 PYTHONPATH=scripts/perf python3 scripts/perf/summarize.py <out>   # --reanalyze re-times the saved videos
 ```
