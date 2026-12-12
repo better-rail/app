@@ -4,6 +4,8 @@ import SwiftUI
 public struct Toast: Identifiable, Equatable, Sendable {
     public enum Preset: Sendable {
         case done, error
+        /// Burnt's custom alert with an orange warning triangle (the route list's warning)
+        case warning
         case none
     }
 
@@ -81,6 +83,7 @@ private struct ToastHost: ViewModifier {
                 switch presenter.current?.preset {
                 case .done: .success
                 case .error: .error
+                case .warning: .warning
                 case .none?, nil: nil
                 }
             }
@@ -99,6 +102,8 @@ struct ToastView: View {
             switch toast.preset {
             case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.colors.success)
             case .error: Image(systemName: "xmark.circle.fill").foregroundStyle(theme.colors.destroy)
+            case .warning:
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(red: 1, green: 159 / 255, blue: 10 / 255))
             case .none: EmptyView()
             }
             VStack(alignment: .leading, spacing: 0) {

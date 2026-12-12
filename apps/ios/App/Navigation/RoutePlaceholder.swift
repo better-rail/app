@@ -60,6 +60,16 @@ struct RoutePlaceholder: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
+        switch route {
+        case .routeList(let params): RouteListScreen(params: params)
+        case .filter: FilterSheet()
+        case .fares(let originId, let destinationId): FaresSheet(originId: originId, destinationId: destinationId)
+        case .trainInfoPrompt: TrainInfoPromptSheet()
+        default: placeholder
+        }
+    }
+
+    private var placeholder: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(route.path)
                 .font(.title2.monospaced().bold())

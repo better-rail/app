@@ -23,6 +23,7 @@ final class AppEnvironment {
     @ObservationIgnored let liveRide: LiveRideStore
     @ObservationIgnored let bookkeeping: AppBookkeeping
     @ObservationIgnored let planner = PlannerState()
+    @ObservationIgnored let navigationParams = NavigationParams()
     @ObservationIgnored let stations: Stations
 
     // Services
@@ -43,6 +44,8 @@ final class AppEnvironment {
 
     /// The app's language, which the root view's locale, layout direction and string lookups follow
     private(set) var language = AppLanguage.launched
+    /// PostHog's flags as last loaded; unknown until the SDK sends them (TODO(phase 4): posthog-ios writes them)
+    var featureFlags = FeatureFlagSnapshot()
 
     @ObservationIgnored private var links = PendingLinkQueue()
     @ObservationIgnored private var launched = false

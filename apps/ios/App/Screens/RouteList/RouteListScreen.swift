@@ -1,0 +1,380 @@
+import BetterRailKit
+import BetterRailUI
+import SwiftUI
+
+/// `route-list-screen.tsx`: the routes between two stations from the requested time on, under the origin's photo and
+/// the station pills. The header's star saves the route as a favorite and its menu opens the fares and the filters.
+/// Changing a station (a pill, the swap button) searches again at the same time, as RN's `setParams`.
+struct RouteListScreen: View {
+    let params: RouteListParams
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+    @Environment(\.appTheme) private var theme
+    @State private var originId: String
+    @State private var destinationId: String
+    @State private var toasts = ToastPresenter()
+    @State private var favoriteAdds = 0
+    @State private var favoriteRemovals = 0
+    @State private var sheetOpens = 0
+
+    init(params: RouteListParams) {
+        self.params = params
+        _originId = State(initialValue: params.originId)
+        _destinationId = State(initialValue: params.destinationId)
+    }
+
+    private var favoriteId: String { FavoriteRoute.routeId(originId: originId, destinationId: destinationId) }
+
+    var body: some View {
+        let isFavorite = environment.favorites.isFavorite(id: favoriteId)
+        let filterCount = environment.settings.settings.activeFilterCount
+        VStack(spacing: 0) {
+            StationHeader(
+                originId: originId, destinationId: destinationId, isEditable: true,
+                onSelectOrigin: { router.open(.selectStation(SelectStationParams(selectionType: "origin"))) },
+                onSelectDestination: { router.open(.selectStation(SelectStationParams(selectionType: "destination"))) },
+                onSwap: swap)
+            RouteListResults(
+                originId: originId, destinationId: destinationId, params: params,
+                dateType: environment.planner.dateType, routes: environment.routes
+            )
+            .id("\(originId)-\(destinationId)")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(theme.colors.background)
+        .transparentOverPhotoBar()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: toggleFavorite) {
+                    Image(systemName: "star")
+                        .foregroundStyle(isFavorite ? AnyShapeStyle(Palette.orangeMuted.color) : AnyShapeStyle(.tint))
+                }
+                .accessibilityLabel(Localized.string("favorites.title"))
+                .accessibilityAddTraits(isFavorite ? .isSelected : [])
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button(Localized.string("fares.title"), systemImage: "shekelsign") {
+                        sheetOpens += 1
+                        router.open(.fares(originId: originId, destinationId: destinationId))
+                    }
+                    // A toggle draws the menu item's "on" state; choosing it only opens the sheet
+                    Toggle(
+                        isOn: Binding(
+                            get: { filterCount > 0 },
+                            set: { _ in
+                                sheetOpens += 1
+                                router.open(.filter)
+                            })
+                    ) {
+                        Label(
+                            filterCount > 0
+                                ? "\(Localized.string("routes.filter")) (\(filterCount))"
+                                : Localized.string("routes.filter"),
+                            systemImage: "line.3.horizontal.decrease")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel(Localized.string("routes.routeActions"))
+                .badge(filterCount)
+            }
+        }
+        .toastHost(toasts)
+        .haptic(.impactMedium, trigger: favoriteAdds)
+        .haptic(.impactLight, trigger: favoriteRemovals)
+        .haptic(.impactMedium, trigger: sheetOpens)
+        .onChange(of: environment.settings.routePlan) { _, plan in follow(plan) }
+    }
+
+    private func toggleFavorite() {
+        if environment.favorites.isFavorite(id: favoriteId) {
+            favoriteRemovals += 1
+            try? environment.favorites.remove(id: favoriteId)
+            environment.telemetry.track("favorite_route_removed")
+        } else {
+            toasts.show(Localized.string("favorites.added"), preset: .none, duration: 1.5)
+            favoriteAdds += 1
+            try? environment.favorites.add(FavoriteRoute(originId: originId, destinationId: destinationId))
+            environment.telemetry.track("favorite_route_added")
+        }
+    }
+
+    /// This list's own stations swap, and the planner follows
+    private func swap() {
+        let (origin, destination) = (destinationId, originId)
+        Task {
+            // RN lets the pills' press animation start first
+            try? await Task.sleep(for: .milliseconds(50))
+            try? environment.settings.setRoutePlan(RoutePlan(originId: origin, destinationId: destination))
+            originId = origin
+            destinationId = destination
+        }
+    }
+
+    /// A station picked in select station searches again (RN's `setParams` on a route plan change)
+    private func follow(_ plan: RoutePlan) {
+        guard let origin = plan.originId, let destination = plan.destinationId,
+            origin != originId || destination != destinationId
+        else { return }
+        originId = origin
+        destinationId = destination
+    }
+}
+
+/// One station pair's results (`RouteListResults`), started over when the stations change
+private struct RouteListResults: View {
+    let originId: String
+    let destinationId: String
+    let params: RouteListParams
+    let dateType: DateType
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+    @Environment(\.appLanguage) private var language
+    @Environment(\.uses12HourClock) private var uses12HourClock
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.toastPresenter) private var toasts
+    @Environment(\.appTheme) private var theme
+    @State private var model: RouteListModel
+    @State private var network = NetworkMonitor()
+    @State private var calendarRequest: CalendarRequest?
+    @State private var calendarTaps = 0
+    @State private var topDay: Date?
+    @State private var recordedSearch = false
+    @State private var handledTrip = false
+    @State private var presentedWarnings: Set<RouteListWarning> = []
+    @State private var width: CGFloat = 0
+
+    init(originId: String, destinationId: String, params: RouteListParams, dateType: DateType, routes: RouteRepository) {
+        self.originId = originId
+        self.destinationId = destinationId
+        self.params = params
+        self.dateType = dateType
+        _model = State(
+            initialValue: RouteListModel(
+                originId: originId, destinationId: destinationId, time: params.time, enableQuery: params.enableQuery,
+                routes: routes))
+    }
+
+    var body: some View {
+        let settings = environment.settings.settings
+        let data = model.data
+        let display = RouteList.filter(data, hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges)
+        let allHiddenByFilter = data.contains { $0.route != nil } && display.isEmpty
+        let warning = RouteList.warning(for: model.results)
+
+        ZStack(alignment: .top) {
+            if !display.isEmpty {
+                list(display, settings: settings)
+            } else if !network.isReachable && !model.isLoading && data.isEmpty {
+                RouteListError(kind: .noInternet, onRetry: model.retry)
+            } else if network.isReachable && !model.isLoading && model.error != nil && !model.noTrainsFound
+                && data.isEmpty
+            {
+                RouteListError(kind: .requestError, onRetry: model.retry)
+            } else if model.isLoading && data.isEmpty {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.gray)
+                    .padding(.top, Spacing[6])
+            } else if model.noTrainsFound && !model.isLoading && network.isReachable && data.isEmpty {
+                NoTrainsFoundMessage(sameStations: originId == destinationId)
+            }
+            if allHiddenByFilter {
+                FilteredTrainsMessage(
+                    maxChanges: settings.maxChanges,
+                    onlySlowTrains: !RouteList.filter(data, hideSlowTrains: false, maxChanges: settings.maxChanges)
+                        .isEmpty,
+                    onShowAll: { showAllTrains(data: data, settings: settings) })
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .safeAreaBar(edge: .bottom) {
+            if let warning {
+                let texts = warning.texts(language: language)
+                RouteListWarningBar(title: texts.title, message: texts.message)
+            }
+        }
+        .onAppear { model.start() }
+        .task(id: warning) { await presentWarning(warning) }
+        .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
+        .task(id: tripSourceReady) { await openTripIfNeeded() }
+        .onChange(of: model.results.isEmpty) { _, isEmpty in
+            // RN counts a search once its results first arrive, once per list
+            guard !isEmpty, !recordedSearch else { return }
+            recordedSearch = true
+            try? environment.settings.recordTrainSearch()
+        }
+        .onChange(of: network.isReachable) { _, reachable in
+            // react-query refetches on reconnect
+            if reachable, model.error != nil { model.retry() }
+        }
+        .userActivity(WebsiteActivity.activityType, isActive: handoff != nil) { activity in
+            guard let handoff else { return }
+            activity.title = handoff.title
+            activity.webpageURL = handoff.webpageURL
+            activity.userInfo = handoff.userInfo
+            activity.isEligibleForHandoff = true
+            activity.isEligibleForSearch = false
+        }
+        .sheet(item: $calendarRequest) { request in
+            CalendarEventEditor(draft: request.draft) { saved in
+                calendarRequest = nil
+                if saved {
+                    toasts?.show(Localized.string("routes.addedToCalendar"), preset: .done)
+                }
+            }
+            .ignoresSafeArea()
+        }
+        .haptic(.impactMedium, trigger: calendarTaps)
+    }
+
+    private func list(_ display: [RouteListItem], settings: AppSettings) -> some View {
+        let ride = environment.liveRide.ride.route
+        let vouchers = environment.vouchers.vouchers
+        let voucherTitle = Localized.string(VoucherHelpers.titleKey(fromStationId: Int(originId)))
+        return RouteListView(
+            data: display, time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
+            hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges,
+            hourIndexEnabled: settings.showHourIndex, showsDashedLines: showsDashedLines,
+            loadingDay: model.loadingDay,
+            footer: RouteListFooter(
+                day: model.nextDay, isLoading: model.isNextDayLoading, isDisabled: model.isFetching,
+                action: model.loadNextDay),
+            row: { route in
+                RouteRowState(
+                    isActiveRide: RouteItem.isOnRideTrains(ride: ride, route: route),
+                    voucherLabel: VoucherHelpers.routeVoucher(vouchers, route: route) != nil ? voucherTitle : nil)
+            },
+            onOpen: open,
+            onAddToCalendar: addToCalendar,
+            shareText: { route in
+                RouteSharing.shareText(
+                    for: route, originId: originId, destinationId: destinationId, language: language,
+                    use12Hour: uses12HourClock, stations: environment.stations)
+            },
+            onTopDayChange: { topDay = $0 })
+    }
+
+    // MARK: Actions
+
+    private func open(_ route: RouteItem) {
+        environment.navigationParams.routeDetails = RouteDetailsParams(
+            route: route, originId: originId, destinationId: destinationId)
+        router.open(.routeDetails)
+    }
+
+    private func addToCalendar(_ route: RouteItem) {
+        calendarTaps += 1
+        environment.telemetry.track("add_route_to_calendar")
+        guard let draft = RouteSharing.calendarEvent(for: route, language: language, stations: environment.stations)
+        else { return }
+        calendarRequest = CalendarRequest(draft: draft)
+    }
+
+    private func showAllTrains(data: [RouteListItem], settings: AppSettings) {
+        let onlySlow = !RouteList.filter(data, hideSlowTrains: false, maxChanges: settings.maxChanges).isEmpty
+        try? environment.settings.update {
+            if onlySlow { $0.hideSlowTrains = false } else { $0.maxChanges = nil }
+        }
+    }
+
+    // MARK: Dashed lines
+
+    /// The cards' dashed lines need room: a width of 360 or more, a font scale of 1.2 or less, and room for the longest
+    /// duration or delay text of the newest day
+    private var showsDashedLines: Bool {
+        let fontScale = Typography.fontScale(dynamicTypeSize)
+        let delayText = Localized.string("routes.delayTime")
+        let longest =
+            model.newestRoutes.flatMap { route in
+                [
+                    route.delay > 0 ? "\(route.delay) \(delayText)".utf16.count : 0,
+                    DurationFormat.route(route.duration, language: language).utf16.count,
+                ]
+            }.max() ?? 0
+        return fontScale <= 1.2 && width >= 360 && (width / fontScale / 30).rounded() >= CGFloat(longest)
+    }
+
+    // MARK: Prompts
+
+    /// The persistent banner shows at once; the alert waits for the push to settle, once per warning
+    private func presentWarning(_ warning: RouteListWarning?) async {
+        guard let warning, !presentedWarnings.contains(warning) else { return }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        presentedWarnings.insert(warning)
+        let texts = warning.texts(language: language)
+        toasts?.show(texts.title, message: texts.message, preset: .warning, duration: 3.5)
+    }
+
+    /// Once, after the second search, behind the `show-train-info-prompt` flag
+    private func isTrainInfoPromptDue(_ settings: AppSettings) -> Bool {
+        let flag = environment.featureFlags.value(FeatureFlagSnapshot.showTrainInfoPrompt)
+        let isOn =
+            switch flag {
+            case .bool(let on)?: on
+            case .variant(let variant)?: !variant.isEmpty
+            case nil: false
+            }
+        return isOn && settings.trainSearchCount >= AppSettings.trainInfoPromptSearchThreshold
+            && !settings.seenTrainInfoPrompt
+    }
+
+    private func presentTrainInfoPrompt(due: Bool) async {
+        guard due else { return }
+        // Waits for the push transition to settle
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        try? environment.settings.update { $0.seenTrainInfoPrompt = true }
+        router.open(.trainInfoPrompt)
+    }
+
+    // MARK: Website trips
+
+    /// A website link to a trip opens its route details once the requested day loads
+    private var tripSourceReady: Bool {
+        guard params.trip != nil, params.enableQuery, !handledTrip else { return false }
+        return params.viaStationId != nil || model.states[params.time]?.data != nil
+    }
+
+    private func openTripIfNeeded() async {
+        guard tripSourceReady, let trip = params.trip else { return }
+        let routes: [RouteItem]
+        if let via = params.viaStationId {
+            let (date, hour) = RouteSearch.apiDateAndHour(params.time)
+            guard
+                let fetched = try? await environment.routeAPI.getRoutes(
+                    originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: via)
+            else { return }
+            routes = fetched
+        } else {
+            routes = model.states[params.time]?.data?.routes ?? []
+        }
+        guard !handledTrip else { return }
+        // An unavailable trip is handled once too, so a later refresh doesn't open it
+        handledTrip = true
+        let day = IsraelTime.calendar.startOfDay(for: params.time)
+        guard
+            var route = routes.first(where: { route in
+                IsraelTime.calendar.isDate(route.departureTime, inSameDayAs: day)
+                    && route.trainNumbers.map(String.init).joined(separator: "-") == trip
+            })
+        else { return }
+        route.viaStationId = params.viaStationId
+        open(route)
+    }
+
+    // MARK: Handoff
+
+    private var handoff: WebsiteActivity? {
+        WebsiteActivity.route(
+            originId: originId, destinationId: destinationId,
+            time: WebsiteActivity.routeListTime(day: topDay, searchTime: params.time), language: language,
+            stations: environment.stations)
+    }
+}
