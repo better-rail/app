@@ -11,7 +11,7 @@ struct RecurringRideScreen: View {
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        if let context = RecurringRideContext(params: params, state: environment.recurringRides.state, now: .now) {
+        if let context = RecurringRideContext(params: params, state: environment.recurringRides.state) {
             RecurringRideEditor(context: context)
         }
     }
@@ -27,20 +27,9 @@ struct RecurringRideContext {
     var openedDate: String?
     /// The saved ride, or the one the route menu shows for this train
     var initial: RecurringRide?
-    /// Debug fixtures: nothing is saved or removed
-    var isFixture = false
 
-    init?(params: RecurringRideParams, state: RecurringRidesState, now: Date) {
-        var params = params
-        var fixture: RecurringRide?
-        #if DEBUG
-        if params == RecurringRideParams(), let demo = RecurringRideDemo.current {
-            params = demo.params(now: now)
-            fixture = demo.ride(now: now)
-            isFixture = true
-        }
-        #endif
-        let saved = fixture ?? params.rideId.flatMap { id in state.rides.first { $0.id == id } }
+    init?(params: RecurringRideParams, state: RecurringRidesState) {
+        let saved = params.rideId.flatMap { id in state.rides.first { $0.id == id } }
         // Deleting the ride re-renders with neither a saved ride nor a departure before the sheet closes
         let departureAt: Date? =
             if let saved {
@@ -151,7 +140,7 @@ private struct RecurringRideEditor: View {
         case .removeConfirm:
             Button(Localized.string("common.cancel"), role: .cancel) {}
             Button(Localized.string("common.delete"), role: .destructive) {
-                if let editing, !context.isFixture {
+                if let editing {
                     try? environment.recurringRides.remove(id: editing.id)
                     environment.telemetry.track("recurring_ride_removed")
                 }
@@ -216,7 +205,6 @@ private struct RecurringRideEditor: View {
                 alert = .limitReached
                 return
             }
-            guard !context.isFixture else { return dismiss() }
 
             let granted =
                 (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]))
@@ -576,39 +564,6 @@ private struct RecurringRideDateKey: QueryKey {
 }
 
 #if DEBUG
-/// `-RecurringRideDemo new|weekly|once`: the sheet opened without params (the placeholder planner's link) shows a
-/// fixture ride on Tel Aviv Savidor → Jerusalem at 07:45. Nothing it shows is saved or synced.
-enum RecurringRideDemo: String {
-    case new, weekly, once
-
-    static var current: RecurringRideDemo? {
-        UserDefaults.standard.string(forKey: "RecurringRideDemo").flatMap(RecurringRideDemo.init)
-    }
-
-    func params(now: Date) -> RecurringRideParams {
-        let tomorrow = IsraelTime.calendar.date(byAdding: .day, value: 1, to: now) ?? now
-        let departure = RecurringRideEditing.departure(on: RecurringRideEditing.dateKey(tomorrow), at: "07:45") ?? now
-        return RecurringRideParams(
-            originId: "3700", destinationId: "680",
-            departureAt: IsraelTime.legacyMillis(of: departure).map { String(Int64($0)) })
-    }
-
-    func ride(now: Date) -> RecurringRide? {
-        let tomorrow = IsraelTime.calendar.date(byAdding: .day, value: 1, to: now) ?? now
-        switch self {
-        case .new: return nil
-        case .weekly:
-            return RecurringRide(
-                id: "fixture", originId: 3700, destinationId: 680, departureTime: "07:45", days: [0, 2, 4],
-                leadMinutes: 30, mode: .auto)
-        case .once:
-            return RecurringRide(
-                id: "fixture", originId: 3700, destinationId: 680, departureTime: "07:45", days: [],
-                date: RecurringRideEditing.dateKey(tomorrow), leadMinutes: 15, mode: .auto)
-        }
-    }
-}
-
 #Preview("Recurring ride") {
     @Previewable @State var once = false
     @Previewable @State var date = "2026-12-14"

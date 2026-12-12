@@ -2,8 +2,8 @@ import BetterRailKit
 import Foundation
 
 extension ActivityRoute {
-    /// Hof HaCarmel → Tel Aviv Savidor (change) → Jerusalem Yitzhak Navon, leaving a few minutes after `now`: for
-    /// previews and the app's debug activity, which never registers a ride with the server.
+    /// Hof HaCarmel → Tel Aviv Savidor (change) → Jerusalem Yitzhak Navon, leaving a few minutes after `now`, for
+    /// previews.
     public static func sample(now: Date = .now) -> ActivityRoute {
         func time(_ minutes: Int) -> String {
             let date = now.addingTimeInterval(TimeInterval(minutes * 60))

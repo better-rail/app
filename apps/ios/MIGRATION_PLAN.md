@@ -274,6 +274,7 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
 Not ported:
 
 - Dead code: the paywall stub, `station-hours`, announcements (behind kill switches), `live-permissions` (Android only).
+  Links to them open nothing, like unknown links.
 - Live announcement onboarding (decided 2026-12-11).
 
 ## Phase 5: move the targets into apps/ios
@@ -355,7 +356,7 @@ shipping when the native app does.
 2. **watchOS minimum:** decided 2026-12-11, watchOS 26 for the watch app and watch widget, matching iOS 26.
 3. **Headers:** decided 2026-12-12: match RN per screen. Planner draws its own header, route list and route details keep a
    transparent bar over the station photo, stacks using the legacy appearance (settings and similar) keep opaque themed
-   bars, form sheets keep RN's sheet background. Spike screenshots: `apps/ios/Spikes/screenshots/headers/`.
+   bars, form sheets keep RN's sheet background.
 4. **Live announcement onboarding:** decided 2026-12-11, not ported (as on Android).
 5. **Version number:** decided 2026-12-11, the first native release is 3.0.0 (the App Store has 2.8.11 live).
 6. **Storage:** decided 2026-12-11, versioned Codable files behind a repository interface (screens see value types only), with sync-ready records (stable id, `updatedAt`, delete markers) for a future Cloudflare sync. SwiftData stays a later, local swap.

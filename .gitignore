@@ -7,6 +7,9 @@ npm-debug.*
 yarn-error.log
 *.log
 
+# Python
+__pycache__/
+
 # Environment files
 .env
 .env.local
@@ -130,7 +133,3 @@ web-build/
 /apps/ios/Packages/BetterRailKit/Sources/BetterRailUI/Fonts/Licensed/
 # The PostHog key for local builds (see apps/ios/Config/Telemetry.xcconfig)
 /apps/ios/Config/Telemetry.local.xcconfig
-/apps/ios/Spikes/*.xcodeproj
-/apps/ios/Spikes/Generated/
-/apps/ios/Spikes/.build/
-/apps/ios/Spikes/screenshots/

@@ -47,7 +47,13 @@ struct AppLinksTests {
         #expect(AppLink.parse("betterrail://unknown-screen") == nil)
         #expect(AppLink.parse("betterrail://settings/unknown") == nil)
         #expect(AppLink.parse("betterrail://settings/tip-jar") == .screen(.settings(.tipJar)))
-        #expect(AppLink.parse("betterrail://station-hours?stationId=3700") == .screen(.stationHours(stationId: "3700")))
+        // Screens not ported open nothing, as unknown links
+        for path in [
+            "station-hours?stationId=3700", "live-permissions", "announcements", "announcements/urgent",
+            "live-announcement", "live-announcement/start-ride", "paywall",
+        ] {
+            #expect(AppLink.parse("betterrail://\(path)") == nil)
+        }
         #expect(AppLink.parse("betterrail://widget-onboarding/step-2") == .screen(.widgetOnboarding(step: 2)))
         // Expo also registers the bundle id as a scheme
         #expect(

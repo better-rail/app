@@ -8,22 +8,10 @@ struct BetterRailApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
-            if let page = SharedGallery.page {
-                SharedGallery(page: page)
-            } else {
-                root
-            }
-            #else
-            root
-            #endif
+            AppRoot()
+                .environment(delegate.environment)
+                .environment(delegate.environment.router)
         }
-    }
-
-    private var root: some View {
-        AppRoot()
-            .environment(delegate.environment)
-            .environment(delegate.environment.router)
     }
 }
 

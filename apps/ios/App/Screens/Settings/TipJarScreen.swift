@@ -13,22 +13,13 @@ struct TipJarScreen: View {
 
     private var tipJar: TipJar { environment.tipJar }
 
-    #if DEBUG
-    private let isFixture = UserDefaults.standard.bool(forKey: "TipJarFixture")
-    #else
-    private let isFixture = false
-    #endif
-
     var body: some View {
         let state = tipJar.state
         TipJarContent(
             offers: tipJar.offers, isUnavailable: state.isUnavailable,
             isLoading: !(state.connected && tipJar.offers.count == TipProducts.ids.count && !state.isPurchasing),
             canTip: state.canTip, isTestFlight: isTestFlight, totalTip: environment.settings.settings.tips.totalTip,
-            tip: { id in
-                guard !isFixture else { return }
-                Task { await tipJar.requestTip(id) }
-            }
+            tip: { id in Task { await tipJar.requestTip(id) } }
         )
         .legacyOpaqueNavigationBar(title: Localized.string("settings.tipJar"))
         .toastHost(toasts)
@@ -56,12 +47,6 @@ struct TipJarScreen: View {
 
     /// Retries every 5 seconds while the catalog is incomplete (RN's `loadCatalog`)
     private func loadCatalog() async {
-        #if DEBUG
-        if isFixture {
-            tipJar.showFixture()
-            return
-        }
-        #endif
         while !Task.isCancelled {
             await tipJar.loadOffers()
             if !tipJar.offers.isEmpty { return }

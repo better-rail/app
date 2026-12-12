@@ -1,18 +1,16 @@
 import Foundation
 
-/// A screen of the app: every expo-router route in `apps/mobile/app`, with the params it reads. The `(main)` stack's
-/// screens come first, then the root stack's modals.
+/// A screen of the app: every ported expo-router route in `apps/mobile/app`, with the params it reads. The `(main)`
+/// stack's screens come first, then the root stack's modals.
 public enum Route: Hashable, Codable, Sendable {
     // (main)
     case routeList(RouteListParams)
     /// Reads its route from in-memory state, as RN's navigation params store
     case routeDetails
     case selectStation(SelectStationParams)
-    case stationHours(stationId: String?)
     case filter
     case fares(originId: String?, destinationId: String?)
     case trainInfoPrompt
-    case livePermissions
     case recurringRide(RecurringRideParams)
 
     // Root stack
@@ -20,14 +18,9 @@ public enum Route: Hashable, Codable, Sendable {
     case settings(AppScreen.Settings?)
     case activeRide
     case trainInfo
-    case announcements
-    case urgentAnnouncements
     case voucher(VoucherStep)
-    /// nil is the announcement's first page
-    case liveAnnouncement(AppScreen.LiveAnnouncement?)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
-    case paywall
 }
 
 /// The route list's params (`route-list.tsx`). `deepLink` marks a list a link opened, which the next link replaces.
@@ -105,7 +98,6 @@ public enum VoucherStep: Hashable, Codable, Sendable {
 }
 
 extension AppScreen.Settings: Codable {}
-extension AppScreen.LiveAnnouncement: Codable {}
 
 /// How a route shows, from the presentation its `_layout.tsx` gives it.
 public enum RoutePresentation: Hashable, Sendable {
@@ -121,7 +113,7 @@ public enum RoutePresentation: Hashable, Sendable {
 
 /// A modal with its own stack (a nested `_layout.tsx`): its screens push inside it.
 public enum ModalFlow: Hashable, Sendable {
-    case settings, voucher, announcements, liveAnnouncement, widgetOnboarding
+    case settings, voucher, widgetOnboarding
 }
 
 extension Route {
@@ -129,9 +121,9 @@ extension Route {
         switch self {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
-        case .stationHours, .filter, .fares, .trainInfoPrompt, .livePermissions, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .announcements, .urgentAnnouncements, .voucher: .sheet
-        case .liveAnnouncement, .widgetOnboarding, .paywall: .fullScreenCover
+        case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
+        case .settings, .activeRide, .voucher: .sheet
+        case .widgetOnboarding: .fullScreenCover
         }
     }
 
@@ -139,8 +131,6 @@ extension Route {
         switch self {
         case .settings: .settings
         case .voucher: .voucher
-        case .announcements, .urgentAnnouncements: .announcements
-        case .liveAnnouncement: .liveAnnouncement
         case .widgetOnboarding: .widgetOnboarding
         default: nil
         }
@@ -152,24 +142,18 @@ extension Route {
         case .routeList: "route-list"
         case .routeDetails: "route-details"
         case .selectStation: "select-station"
-        case .stationHours: "station-hours"
         case .filter: "filter"
         case .fares: "fares"
         case .trainInfoPrompt: "train-info-prompt"
-        case .livePermissions: "live-permissions"
         case .recurringRide: "recurring-ride"
         case .settings(let page): page.map { "settings/\($0.rawValue)" } ?? "settings"
         case .activeRide: "active-ride"
         case .trainInfo: "train-info"
-        case .announcements: "announcements"
-        case .urgentAnnouncements: "announcements/urgent"
         case .voucher(.order): "voucher"
         case .voucher(.code): "voucher/code"
         case .voucher(.passengers): "voucher/passengers"
         case .voucher(.ticket): "voucher/ticket"
-        case .liveAnnouncement(let page): page.map { "live-announcement/\($0.rawValue)" } ?? "live-announcement"
         case .widgetOnboarding(let step): step.map { "widget-onboarding/step-\($0)" } ?? "widget-onboarding"
-        case .paywall: "paywall"
         }
     }
 
@@ -177,7 +161,6 @@ extension Route {
     public init(_ screen: AppScreen) {
         switch screen {
         case .filter: self = .filter
-        case .livePermissions: self = .livePermissions
         case .recurringRide(let rideId, let originId, let destinationId, let viaStationId, let departureAt):
             self = .recurringRide(
                 RecurringRideParams(
@@ -189,13 +172,8 @@ extension Route {
                 SelectStationParams(
                     selectionType: type, stationIds: ids, currentStationId: current, trainStartId: trainStart,
                     samePlatformIds: samePlatform, acrossPlatformIds: acrossPlatform))
-        case .stationHours(let stationId): self = .stationHours(stationId: stationId)
         case .trainInfoPrompt: self = .trainInfoPrompt
         case .activeRide: self = .activeRide
-        case .announcements: self = .announcements
-        case .urgentAnnouncements: self = .urgentAnnouncements
-        case .liveAnnouncement(let page): self = .liveAnnouncement(page)
-        case .paywall: self = .paywall
         case .settings(let page): self = .settings(page)
         case .trainInfo: self = .trainInfo
         case .voucherOrder: self = .voucher(.order)

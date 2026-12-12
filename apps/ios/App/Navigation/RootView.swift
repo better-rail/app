@@ -28,7 +28,7 @@ struct RootView: View {
             PlannerScreen()
                 .toolbar(removing: .sidebarToggle)
                 .navigationDestination(for: Route.self) {
-                    RoutePlaceholder(route: $0).toolbar(removing: .sidebarToggle)
+                    RouteDestination(route: $0).toolbar(removing: .sidebarToggle)
                 }
         }
     }
@@ -138,7 +138,7 @@ private struct ModalHost: View {
 
     @ViewBuilder private var content: some View {
         if modal.root.presentation == .formSheet {
-            RoutePlaceholder(route: modal.root).formSheet()
+            RouteDestination(route: modal.root).formSheet()
         } else if modal.root == .settings(nil) {
             SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }
         } else {
@@ -151,7 +151,7 @@ private struct ModalHost: View {
             path: Binding(
                 get: { router.modalPath(modal.id) }, set: { router.setModalPath(modal.id, $0) })
         ) {
-            RoutePlaceholder(route: modal.root)
+            RouteDestination(route: modal.root)
                 .tint(barTint)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -161,7 +161,7 @@ private struct ModalHost: View {
                         .accessibilityLabel(Localized.string("common.close"))
                     }
                 }
-                .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0).tint(barTint) }
+                .navigationDestination(for: Route.self) { RouteDestination(route: $0).tint(barTint) }
         }
         .tint(barTint)
     }

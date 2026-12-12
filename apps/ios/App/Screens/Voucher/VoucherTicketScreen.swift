@@ -220,7 +220,7 @@ private struct PopGestureBlocker: UIViewControllerRepresentable {
 
 #if DEBUG
 #Preview("Voucher ticket") {
-    let train = VoucherFixtures.train
+    let train = Train.voucherPreview
     NavigationStack {
         VoucherTicketContent(
             voucher: Voucher(

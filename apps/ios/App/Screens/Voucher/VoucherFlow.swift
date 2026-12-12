@@ -17,41 +17,11 @@ struct VoucherRoute: View {
     }
 }
 
-/// The calls the flow makes to Israel Rail (`voucherApi`). Debug builds launched with `-VoucherFixtures YES` answer
-/// them locally, so checking the screens never sends an SMS or places an order.
-protocol VoucherService: Sendable {
-    func sendCode(phone: String) async throws
-    func verifyCode(phone: String, code: String) async throws
-    func capacityLimit(trainNumber: Int, departureDate: String) async throws -> CapacityLimit
-    func order(_ params: OrderVoucherParams) async throws -> String
-}
-
-private struct LiveVoucherService: VoucherService {
-    let api: VoucherAPI
-
-    func sendCode(phone: String) async throws { try await api.sendCode(phone: phone) }
-    func verifyCode(phone: String, code: String) async throws { try await api.verifyCode(phone: phone, code: code) }
-    func capacityLimit(trainNumber: Int, departureDate: String) async throws -> CapacityLimit {
-        try await api.getCapacityLimit(trainNumber: trainNumber, departureDate: departureDate)
-    }
-    func order(_ params: OrderVoucherParams) async throws -> String { try await api.order(params) }
-}
-
 @MainActor
 enum VoucherFlow {
-    static func service(_ environment: AppEnvironment) -> any VoucherService {
-        #if DEBUG
-        if VoucherFixtures.isOn { return VoucherFixtures.Service() }
-        #endif
-        return LiveVoucherService(api: VoucherAPI(language: environment.settings.language))
-    }
-
-    /// The train the order is for (`voucherTrain`); debug fixtures fill in one when nothing opened the flow with it
-    static func train(_ environment: AppEnvironment) -> Train? {
-        #if DEBUG
-        if VoucherFixtures.isOn, environment.navigationParams.voucherTrain == nil { return VoucherFixtures.train }
-        #endif
-        return environment.navigationParams.voucherTrain
+    /// The calls the flow makes to Israel Rail (`voucherApi`)
+    static func api(_ environment: AppEnvironment) -> VoucherAPI {
+        VoucherAPI(language: environment.settings.language)
     }
 
     /// `voucherErrorText`
@@ -124,13 +94,9 @@ private struct VoucherScreenChrome: ViewModifier {
 }
 
 #if DEBUG
-/// `-VoucherFixtures YES`: local answers for every voucher call and a train to order for, so the flow can be checked
-/// on the simulator without an SMS or an order. The code `00000` fails as a wrong code.
-enum VoucherFixtures {
-    static var isOn: Bool { UserDefaults.standard.bool(forKey: "VoucherFixtures") }
-
-    /// Tomorrow's 08:12 from Tel Aviv Savidor to Jerusalem Yitzhak Navon
-    static var train: Train {
+extension Train {
+    /// For previews: tomorrow's 08:12 from Tel Aviv Savidor to Jerusalem Yitzhak Navon
+    static var voucherPreview: Train {
         let calendar = IsraelTime.calendar
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
         let departure = calendar.date(bySettingHour: 8, minute: 12, second: 0, of: tomorrow) ?? .now
@@ -138,29 +104,6 @@ enum VoucherFixtures {
             trainNumber: 517, originStationId: 3700, destinationStationId: 680, departureTime: departure,
             departureTimeString: "", arrivalTime: departure.addingTimeInterval(38 * 60), arrivalTimeString: "",
             originPlatform: 3, destinationPlatform: 1)
-    }
-
-    struct Service: VoucherService {
-        func sendCode(phone: String) async throws { try await Task.sleep(for: .milliseconds(600)) }
-
-        func verifyCode(phone: String, code: String) async throws {
-            try await Task.sleep(for: .milliseconds(600))
-            if code == "00000" { throw VoucherAPIError.rejected(serverMessage: "INVALID_OTP") }
-        }
-
-        func capacityLimit(trainNumber: Int, departureDate: String) async throws -> CapacityLimit {
-            try await Task.sleep(for: .milliseconds(600))
-            let json = """
-                {"trainNumber":\(trainNumber),"departureDate":"\(departureDate)","currentPassengers":1,\
-                "maxPassengersPerCustomerPerTrip":5}
-                """
-            return try JSONDecoder().decode(CapacityLimit.self, from: Data(json.utf8))
-        }
-
-        func order(_ params: OrderVoucherParams) async throws -> String {
-            try await Task.sleep(for: .milliseconds(800))
-            return "202612130517"
-        }
     }
 }
 #endif

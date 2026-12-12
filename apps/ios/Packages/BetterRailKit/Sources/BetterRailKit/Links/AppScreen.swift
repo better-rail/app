@@ -2,7 +2,8 @@ import Foundation
 
 /// The other expo-router screens a `betterrail://` link reaches (`apps/mobile/app`), with the params each reads.
 /// Params are the raw text RN's `useLocalSearchParams` gives, empty as nil. Screens that read their data from in-memory
-/// stores (route details, train info) open as RN does, with whatever those stores hold.
+/// stores (route details, train info) open as RN does, with whatever those stores hold. Screens not ported (station
+/// hours, live permissions, announcements, the live announcement, the paywall) aren't recognized, so they open nothing.
 public enum AppScreen: Sendable, Hashable {
     public enum Settings: String, Sendable, Hashable, CaseIterable {
         case about
@@ -14,15 +15,7 @@ public enum AppScreen: Sendable, Hashable {
         case uiSettings = "ui-settings"
     }
 
-    public enum LiveAnnouncement: String, Sendable, Hashable, CaseIterable {
-        case dynamicIsland = "dynamic-island"
-        case liveActivity = "live-activity"
-        case startRide = "start-ride"
-        case supportUs = "support-us"
-    }
-
     case filter
-    case livePermissions
     /// `rideId` opens a saved ride; otherwise the stations and `departureAt` (an RN timestamp) prefill a new one
     case recurringRide(
         rideId: String?, originId: String?, destinationId: String?, viaStationId: String?, departureAt: String?
@@ -33,14 +26,8 @@ public enum AppScreen: Sendable, Hashable {
         selectionType: String?, stationIds: String?, currentStationId: String?, trainStartId: String?,
         samePlatformIds: String?, acrossPlatformIds: String?
     )
-    case stationHours(stationId: String?)
     case trainInfoPrompt
     case activeRide
-    case announcements
-    case urgentAnnouncements
-    /// nil is the announcement's first page
-    case liveAnnouncement(LiveAnnouncement?)
-    case paywall
     /// nil is the settings list
     case settings(Settings?)
     case trainInfo
@@ -57,7 +44,6 @@ public enum AppScreen: Sendable, Hashable {
         guard parts.count <= 2 else { return nil }
         switch (parts.first ?? "", parts.count > 1 ? parts[1] : nil) {
         case ("filter", nil): return .filter
-        case ("live-permissions", nil): return .livePermissions
         case ("recurring-ride", nil):
             return .recurringRide(
                 rideId: param("rideId"), originId: param("originId"), destinationId: param("destinationId"),
@@ -70,14 +56,8 @@ public enum AppScreen: Sendable, Hashable {
                 currentStationId: param("currentStationId"), trainStartId: param("trainStartId"),
                 samePlatformIds: param("samePlatformIds"), acrossPlatformIds: param("acrossPlatformIds")
             )
-        case ("station-hours", nil): return .stationHours(stationId: param("stationId"))
         case ("train-info-prompt", nil): return .trainInfoPrompt
         case ("active-ride", nil): return .activeRide
-        case ("announcements", nil): return .announcements
-        case ("announcements", "urgent"): return .urgentAnnouncements
-        case ("live-announcement", nil): return .liveAnnouncement(nil)
-        case ("live-announcement", let page?): return LiveAnnouncement(rawValue: page).map { .liveAnnouncement($0) }
-        case ("paywall", nil): return .paywall
         case ("settings", nil): return .settings(nil)
         case ("settings", let page?): return Settings(rawValue: page).map { .settings($0) }
         case ("train-info", nil): return .trainInfo

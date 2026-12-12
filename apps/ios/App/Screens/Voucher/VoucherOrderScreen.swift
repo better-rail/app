@@ -11,7 +11,7 @@ struct VoucherOrderScreen: View {
 
     var body: some View {
         Group {
-            if let train = VoucherFlow.train(environment) {
+            if let train = environment.navigationParams.voucherTrain {
                 VoucherOrderContent(
                     train: train, savedPhone: environment.vouchers.phone, isSending: isSending, error: $error,
                     sendCode: sendCode)
@@ -34,7 +34,7 @@ struct VoucherOrderScreen: View {
         Task {
             defer { isSending = false }
             do {
-                try await VoucherFlow.service(environment).sendCode(phone: normalized)
+                try await VoucherFlow.api(environment).sendCode(phone: normalized)
                 try? environment.vouchers.setPhone(normalized)
                 environment.telemetry.track("voucher_code_sent")
                 router.complete(request, opening: .voucher(.code(phone: normalized)))
@@ -154,7 +154,7 @@ struct VoucherOrderContent: View {
 #Preview("Voucher order") {
     @Previewable @State var error: String? = nil
     NavigationStack {
-        VoucherOrderContent(train: VoucherFixtures.train, savedPhone: "", isSending: false, error: $error) { _ in }
+        VoucherOrderContent(train: Train.voucherPreview, savedPhone: "", isSending: false, error: $error) { _ in }
             .voucherScreen(title: "Voucher order")
     }
     .appLanguage(.hebrew)

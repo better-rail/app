@@ -10,6 +10,5 @@ Keep the screen a thin container that reads those and passes values and closures
 `#Preview` (with `RouteFixtures` and `.appLanguage(_:)`), since previews have no `AppEnvironment`. Pick the screen's
 header from `Shared/HeaderStyles.swift`: `.transparentOverPhotoBar()` with a `StationHeader`, `.legacyOpaqueNavigationBar(title:)`
 for settings-like stacks, `.formSheet()` for RN form sheets; declare the screen's `.toolbar` after it. To wire a screen
-in, change only your own routes' lines in the router's destination switch (`RoutePlaceholder` in
-`App/Navigation/RoutePlaceholder.swift`, presented from `RootView.swift`), so parallel work doesn't collide.
-`Shared/SharedGallery.swift` shows the shared pieces on the simulator (`-SharedGallery routeList|settings|photos`).
+in, add its case to the router's destination switch (`RouteDestination` in `App/Navigation/RouteDestination.swift`,
+presented from `RootView.swift`).

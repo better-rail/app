@@ -46,7 +46,7 @@ struct VoucherCodeScreen: View {
         let request = router.voucherRequest()
         Task {
             do {
-                try await VoucherFlow.service(environment).verifyCode(phone: phone, code: enteredCode)
+                try await VoucherFlow.api(environment).verifyCode(phone: phone, code: enteredCode)
                 environment.telemetry.track("voucher_code_verified", ["source": "typed"])
                 // The code is spent, so going back from the next step returns to the phone number
                 router.complete(request, opening: .voucher(.passengers(phone: phone)), replacingStep: true)
@@ -69,7 +69,7 @@ struct VoucherCodeScreen: View {
         Task {
             defer { isResending = false }
             do {
-                try await VoucherFlow.service(environment).sendCode(phone: phone)
+                try await VoucherFlow.api(environment).sendCode(phone: phone)
                 resendNotice = Localized.string("voucher.codeResent")
                 environment.telemetry.track("voucher_code_resent")
             } catch {

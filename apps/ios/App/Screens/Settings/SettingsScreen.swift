@@ -128,9 +128,6 @@ struct SettingsContent: View {
                 SettingRow(
                     title: "Test arrival alarms (10s, 40s)", icon: SettingsIcon(symbol: "alarm.waves.left.and.right", color: .red),
                     isFirst: true, action: testArrivalAlarm)
-                SettingRow(
-                    title: "Test Live Activity (local)", icon: SettingsIcon(symbol: "bolt.fill", color: .purple),
-                    action: DebugLiveActivity.start)
             }
         }
         #endif

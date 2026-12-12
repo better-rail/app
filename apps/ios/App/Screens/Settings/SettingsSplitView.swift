@@ -83,11 +83,11 @@ private struct SettingsSplitView: View {
         } detail: {
             NavigationStack(path: detailPath) {
                 Group {
-                    if let page { RoutePlaceholder(route: page) }
+                    if let page { RouteDestination(route: page) }
                 }
                 .toolbar(removing: .sidebarToggle)
                 .navigationDestination(for: Route.self) {
-                    RoutePlaceholder(route: $0).tint(Color.primary).toolbar(removing: .sidebarToggle)
+                    RouteDestination(route: $0).tint(Color.primary).toolbar(removing: .sidebarToggle)
                 }
             }
             // A new page starts its own stack

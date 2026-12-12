@@ -158,16 +158,4 @@ final class TipJar {
     func dismissThanks() {
         state.dismissThanks()
     }
-
-    #if DEBUG
-    /// `-TipJarFixture`: the catalog without StoreKit, for checking the screen on a simulator. The screen doesn't
-    /// purchase in this mode.
-    func showFixture() {
-        state.setConnected(true)
-        state.hasRecovered = true
-        offers = [("1", 9.9, "₪9.90"), ("2", 19.9, "₪19.90"), ("3", 34.9, "₪34.90"), ("4", 69.9, "₪69.90")].map {
-            TipOffer(id: "better_rail_tip_\($0.0)", price: Decimal($0.1), displayPrice: $0.2, currencyCode: "ILS")
-        }
-    }
-    #endif
 }

@@ -24,7 +24,7 @@ struct VoucherPassengersScreen: View {
 
     var body: some View {
         Group {
-            if let train = VoucherFlow.train(environment) {
+            if let train = environment.navigationParams.voucherTrain {
                 let seats = availability.seats(for: train)
                 VoucherPassengersContent(
                     train: train, limit: limit, remaining: seats.remaining, isLow: seats.isLow,
@@ -43,8 +43,9 @@ struct VoucherPassengersScreen: View {
         let date = VoucherHelpers.voucherDate(departure: train.departureTime)
         do {
             limit = .loaded(
-                try await VoucherFlow.service(environment).capacityLimit(trainNumber: train.trainNumber, departureDate: date))
-        } catch is CancellationError {
+                try await VoucherFlow.api(environment).getCapacityLimit(
+                    trainNumber: train.trainNumber, departureDate: date))
+        } catch VoucherAPIError.cancelled {
         } catch {
             limit = .failed(VoucherFlow.errorText(error))
         }
@@ -66,7 +67,7 @@ struct VoucherPassengersScreen: View {
                 return
             }
             do {
-                let code = try await VoucherFlow.service(environment).order(
+                let code = try await VoucherFlow.api(environment).order(
                     OrderVoucherParams(
                         trainNumber: train.trainNumber, departureDate: departureDate,
                         fromStationId: train.originStationId, toStationId: train.destinationStationId,
@@ -258,7 +259,7 @@ private struct PassengerStepper: View {
                 .utf8))
     NavigationStack {
         VoucherPassengersContent(
-            train: VoucherFixtures.train, limit: .loaded(limit), remaining: 12, isLow: true, selected: $selected,
+            train: Train.voucherPreview, limit: .loaded(limit), remaining: 12, isLow: true, selected: $selected,
             isOrdering: false, error: nil, order: { _ in }
         )
         .voucherScreen(title: "")
