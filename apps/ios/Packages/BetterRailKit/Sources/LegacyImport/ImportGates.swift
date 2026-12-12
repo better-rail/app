@@ -72,7 +72,7 @@ public struct TelemetryDecision: Sendable, Hashable {
 public struct TelemetryMode: Sendable, Hashable {
     /// PostHog events, person properties and Sentry
     public var capture: Bool
-    /// PostHog's remote config and `/flags` requests, nothing else
+    /// PostHog's `/flags` request (without the SDK while `capture` is off, `PostHogFlagsRequest`), nothing else
     public var featureFlags: Bool
 
     /// - Parameter allowedInBuild: false in a Debug build launched without `-TelemetryInDebug YES`: nothing runs

@@ -26,6 +26,9 @@ What I did:
   simulator's global domain, which the sandboxed app never reads. Use
   `defaults write "<data container>/Library/Preferences/il.co.better-rail" APIBaseURL http://127.0.0.1:8788/api/v1`, and
   pass `-APIBaseURL …` on the first launch as well. I removed the default at the end.
+- Resolve the container, write the default and launch inside one `slot.sh sim` job, through its `$SIM_UDID` (see
+  Reproduce). A command that names BR-iPhone configures another job's simulator when the slot handed out BR-iPhone-2, and
+  leaves your own one writing to production.
 - For the RN rollback launches, `recurringRides` and `ride.id`/`ride.route` were stripped from the RN `root` (after checking
   it was byte-identical to the pre-upgrade copy), and the simulator Keychain was reset (`simctl keychain reset`). Otherwise
   RN would have sent `PUT /device` with the native-created identity, or `DELETE /device` and `DELETE /ride`.
@@ -184,5 +187,10 @@ None in the import or upgrade path; every store carried over as specified. B1 (s
 
 ```sh
 python3 -I apps/ios/scripts/qa-api-guard.py --port 8788 --log apps/ios/.build/qa/upgrade/api-guard.jsonl
-python3 -I apps/ios/scripts/qa-seed-rn-storage.py "<RN data container>/Library/Application Support/il.co.better-rail/RCTAsyncLocalStorage_V1"
+# One job: seed, point the app at the guard and launch on the simulator this job holds
+apps/ios/scripts/slot.sh sim -- sh -c '
+  data=$(xcrun simctl get_app_container "$SIM_UDID" il.co.better-rail data) &&
+  python3 -I apps/ios/scripts/qa-seed-rn-storage.py "$data/Library/Application Support/il.co.better-rail/RCTAsyncLocalStorage_V1" &&
+  defaults write "$data/Library/Preferences/il.co.better-rail" APIBaseURL http://127.0.0.1:8788/api/v1 &&
+  xcrun simctl launch "$SIM_UDID" il.co.better-rail -APIBaseURL http://127.0.0.1:8788/api/v1'
 ```

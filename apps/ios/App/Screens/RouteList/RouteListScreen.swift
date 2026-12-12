@@ -239,8 +239,8 @@ private struct RouteListResults: View {
         .task(id: warning) { await presentWarning(warning) }
         .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
         .task(id: [tripSourceReady, tripAttempt] as [AnyHashable]) { await openTripIfNeeded() }
-        .onChange(of: model.results.isEmpty) { _, isEmpty in
-            // RN counts a search once its results first arrive, once per list
+        .onChange(of: model.results.isEmpty, initial: true) { _, isEmpty in
+            // RN counts a search once its results first arrive, once per list, prefetched ones too
             guard !isEmpty, !recordedSearch else { return }
             recordedSearch = true
             try? environment.settings.recordTrainSearch()

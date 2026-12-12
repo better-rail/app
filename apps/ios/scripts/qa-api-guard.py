@@ -6,7 +6,15 @@ request (PUT /device, POST/DELETE /ride, PUT /ride/alarm, ...) with 503 without 
 logged as one JSON line, with the device id and a hash of the bearer secret, so identity reuse can be compared.
 
     python3 -I apps/ios/scripts/qa-api-guard.py --port 8788 --log .build/qa/upgrade/api-guard.jsonl
-    xcrun simctl spawn BR-iPhone defaults write il.co.better-rail APIBaseURL http://127.0.0.1:8788/api/v1
+
+Point the app at it from inside the same `slot.sh sim` job that launches it, through the job's own `$SIM_UDID` (never a
+simulator name: a parallel job may hold BR-iPhone). The default goes into the app container's plist, since `simctl spawn
+defaults` writes a domain the sandboxed app never reads:
+
+    apps/ios/scripts/slot.sh sim -- sh -c '
+      data=$(xcrun simctl get_app_container "$SIM_UDID" il.co.better-rail data) &&
+      defaults write "$data/Library/Preferences/il.co.better-rail" APIBaseURL http://127.0.0.1:8788/api/v1 &&
+      xcrun simctl launch "$SIM_UDID" il.co.better-rail -APIBaseURL http://127.0.0.1:8788/api/v1'
 """
 
 import argparse
