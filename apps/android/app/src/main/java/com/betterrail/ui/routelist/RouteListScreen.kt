@@ -7,8 +7,10 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -16,6 +18,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +46,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,14 +59,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.betterrail.ui.rememberHaptics
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -337,17 +346,16 @@ private fun RouteList(
                                 isActiveRide = isOnRideTrains(rideRoute, route),
                                 voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },
                             )
-                            if (menu != null) DropdownMenu(expanded = menu == true, onDismissRequest = { menu = false }, offset = press.menuOffset()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.routeDetails_addToCalendar)) },
-                                    onClick = {
+                            if (menu != null) {
+                                RouteActionPillMenu(
+                                    expanded = menu == true,
+                                    offset = press.menuOffset(),
+                                    onDismiss = { menu = false },
+                                    onAddToCalendar = {
                                         menu = false
                                         ExternalActions.addRouteToCalendar(context, route, stations)
                                     },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.menu_share)) },
-                                    onClick = {
+                                    onShare = {
                                         menu = false
                                         onShare(route)
                                     },
@@ -385,6 +393,64 @@ private fun RouteList(
                 modifier = Modifier.fillMaxSize().padding(bottom = navigationBarsBottom()),
             )
         }
+    }
+}
+
+/** Floating action pill for route long-press actions, with lifted contrast over dark route cards. */
+@Composable
+private fun RouteActionPillMenu(
+    expanded: Boolean,
+    offset: DpOffset,
+    onDismiss: () -> Unit,
+    onAddToCalendar: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val colors = BetterRailTheme.colors
+    val containerColor = if (colors.isDark) {
+        lerp(colors.inputPlaceholderBackground, colors.primary, 0.18f)
+    } else {
+        lerp(colors.secondaryBackground, colors.primary, 0.06f)
+    }
+    val borderColor = if (colors.isDark) {
+        lerp(colors.separator, colors.primary, 0.35f)
+    } else {
+        lerp(colors.separator, colors.primary, 0.2f)
+    }
+    val iconTint = if (colors.isDark) colors.primaryLighter else colors.primary
+
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        offset = offset,
+        shape = CircleShape,
+        containerColor = containerColor,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), iconTint, onAddToCalendar)
+            VerticalDivider(Modifier.height(22.dp), color = colors.separator)
+            PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), iconTint, onShare)
+        }
+    }
+}
+
+@Composable
+private fun PillMenuAction(icon: ImageVector, label: String, iconTint: Color, onClick: () -> Unit) {
+    val colors = BetterRailTheme.colors
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+        Text(label, style = BetterRailTheme.skin.label(14f, FontWeight.Medium), color = colors.text, maxLines = 1, softWrap = false)
     }
 }
 
