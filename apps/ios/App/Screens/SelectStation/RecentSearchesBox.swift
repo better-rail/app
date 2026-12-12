@@ -80,7 +80,8 @@ private struct RecentStationEntry: View {
                     .contentShape(.contextMenuPreview, .rect(cornerRadius: 10, style: .continuous))
                     .contextMenu {
                         Section(name) {
-                            Button(Localized.string("selectStation.hide"), systemImage: "trash", role: .destructive, action: onHide)
+                            Button(Localized.string("selectStation.hide"), systemImage: "eye.slash", role: .destructive, action: onHide)
+                                .tint(.red)  // The screen's accent tint would otherwise color the icon
                         }
                     }
                 Text(name)

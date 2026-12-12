@@ -211,6 +211,7 @@ private struct FavoriteRouteBox: View {
         Button(Localized.string("favorites.delete"), systemImage: "star.slash", role: .destructive) {
             showsRemoveConfirmation = true
         }
+        .tint(.red)
     }
 
     private var scale: CGFloat { Typography.fontScale(dynamicTypeSize) }

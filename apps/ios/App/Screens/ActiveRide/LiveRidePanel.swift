@@ -140,6 +140,7 @@ struct ArrivalAlarmMenu: View {
             }
             if alarm != nil {
                 Button(Localized.string("ride.alarmTurnOff"), systemImage: "alarm", role: .destructive, action: onTurnOff)
+                    .tint(.red)
             }
         } label: {
             Image(systemName: alarm != nil ? "alarm.fill" : "alarm")
