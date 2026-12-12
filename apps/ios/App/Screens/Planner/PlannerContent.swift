@@ -13,7 +13,6 @@ struct PlannerContent: View {
     let dateLabel: String?
     /// The "Background Pattern" setting
     var showsThemeBackground = false
-    var morphNamespace: Namespace.ID?
     var onSelectStation: (_ isOrigin: Bool) -> Void = { _ in }
     /// Swaps the stored stations; the cards' glide is the content's own
     var onSwap: (_ byFling: Bool) -> Void = { _ in }
@@ -103,7 +102,6 @@ struct PlannerContent: View {
         return ZStack {
             Button(action: tap { onSelectStation(isOrigin) }) {
                 StationCard(station: station)
-                    .morphSource(isOrigin ? morphNamespace : nil)
             }
             .buttonStyle(ScaleButtonStyle())
             .accessibilityIdentifier("planner-\(isOrigin ? "origin" : "destination")-card")

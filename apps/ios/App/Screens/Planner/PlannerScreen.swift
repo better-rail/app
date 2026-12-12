@@ -10,7 +10,6 @@ struct PlannerScreen: View {
     @Environment(Router.self) private var router
     @Environment(\.appLanguage) private var language
     @Environment(\.uses12HourClock) private var uses12HourClock
-    @Environment(\.stationMorphNamespace) private var morphNamespace
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -33,7 +32,6 @@ struct PlannerScreen: View {
             dateTypeTitle: Localized.string(planner.dateType == .departure ? "plan.leaveAt" : "plan.arriveAt"),
             dateLabel: RelativeDateFormat.plannerLabel(planner.date, now: .now, language: language),
             showsThemeBackground: environment.settings.settings.showThemeBackground,
-            morphNamespace: morphNamespace,
             onSelectStation: selectStation,
             onSwap: swapStations,
             onOpenDatePicker: { showsDatePicker = true },

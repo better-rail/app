@@ -11,10 +11,9 @@ struct RootView: View {
         NavigationStack(path: $router.path) {
             PlannerScreen()
                 .navigationDestination(for: Route.self) {
-                    RoutePlaceholder(route: $0).stationMorphDestination(for: $0)
+                    RoutePlaceholder(route: $0)
                 }
         }
-        .stationMorphScope()
         .headerTint()
         .modifier(ModalPresenter(level: 0))
     }
