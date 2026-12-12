@@ -26,10 +26,15 @@ public enum Localized {
     }
 
     public static func bundle(for language: AppLanguage) -> Bundle {
-        guard let path = Bundle.module.path(forResource: language.rawValue, ofType: "lproj"), let bundle = Bundle(path: path)
-        else { return .module }
+        // Every string reads it, so the path lookup runs once per language
+        if let bundle = bundles.withLock({ $0[language] }) { return bundle }
+        let bundle = Bundle.module.path(forResource: language.rawValue, ofType: "lproj").flatMap(Bundle.init(path:))
+            ?? .module
+        bundles.withLock { $0[language] = bundle }
         return bundle
     }
+
+    private static let bundles = Mutex<[AppLanguage: Bundle]>([:])
 
     /// A plain or interpolated string. Arguments go in the English string's placeholder order (`%{name}` became `%1$@`)
     /// and are passed as text, so numbers are safe: `string("routeDetails.carsCount", 3)`.

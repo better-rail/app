@@ -267,6 +267,7 @@ final class AppEnvironment {
         WidgetCenter.shared.reloadAllTimelines()
         planner.date = .now
         planner.dateType = .departure
+        planner.prefetchedSearch = nil
         router.goHome()
         if let failure { throw failure }
         await deviceSync.sync()

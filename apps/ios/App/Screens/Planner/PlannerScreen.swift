@@ -164,7 +164,10 @@ struct PlannerScreen: View {
         guard key.isFocused, let originId = key.plan.originId, let destinationId = key.plan.destinationId else { return }
         let observation = await environment.routes.prefetchSearch(
             originId: originId, destinationId: destinationId, time: key.time)
-        for await _ in observation {}
+        let searchKey = RouteSearchKey(originId: originId, destinationId: destinationId, time: key.time)
+        for await state in observation {
+            if let result = state.data { environment.planner.prefetchedSearch = (searchKey, result) }
+        }
         observation.cancel()
     }
 
