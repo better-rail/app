@@ -10,6 +10,12 @@
 		<string>ar</string>
 		<string>ru</string>
 	</array>
+	<!-- RN's expo-splash-screen: the planner's grouped background, not a white (or black) frame before it -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<!-- The App Group the kit's `AppGroup` reads -->
 	<key>BetterRailAppGroup</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
