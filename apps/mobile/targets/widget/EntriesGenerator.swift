@@ -98,6 +98,12 @@ struct EntriesGenerator {
     return entries
   }
   
+  /// A placed widget whose configuration has no usable stations (status code 400)
+  func getUnconfiguredEntry() -> TrainDetail {
+    let none = Station(id: "", name: "")
+    return TrainDetail(date: Date(), departureDate: "400", departureTime: "400", arrivalTime: "400", platform: 400, trainNumber: 400, origin: none, destination: none, label: nil, upcomingTrains: [])
+  }
+
   func getEmptyEntry(originId: Int, destinationId: Int, label: String?, errorCode: Int = 300, date: Date = Date()) -> TrainDetail {
     let origin = getStationById(originId)!
     let destination = getStationById(destinationId)!

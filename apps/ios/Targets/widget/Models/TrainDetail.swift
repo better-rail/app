@@ -9,6 +9,8 @@ struct TrainDetail: TimelineEntry {
         case noTrains
         /// The timetable couldn't be fetched
         case failed
+        /// The configuration lost a station: the rider has to edit the widget
+        case unconfigured
     }
 
     var date: Date
@@ -34,8 +36,11 @@ struct TrainDetail: TimelineEntry {
             Calendar(identifier: .hebrew).isDateInWeekend(date)
                 ? String(localized: "No trains for today.") : String(localized: "No more trains for today.")
         case .failed: String(localized: "Something went wrong.")
+        case .unconfigured: String(localized: "Edit the widget to choose your stations.")
         }
     }
+
+    var isConfigured: Bool { status != .unconfigured }
 }
 
 struct UpcomingTrain: Identifiable {

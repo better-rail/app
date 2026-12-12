@@ -27,8 +27,11 @@ struct BetterRailWidgetView: View {
         }
     }
 
+    /// No link without stations: a tap just opens the app
     var deepLinkURL: URL? {
-        WidgetHelpers.widgetURL(originId: entry.origin.id, destinationId: entry.destination.id, family: familyName)
+        guard entry.isConfigured else { return nil }
+        return WidgetHelpers.widgetURL(
+            originId: entry.origin.id, destinationId: entry.destination.id, family: familyName)
     }
 
     var body: some View {

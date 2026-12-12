@@ -30,17 +30,40 @@ extension ActivityStatus {
         }
     }
 
-    /// The app's status, for its ride helpers. `getOff` counts toward the arrival, as `arrived` does.
-    public var rideStatus: RideStatus {
+    /// The app's status, for its ride helpers; nil for `getOff`, which the app has no counterpart for
+    public var rideStatus: RideStatus? {
         switch self {
         case .waitForTrain: .waitForTrain
         case .inTransit: .inTransit
         case .inExchange: .inExchange
-        case .getOff, .arrived: .arrived
+        case .arrived: .arrived
+        case .getOff: nil
         }
     }
 }
 
-extension BetterRailActivityAttributes.ContentState {
-    public var rideState: RideState { RideState(status: status.rideStatus, delay: delay, nextStationId: nextStationId) }
+/// A pushed state read with the app's ride helpers. `getOff` is about the leg that ends at the next station, which at a
+/// change isn't the train `train(atStation:)` finds.
+extension RouteItem {
+    /// The train the state is about
+    public func train(for state: BetterRailActivityAttributes.ContentState) -> Train? {
+        state.status == .getOff ? alightingTrain(atStation: state.nextStationId) : train(atStation: state.nextStationId)
+    }
+
+    /// When the state started, for the progress ring; nil when its station isn't part of the route
+    public func statusStartDate(_ state: BetterRailActivityAttributes.ContentState, activityStartDate: Date, now: Date) -> Date? {
+        guard let status = state.status.rideStatus else {
+            return getOffInterval(nextStationId: state.nextStationId, delay: state.delay)?.start
+        }
+        let rideState = RideState(status: status, delay: state.delay, nextStationId: state.nextStationId)
+        return statusStartDate(rideState, activityStartDate: activityStartDate, now: now)
+    }
+
+    /// When the state ends: the (delayed) departure while waiting, else the arrival
+    public func statusEndDate(_ state: BetterRailActivityAttributes.ContentState, now: Date) -> Date? {
+        guard let status = state.status.rideStatus else {
+            return getOffInterval(nextStationId: state.nextStationId, delay: state.delay)?.end
+        }
+        return statusEndDate(RideState(status: status, delay: state.delay, nextStationId: state.nextStationId), now: now)
+    }
 }

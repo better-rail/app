@@ -27,6 +27,8 @@ func getNoTrainsMessage(statusCode: String, date: Date) -> String? {
     return String(localized: "No more trains for today.")
   } else if (statusCode == "404") {
     return String(localized: "Something went wrong.")
+  } else if (statusCode == "400") {
+    return String(localized: "Edit the widget to choose your stations.")
   } else {
     return nil
   }

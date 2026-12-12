@@ -94,6 +94,14 @@ struct EntriesGenerator {
         )
     }
 
+    /// A placed widget whose configuration has no usable stations
+    func unconfiguredEntry() -> Entry {
+        let none = WidgetStation(id: "", name: "")
+        return Entry(
+            date: now, status: .unconfigured, departureDate: .distantPast, departureTime: "", arrivalTime: "",
+            platform: 0, trainNumber: 0, origin: none, destination: none, label: nil, upcomingTrains: [])
+    }
+
     /// An entry's upcoming schedule
     func getUpcomingTrains(_ isTomorrow: Bool, routes: [RouteItem]) -> [UpcomingTrain] {
         routes.compactMap { route in

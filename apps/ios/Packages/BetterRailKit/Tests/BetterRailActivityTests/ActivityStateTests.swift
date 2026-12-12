@@ -55,4 +55,18 @@ struct ActivityStateTests {
         let now = try #require(IsraelTime.date(fromAPI: "2026-11-15T08:42:30"))
         #expect(try route.currentState(now: now) == .init(delay: 2, nextStationId: 3700, status: .inTransit))
     }
+
+    /// The `getOff` push at the change (`live-activity-update-get-off.json`'s shape): train 131 ends at Savidor, where
+    /// 7031 starts. The countdown is to 131's arrival with the pushed delay, not to 7031's destination.
+    @Test func getOffAtTheChangeIsAboutTheIncomingTrain() throws {
+        let now = try #require(IsraelTime.date(fromAPI: "2026-11-15T08:42:00"))
+        let item = route.routeItem(fallback: now)
+        let state = BetterRailActivityAttributes.ContentState(delay: 5, nextStationId: 3700, status: .getOff)
+        #expect(item.train(for: state)?.trainNumber == 131)
+        #expect(item.statusEndDate(state, now: now) == IsraelTime.date(fromAPI: "2026-11-15T08:46:00"))
+        #expect(item.statusStartDate(state, activityStartDate: now, now: now) == IsraelTime.date(fromAPI: "2026-11-15T07:50:00"))
+        // Other states keep the app's lookup: waiting in the change is about the onward train
+        let exchange = BetterRailActivityAttributes.ContentState(delay: 2, nextStationId: 3700, status: .inExchange)
+        #expect(item.train(for: exchange)?.trainNumber == 7031)
+    }
 }

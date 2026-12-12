@@ -13,7 +13,9 @@ struct Provider: IntentTimelineProvider {
     ) {
         let width = context.displaySize.width
         guard let route = WidgetRoute(configuration) else {
-            return completion(sized(createSnapshotEntry(), width: width))
+            // Sample trains for the gallery only; a placed widget without stations asks to be edited
+            let entry = context.isPreview ? createSnapshotEntry() : EntriesGenerator().unconfiguredEntry()
+            return completion(sized(entry, width: width))
         }
         let entry = createSnapshotEntry(
             origin: WidgetEnvironment.station(route.originId),
@@ -40,13 +42,15 @@ struct Provider: IntentTimelineProvider {
     }
 
     private static func timeline(for route: WidgetRoute?) async -> Timeline<Entry> {
-        // A placed widget always has both stations (StationIntent provides defaults)
-        guard let route else { return Timeline(entries: [createSnapshotEntry()], policy: .never) }
-
         let now = Date.now
         let generator = EntriesGenerator(now: now)
+        let retry = TimelineReloadPolicy.after(now.addingTimeInterval(30 * 60))
+        // StationIntent gives a new widget both stations, but an archived configuration can lose one
+        guard let route else { return Timeline(entries: [generator.unconfiguredEntry()], policy: retry) }
+
         let api = RouteAPI(client: APIClient(), stations: WidgetEnvironment.stations)
-        let tomorrow = now.addingTimeInterval(24 * 60 * 60)
+        // Calendar days in Israel: adding 24 hours picks the wrong service day across a DST change
+        let tomorrow = IsraelTime.sameTimeNextDay(now)
         async let todayRoutes = Self.routes(api: api, route: route, time: now)
         async let tomorrowRoutes = Self.routes(api: api, route: route, time: tomorrow)
 
@@ -54,14 +58,13 @@ struct Provider: IntentTimelineProvider {
             // Try again in 30 minutes
             let entry = generator.getEmptyEntry(
                 originId: route.originId, destinationId: route.destinationId, label: route.label, status: .failed)
-            return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(30 * 60)))
+            return Timeline(entries: [entry], policy: retry)
         }
         let entries = generator.getTrains(
             originId: route.originId, destinationId: route.destinationId, label: route.label, todayRoutes: today,
             tomorrowRoutes: await tomorrowRoutes ?? [])
-        // Refresh after tomorrow's midnight
-        let midnight = Calendar.current.startOfDay(for: tomorrow)
-        return Timeline(entries: entries, policy: .after(midnight))
+        // Refresh at Israel's next midnight
+        return Timeline(entries: entries, policy: .after(IsraelTime.startOfNextDay(now)))
     }
 
     /// Nil when the request failed
@@ -84,8 +87,11 @@ struct WidgetRoute: Sendable, Equatable {
             label: configuration.label)
     }
 
-    init?(originId: String?, destinationId: String?, label: String?) {
-        guard let originId, let destinationId, !originId.isEmpty, !destinationId.isEmpty else { return nil }
+    /// Nil when a station is missing, or isn't in the catalog (e.g. a station that was removed)
+    init?(originId: String?, destinationId: String?, label: String?, stations: Stations = WidgetEnvironment.stations) {
+        guard let originId, let destinationId, stations[originId] != nil, stations[destinationId] != nil else {
+            return nil
+        }
         self.originId = originId
         self.destinationId = destinationId
         self.label = label

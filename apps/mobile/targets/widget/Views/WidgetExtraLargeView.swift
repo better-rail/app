@@ -41,7 +41,9 @@ struct WidgetExtraLargeView: View {
   private var hero: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .top) {
-        WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name, scale: 1.2)
+        if entry.departureTime != "400" {
+          WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name, scale: 1.2)
+        }
 
         Spacer(minLength: 12)
 

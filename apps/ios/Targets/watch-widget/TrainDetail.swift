@@ -9,6 +9,8 @@ struct TrainDetail: TimelineEntry {
     case noTrains
     /// The request failed (legacy status code 404)
     case failed
+    /// The configuration has no station the catalog knows: the rider has to edit the complication
+    case unconfigured
   }
 
   var date: Date
@@ -26,6 +28,15 @@ struct TrainDetail: TimelineEntry {
 
   var isTomorrow: Bool {
     Calendar.current.isDateInTomorrow(departureDate ?? Date())
+  }
+}
+
+extension TrainDetail {
+  static func unconfigured(date: Date = Date()) -> TrainDetail {
+    let none = Station(id: "", hebrew: "", english: "", russian: "", arabic: "", lat: 0, lon: 0)
+    return TrainDetail(
+      date: date, status: .unconfigured, departureDate: nil, departureTime: "", arrivalTime: "", platform: 0,
+      trainNumber: 0, origin: none, destination: none, label: nil, upcomingTrains: [])
   }
 }
 

@@ -25,7 +25,9 @@ struct WidgetEntryView: View {
     VStack {
       HStack {
         VStack(alignment: .leading) {
-          WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name)
+          if entry.departureTime != "400" {
+            WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name)
+          }
           
           Spacer()
           
