@@ -81,9 +81,8 @@ private struct StopRideButton: View {
                 }
             }
             .frame(width: 42.5, height: 42.5)
-            .glassEffect(.regular.tint(stopTint).interactive(), in: .circle)
         }
-        .buttonStyle(.unstyled)
+        .buttonStyle(.tintedGlass(stopTint, in: .circle))
         .disabled(isDisabled)
         .accessibilityLabel(Localized.string("ride.stopRide"))
         .accessibilityIdentifier("stop-ride-button")

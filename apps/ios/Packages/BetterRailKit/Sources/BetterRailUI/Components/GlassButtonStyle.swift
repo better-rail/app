@@ -88,6 +88,78 @@ extension PrimitiveButtonStyle where Self == GlassButtonStyle {
     }
 }
 
+/// A system glass button in `shape`, as big as its label: `.glassProminent` tinted with `tint`, or `.glass` without
+/// one, so it presses like system glass (the stretch and glow while held, the fluid release). Disabled, it keeps the
+/// tint as still glass, as RN's glass views do, where the system would draw it gray.
+public struct TintedGlassButtonStyle: PrimitiveButtonStyle {
+    public enum Shape: Sendable {
+        case circle, capsule
+        case roundedRectangle(CGFloat)
+
+        var isCircle: Bool {
+            if case .circle = self { true } else { false }
+        }
+    }
+
+    let tint: Color?
+    let shape: Shape
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    public init(tint: Color?, shape: Shape) {
+        self.tint = tint
+        self.shape = shape
+    }
+
+    @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+        let insets = SystemGlassButton.insets(.regular)
+        // The label sets the size; the system style's padding comes off it (a circle pads evenly)
+        let label = configuration.label
+            .padding(.horizontal, -(shape.isCircle ? insets.height : insets.width))
+            .padding(.vertical, -insets.height)
+        if !isEnabled {
+            Button(role: configuration.role, action: configuration.trigger) {
+                configuration.label.glassEffect(.regular.tint(tint), in: glassShape)
+            }
+            .buttonStyle(LabelButtonStyle())
+        } else if let tint {
+            Button(role: configuration.role, action: configuration.trigger) { label }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(borderShape)
+                .controlSize(.regular)
+                .tint(tint)
+        } else {
+            Button(role: configuration.role, action: configuration.trigger) { label }
+                .buttonStyle(.glass)
+                .buttonBorderShape(borderShape)
+                .controlSize(.regular)
+        }
+    }
+
+    private var borderShape: ButtonBorderShape {
+        switch shape {
+        case .circle: .circle
+        case .capsule: .capsule
+        case .roundedRectangle(let radius): .roundedRectangle(radius: radius)
+        }
+    }
+
+    private var glassShape: AnyShape {
+        switch shape {
+        case .circle: AnyShape(.circle)
+        case .capsule: AnyShape(.capsule)
+        case .roundedRectangle(let radius): AnyShape(.rect(cornerRadius: radius))
+        }
+    }
+}
+
+extension PrimitiveButtonStyle where Self == TintedGlassButtonStyle {
+    /// A system glass button in `shape`, as big as its label
+    public static func tintedGlass(_ tint: Color?, in shape: TintedGlassButtonStyle.Shape) -> TintedGlassButtonStyle {
+        TintedGlassButtonStyle(tint: tint, shape: shape)
+    }
+}
+
 /// Draws the label as it is, without the system's pressed or disabled dimming
 private struct LabelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }

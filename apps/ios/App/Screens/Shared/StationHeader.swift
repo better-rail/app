@@ -68,26 +68,24 @@ struct StationHeader: View {
     private func pill(_ stationId: String, role: String, action: @escaping () -> Void) -> some View {
         let station = (try? Stations.bundled.get())?[stationId]
         let name = station?.name(in: language) ?? ""
+        let label = "\(Localized.string(role)): \(name)"
         return Button(action: action) {
             StationName(name: name, shortName: station?.shortName(in: language))
                 .padding(Spacing[2])
                 // RN: half the screen less 16, so the pills reach 4pt from the edges
                 .containerRelativeFrame(.horizontal) { width, _ in width / 2 - 16 }
-                .glassEffect(
-                    .regular.tint(theme.colors.secondaryLighter.color).interactive(isEditable),
-                    in: .rect(cornerRadius: 25))
         }
-        .buttonStyle(.unstyled)
-        .disabled(!isEditable)
-        .accessibilityLabel("\(Localized.string(role)): \(name)")
+        .buttonStyle(.tintedGlass(theme.colors.secondaryLighter.color, in: .roundedRectangle(25)))
+        .inert(!isEditable, accessibilityLabel: label, action: action)
         .accessibilityHint(Localized.string("plan.selectStation"))
     }
 
     private var swapButton: some View {
-        Button {
+        let swap = {
             swaps += 1
             onSwap()
-        } label: {
+        }
+        return Button(action: swap) {
             Glyph.arrowLeft.image
                 .resizable()
                 .frame(width: 15, height: 15)
@@ -95,15 +93,25 @@ struct StationHeader: View {
                 // The asset points left: toward the destination in RTL, flipped in LTR
                 .rotationEffect(layoutDirection == .leftToRight ? .degrees(180) : .zero)
                 .frame(width: 34, height: 34)
-                .glassEffect(.regular.tint(theme.colors.secondary.color).interactive(isEditable), in: .circle)
-                .padding(Spacing[2])
-                .contentShape(.rect)
-                .padding(-Spacing[2])
         }
-        .buttonStyle(.unstyled)
-        .disabled(!isEditable)
-        .accessibilityLabel(Localized.string("plan.switchStations"))
+        .buttonStyle(.tintedGlass(theme.colors.secondary.color, in: .circle))
+        // 8pt past the circle still swaps
+        .contentShape(.interaction, .rect.inset(by: -Spacing[2]))
+        .inert(!isEditable, accessibilityLabel: Localized.string("plan.switchStations"), action: swap)
         .accessibilityHint(Localized.string("plan.switchStationsHint"))
+    }
+}
+
+extension View {
+    /// Off the route list the pills and the swap button take no touches but keep the editable look (a disabled
+    /// system glass button turns gray, and the pinned header copy must match); VoiceOver reads them as dimmed
+    fileprivate func inert(_ isInert: Bool, accessibilityLabel: String, action: @escaping () -> Void)
+        -> some View
+    {
+        allowsHitTesting(!isInert)
+            .accessibilityRepresentation {
+                Button(accessibilityLabel, action: action).disabled(isInert)
+            }
     }
 }
 
