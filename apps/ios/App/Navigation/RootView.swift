@@ -9,9 +9,12 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: $router.path) {
-            PlannerPlaceholder()
-                .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0) }
+            PlannerScreen()
+                .navigationDestination(for: Route.self) {
+                    RoutePlaceholder(route: $0).stationMorphDestination(for: $0)
+                }
         }
+        .stationMorphScope()
         .headerTint()
         .modifier(ModalPresenter(level: 0))
     }

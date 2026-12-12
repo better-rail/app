@@ -38,11 +38,7 @@ struct RouteDetailsScreen: View {
         if let params {
             content(params)
         } else {
-            #if DEBUG
-            if kind == .routeDetails { DemoRouteLoader() }
-            #else
             Color.clear
-            #endif
         }
     }
 

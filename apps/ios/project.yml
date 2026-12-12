@@ -38,6 +38,10 @@ targets:
         buildPhase: resources
       - path: StoreKit/Tips.storekit
         buildPhase: none
+      # The Siri intent the planner donates: Xcode generates RouteIntent from the RN widget's localized definition
+      - path: ../mobile/targets/widget
+        name: Intents
+        includes: ["*.lproj/Route.intentdefinition", "*.lproj/Route.strings"]
     # Debug runs from Xcode sell the tips from the local StoreKit configuration
     scheme:
       storeKitConfiguration: StoreKit/Tips.storekit

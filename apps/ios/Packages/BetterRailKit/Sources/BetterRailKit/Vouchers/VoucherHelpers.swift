@@ -33,6 +33,14 @@ public enum VoucherHelpers {
         IsraelTimeKeys.dayString(departure)
     }
 
+    /// The planner chip's departure (`formatVoucherDeparture`): the time for today's train, with the weekday for a later one
+    public static func chipDeparture(_ departure: Date, now: Date, language: AppLanguage, use12Hour: Bool) -> String {
+        let time = ClockFormat.time(departure, use12Hour: use12Hour)
+        let calendar = IsraelTime.calendar
+        if calendar.isDate(departure, inSameDayAs: now) { return time }
+        return "\(RelativeDateFormat.shortWeekday(departure, language: language, calendar: calendar)) \(time)"
+    }
+
     /// Mirrors rail.co.il: bookable from `bookingWindowHours` before departure until `lateBookingMinutes` after arrival.
     public static func isBookable(departure: Date, arrival: Date, config: VoucherConfig, now: Date) -> Bool {
         let opensAt = departure.addingTimeInterval(-config.bookingWindowHours * 3600)

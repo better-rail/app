@@ -4,55 +4,6 @@ import SwiftUI
 
 // TODO(phase 4): the real screens replace these.
 
-/// The planner (`(main)/index`): the root screen, with links to every route for checking the navigation.
-struct PlannerPlaceholder: View {
-    @Environment(Router.self) private var router
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Localized.string("plan.title"))
-                        .font(theme.headingFont(size: 28))
-                        .foregroundStyle(theme.colors.accentText)
-                    Text(verbatim: "index · \(theme.accent.rawValue)").font(.caption.monospaced()).foregroundStyle(.secondary)
-                }
-                .accessibilityIdentifier("route.index")
-                Button(Localized.string("plan.find")) { router.open(.settings(.uiSettings)) }
-                    .buttonStyle(.themedGlass())
-                    .listRowBackground(Color.clear)
-            }
-            Section("Routes") {
-                ForEach(Self.samples, id: \.self) { route in
-                    Button(route.path) { router.open(route) }
-                }
-            }
-        }
-    }
-
-    private static let samples: [Route] = [
-        .routeList(RouteListParams(originId: "3700", destinationId: "680", time: .now)),
-        .routeDetails,
-        .selectStation(SelectStationParams(selectionType: "origin")),
-        .stationHours(stationId: "3700"),
-        .filter,
-        .fares(originId: "3700", destinationId: "680"),
-        .trainInfoPrompt,
-        .livePermissions,
-        .recurringRide(RecurringRideParams()),
-        .settings(nil),
-        .activeRide,
-        .trainInfo,
-        .announcements,
-        .urgentAnnouncements,
-        .voucher(.order),
-        .liveAnnouncement(nil),
-        .widgetOnboarding(step: nil),
-        .paywall,
-    ]
-}
-
 /// Any other route: its path and params, and the screens its flow pushes.
 struct RoutePlaceholder: View {
     let route: Route
@@ -61,6 +12,7 @@ struct RoutePlaceholder: View {
     var body: some View {
         switch route {
         case .routeList(let params): RouteListScreen(params: params)
+        case .selectStation(let params): SelectStationScreen(params: params)
         case .filter: FilterSheet()
         case .fares(let originId, let destinationId): FaresSheet(originId: originId, destinationId: destinationId)
         case .trainInfoPrompt: TrainInfoPromptSheet()
