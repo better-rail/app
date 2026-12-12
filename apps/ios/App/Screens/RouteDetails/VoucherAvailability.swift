@@ -20,15 +20,32 @@ final class VoucherAvailability {
         guard let train, isEnabled else { return }
         let api = VoucherAPI(language: environment.settings.language)
         let client = environment.queryClient
-        config = try? await client.fetch(VoucherConfigKey(), options: QueryOptions(staleTime: 60 * 60)) {
+        // Observed, not fetched once, so a failed config retries and refetches on focus as RN's useQuery does
+        let configs = await client.observe(VoucherConfigKey(), options: QueryOptions(staleTime: 60 * 60)) {
             try await api.getConfig()
         }
-        guard isBookable(train, at: .now) else { return }
+        var seats: Task<Void, Never>?
+        defer { seats?.cancel() }
+        for await state in configs {
+            if let data = state.data { config = data }
+            // The seats are observed while the config makes the train bookable (RN's `enabled: isBookable`)
+            if !isBookable(train, at: .now) {
+                seats?.cancel()
+                seats = nil
+                capacity = []
+            } else if seats == nil {
+                seats = Task { await observeCapacity(of: train, api: api, client: client) }
+            }
+        }
+    }
+
+    private func observeCapacity(of train: Train, api: VoucherAPI, client: QueryClient) async {
         let date = VoucherHelpers.voucherDate(departure: train.departureTime)
         let seats = await client.observe(VoucherCapacityKey(date: date), options: QueryOptions(staleTime: 60)) {
             try await api.getRemainingCapacity(date: date)
         }
         for await state in seats {
+            guard !Task.isCancelled else { return }
             if let data = state.data { capacity = data }
         }
     }
