@@ -103,6 +103,8 @@ struct RouteListScreen: View {
     private func toggleFavorite() {
         if environment.favorites.isFavorite(id: favoriteId) {
             favoriteRemovals += 1
+            // An "Added" toast still up goes back at once
+            toasts.dismiss()
             try? environment.favorites.remove(id: favoriteId)
             environment.telemetry.track("favorite_route_removed")
         } else {
