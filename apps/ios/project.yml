@@ -58,6 +58,12 @@ targets:
         product: PostHog
       - package: Sentry
         product: Sentry
+      # The watch app embeds under Watch/, like Xcode's "Embed Watch Content" phase
+      - target: BetterRailWatch
+        embed: true
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
     # POSTHOG_API_KEY (Info.plist `BetterRailPostHogKey`)
     configFiles:
       Debug: Config/Telemetry.xcconfig
@@ -89,3 +95,69 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         # Sentry project better-rail/ios (Info.plist `BetterRailSentryDSN`); a DSN isn't a secret, RN ships its own
         SENTRY_DSN: https://de339f8cad74762ce70efd9b73f23e14@o4510306230534144.ingest.us.sentry.io/4512585884237824
+
+  # The watchOS companion app (from apps/mobile/targets/watch). Debug pairs with the side-by-side app.
+  BetterRailWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Targets/watch
+        excludes: [Info.plist, "*.entitlements"]
+    dependencies:
+      - target: BetterRailWidgetWatch
+      - package: BetterRailKit
+        products: [BetterRailKit, BetterRailUI]
+    settings:
+      configs:
+        Debug:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        Release:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).watchkitapp
+        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+        PRODUCT_NAME: BetterRailWatch
+        CODE_SIGN_ENTITLEMENTS: Targets/watch/BetterRailWatch.entitlements
+        "CODE_SIGN_IDENTITY[sdk=watchsimulator*]": "-"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Targets/watch/Info.plist
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(APP_BUNDLE_IDENTIFIER)
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  # The watch complications and Smart Stack widget (from apps/mobile/targets/watch-widget): kind "BetterRailWidget",
+  # configured with the RouteIntent Xcode generates from the definition the app compiles too.
+  BetterRailWidgetWatch:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Targets/watch-widget
+        excludes: [Info.plist, "*.entitlements"]
+      # Station lookups, clock, the favorites file, strings and colors, shared with the watch app
+      - path: Targets/watch/Shared
+      - path: ../mobile/targets/widget
+        name: Intents
+        includes: ["*.lproj/Route.intentdefinition", "*.lproj/Route.strings"]
+    dependencies:
+      - sdk: Intents.framework
+      - package: BetterRailKit
+        products: [BetterRailKit]
+    settings:
+      configs:
+        Debug:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        Release:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).watchkitapp.BetterRailWidget
+        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+        PRODUCT_NAME: BetterRailWidgetWatch
+        CODE_SIGN_ENTITLEMENTS: Targets/watch-widget/BetterRailWidgetWatch.entitlements
+        "CODE_SIGN_IDENTITY[sdk=watchsimulator*]": "-"
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Targets/watch-widget/Info.plist
+        TARGETED_DEVICE_FAMILY: "4"
