@@ -76,6 +76,23 @@ class QueryClientTest {
     }
 
     @Test
+    fun aReturningCollectorPollsOnTheDatasSchedule() = runTest {
+        val client = client()
+        var calls = 0
+        val options = QueryOptions(staleTime = 60_000, refetchInterval = 60_000)
+        launch { client.observe(Key("a"), options) { ++calls }.collect { } }.also { runCurrent() }.cancel()
+        assertEquals(1, calls)
+        advanceTimeBy(59_000)
+        // Still fresh, so no fetch; the poll is due a second later, not a minute later
+        val job = launch { client.observe(Key("a"), options) { ++calls }.collect { } }
+        runCurrent()
+        assertEquals(1, calls)
+        advanceTimeBy(1_001)
+        assertEquals(2, calls)
+        job.cancel()
+    }
+
+    @Test
     fun dropsEntriesCacheTimeAfterTheLastCollectorLeaves() = runTest {
         val client = client()
         val options = QueryOptions(cacheTime = 120_000)

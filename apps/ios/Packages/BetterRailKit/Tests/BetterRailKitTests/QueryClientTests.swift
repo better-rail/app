@@ -251,6 +251,25 @@ struct QueryClientTests {
         second.cancel()
     }
 
+    @Test func aReturningObserverPollsOnTheDatasSchedule() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let options = QueryOptions(staleTime: 60, refetchInterval: 60)
+        let first = Recorder(await client.observe(Key(), options: options) { "v\(calls.increment())" })
+        try await until { calls.value == 1 && first.last?.data == "v1" }
+        first.cancel()
+
+        clock.advance(by: 59)
+        // Still fresh, so no fetch; the poll is due a second later, not a minute later
+        let second = Recorder(await client.observe(Key(), options: options) { "v\(calls.increment())" })
+        try await until { clock.deadlines.contains(clock.now.addingTimeInterval(1)) }
+        #expect(calls.value == 1)
+        clock.advance(by: 1)
+        try await until { second.last?.data == "v2" }
+        second.cancel()
+    }
+
     @Test func pollsPauseWhileInactiveAndStaleDataRefetchesOnActive() async throws {
         let clock = QueryTestClock()
         let client = QueryClient(clock: clock)
