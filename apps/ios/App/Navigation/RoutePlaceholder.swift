@@ -68,6 +68,7 @@ struct RoutePlaceholder: View {
         case .activeRide: ActiveRideScreen()
         case .trainInfo: TrainInfoScreen()
         case .settings(let page): SettingsRoute(page: page)
+        case .widgetOnboarding(let step): WidgetOnboardingScreen(step: step)
         default: placeholder
         }
     }

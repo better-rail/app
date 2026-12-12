@@ -37,7 +37,7 @@ private struct AppRoot: View {
         let language = environment.language
         let settings = environment.settings.settings
         // A language switch rebuilds the hierarchy, so every string is looked up again in the new language
-        RootView()
+        content
             .id(language)
             .appLanguage(language)
             .appTheme(settings.accentTheme, colorScheme: settings.colorScheme)
@@ -47,6 +47,15 @@ private struct AppRoot: View {
             .onContinueUserActivity(WebsiteActivity.activityType, perform: continueActivity)
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb, perform: continueActivity)
             .onAppear { sceneDelegate.onLink = { [environment] in environment.receive($0) } }
+    }
+
+    /// RN's `AppStack`: the force-update screen instead of the app while `force-app-update` asks for a newer version
+    @ViewBuilder private var content: some View {
+        if environment.featureFlags.isUpdateRequired(appVersion: AppEnvironment.appVersion) {
+            ForceUpdateScreen()
+        } else {
+            RootView()
+        }
     }
 
     private func continueActivity(_ activity: NSUserActivity) {

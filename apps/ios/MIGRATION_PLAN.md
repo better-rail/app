@@ -250,7 +250,8 @@ prefetch from the planner, stale-while-revalidate on route details, and refetch 
    (telemetry opt-out, delete all data: server `DELETE /device`, widget routes, quick actions), about, tip jar
    (StoreKit 2: `Product.products`, `Transaction.updates`, dedupe through `recordedTipTransactionIds`).
 6. **Recurring ride, vouchers** (phone → code → passengers → QR; no swipe-back on the ticket), widget onboarding
-   (iOS only).
+   (iOS only). Decided 2026-12-12: the widget guide is Shabbat Times' drawn step-by-step guide adapted to Better Rail,
+   not RN's screenshots; its strings live in the native-only `App/Resources/Native.xcstrings`.
 7. **Platform glue.**
    - Quick actions (top 4 favorites) and WatchConnectivity sync (`WCSession` adapters in the app and watch targets).
    - `reloadAllTimelines` on route and favorite changes, and installed-widget analytics.

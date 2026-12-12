@@ -40,6 +40,10 @@ placeholder order. `Localized.plural("voucher.booked", count: n)` picks the plur
 Foundation wraps each interpolated argument in bidi isolates (U+2068 … U+2069). The app declares its languages in
 `App/Info.plist` (`CFBundleLocalizations`), since its own bundle has no `.lproj`.
 
+Screens RN doesn't have (the drawn widget guide) keep their strings in `App/Resources/Native.xcstrings`, edited by
+hand in all four languages and never generated; read them with `NativeStrings.string(key, …)`, which follows the
+app language like `Localized`.
+
 Not generated yet (binary assets, later phases): theme backgrounds and swatches, the other custom
 glyphs (`clock`, `important`, …), `AppIcon.icon`, alarm sounds (`ios-native/sounds/alarm_*.caf`), and
 target `.lproj` strings (widget, intent, watch, `InfoPlist.xcstrings`).
@@ -70,6 +74,15 @@ The app installs as `il.co.better-rail.native`, next to the RN app.
   repo root with `bun apps/ios/scripts/live-activity-fixtures.ts` and run the tests.
 - Code that needs ActivityKit or AlarmKit goes inside `#if os(iOS) && canImport(…)`. The macOS and watchOS SDKs ship a
   partial ActivityKit, so `canImport` alone isn't enough for `swift test` on the Mac.
+
+## Analytics, feature flags and crash reports
+
+PostHog (EU, posthog-ios) and Sentry (sentry-cocoa, project `better-rail/ios`) start only after the legacy import read
+the telemetry opt-out, and not at all while it's on. The Sentry DSN is the `SENTRY_DSN` build setting in `project.yml`.
+The PostHog key comes from `EXPO_PUBLIC_POSTHOG_API_KEY` (the env var RN's EAS build reads), or `POSTHOG_API_KEY` in a
+gitignored `Config/Telemetry.local.xcconfig`; without one, nothing is sent and the flags stay unknown. Debug builds send
+nothing unless launched with `-TelemetryInDebug YES`, and take flag overrides as `-FeatureFlags "force-app-update=9.0.0;show-train-info-prompt=true"`.
+SwiftPM downloads every sentry-cocoa binary target on the first resolve (several hundred MB).
 
 ## slot.sh
 

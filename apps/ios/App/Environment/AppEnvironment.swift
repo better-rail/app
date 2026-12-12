@@ -42,10 +42,11 @@ final class AppEnvironment {
     @ObservationIgnored let telemetry: Telemetry
     @ObservationIgnored let pushTokens: PushTokens
     @ObservationIgnored let router = Router()
+    @ObservationIgnored let watch = WatchSync()
 
     /// The app's language, which the root view's locale, layout direction and string lookups follow
     private(set) var language = AppLanguage.launched
-    /// PostHog's flags as last loaded; unknown until the SDK sends them (TODO(phase 4): posthog-ios writes them)
+    /// PostHog's flags as last loaded; unknown until the SDK sends them
     var featureFlags = FeatureFlagSnapshot()
 
     @ObservationIgnored private var links = PendingLinkQueue()
@@ -67,7 +68,8 @@ final class AppEnvironment {
         crashes: any CrashReporter, tipStore: any TipShop, liveActivitySystem: any LiveActivitySystem,
         alarmSystem: any ArrivalAlarmSystem
     ) {
-        let telemetry = Telemetry(analytics: analytics, crashes: crashes)
+        let bookkeeping = AppBookkeeping(defaults: defaults)
+        let telemetry = Telemetry(analytics: analytics, crashes: crashes, bookkeeping: bookkeeping)
         self.telemetry = telemetry
         self.api = api
         let stations = (try? Stations.bundled.get()) ?? Stations([])
@@ -81,7 +83,6 @@ final class AppEnvironment {
         let recurringRides = RecurringRidesStore(directory: directory)
         let vouchers = VouchersStore(directory: directory)
         let liveRide = LiveRideStore(directory: directory)
-        let bookkeeping = AppBookkeeping(defaults: defaults)
         self.settings = settings
         self.favorites = favorites
         self.recentSearches = recentSearches
@@ -90,9 +91,8 @@ final class AppEnvironment {
         self.liveRide = liveRide
         self.bookkeeping = bookkeeping
 
-        // TODO(phase 4): skip "no routes" and suspended-request errors, as RN's QueryCache does
         let queryClient = QueryClient { queryName, error in
-            Task { @MainActor in telemetry.capture(error, tags: ["source": "query", "query": queryName]) }
+            Task { @MainActor in telemetry.captureQueryError(error, queryName: queryName) }
         }
         self.queryClient = queryClient
         let routeAPI = RouteAPI(client: api, stations: stations)
@@ -169,7 +169,7 @@ final class AppEnvironment {
     static func live() -> AppEnvironment {
         AppEnvironment(
             directory: AppGroup.containerURL, defaults: AppGroup.defaults ?? .standard, api: APIClient(),
-            analytics: NoopAnalytics(), crashes: NoopCrashReporter(), tipStore: StoreKitTipStore(),
+            analytics: PostHogAnalytics(), crashes: SentryCrashReporter(), tipStore: StoreKitTipStore(),
             liveActivitySystem: ActivityKitSystem(), alarmSystem: AlarmKitArrivalAlarmSystem())
     }
 
@@ -185,7 +185,12 @@ final class AppEnvironment {
         pushTokens.register()
 
         let gates = importer.gates
-        Task { await telemetry.start(after: gates.telemetry) }
+        telemetry.onFeatureFlags = { [weak self] in self?.featureFlags = $0 }
+        watch.onPairingKnown = { [telemetry] paired, installed in
+            telemetry.setUserProperties(["watch_paired": String(paired), "watch_app_installed": String(installed)])
+        }
+        watch.activate()
+        Task { await startTelemetry(after: gates.telemetry) }
         Task { await tipJar.start(after: gates.tips) }
         Task { await startQuickActions(after: gates.favorites) }
         Task { await startDeviceSync(after: gates.deviceSync) }
@@ -245,7 +250,7 @@ final class AppEnvironment {
         var failure: (any Error)?
         do { try await dataReset.run() } catch { failure = error }
         // RN's restart publishes the emptied favorites and lands on the planner; widgets drop the erased route
-        publishQuickActions()
+        publishFavorites()
         WidgetCenter.shared.reloadAllTimelines()
         planner.date = .now
         planner.dateType = .departure
@@ -269,7 +274,8 @@ final class AppEnvironment {
             }
         }
         if deviceSyncStarted { Task { await deviceSync.sync(resetRetries: true) } }
-        if favoritesPublished { publishQuickActions() }
+        if favoritesPublished { publishFavorites() }
+        if telemetry.isEnabled { LaunchAnalytics.syncAppearance(telemetry: telemetry, settings: settings.settings) }
         Task { await tipJar.recover() }
     }
 
@@ -340,19 +346,28 @@ final class AppEnvironment {
         Task { await deviceSync.sync() }
     }
 
+    /// The quick actions and the watch (`syncFavorites`), on every change once the favorites are loaded
     private func startQuickActions(after gate: ImportGate) async {
         guard let resolution = try? await gate.wait() else { return }
+        // Registered only now, so a queued reorder isn't applied to the empty store and then overwritten
+        watch.onReorder = { [favorites] in try? favorites.reorder($0) }
         for await routes in Observations({ self.favorites.routes }) {
             // Given up: an empty list isn't the rider's, so don't publish it over the RN app's
             if !favoritesPublished, resolution == .givenUp, routes.isEmpty { continue }
             favoritesPublished = true
-            publishQuickActions()
+            publishFavorites()
         }
-        // TODO(phase 4): publish to the watch (`WCSession` application context) with the same gate
     }
 
-    private func publishQuickActions() {
+    private func publishFavorites() {
         QuickActions.publish(favorites.routes, stations: stations, language: settings.language)
+        watch.publish(favorites.routes)
+    }
+
+    /// Starts telemetry once the opt-out and identity are read, then sends the launch's person properties
+    private func startTelemetry(after gate: TelemetryGate) async {
+        await telemetry.start(after: gate)
+        await LaunchAnalytics.send(telemetry: telemetry, settings: settings.settings, language: settings.language)
     }
 
     // MARK: Links

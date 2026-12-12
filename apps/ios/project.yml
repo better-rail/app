@@ -10,6 +10,12 @@ options:
 packages:
   BetterRailKit:
     path: Packages/BetterRailKit
+  PostHog:
+    url: https://github.com/PostHog/posthog-ios
+    from: 4.5.5
+  Sentry:
+    url: https://github.com/getsentry/sentry-cocoa
+    from: 9.37.0
 
 settings:
   base:
@@ -44,6 +50,14 @@ targets:
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
+      - package: PostHog
+        product: PostHog
+      - package: Sentry
+        product: Sentry
+    # POSTHOG_API_KEY (Info.plist `BetterRailPostHogKey`)
+    configFiles:
+      Debug: Config/Telemetry.xcconfig
+      Release: Config/Telemetry.xcconfig
     settings:
       configs:
         # Side by side with the RN app: its own App Group and Keychain group, so it never reads or changes the
@@ -67,3 +81,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Better Rail
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        # The app's own asset catalog (the widget guide's art) has no app icon yet
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        # Sentry project better-rail/ios (Info.plist `BetterRailSentryDSN`); a DSN isn't a secret, RN ships its own
+        SENTRY_DSN: https://de339f8cad74762ce70efd9b73f23e14@o4510306230534144.ingest.us.sentry.io/4512585884237824

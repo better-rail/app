@@ -132,6 +132,8 @@ web-build/
 /apps/ios/TargetsCheck/Generated/
 /apps/ios/TargetsCheck/.build/
 /apps/ios/TargetsCheck/screenshots/
+# The PostHog key for local builds (see apps/ios/Config/Telemetry.xcconfig)
+/apps/ios/Config/Telemetry.local.xcconfig
 /apps/ios/Spikes/*.xcodeproj
 /apps/ios/Spikes/Generated/
 /apps/ios/Spikes/.build/
