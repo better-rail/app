@@ -226,42 +226,46 @@ struct SettingRowLabel<Trailing: View>: View {
     }
 }
 
-/// The chevron, checkmark or external-link glyph, as `SettingBox` draws them
+/// The chevron, checkmark or external-link mark, as `SettingBox` draws them. The forward symbols mirror in RTL.
 struct SettingRowTrailingMark: View {
     let trailing: SettingRowTrailing
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
-        let isRTL = layoutDirection == .rightToLeft
         switch trailing {
         case .none:
             EmptyView()
         case .chevron:
-            // The glyph points left, the way forward in Hebrew
-            Glyph.chevron.image
+            Image(systemName: "chevron.forward")
                 .resizable()
+                .scaledToFit()
+                .fontWeight(.medium)
                 .frame(width: 8, height: 16)
                 .foregroundStyle(theme.colors.dim)
                 .opacity(0.6)
-                .scaleEffect(x: isRTL ? 1 : -1)
                 .padding(.trailing, Spacing[2])
                 .accessibilityHidden(true)
         case .checkmark:
-            Glyph.checkmark.image
+            Image(systemName: "checkmark")
                 .resizable()
+                .scaledToFit()
+                .fontWeight(.medium)
+                // checkmark.png's thin glyph fills 14pt of its 19.5pt box
+                .frame(width: 14.5, height: 14.5)
                 .frame(width: 19.5, height: 19.5)
                 .foregroundStyle(theme.colors.accentText)
                 .padding(.trailing, Spacing[1])
                 .accessibilityHidden(true)
         case .externalLink:
-            Glyph.externalLink.image
+            Image(systemName: "arrow.up.forward.square")
                 .resizable()
+                .scaledToFit()
+                .fontWeight(.medium)
+                .frame(width: 18, height: 18)
                 .frame(width: 19.5, height: 19.5)
                 .foregroundStyle(theme.colors.dim)
                 .opacity(0.45)
-                .rotationEffect(.degrees(isRTL ? 0 : 90))
                 .padding(.trailing, Spacing[1])
                 .accessibilityHidden(true)
         }

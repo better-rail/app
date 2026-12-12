@@ -26,21 +26,19 @@ public enum StationPhotos {
     #endif
 }
 
-/// RN's PNG glyphs (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs`: template images, except the colored
-/// icons, which draw as they are.
+/// RN's colored PNG icons (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs` and drawn as they are. RN's
+/// single-color glyphs are SF Symbols here (`Image.railwayStation`, and `ticket`, `arrow.left`, … at their call sites).
 public enum Glyph: String, Sendable, CaseIterable {
-    case railwayStation = "railway-station"
-    case stationTicket = "station-ticket"
-    case arrowLeft = "arrow-left"
-    case chevron
-    case checkmark
-    case externalLink = "external-link"
-    // Colored
     case important
     case clock
     case walking
 
     public var image: Image { Image("Glyphs/\(rawValue)", bundle: .module) }
+}
+
+extension Image {
+    /// RN's `railway-station.png`: a station without a photo, and a stop on the route timeline
+    public static var railwayStation: Image { Image(systemName: "tram.fill") }
 }
 
 /// RN's full-color images (`apps/mobile/assets`), generated into `Images.xcassets/Brand`.
@@ -51,7 +49,7 @@ public enum BrandImage: String, Sendable, CaseIterable {
 }
 
 /// A station's photo filling the frame it's given (cropped, as RN's `cover`). Without a photo it shows RN's placeholder:
-/// the railway station glyph on the input placeholder background (`station-search-entry.tsx`).
+/// the railway station symbol on the input placeholder background (`station-search-entry.tsx`).
 public struct StationPhoto: View {
     let stationId: String
     let showsPlaceholder: Bool
@@ -79,8 +77,9 @@ public struct StationPhoto: View {
         } else {
             Rectangle().fill(theme.colors.inputPlaceholderBackground)
                 .overlay {
-                    Glyph.railwayStation.image
+                    Image.railwayStation
                         .resizable()
+                        .scaledToFit()
                         .frame(width: 48, height: 48)
                         .foregroundStyle(theme.colors.dim)
                         .padding(.bottom, Spacing[2])

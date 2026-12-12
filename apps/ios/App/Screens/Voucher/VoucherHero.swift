@@ -58,9 +58,11 @@ struct VoucherHero: View {
                 .lineLimit(1)
                 .heroTextShadow()
             HStack(spacing: 6) {
-                // The asset points left, forward in right-to-left layouts
-                Glyph.arrowLeft.image
+                // The symbol points left, forward in right-to-left layouts
+                Image(systemName: "arrow.left")
                     .resizable()
+                    .scaledToFit()
+                    .fontWeight(.bold)
                     .frame(width: 9, height: 9)
                     .foregroundStyle(.black)
                     .scaleEffect(x: layoutDirection == .rightToLeft ? 1 : -1)

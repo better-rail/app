@@ -29,8 +29,9 @@ struct RouteStationCard: View {
         HStack(alignment: .center, spacing: SplitTimelineGrid.gap) {
             splitTime
                 .frame(width: splitTimeWidth, alignment: .trailing)
-            Glyph.railwayStation.image
+            Image.railwayStation
                 .resizable()
+                .scaledToFit()
                 .frame(width: 36, height: 36)
                 .foregroundStyle(theme.hasOwnColors ? theme.colors.primary : DynamicColor(.argb(0xFF55_5555)))
                 .frame(width: SplitTimelineGrid.trackWidth)
@@ -61,10 +62,11 @@ struct RouteStationCard: View {
             timeColumn(fontScale: fontScale)
                 .frame(maxWidth: .infinity, alignment: fontScale > 1.2 ? .leading : .trailing)
                 .flex(0.4)
-            Glyph.railwayStation.image
+            Image.railwayStation
                 .resizable()
+                .scaledToFit()
                 .frame(width: 42.5, height: 42.5)
-                // The icon's own grey for the system look; themes with their own colors tint it
+                // RN's icon grey for the system look; themes with their own colors tint it
                 .foregroundStyle(theme.hasOwnColors ? theme.colors.primary : DynamicColor(.argb(0xFF55_5555)))
                 .accessibilityHidden(true)
             details

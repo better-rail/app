@@ -187,8 +187,10 @@ private struct RecurringRideCard: View {
                     .lineLimit(2)
                     .textShadow()
                 HStack(spacing: 5) {
-                    Glyph.arrowLeft.image
+                    Image(systemName: "arrow.left")
                         .resizable()
+                        .scaledToFit()
+                        .fontWeight(.bold)
                         .frame(width: 9, height: 9)
                         .foregroundStyle(.black)
                         .scaleEffect(x: layoutDirection == .rightToLeft ? 1 : -1)

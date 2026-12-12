@@ -140,8 +140,11 @@ struct VoucherButton: View {
 
     var body: some View {
         FloatingIconButton(action: action) {
-            Glyph.stationTicket.image
+            Image(systemName: "ticket")
                 .resizable()
+                .scaledToFit()
+                // Light, closer to station-ticket.png's thin outline at this size
+                .fontWeight(.light)
                 .frame(width: 26, height: 26)
                 .foregroundStyle(iconColor)
                 .opacity(state.isSoldOut && !state.isBooked ? 0.4 : 1)

@@ -86,11 +86,13 @@ struct StationHeader: View {
             onSwap()
         }
         return Button(action: swap) {
-            Glyph.arrowLeft.image
+            Image(systemName: "arrow.left")
                 .resizable()
+                .scaledToFit()
+                .fontWeight(.semibold)
                 .frame(width: 15, height: 15)
                 .foregroundStyle(theme.colors.whiteText)
-                // The asset points left: toward the destination in RTL, flipped in LTR
+                // The symbol points left: toward the destination in RTL, flipped in LTR
                 .rotationEffect(layoutDirection == .leftToRight ? .degrees(180) : .zero)
                 .frame(width: 34, height: 34)
         }

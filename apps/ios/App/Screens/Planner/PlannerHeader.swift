@@ -44,8 +44,9 @@ struct UpcomingVoucherChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Glyph.stationTicket.image
+                Image(systemName: "ticket")
                     .resizable()
+                    .scaledToFit()
                     .frame(width: 18, height: 18)
                     .accessibilityHidden(true)
                 Text(departure)

@@ -75,8 +75,9 @@ struct StationCard: View {
 
     private var empty: some View {
         VStack(spacing: Spacing[2]) {
-            Glyph.railwayStation.image
+            Image.railwayStation
                 .resizable()
+                .scaledToFit()
                 .frame(width: 48, height: 48)
                 .foregroundStyle(theme.colors.dim)
                 .accessibilityHidden(true)

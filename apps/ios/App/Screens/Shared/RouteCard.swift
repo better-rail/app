@@ -107,8 +107,9 @@ struct RouteCard: View {
                     .font(theme.labelFont(size: 14, weight: .medium))
                     .foregroundStyle(theme.colors.dim)
                 if let voucher {
-                    Glyph.stationTicket.image
+                    Image(systemName: "ticket")
                         .resizable()
+                        .scaledToFit()
                         .frame(width: 15, height: 15)
                         .foregroundStyle(theme.colors.voucherText)
                         .padding(.top, 2)
