@@ -90,11 +90,12 @@ describe("withTrainDelays", () => {
 describe("liveDelayMissingShare", () => {
   // 16:10 in Israel on 2026-12-07.
   const NOW = Date.parse("2026-12-07T14:10:00Z")
-  const leg = (departure: string, arrival: string, calcDiffMinutes?: number) =>
+  const leg = (departure: string, arrival: string, calcDiffMinutes?: number, runStart = "15:00") =>
     ({
       departureTime: `2026-12-07T${departure}:00`,
       arrivalTime: `2026-12-07T${arrival}:00`,
       trainPosition: calcDiffMinutes === undefined ? null : { calcDiffMinutes },
+      routeStations: [{ stationId: 3700, arrivalTime: runStart }],
     }) as unknown as Train
   const answer = (...trains: Train[]) =>
     ({ result: { travels: trains.map((train) => ({ trains: [train] })) } }) as unknown as RailApiGetRoutesResult
@@ -104,8 +105,24 @@ describe("liveDelayMissingShare", () => {
     expect(liveDelayMissingShare(answer(...trains), NOW)).toBeCloseTo(1 / 3)
   })
 
-  test("is undefined while no train is on the way", () => {
-    expect(liveDelayMissingShare(answer(leg("14:39", "15:44", 5), leg("16:19", "17:50", 4)), NOW)).toBeUndefined()
+  test("leaves out runs that started under 10 minutes ago", () => {
+    const trains = [
+      leg("15:39", "16:44", 5),
+      leg("15:45", "17:10", 3),
+      leg("16:05", "17:50", undefined, "16:02"),
+      leg("16:08", "17:50"),
+    ]
+    expect(liveDelayMissingShare(answer(...trains), NOW)).toBeCloseTo(1 / 3)
+  })
+
+  test("reads a run start after the boarding time as the day before", () => {
+    const trains = [leg("15:39", "16:44", 5), leg("00:05", "17:10", undefined, "23:50"), leg("15:50", "17:10")]
+    expect(liveDelayMissingShare(answer(...trains), NOW)).toBeCloseTo(2 / 3)
+  })
+
+  test("is undefined while fewer than two trains are on the way", () => {
+    expect(liveDelayMissingShare(answer(leg("15:39", "16:44"), leg("16:19", "17:50", 4)), NOW)).toBeUndefined()
+    expect(liveDelayMissingShare(answer(leg("15:39", "16:44"), leg("16:05", "17:50", undefined, "16:05")), NOW)).toBeUndefined()
     expect(liveDelayMissingShare(undefined, NOW)).toBeUndefined()
   })
 })
