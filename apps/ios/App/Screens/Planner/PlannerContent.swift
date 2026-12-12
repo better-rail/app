@@ -64,7 +64,8 @@ struct PlannerContent: View {
                     .accessibilityIdentifier("find-routes-button")
             }
             .padding(.horizontal, Spacing[4])
-            .padding(.top, 4)
+            // RN's in-content header row ends 10pt above where the navigation bar does
+            .padding(.top, -6)
             .padding(.bottom, Spacing[4])
             .coordinateSpace(.named(Self.space))
         }
@@ -129,8 +130,11 @@ struct PlannerContent: View {
         return Button {
             performSwap(byFling: false)
         } label: {
+            // up-down-arrow.png's arrows fill a square 78% of the icon's size
             Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: size.icon * 0.62, weight: .semibold))
+                .resizable()
+                .fontWeight(.semibold)
+                .frame(width: size.icon * 0.78, height: size.icon * 0.78)
                 .foregroundStyle(.white)
                 .frame(width: size.button, height: size.button)
                 .contentShape(.circle)
@@ -197,7 +201,12 @@ struct PlannerDateField: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Spacing[4])
                     .padding(.trailing, label == nil ? 0 : 22 + Spacing[4])
-                    .background(theme.colors.inputBackground, in: .rect(cornerRadius: 16, style: .continuous))
+                    .background {
+                        // RN's zero-radius shadow draws a hairline around the field
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(theme.colors.inputBackground)
+                            .shadow(color: Palette.black.color.opacity(0.2), radius: 0)
+                    }
                     .contentShape(.rect(cornerRadius: 16))
             }
             .buttonStyle(PressedOpacityButtonStyle(opacity: 0.75))

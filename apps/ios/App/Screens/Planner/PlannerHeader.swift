@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-// `planner-screen-header.tsx`'s items, which sit in the planner's toolbar: the live ride chip, the upcoming voucher chip
-// and settings. The updates button, the urgent announcement bar and the "new" badge stay behind RN's kill switches
-// (`HIDE_RAIL_SERVICE_UPDATES`, live announcement not ported).
+// `planner-screen-header.tsx`'s items, which sit in the planner's toolbar: the live ride chip, the upcoming voucher chip,
+// the "New" chip and settings. The updates button and the urgent announcement bar stay behind RN's kill switch
+// (`HIDE_RAIL_SERVICE_UPDATES`).
 
 /// The green "Live" chip while a ride runs; opens the active ride.
 struct LiveRideChip: View {
@@ -28,6 +28,28 @@ struct LiveRideChip: View {
         }
         .buttonStyle(.glassChip(.success))
         .accessibilityIdentifier("live-ride-chip")
+    }
+}
+
+/// The "New" chip with sparkles, which opens the live activities announcement.
+struct NewFeatureChip: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing[2]) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 14, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(Localized.string("common.new"))
+                    .font(.heebo(16, weight: .medium))
+                    .padding(.vertical, Spacing[1] + 1)
+            }
+            .foregroundStyle(.white)
+            .dynamicTypeSize(...Typography.maxDynamicTypeSize)
+        }
+        .buttonStyle(.glassChip(.primary))
+        .accessibilityIdentifier("new-feature-chip")
     }
 }
 
@@ -73,9 +95,14 @@ struct PlannerSettingsButton: View {
 
     var body: some View {
         Button(action: action) {
+            // RN's 25pt settings.png, whose gear fills 23pt
             Image(systemName: "gearshape")
+                .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(theme.colors.accentText.color.opacity(0.7))
+                .frame(width: 25, height: 25)
+                .contentShape(.rect)
         }
+        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.8))
         .accessibilityLabel(Localized.string("settings.title"))
         .accessibilityIdentifier("open-settings-button")
     }
@@ -101,6 +128,7 @@ extension Array where Element == Voucher {
         HStack {
             LiveRideChip {}
             UpcomingVoucherChip(voucher: voucher, departure: "17:45") {}
+            NewFeatureChip {}
             PlannerSettingsButton {}
         }
     }

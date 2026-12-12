@@ -56,6 +56,8 @@ struct SelectStationContent: View {
             }
             .scrollPosition($position)
             .scrollDismissesKeyboard(.never)
+            // RN's keyboard-avoiding screen ends the list at the keyboard, which stays opaque
+            .mask { Rectangle().ignoresSafeArea(.container, edges: .bottom) }
             .background {
                 ThemeBackground(isVisible: showsThemeBackground, fade: .uniform, surface: .secondaryBackground)
                     .ignoresSafeArea(edges: .bottom)

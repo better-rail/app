@@ -2,14 +2,14 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `route-list-error.tsx`: no connection, or a failed request, with a way to try again.
+/// `route-list-error.tsx`: no connection, or a failed request. No retry button: the newest day polls every minute and
+/// refetches on reconnect, as RN's does.
 struct RouteListError: View {
     enum Kind {
         case noInternet, requestError
     }
 
     let kind: Kind
-    let onRetry: () -> Void
 
     @Environment(\.appTheme) private var theme
 
@@ -26,11 +26,6 @@ struct RouteListError: View {
             Text(Localized.string(kind == .noInternet ? "routes.noInternetConnection" : "routes.routesError"))
                 .textPreset(.default)
                 .multilineTextAlignment(.center)
-            // RN retries on its own (polling, reconnecting); Android added the button
-            Button(Localized.string("common.tryAgain"), action: onRetry)
-                .font(.heebo(16, weight: .medium))
-                .foregroundStyle(theme.colors.accentText)
-                .padding(.top, Spacing[3])
         }
         .padding(.horizontal, Spacing[5])
         .padding(.top, Spacing[8])
@@ -109,6 +104,8 @@ private struct SearchGlyph: View {
         Image(systemName: "magnifyingglass")
             .resizable()
             .scaledToFit()
+            // search.png draws its glyph 46pt wide inside its 57.5pt box
+            .frame(width: 47, height: 47)
             .frame(width: 57.5, height: 57.5)
             .foregroundStyle(theme.colors.text)
             .opacity(0.7)

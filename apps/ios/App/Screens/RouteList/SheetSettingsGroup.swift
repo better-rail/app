@@ -57,7 +57,9 @@ struct SheetSettingsRow: View {
                         Image(systemName: "checkmark")
                             .resizable()
                             .scaledToFit()
-                            .fontWeight(.semibold)
+                            .fontWeight(.medium)
+                            // checkmark.png's thin glyph fills 14pt of its 19.5pt box
+                            .frame(width: 14.5, height: 14.5)
                             .frame(width: 19.5, height: 19.5)
                             .foregroundStyle(theme.colors.accentText)
                             .padding(.trailing, Spacing[1])

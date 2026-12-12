@@ -63,9 +63,9 @@ struct StationSearchBar: View {
 
     private var searchField: some View {
         HStack(spacing: 0) {
+            // search.png's thin glyph fills 14pt of its 18pt box
             Image(systemName: "magnifyingglass")
-                .resizable()
-                .scaledToFit()
+                .font(.system(size: 15.5 * scale, weight: .light))
                 .frame(width: 18 * scale, height: 18 * scale)
                 .foregroundStyle(theme.colors.dim)
                 .padding(.trailing, Spacing[1] + 2)
@@ -78,15 +78,16 @@ struct StationSearchBar: View {
             .foregroundStyle(theme.colors.text)
             .autocorrectionDisabled()
             .focused($isFocused)
-            .submitLabel(.search)
             .accessibilityIdentifier("station-search-input")
 
             if !searchTerm.isEmpty {
                 Button {
                     searchTerm = ""
                 } label: {
+                    // dismiss.png's circle fills 16pt of its 20pt box
                     Image(systemName: "xmark.circle.fill")
                         .resizable()
+                        .frame(width: 16 * scale, height: 16 * scale)
                         .frame(width: 20 * scale, height: 20 * scale)
                         .foregroundStyle(theme.colors.dim)
                         .opacity(0.7)

@@ -12,6 +12,7 @@ struct PlannerScreen: View {
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.stationMorphNamespace) private var morphNamespace
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
 
     @State private var showsDatePicker = false
     @State private var lastActive = Date.now
@@ -19,6 +20,8 @@ struct PlannerScreen: View {
     @State private var now = Date.now
     @State private var resets = 0
     @State private var voucherTaps = 0
+    /// RN's `displayNewBadge`, decided once the stored settings load
+    @State private var newBadgeEligible: Bool?
 
     var body: some View {
         @Bindable var planner = environment.planner
@@ -43,21 +46,25 @@ struct PlannerScreen: View {
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            if environment.ride.route != nil {
-                ToolbarItem(placement: .topBarTrailing) { LiveRideChip(action: openActiveRide) }
-                    .sharedBackgroundVisibility(.hidden)
-            }
-            if let voucher {
-                ToolbarItem(placement: .topBarTrailing) {
-                    UpcomingVoucherChip(
-                        voucher: voucher,
-                        departure: VoucherHelpers.chipDeparture(
-                            voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
-                    ) { openVoucher(voucher) }
+            // One item, so the chips keep RN's 8pt gaps and the bare gear (no glass circle) its 12pt one
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: Spacing[2]) {
+                    if environment.ride.route != nil { LiveRideChip(action: openActiveRide) }
+                    if let voucher {
+                        UpcomingVoucherChip(
+                            voucher: voucher,
+                            departure: VoucherHelpers.chipDeparture(
+                                voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
+                        ) { openVoucher(voucher) }
+                    }
+                    if showsNewBadge { NewFeatureChip(action: openLiveAnnouncement) }
+                    PlannerSettingsButton(action: openSettings)
+                        .padding(.leading, Spacing[1])
                 }
-                .sharedBackgroundVisibility(.hidden)
+                // Lines the gear up with RN's, 16pt from the screen's edge
+                .offset(x: layoutDirection == .rightToLeft ? -1 : 1, y: -1.5)
             }
-            ToolbarItem(placement: .topBarTrailing) { PlannerSettingsButton(action: openSettings) }
+            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(isPresented: $showsDatePicker) {
             DatePickerSheet(initialDate: planner.date, dateType: $planner.dateType) { date in
@@ -71,7 +78,9 @@ struct PlannerScreen: View {
         .task(id: prefetchKey) { await prefetch(prefetchKey) }
         .task(id: voucher?.arrivalTime) { await refreshAfterVoucher(voucher) }
         .task(id: environment.settings.status) {
-            if environment.settings.status == .ready { try? environment.settings.recordAppInstallIfNeeded() }
+            guard environment.settings.status == .ready else { return }
+            try? environment.settings.recordAppInstallIfNeeded()
+            decideNewBadge()
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -80,6 +89,21 @@ struct PlannerScreen: View {
             lastActive = .now
             now = .now
         }
+    }
+
+    /// RN's "new" badge: from a launch that starts with both stations set (not the first), until the rider sees the
+    /// live announcement or starts a ride
+    private var showsNewBadge: Bool {
+        let hasStartedRide = environment.liveRide.ride.rideCount > 0 || environment.ride.route != nil
+        return newBadgeEligible == true && !hasStartedRide
+    }
+
+    private func decideNewBadge() {
+        guard newBadgeEligible == nil else { return }
+        let plan = environment.settings.routePlan
+        newBadgeEligible =
+            plan.originId != nil && plan.destinationId != nil && environment.ride.canRunLiveActivities
+            && environment.bookkeeping.seenLiveAnnouncement == nil
     }
 
     /// Focused as RN's `useIsFocused`: nothing pushed over it and no modal on top
@@ -131,6 +155,10 @@ struct PlannerScreen: View {
         voucherTaps += 1
         router.open(.voucher(.ticket(code: voucher.confirmationCode)))
         environment.telemetry.track("voucher_chip_pressed")
+    }
+
+    private func openLiveAnnouncement() {
+        router.open(.liveAnnouncement(nil))
     }
 
     private func openSettings() {
