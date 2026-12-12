@@ -27,16 +27,17 @@ private let route = ActivityRoute(
 )
 
 struct ActivityStateTests {
-    /// The state a ride's activity starts in; `getOff` is decided locally within a minute of alighting
+    /// The state a ride's activity starts in, as route details shows it: `getOff` only ever comes from a push
     @Test(arguments: [
         ("07:40:00", ActivityStatus.waitForTrain, 2300),
         ("08:20:00", .inTransit, 3700),
         // 30 s before the delayed arrival at the change station
-        ("08:42:30", .getOff, 3700),
+        ("08:42:30", .inTransit, 3700),
         ("08:47:00", .inExchange, 3700),
+        // The onward train left 30 s ago: the rider is on it, not arrived at the change station
+        ("08:54:30", .inTransit, 3700),
         ("09:20:00", .inTransit, 680),
-        // 30 s before the delayed arrival at the destination
-        ("09:32:30", .getOff, 680),
+        ("09:32:30", .inTransit, 680),
         ("09:40:00", .arrived, 680),
     ])
     func startState(time: String, status: ActivityStatus, nextStationId: Int) throws {
@@ -52,6 +53,6 @@ struct ActivityStateTests {
         defer { NSTimeZone.default = deviceZone }
 
         let now = try #require(IsraelTime.date(fromAPI: "2026-11-15T08:42:30"))
-        #expect(try route.currentState(now: now) == .init(delay: 2, nextStationId: 3700, status: .getOff))
+        #expect(try route.currentState(now: now) == .init(delay: 2, nextStationId: 3700, status: .inTransit))
     }
 }

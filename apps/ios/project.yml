@@ -44,16 +44,22 @@ targets:
         buildPhase: resources
       - path: StoreKit/Tips.storekit
         buildPhase: none
-      # The Siri intent the planner donates: Xcode generates RouteIntent from the RN widget's localized definition
-      - path: ../mobile/targets/widget
-        name: Intents
-        includes: ["*.lproj/Route.intentdefinition", "*.lproj/Route.strings"]
+      # The Siri intent the planner donates (RouteIntent, shared with the widget and StationIntent)
+      - path: Targets/route-intent
+        attributes: [no_codegen]
+      # The Icon Composer icon RN ships
+      - path: ../mobile/assets/icons/AppIcon.icon
+        buildPhase: resources
     # Debug runs from Xcode sell the tips from the local StoreKit configuration
     scheme:
       storeKitConfiguration: StoreKit/Tips.storekit
+      testTargets: [RouteIntentTests]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
+      - target: BetterRailWidget
+      - target: StationIntent
+      - target: BetterRailNotificationService
       - package: PostHog
         product: PostHog
       - package: Sentry
@@ -91,8 +97,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Better Rail
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        # The app's own asset catalog (the widget guide's art) has no app icon yet
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Sentry project better-rail/ios (Info.plist `BetterRailSentryDSN`); a DSN isn't a secret, RN ships its own
         SENTRY_DSN: https://de339f8cad74762ce70efd9b73f23e14@o4510306230534144.ingest.us.sentry.io/4512585884237824
 
@@ -139,9 +144,9 @@ targets:
         excludes: [Info.plist, "*.entitlements"]
       # Station lookups, clock, the favorites file, strings and colors, shared with the watch app
       - path: Targets/watch/Shared
-      - path: ../mobile/targets/widget
-        name: Intents
-        includes: ["*.lproj/Route.intentdefinition", "*.lproj/Route.strings"]
+      # RouteIntent / INStation and the definition, shared with the iOS app, widget and StationIntent
+      - path: Targets/route-intent
+        attributes: [no_codegen]
     dependencies:
       - sdk: Intents.framework
       - package: BetterRailKit
@@ -161,3 +166,92 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_FILE: Targets/watch-widget/Info.plist
         TARGETED_DEVICE_FAMILY: "4"
+
+  # Home-screen widget, Live Activity and Dynamic Island (from apps/mobile/targets/widget)
+  BetterRailWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Targets/widget
+        excludes: [Info.plist, "*.entitlements"]
+      - path: Targets/route-intent
+        attributes: [no_codegen]
+    dependencies:
+      - package: BetterRailKit
+        products: [BetterRailKit, BetterRailUI, BetterRailActivity]
+      - sdk: Intents.framework
+    settings:
+      configs:
+        Debug:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        Release:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).BetterRailWidget
+        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Targets/widget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/widget/BetterRailWidget.entitlements
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+
+  # SiriKit Intents extension: the widget's origin / destination options (from apps/mobile/targets/intent)
+  StationIntent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Targets/intent
+        excludes: [Info.plist, "*.entitlements"]
+      - path: Targets/route-intent
+        attributes: [no_codegen]
+    dependencies:
+      - package: BetterRailKit
+        products: [BetterRailKit]
+      - sdk: Intents.framework
+    settings:
+      configs:
+        Debug:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        Release:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).StationIntent
+        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Targets/intent/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/intent/StationIntent.entitlements
+
+  # Moves the arrival alarm when a push says the arrival changed (from apps/mobile/targets/notification-service)
+  BetterRailNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Targets/notification-service
+        excludes: [Info.plist, "*.entitlements"]
+    dependencies:
+      - package: BetterRailKit
+        products: [BetterRailKit, BetterRailAlarm]
+    settings:
+      configs:
+        Debug:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
+        Release:
+          APP_BUNDLE_IDENTIFIER: il.co.better-rail
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).NotificationService
+        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Targets/notification-service/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/notification-service/BetterRailNotificationService.entitlements
+
+  # Hosted in the app, which compiles Route.intentdefinition: placed widgets' archived RouteIntent keeps decoding
+  RouteIntentTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/RouteIntentTests]
+    dependencies:
+      - target: BetterRail
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: "YES"

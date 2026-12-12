@@ -390,7 +390,9 @@ final class AppEnvironment {
         }
         if resolution.isWidgetTap {
             WidgetCenter.shared.reloadAllTimelines()
-            // TODO(phase 5): donate the RouteIntent once the shared intent file is in the app target
+            if let originId = resolution.planner?.originId, let destinationId = resolution.planner?.destinationId {
+                RouteIntentDonation.donate(originId: originId, destinationId: destinationId, stations: stations)
+            }
         }
         switch resolution.navigation {
         case .none: break

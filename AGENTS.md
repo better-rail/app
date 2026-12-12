@@ -6,6 +6,7 @@
 
 - A change in `apps/mobile` (route search, list, route details, rides, settings, strings) needs the matching change in `apps/android` and `apps/ios`, usually in the Kotlin or Swift file that mirrors the RN one (its doc comments name the RN source, e.g. `RouteLogic.kt` ↔ `search-routes.ts`, `route-list-query.ts`; `RouteNormalization.swift` ↔ `route-api.ts`).
 - A change in `apps/android` or `apps/ios` that fixes or changes shared behavior goes back into `apps/mobile` and the other native app too.
+- `apps/mobile/targets` (widget, Live Activity, StationIntent, notification service, watch) stays the shipping copy of the Apple targets until the native app ships; `apps/ios/Targets` holds their move onto `BetterRailKit`. A fix in one goes into the other in the same PR.
 - Port the tests along with the logic (`bun test` in `apps/mobile`, `./gradlew :app:testDebugUnitTest` in `apps/android`, `swift test` in `apps/ios/Packages/BetterRailKit`).
 - Strings, stations and theme tokens reach the native apps through their generators (`bun apps/android/scripts/generate.ts`, `bun apps/ios/scripts/generate.ts`); rerun both after changing the RN sources.
 

@@ -132,6 +132,7 @@ struct SettingsContent: View {
             if !ProcessInfo.processInfo.isiOSAppOnMac {
                 SettingsGroup {
                     SettingRow(title: "Test arrival alarms (10s, 40s)", icon: "⏰", isFirst: true, action: testArrivalAlarm)
+                    SettingRow(title: "Test Live Activity (local)", icon: "🚆", action: DebugLiveActivity.start)
                 }
             }
             #endif

@@ -121,6 +121,47 @@ extension ActivityRoute {
         )
     }
 
+    /// The app's model of this route, so the activity reads its state with the app's ride helpers. Times are Israel
+    /// time; an unreadable one counts as `fallback` (the widget's `isoDateStringToDate` used now). Each train keeps
+    /// only its own delay: the activity's route carries no per-station forecasts.
+    public func routeItem(fallback: Date) -> RouteItem {
+        func date(_ string: String) -> Date { IsraelTime.date(fromAPI: string) ?? fallback }
+        let trains = trains.map { train in
+            Train(
+                trainNumber: train.trainNumber,
+                originStationId: train.orignStation,
+                destinationStationId: train.destinationStation,
+                departureTime: date(train.departureTime),
+                departureTimeString: train.departureTime,
+                arrivalTime: date(train.arrivalTime),
+                arrivalTimeString: train.arrivalTime,
+                originPlatform: train.originPlatform,
+                destinationPlatform: train.destPlatform,
+                stopStations: train.stopStations.map {
+                    StopStation(
+                        stationId: $0.stationId, arrivalTime: date($0.arrivalTime), arrivalTimeString: $0.arrivalTime,
+                        departureTime: date($0.departureTime), departureTimeString: $0.departureTime,
+                        platform: $0.platform)
+                },
+                routeStations: train.routeStations.map {
+                    RouteStation(stationId: $0.stationId, arrivalTime: $0.arrivalTime, platform: $0.platform)
+                },
+                lastStopStationId: train.routeStations.last?.stationId,
+                delay: train.delay,
+                trainPosition: train.trainPosition.map { TrainPosition(calcDiffMinutes: $0.calcDiffMinutes) }
+            )
+        }
+        return RouteItem(
+            departureTime: date(departureTime),
+            departureTimeString: departureTime,
+            arrivalTime: date(arrivalTime),
+            arrivalTimeString: arrivalTime,
+            trains: trains,
+            delay: trains.first?.delay ?? 0,
+            viaStationId: viaStationId
+        )
+    }
+
     /// ActivityKit rejects attributes over 4 KB, which full `routeStations` push 3-train routes past. The activity only
     /// reads each train's last stop, so keep just that.
     public func trimmedForActivity() -> ActivityRoute {

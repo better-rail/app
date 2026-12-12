@@ -9,7 +9,13 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
   models, stations, the API client and logic; `BetterRailActivity` (ActivityKit), `BetterRailAlarm` (AlarmKit),
   `BetterRailUI` (SwiftUI theme and shared views) and `LegacyImport` (RN data import) sit on top. Each file's doc
   comment names the RN source it mirrors.
-- `App/`: the SwiftUI app (a placeholder screen for now).
+- `App/`: the SwiftUI app.
+- `Targets/`: the Apple targets moved from `apps/mobile/targets` onto the kit: `widget` (home-screen widget, Live
+  Activity, Dynamic Island), `intent` (StationIntent), `notification-service`, `watch`, `watch-widget`, and
+  `route-intent` (the SiriKit `RouteIntent` / `INStation` classes and `Route.intentdefinition`, compiled into the app,
+  the widget, StationIntent and the watch widget with `no_codegen`). Each keeps its shipping bundle id in Release; Debug builds use `il.co.better-rail.native.*` and
+  `group.il.co.better-rail.native`, next to the RN app. The widget's own strings are in its `Localizable.xcstrings`.
+  Until the native app ships, `apps/mobile/targets` stays the shipping copy: port a fix to both.
 - `project.yml`: XcodeGen spec. The `.xcodeproj` is gitignored.
 - `scripts/generate.ts`: generator; `scripts/slot.sh`: the build queue.
 
@@ -45,8 +51,9 @@ hand in all four languages and never generated; read them with `NativeStrings.st
 app language like `Localized`.
 
 Not generated yet (binary assets, later phases): theme backgrounds and swatches, the other custom
-glyphs (`clock`, `important`, …), `AppIcon.icon`, alarm sounds (`ios-native/sounds/alarm_*.caf`), and
-target `.lproj` strings (widget, intent, watch, `InfoPlist.xcstrings`).
+glyphs (`clock`, `important`, …). The app icon (`apps/mobile/assets/icons/AppIcon.icon`) and the alarm sounds
+(`ios-native/sounds/alarm_*.caf`) are referenced from `apps/mobile` in place. `App/Resources/InfoPlist.xcstrings`
+(`NSAlarmKitUsageDescription`, from `app.config.ts`) and the widget's `Localizable.xcstrings` are edited by hand.
 
 ## Build and test
 
