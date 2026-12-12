@@ -7,7 +7,8 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
 
 - `Packages/BetterRailKit`: the shared Swift package. `BetterRailKit` is Foundation only (iOS, watchOS, macOS) and holds
   models, stations, the API client and logic; `BetterRailActivity` (ActivityKit), `BetterRailAlarm` (AlarmKit),
-  `BetterRailUI` (SwiftUI theme and shared views) and `LegacyImport` (RN data import) sit on top. Each file's doc
+  `BetterRailUI` (SwiftUI theme and shared views) and `LegacyImport` (RN data import) sit on top. `BetterRailTracks`
+  (Foundation only, app only) routes on the OpenStreetMap track network from `packages/railways`. Each file's doc
   comment names the RN source it mirrors.
 - `App/`: the SwiftUI app.
 - `Targets/`: the Apple targets moved from `apps/mobile/targets` onto the kit: `widget` (home-screen widget, Live

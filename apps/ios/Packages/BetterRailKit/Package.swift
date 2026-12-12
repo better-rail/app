@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "BetterRailActivity", targets: ["BetterRailActivity"]),
         .library(name: "BetterRailAlarm", targets: ["BetterRailAlarm"]),
         .library(name: "BetterRailUI", targets: ["BetterRailUI"]),
+        .library(name: "BetterRailTracks", targets: ["BetterRailTracks"]),
         .library(name: "LegacyImport", targets: ["LegacyImport"]),
     ],
     targets: [
@@ -22,10 +23,13 @@ let package = Package(
             name: "BetterRailUI", dependencies: ["BetterRailKit"], resources: [.process("Resources"), .copy("Fonts")]
         ),
         .target(name: "LegacyImport", dependencies: ["BetterRailKit"]),
+        // Foundation only; the OSM track network (~450 KB) lives apart so only the app bundles it, not the extensions
+        .target(name: "BetterRailTracks", resources: [.copy("Resources/railway-network.json")]),
         .testTarget(name: "BetterRailKitTests", dependencies: ["BetterRailKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailActivityTests", dependencies: ["BetterRailActivity"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailAlarmTests", dependencies: ["BetterRailAlarm"]),
         .testTarget(name: "BetterRailUITests", dependencies: ["BetterRailUI", "BetterRailKit"]),
+        .testTarget(name: "BetterRailTracksTests", dependencies: ["BetterRailTracks"]),
         .testTarget(name: "LegacyImportTests", dependencies: ["LegacyImport"], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]

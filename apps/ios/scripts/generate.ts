@@ -45,6 +45,17 @@ function generateStations() {
 }
 
 // ---------------------------------------------------------------------------
+// Railway tracks (OpenStreetMap, ODbL) → BetterRailTracks resource
+// ---------------------------------------------------------------------------
+// A verbatim copy of packages/railways/network.json, in its own target so only the app bundles it
+function copyRailwayNetwork() {
+  const target = join(kit, "BetterRailTracks/Resources/railway-network.json")
+  mkdirSync(dirname(target), { recursive: true })
+  copyFileSync(join(root, "packages/railways/network.json"), target)
+  console.log(`wrote ${relative(root, target)}`)
+}
+
+// ---------------------------------------------------------------------------
 // Station photos → BetterRailUI/Resources/Images.xcassets
 // ---------------------------------------------------------------------------
 // The JPEGs as RN bundles them (one scale, original size), named by the station's `image` key under `Stations/`, plus
@@ -569,6 +580,7 @@ function copySharedFixtures() {
 }
 
 generateStations()
+copyRailwayNetwork()
 generateImages()
 copyThemeArt()
 generateStrings()

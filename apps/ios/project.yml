@@ -56,7 +56,7 @@ targets:
       testTargets: [RouteIntentTests]
     dependencies:
       - package: BetterRailKit
-        products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]
+        products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, BetterRailTracks, LegacyImport]
       - target: BetterRailWidget
       - target: StationIntent
       - target: BetterRailNotificationService
