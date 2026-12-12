@@ -553,7 +553,7 @@ struct RouteDetailsScreen: View {
     }
 
     private func shareAction(_ route: RouteItem, _ params: Params) -> BarAction {
-        BarAction(id: "share", title: Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+        BarAction(id: "share", title: NativeStrings.string("menu.share"), systemImage: "square.and.arrow.up") {
             share(route, params)
         }
     }

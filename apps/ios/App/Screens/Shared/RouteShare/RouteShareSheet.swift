@@ -6,7 +6,8 @@ import SwiftUI
 import UIKit
 
 /// What a route's Share opens: the link preview the recipient will get, and a row of places to
-/// send it — WhatsApp first, then Messages and Telegram when they can open, Copy Link, and the system sheet for the rest.
+/// send it — WhatsApp first, or Messages on a phone without it, then Telegram when it can open, Copy Link, and the
+/// system sheet for the rest.
 /// Only the link is shared: chat apps unfurl it into the same picture.
 struct RouteShareSheet: View {
     let link: RouteShareLink
@@ -105,10 +106,14 @@ struct RouteShareSheet: View {
 
     // MARK: Targets
 
+    private var hasWhatsApp: Bool { UIApplication.shared.canOpenURL(URL(string: "whatsapp://")!) }
+
     private var availableTargets: [Target] {
         Target.allCases.filter { target in
             switch target {
-            case .messages: MFMessageComposeViewController.canSendText()
+            // One or the other: WhatsApp where it's installed, else Messages
+            case .whatsapp: hasWhatsApp
+            case .messages: !hasWhatsApp && MFMessageComposeViewController.canSendText()
             case .telegram: UIApplication.shared.canOpenURL(URL(string: "tg://")!)
             default: true
             }
@@ -188,10 +193,7 @@ struct RouteShareSheet: View {
         let url = link.url.absoluteString
         switch target {
         case .whatsapp:
-            // The app when it's there, else WhatsApp's own page, which hands over to the app or the web
-            let app = URL(string: "whatsapp://send?text=\(Self.encode(url))")!
-            let web = URL(string: "https://api.whatsapp.com/send?text=\(Self.encode(url))")!
-            open(UIApplication.shared.canOpenURL(app) ? app : web, target: target)
+            open(URL(string: "whatsapp://send?text=\(Self.encode(url))")!, target: target)
         case .telegram:
             open(URL(string: "tg://msg_url?url=\(Self.encode(url))")!, target: target)
         case .messages:

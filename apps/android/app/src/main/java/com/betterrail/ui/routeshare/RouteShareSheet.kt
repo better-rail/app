@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -75,8 +74,8 @@ private enum class ShareTarget(val id: String) { WhatsApp("whatsapp"), Messages(
 
 /**
  * What a route's Share opens (RN route-share-sheet.tsx): the link preview the recipient will get, and a row of places
- * to send it — WhatsApp first, then Messages and Telegram when they're there, Copy Link, and the system chooser for the
- * rest. Only the link is shared: chat apps unfurl it into the same picture.
+ * to send it — WhatsApp first, or Messages on a phone without it, then Telegram when it's there, Copy Link, and the
+ * system chooser for the rest. Only the link is shared: chat apps unfurl it into the same picture.
  */
 @Composable
 fun RouteShareSheet(link: RouteShareLink, photo: String?, onDismiss: () -> Unit) {
@@ -118,11 +117,7 @@ fun RouteShareSheet(link: RouteShareLink, photo: String?, onDismiss: () -> Unit)
     val share = { target: ShareTarget ->
         val url = link.url
         when (target) {
-            // The app when it's there, else WhatsApp's own page, which hands over to the app or the web
-            ShareTarget.WhatsApp -> {
-                val web = Intent(Intent.ACTION_VIEW, "https://api.whatsapp.com/send?text=${Uri.encode(url)}".toUri())
-                if (isInstalled(context, WHATSAPP)) launch(target, sendIntent(url).setPackage(WHATSAPP), web) else launch(target, web, null)
-            }
+            ShareTarget.WhatsApp -> launch(target, sendIntent(url).setPackage(WHATSAPP), null)
             ShareTarget.Messages -> launch(target, Intent(Intent.ACTION_SENDTO, "smsto:".toUri()).putExtra("sms_body", url), null)
             ShareTarget.Telegram -> launch(target, sendIntent(url).setPackage(TELEGRAM), null)
             ShareTarget.Copy -> {
@@ -241,7 +236,9 @@ private fun isInstalled(context: Context, packageName: String) = context.package
 
 private fun availableTargets(context: Context) = ShareTarget.entries.filter { target ->
     when (target) {
-        ShareTarget.Messages -> Intent(Intent.ACTION_SENDTO, "smsto:".toUri()).resolveActivity(context.packageManager) != null
+        // One or the other: WhatsApp where it's installed, else the SMS app
+        ShareTarget.WhatsApp -> isInstalled(context, WHATSAPP)
+        ShareTarget.Messages -> !isInstalled(context, WHATSAPP) && Intent(Intent.ACTION_SENDTO, "smsto:".toUri()).resolveActivity(context.packageManager) != null
         ShareTarget.Telegram -> isInstalled(context, TELEGRAM)
         else -> true
     }
