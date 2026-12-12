@@ -76,6 +76,7 @@ final class TipJar {
             onPendingChange: { [weak self] in
                 self?.isProcessing = $0
                 self?.state.isProcessing = $0
+                if $0 { self?.scheduleRetries() }
             },
             onProcessingError: { [telemetry] in telemetry.capture($0) })
     }
@@ -93,7 +94,6 @@ final class TipJar {
                 await self?.queue.handlePurchase(purchase)
             }
         }
-        retries = Task { [weak self] in await self?.retryWhilePending() }
         await recover()
     }
 
@@ -110,17 +110,25 @@ final class TipJar {
         } catch {
             telemetry.capture(error)
         }
+        scheduleRetries()
     }
 
+    private var needsRetry: Bool { !hasRecovered || queue.hasPending }
+
     /// RN's 5 s timer: recovery until it succeeds once, then the pending transactions, so a failed write doesn't block
-    /// tipping until the next foreground
-    private func retryWhilePending() async {
-        while (try? await Task.sleep(for: .seconds(5))) != nil {
-            if !hasRecovered {
-                await recover()
-            } else if queue.hasPending, !isRecovering {
-                await queue.retry()
+    /// tipping until the next foreground. Stops once nothing is outstanding; new work starts it again.
+    private func scheduleRetries() {
+        guard retries == nil, updates != nil, needsRetry else { return }
+        retries = Task { [weak self] in
+            while (try? await Task.sleep(for: .seconds(5))) != nil {
+                guard let self, needsRetry else { break }
+                if !hasRecovered {
+                    await recover()
+                } else if !isRecovering {
+                    await queue.retry()
+                }
             }
+            self?.retries = nil
         }
     }
 
