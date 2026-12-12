@@ -13,6 +13,11 @@
 	<!-- The App Group the kit's `AppGroup` reads -->
 	<key>BetterRailAppGroup</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
+	<!-- Read by PostHogAnalytics and SentryCrashReporter; empty turns them off -->
+	<key>BetterRailPostHogKey</key>
+	<string>$(POSTHOG_API_KEY)</string>
+	<key>BetterRailSentryDSN</key>
+	<string>$(SENTRY_DSN)</string>
 	<!-- RN's schemes, and the bundle-id scheme Expo registers -->
 	<key>CFBundleURLTypes</key>
 	<array>

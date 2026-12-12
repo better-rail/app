@@ -22,6 +22,7 @@ struct RoutePlaceholder: View {
         case .settings(let page): SettingsRoute(page: page)
         case .recurringRide(let params): RecurringRideScreen(params: params)
         case .voucher(let step): VoucherRoute(step: step)
+        case .widgetOnboarding(let step): WidgetOnboardingScreen(step: step)
         default: placeholder
         }
     }

@@ -1,0 +1,5 @@
+// PostHog's project key: the EAS env var the RN build reads, or POSTHOG_API_KEY in the gitignored
+// Telemetry.local.xcconfig next to this file. Without one, nothing is sent and the feature flags stay unknown.
+POSTHOG_API_KEY = $(EXPO_PUBLIC_POSTHOG_API_KEY)
+
+#include? "Telemetry.local.xcconfig"
