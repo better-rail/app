@@ -107,8 +107,11 @@ private struct HighlightButtonStyle: ButtonStyle {
     @Environment(\.appTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
+        // An explicit rectangle: a bare style fill takes the container's rounded shape, rounding a row's inner corners
         configuration.label
-            .background(configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear)
+            .background {
+                Rectangle().fill(configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear)
+            }
     }
 }
 
