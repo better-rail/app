@@ -13,6 +13,8 @@ struct PlannerContent: View {
     let dateLabel: String?
     /// The "Background Pattern" setting
     var showsThemeBackground = false
+    /// Off in the map layout, where the title stands in the navigation bar
+    var showsTitle = true
     var onSelectStation: (_ isOrigin: Bool) -> Void = { _ in }
     /// Swaps the stored stations; the cards' glide is the content's own
     var onSwap: (_ byFling: Bool) -> Void = { _ in }
@@ -38,10 +40,12 @@ struct PlannerContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Localized.string("plan.title"))
-                    .textPreset(.header)
-                    .padding(.bottom, 3)
-                    .accessibilityAddTraits(.isHeader)
+                if showsTitle {
+                    Text(Localized.string("plan.title"))
+                        .textPreset(.header)
+                        .padding(.bottom, 3)
+                        .accessibilityAddTraits(.isHeader)
+                }
 
                 fieldLabel(Localized.string("plan.origin"))
                 card(upper: true)
@@ -68,6 +72,8 @@ struct PlannerContent: View {
             .padding(.bottom, Spacing[4])
             .coordinateSpace(.named(Self.space))
         }
+        // RN's planner doesn't scroll at all, so it never shows one
+        .scrollIndicators(.hidden)
         .offset(x: flingOffset)
         .simultaneousGesture(fling)
         .background {

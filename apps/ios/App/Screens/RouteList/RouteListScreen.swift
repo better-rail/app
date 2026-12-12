@@ -279,7 +279,6 @@ private struct RouteListResults: View {
         let ride = environment.liveRide.ride.route
         let vouchers = environment.vouchers.vouchers
         let voucherTitle = Localized.string(VoucherHelpers.titleKey(fromStationId: Int(originId)))
-        let selected = router.detail != nil ? environment.navigationParams.routeDetails?.route : nil
         return RouteListView(
             data: display, time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
             hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges,
@@ -291,8 +290,7 @@ private struct RouteListResults: View {
             row: { route in
                 RouteRowState(
                     isActiveRide: RouteItem.isOnRideTrains(ride: ride, route: route),
-                    voucherLabel: VoucherHelpers.routeVoucher(vouchers, route: route) != nil ? voucherTitle : nil,
-                    isSelected: RouteItem.isSameRoute(selected, route))
+                    voucherLabel: VoucherHelpers.routeVoucher(vouchers, route: route) != nil ? voucherTitle : nil)
             },
             onOpen: open,
             onAddToCalendar: addToCalendar,

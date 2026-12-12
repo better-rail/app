@@ -22,6 +22,7 @@ struct RouteDetailsScreen: View {
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isSplitDetail) private var isSplitDetail
+    @Environment(\.sideStrip) private var sideStrip
     @Environment(\.appTheme) private var theme
 
     @State private var fresh: (key: PollKey, details: RouteDetails)?
@@ -68,6 +69,11 @@ struct RouteDetailsScreen: View {
 
     private var rideRoute: RouteItem? { environment.liveRide.ride.route }
 
+    private static let stripFade = Animation.easeInOut(duration: 0.28)
+
+    /// Route details in the map layout; the live ride, presented over it, keeps its own buttons
+    private var showsActionsInStrip: Bool { kind == .routeDetails && sideStrip != nil }
+
     /// What the refresh follows: a new route, change station or ride state starts it over
     private struct PollKey: Hashable {
         var departure: Date
@@ -106,7 +112,34 @@ struct RouteDetailsScreen: View {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
         .transparentOverPhotoBar(overPhoto: !isSplitDetail)
-        .toolbar { if kind == .routeDetails { menu(route, params) } }
+        .toolbar { if kind == .routeDetails, !showsActionsInStrip { menu(route, params) } }
+        .onChange(
+            of: StripKey(
+                route: route, showEntireRoute: showEntireRoute, hasRecurringRide: hasRecurringRide(route, params),
+                isRide: isRide),
+            initial: true
+        ) {
+            guard showsActionsInStrip, let sideStrip else { return }
+            // While riding this route, the live panel takes Start Ride's place
+            let startRide =
+                isRide || !environment.ride.canRunLiveActivities
+                ? nil
+                : StripStartRide(
+                    route: route, onStart: { startRide(route) },
+                    onDisabledTap: { explainBlockedRide(route, showsAlert: false) })
+            // Arriving, they fade in as the screen slides over; later refreshes swap them in place
+            withAnimation(sideStrip.actions.isEmpty ? Self.stripFade.delay(0.12) : nil) {
+                sideStrip.actions = stripActions(route, params)
+                sideStrip.startRide = startRide
+            }
+        }
+        .onDisappear {
+            guard showsActionsInStrip, let sideStrip else { return }
+            withAnimation(Self.stripFade) {
+                sideStrip.actions = []
+                sideStrip.startRide = nil
+            }
+        }
         .toastHost(toasts)
         .screenAlert($alert)
         .sheet(item: $calendarRequest) { request in
@@ -182,8 +215,8 @@ struct RouteDetailsScreen: View {
                 GlassEffectContainer {
                     HStack(spacing: Spacing[3]) {
                         if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
-                        // The split layout shows the cars under the timeline
-                        if !isSplitDetail { trainInfoButton(route) }
+                        // The split layout shows the cars under the timeline; the map layout has it in the side strip
+                        if !isSplitDetail, !showsActionsInStrip { trainInfoButton(route) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -195,11 +228,12 @@ struct RouteDetailsScreen: View {
         } else if isSplitDetail, ride.canRunLiveActivities || voucherState != nil {
             splitActionBar(route: route, voucherTrain: voucherTrain, voucherState: voucherState)
                 .transition(.move(edge: .bottom))
-        } else if ride.canRunLiveActivities || voucherState != nil {
+        } else if (ride.canRunLiveActivities && !showsActionsInStrip) || voucherState != nil {
             GlassEffectContainer {
                 HStack(spacing: Spacing[3]) {
                     if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
-                    if ride.canRunLiveActivities {
+                    // The map layout floats these over the map and the side strip
+                    if ride.canRunLiveActivities, !showsActionsInStrip {
                         if !isSplitDetail { trainInfoButton(route) }
                         startRideButton(route)
                     }
@@ -303,19 +337,24 @@ struct RouteDetailsScreen: View {
     // MARK: Buttons
 
     private func trainInfoButton(_ route: RouteItem) -> some View {
-        let hasWagonData = route.trains.contains { !($0.visaWagonData?.wagons.isEmpty ?? true) }
-        return TrainInfoButton(hasWagonData: hasWagonData) {
-            guard hasWagonData else {
-                alert = ScreenAlert(
-                    title: Localized.string("routeDetails.trainInformation"),
-                    message: Localized.string("routeDetails.noTrainDetails"))
-                return
-            }
-            environment.telemetry.track("train_info_sheet_opened")
-            haptics.impactLight += 1
-            environment.navigationParams.setTrainInfo(route.trains, initialIndex: route.currentTrainIndex(at: .now))
-            router.open(.trainInfo)
+        TrainInfoButton(hasWagonData: hasWagonData(route)) { openTrainInfo(route) }
+    }
+
+    private func hasWagonData(_ route: RouteItem) -> Bool {
+        route.trains.contains { !($0.visaWagonData?.wagons.isEmpty ?? true) }
+    }
+
+    private func openTrainInfo(_ route: RouteItem) {
+        guard hasWagonData(route) else {
+            alert = ScreenAlert(
+                title: Localized.string("routeDetails.trainInformation"),
+                message: Localized.string("routeDetails.noTrainDetails"))
+            return
         }
+        environment.telemetry.track("train_info_sheet_opened")
+        haptics.impactLight += 1
+        environment.navigationParams.setTrainInfo(route.trains, initialIndex: route.currentTrainIndex(at: .now))
+        router.open(.trainInfo)
     }
 
     private func voucherButton(_ train: Train, _ state: VoucherButtonState) -> some View {
@@ -339,33 +378,21 @@ struct RouteDetailsScreen: View {
     }
 
     private func startRideButton(_ route: RouteItem, fillsWidth: Bool = false) -> some View {
-        let ride = environment.ride
-        let israelNow = Date.now
-        let isPast = ClockFormat.isRouteInThePast(arrivalTime: route.arrivalTime, delayMinutes: route.delay, now: israelNow)
-        // Only from an hour before the (delayed) departure
-        let isFuture =
-            route.departureTime.addingTimeInterval(TimeInterval(route.delay) * 60).timeIntervalSince(israelNow) / 60 > 60
-        let activitiesDisabled = !ride.canRunLiveActivities || !(ride.authorization?.areActivitiesEnabled ?? true)
-        return StartRideButton(
-            isLoading: ride.isLoading, isDisabled: isPast || isFuture || activitiesDisabled,
-            onStart: { startRide(route) },
-            onDisabledTap: {
-                haptics.error += 1
-                let reason: String
-                if activitiesDisabled {
-                    reason = "Live Activities disabled"
-                    alert = ScreenAlert(
-                        title: Localized.string("ride.liveActivitiesDisabledTitle"),
-                        message: Localized.string("ride.liveActivitiesDisabledMessage"), action: .openSettings)
-                } else if isPast {
-                    reason = "Route in past"
-                    alert = ScreenAlert(title: Localized.string("ride.rideInPastAlert"))
-                } else {
-                    reason = "Route in future"
-                    alert = ScreenAlert(title: Localized.string("ride.rideInFutureAlert"))
-                }
-                environment.telemetry.track("start_live_ride_disabled_press", ["reason": reason])
-            }, fillsWidth: fillsWidth)
+        StartRideButton(
+            isLoading: environment.ride.isLoading, isDisabled: StartRideBlock.of(route, ride: environment.ride) != nil,
+            onStart: { startRide(route) }, onDisabledTap: { explainBlockedRide(route) }, fillsWidth: fillsWidth)
+    }
+
+    /// An alert says why Start Ride is off; the map layout's tooltip says it itself (`showsAlert` false)
+    private func explainBlockedRide(_ route: RouteItem, showsAlert: Bool = true) {
+        haptics.error += 1
+        let block = StartRideBlock.of(route, ride: environment.ride) ?? .future
+        if showsAlert {
+            alert = ScreenAlert(
+                title: block.title, message: block.message,
+                action: block == .activitiesDisabled ? .openSettings : .ok)
+        }
+        environment.telemetry.track("start_live_ride_disabled_press", ["reason": block.telemetryReason])
     }
 
     // MARK: Actions
@@ -465,59 +492,82 @@ struct RouteDetailsScreen: View {
 
     @ToolbarContentBuilder
     private func menu(_ route: RouteItem, _ params: Params) -> some ToolbarContent {
-        // The Duo's side strip has room for share and all-stations as their own buttons, as in RN's split view
-        if isSplitDetail {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") { share(route, params) }
-                    .tint(.primary)
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(allStationsTitle, systemImage: allStationsIcon) { showEntireRoute.toggle() }
-                    .tint(.primary)
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu(Localized.string("routes.routeActions"), systemImage: "ellipsis") {
-                if !isSplitDetail {
-                    Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
-                        share(route, params)
-                    }
-                }
-                Button(Localized.string("routeDetails.addToCalendar"), systemImage: "calendar") {
-                    environment.telemetry.track("add_route_to_calendar")
-                    if let draft = RouteSharing.calendarEvent(for: route, language: language, stations: environment.stations) {
-                        calendarRequest = CalendarRequest(draft: draft)
-                    }
-                }
-                if !isSplitDetail {
-                    Button(allStationsTitle, systemImage: allStationsIcon) { showEntireRoute.toggle() }
-                }
-                Button(Localized.string("fares.title"), systemImage: "shekelsign.circle") {
-                    haptics.impactMedium += 1
-                    router.open(.fares(originId: params.originId, destinationId: params.destinationId))
-                }
-                Button(
-                    Localized.string(
-                        hasRecurringRide(route, params) ? "recurringRides.menuEdit" : "recurringRides.menuAction"),
-                    systemImage: "repeat"
-                ) {
-                    environment.telemetry.track("recurring_ride_sheet_opened")
-                    router.open(
-                        .recurringRide(
-                            RecurringRideParams(
-                                originId: params.originId, destinationId: params.destinationId,
-                                viaStationId: route.viaStationId.flatMap { Int($0) }.map(String.init),
-                                departureAt: IsraelTime.legacyMillis(of: route.departureTime)
-                                    .map { String(Int64($0)) })))
+                ForEach(menuActions(route, params, inStrip: false)) {
+                    Button($0.title, systemImage: $0.systemImage, action: $0.action)
                 }
             }
-            // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent; in
-            // the split layout there's no photo under it
-            .tint(isSplitDetail ? .primary : .white)
+            // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent
+            .tint(.white)
             .accessibilityIdentifier("route-details-menu")
         }
+    }
+
+    /// The unfolded Duo's side strip: share, all stations and train info as their own buttons, and the rest in a menu
+    /// Train info only when there's a composition to show, rather than a button that explains there isn't
+    private func stripActions(_ route: RouteItem, _ params: Params) -> [BarAction] {
+        let trainInfo = BarAction(
+            id: "trainInfo", title: Localized.string("routeDetails.trainInformation"), systemImage: "info.circle"
+        ) { openTrainInfo(route) }
+        return [shareAction(route, params), allStationsAction]
+            + (hasWagonData(route) ? [trainInfo] : [])
+            + [
+                BarAction(
+                    id: "more", title: Localized.string("routes.routeActions"), systemImage: "ellipsis",
+                    menu: menuActions(route, params, inStrip: true))
+            ]
+    }
+
+    private func menuActions(_ route: RouteItem, _ params: Params, inStrip: Bool) -> [BarAction] {
+        let calendar = BarAction(
+            id: "calendar", title: Localized.string("routeDetails.addToCalendar"), systemImage: "calendar"
+        ) {
+            environment.telemetry.track("add_route_to_calendar")
+            if let draft = RouteSharing.calendarEvent(for: route, language: language, stations: environment.stations) {
+                calendarRequest = CalendarRequest(draft: draft)
+            }
+        }
+        let fares = BarAction(id: "fares", title: Localized.string("fares.title"), systemImage: "shekelsign.circle") {
+            haptics.impactMedium += 1
+            router.open(.fares(originId: params.originId, destinationId: params.destinationId))
+        }
+        let recurring = BarAction(
+            id: "recurring",
+            title: Localized.string(
+                hasRecurringRide(route, params) ? "recurringRides.menuEdit" : "recurringRides.menuAction"),
+            systemImage: "repeat"
+        ) {
+            environment.telemetry.track("recurring_ride_sheet_opened")
+            router.open(
+                .recurringRide(
+                    RecurringRideParams(
+                        originId: params.originId, destinationId: params.destinationId,
+                        viaStationId: route.viaStationId.flatMap { Int($0) }.map(String.init),
+                        departureAt: IsraelTime.legacyMillis(of: route.departureTime).map { String(Int64($0)) })))
+        }
+        if inStrip { return [calendar, fares, recurring] }
+        return [shareAction(route, params), calendar, allStationsAction, fares, recurring]
+    }
+
+    private func shareAction(_ route: RouteItem, _ params: Params) -> BarAction {
+        BarAction(id: "share", title: Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+            share(route, params)
+        }
+    }
+
+    private var allStationsAction: BarAction {
+        BarAction(id: "allStations", title: allStationsTitle, systemImage: allStationsIcon) {
+            showEntireRoute.toggle()
+        }
+    }
+
+    /// What the strip's actions show or capture; publishing again when it changes keeps them current
+    private struct StripKey: Equatable {
+        var route: RouteItem
+        var showEntireRoute: Bool
+        var hasRecurringRide: Bool
+        var isRide: Bool
     }
 
     private var allStationsTitle: String {

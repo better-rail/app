@@ -25,12 +25,13 @@ struct SettingsModalLayout<Stack: View>: View {
     /// The page picked for the rider when the split opened, which folding closes again
     @State private var autoSelected: Route?
 
-    /// The narrowest modal with room for the list and a page; a sheet on the unfolded Duo is 653pt
-    private var splitWidth: CGFloat { 600 }
+    /// The narrowest modal with room for the list and a page beside it: the unfolded Duo on its side (951pt), not
+    /// held upright (669pt), where the list would float over the page
+    private var splitWidth: CGFloat { 760 }
 
     var body: some View {
         Group {
-            if isWide ?? router.isSplit {
+            if isWide ?? false {
                 SettingsSplitView(modalID: modalID, close: close)
             } else {
                 stack

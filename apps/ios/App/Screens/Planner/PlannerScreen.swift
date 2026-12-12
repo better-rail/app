@@ -12,6 +12,7 @@ struct PlannerScreen: View {
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.sideStrip) private var sideStrip
 
     @State private var showsDatePicker = false
     @State private var lastActive = Date.now
@@ -32,6 +33,7 @@ struct PlannerScreen: View {
             dateTypeTitle: Localized.string(planner.dateType == .departure ? "plan.leaveAt" : "plan.arriveAt"),
             dateLabel: RelativeDateFormat.plannerLabel(planner.date, now: .now, language: language),
             showsThemeBackground: environment.settings.settings.showThemeBackground,
+            showsTitle: sideStrip == nil,
             onSelectStation: selectStation,
             onSwap: swapStations,
             onOpenDatePicker: { showsDatePicker = true },
@@ -42,6 +44,17 @@ struct PlannerScreen: View {
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
+            // In the map layout the gear moved to the side strip, so the title takes the bar it left, rather than the
+            // bar hiding and jumping back as the list pushes
+            if sideStrip != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(Localized.string("plan.title"))
+                        .textPreset(.header)
+                        .fixedSize()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             // One item, so the chips keep RN's 8pt gaps and the bare gear (no glass circle) its 12pt one
             ToolbarItem(placement: .topBarTrailing) {
                 HStack(spacing: Spacing[2]) {
@@ -53,8 +66,11 @@ struct PlannerScreen: View {
                                 voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
                         ) { openVoucher(voucher) }
                     }
-                    PlannerSettingsButton(action: openSettings)
-                        .padding(.leading, Spacing[1])
+                    // The map layout has it in the side strip
+                    if sideStrip == nil {
+                        PlannerSettingsButton(action: openSettings)
+                            .padding(.leading, Spacing[1])
+                    }
                 }
                 // The bar centers an item narrower than 44pt; the gear alone must still hug the trailing edge
                 .frame(minWidth: 44, alignment: .trailing)
@@ -69,6 +85,14 @@ struct PlannerScreen: View {
                 planner.date = date
             }
         }
+        .onAppear {
+            sideStrip?.actions = [
+                BarAction(id: "settings", title: Localized.string("settings.title"), systemImage: "gearshape") {
+                    openSettings()
+                }
+            ]
+        }
+        .onDisappear { sideStrip?.actions = [] }
         .haptic(.impactLight, trigger: resets)
         .haptic(.impactLight, trigger: voucherTaps)
         .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)

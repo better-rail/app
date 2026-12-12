@@ -92,6 +92,11 @@ export const Route = createFileRoute("/_site/image-attributions")({
         אייקון ההולך/ת ברגל במסך פרטי המסלול הוא מתוך <a href="https://github.com/jdecked/twemoji">Twemoji</a>, תחת רשיון{" "}
         <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
       </p>
+      <h2 className="site-page-content-subtitle">מפות</h2>
+      <p className="site-page-content-text">
+        קווי המסילה שבמפה מבוססים על נתוני <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © תורמי
+        OpenStreetMap, תחת רשיון <a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>.
+      </p>
     </ContentPage>
   ),
 })

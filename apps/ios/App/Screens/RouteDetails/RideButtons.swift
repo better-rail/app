@@ -23,35 +23,53 @@ struct StartRideButton: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.layoutDirection) private var layoutDirection
 
+    /// Floating near a corner of the screen (the Duo's map): its corners follow the screen's, and it's clear glass
+    /// while disabled rather than grey over the map
+    var hugsScreenCorner = false
+
     var body: some View {
-        let scale = min(Typography.fontScale(dynamicTypeSize), 1.2)
-        let insets = SystemGlassButton.insets(.regular)
-        Button {
-            isDisabled ? onDisabledTap() : onStart()
-        } label: {
-            // RN's title wraps once it can't fit even into the padding (Russian); one a little wider (Hebrew)
-            // runs into the padding instead
-            ViewThatFits(in: .horizontal) {
-                content(wraps: false).padding(.vertical, Spacing[4])
-                content(wraps: true).padding(Spacing[4])
+        if hugsScreenCorner {
+            Button { isDisabled ? onDisabledTap() : onStart() } label: { label(stylePadding: .zero) }
+                .buttonStyle(.plain)
+                .contentShape(.rect)
+                .glassEffect(
+                    isDisabled ? .regular.interactive() : .regular.tint(theme.colors.secondary.color).interactive(),
+                    in: ConcentricRectangle(corners: .concentric(minimum: .fixed(16)), isUniform: true)
+                )
+                .foregroundStyle(isDisabled ? Color.secondary : theme.colors.whiteText.color)
+                .disabled(isLoading)
+                .maxFontScale(1.3)
+                .accessibilityIdentifier("start-ride-button")
+        } else {
+            Button { isDisabled ? onDisabledTap() : onStart() } label: {
+                label(stylePadding: SystemGlassButton.insets(.regular)).foregroundStyle(theme.colors.whiteText)
             }
-            .foregroundStyle(theme.colors.whiteText)
-            .frame(width: fillsWidth ? nil : (language == .hebrew ? 160 : 148) * scale)
-            .frame(maxWidth: fillsWidth ? .infinity : nil)
-            .frame(minHeight: max(55, 55 * scale))
-            // The system glass style's own padding comes off RN's size
-            .padding(.horizontal, -insets.width)
-            .padding(.vertical, -insets.height)
+            // The system's glass press: the stretch and glow while held, and the fluid release
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 16))
+            .controlSize(.regular)
+            .tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color)
+            // A second start while one registers would race it
+            .disabled(isLoading)
+            .maxFontScale(1.3)
+            .accessibilityIdentifier("start-ride-button")
         }
-        // The system's glass press: the stretch and glow while held, and the fluid release
-        .buttonStyle(.glassProminent)
-        .buttonBorderShape(.roundedRectangle(radius: 16))
-        .controlSize(.regular)
-        .tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color)
-        // A second start while one registers would race it
-        .disabled(isLoading)
-        .maxFontScale(1.3)
-        .accessibilityIdentifier("start-ride-button")
+    }
+
+    /// - Parameter stylePadding: the system glass style's own padding, which comes off RN's size
+    private func label(stylePadding: CGSize) -> some View {
+        let scale = min(Typography.fontScale(dynamicTypeSize), 1.2)
+        // RN's title wraps once it can't fit even into the padding (Russian); one a little wider (Hebrew) runs into
+        // the padding instead
+        return ViewThatFits(in: .horizontal) {
+            content(wraps: false).padding(.vertical, Spacing[4])
+            content(wraps: true).padding(Spacing[4])
+        }
+        .frame(width: fillsWidth ? nil : (language == .hebrew ? 160 : 148) * scale)
+        .frame(maxWidth: fillsWidth ? .infinity : nil)
+        .frame(minHeight: max(55, 55 * scale))
+        .padding(.horizontal, -stylePadding.width)
+        .padding(.vertical, -stylePadding.height)
     }
 
     private func content(wraps: Bool) -> some View {
@@ -165,5 +183,44 @@ private struct FloatingIconButton<Label: View>: View {
         .buttonBorderShape(.roundedRectangle(radius: 16))
         .controlSize(.regular)
         .tint(Color(uiColor: .tertiarySystemBackground))
+    }
+}
+
+/// Why Start Ride is off, checked in this order; nil when it's on
+enum StartRideBlock: Identifiable {
+    case activitiesDisabled, past, future
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .activitiesDisabled: Localized.string("ride.liveActivitiesDisabledTitle")
+        case .past: Localized.string("ride.rideInPastAlert")
+        case .future: Localized.string("ride.rideInFutureAlert")
+        }
+    }
+
+    var message: String? {
+        self == .activitiesDisabled ? Localized.string("ride.liveActivitiesDisabledMessage") : nil
+    }
+
+    var telemetryReason: String {
+        switch self {
+        case .activitiesDisabled: "Live Activities disabled"
+        case .past: "Route in past"
+        case .future: "Route in future"
+        }
+    }
+
+    @MainActor
+    static func of(_ route: RouteItem, ride: RideSession, now: Date = .now) -> StartRideBlock? {
+        if !ride.canRunLiveActivities || !(ride.authorization?.areActivitiesEnabled ?? true) { return .activitiesDisabled }
+        if ClockFormat.isRouteInThePast(arrivalTime: route.arrivalTime, delayMinutes: route.delay, now: now) {
+            return .past
+        }
+        // Only from an hour before the (delayed) departure
+        let delayedDeparture = route.departureTime.addingTimeInterval(TimeInterval(route.delay) * 60)
+        if delayedDeparture.timeIntervalSince(now) / 60 > 60 { return .future }
+        return nil
     }
 }

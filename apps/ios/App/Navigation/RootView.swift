@@ -5,25 +5,21 @@ import SwiftUI
 /// The `(main)` stack under the planner, with the router's modals presented over it.
 struct RootView: View {
     @Environment(Router.self) private var router
+    /// Held upright, the unfolded Duo is 669pt wide; on its side, 951pt
+    @State private var isUpright = false
 
     var body: some View {
         Group {
-            if router.isSplit {
-                NavigationSplitView(columnVisibility: .constant(.all)) {
-                    mainStack
-                        .navigationSplitViewColumnWidth(min: 360, ideal: 420, max: 460)
-                } detail: {
-                    NavigationStack { RouteDetailColumn() }
-                }
-                .navigationSplitViewStyle(.balanced)
+            if #available(iOS 27, *), router.isSplit {
+                MapRoot(isUpright: isUpright) { mainStack.modifier(ModalPresenter(level: 0)) }
             } else {
-                mainStack
+                mainStack.modifier(ModalPresenter(level: 0))
             }
         }
         .headerTint()
-        .modifier(ModalPresenter(level: 0))
-        // RN's `useSplitLayout`: only the unfolded iPhone Duo is this wide
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 768 } action: { router.setSplit($0) }
+        // Only the unfolded iPhone Duo is this wide, either way up
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: { router.setSplit($0) }
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isUpright = $0 }
     }
 
     private var mainStack: some View {
@@ -38,40 +34,53 @@ struct RootView: View {
     }
 }
 
-/// The split layout's detail column: the route picked in the list, or a hint to pick one
-private struct RouteDetailColumn: View {
-    @Environment(Router.self) private var router
+/// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet on the leading edge, which
+/// presents the router's modals
+@available(iOS 27, *)
+private struct MapRoot<Content: View>: View {
+    let isUpright: Bool
+    @ViewBuilder let content: Content
     @Environment(AppEnvironment.self) private var environment
-    @Environment(\.appTheme) private var theme
+    @State private var sheetWidth: CGFloat = 0
+    @State private var sideStrip = SideStrip()
+    @State private var uprightDetent = Self.uprightHeight
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Upright, a shorter card at the bottom leaves the map most of the screen
+    private static var uprightHeight: PresentationDetent { .fraction(0.7) }
+    private static var uprightHeightTwin: PresentationDetent { .fraction(0.701) }
 
     var body: some View {
-        let params = router.detail != nil ? environment.navigationParams.routeDetails : nil
-        ZStack {
-            if let params {
-                RouteDetailsScreen(kind: .routeDetails)
-                    .environment(\.isSplitDetail, true)
-                    .id(params)
-                    .transition(.opacity)
-            } else {
-                hint
+        // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
+        NavigationStack { RouteMapPane(leadingInset: sheetWidth) }
+            .environment(\.sideStrip, sideStrip)
+            .sheet(isPresented: .constant(true)) {
+                content
+                    .environment(\.sideStrip, sideStrip)
+                    // A presented controller takes its layout direction from UIKit, not the presenter's environment
+                    .appLanguage(environment.language)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
+                    .presentationPlacement(.leading)
+                    .presentationSizing(CardSizing(isUpright: isUpright))
+                    // Two detents: UIKit keeps a single-detent floating sheet as far from the bottom as the status bar is from the
+                    // top, while a resizable one sits down by the home indicator. A point apart, so it can't really resize.
+                    .presentationDetents(
+                        isUpright ? [Self.uprightHeight, Self.uprightHeightTwin] : [.large],
+                        selection: isUpright ? $uprightDetent : .constant(.large))
+                    .presentationDragIndicator(.hidden)
+                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                    .interactiveDismissDisabled()
             }
-        }
-        // A short crossfade as another route is picked; the minute refresh doesn't change the params
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: params)
     }
+}
 
-    private var hint: some View {
-        ContentUnavailableView {
-            Image(systemName: "tram.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.tertiary)
-        } description: {
-            Text(NativeStrings.string(router.path.isEmpty ? "split.planTrip" : "split.selectRoute"))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.colors.background)
+/// About a phone's width, so the planner and the route list keep their iPhone layout over the map (a little narrower
+/// upright, leaving the map room), and the full height, which the system caps at the screen's
+@available(iOS 27, *)
+private struct CardSizing: PresentationSizing {
+    let isUpright: Bool
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: isUpright ? 360 : 400, height: .infinity)
     }
 }
 

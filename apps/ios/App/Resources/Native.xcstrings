@@ -1,31 +1,60 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "split.planTrip" : {
+    "map.satellite" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose stations to see train routes"
+            "value" : "Satellite"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בחרו תחנות כדי לראות מסלולי רכבת"
+            "value" : "לוויין"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اختر المحطات لعرض مسارات القطارات"
+            "value" : "قمر صناعي"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите станции, чтобы увидеть маршруты"
+            "value" : "Спутник"
+          }
+        }
+      }
+    },
+    "map.standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מפה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خريطة"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карта"
           }
         }
       }
@@ -55,35 +84,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Доступно с %@"
-          }
-        }
-      }
-    },
-    "split.selectRoute" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select a route to see its details"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "בחרו מסלול כדי לראות את פרטיו"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اختر مسارًا لعرض تفاصيله"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите маршрут, чтобы увидеть подробности"
           }
         }
       }
