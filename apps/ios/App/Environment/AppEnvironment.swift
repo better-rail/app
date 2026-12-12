@@ -169,9 +169,21 @@ final class AppEnvironment {
 
     static func live() -> AppEnvironment {
         AppEnvironment(
-            directory: AppGroup.containerURL, defaults: AppGroup.defaults ?? .standard, api: APIClient(),
+            directory: AppGroup.containerURL, defaults: AppGroup.defaults ?? .standard,
+            api: APIClient(configuration: apiConfiguration),
             analytics: PostHogAnalytics(), crashes: SentryCrashReporter(), tipStore: StoreKitTipStore(),
             liveActivitySystem: ActivityKitSystem(), alarmSystem: AlarmKitArrivalAlarmSystem())
+    }
+
+    /// Production. On a simulator, the `APIBaseURL` standard default replaces it, so upgrade rehearsals of the Release
+    /// build keep `/device` and `/ride` writes off production (`apps/ios/QA/upgrade.md`).
+    private static var apiConfiguration: APIConfiguration {
+        #if targetEnvironment(simulator)
+        if let url = UserDefaults.standard.string(forKey: "APIBaseURL").flatMap(URL.init(string:)) {
+            return APIConfiguration(baseURL: url)
+        }
+        #endif
+        return .production
     }
 
     // MARK: Launch
