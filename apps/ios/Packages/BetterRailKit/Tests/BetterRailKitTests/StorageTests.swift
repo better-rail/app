@@ -263,6 +263,23 @@ struct StorageTests {
         #expect(store.settings.accentTheme == .haifa)
     }
 
+    @Test func preloadShowsTheSavedStationsBeforeTheStoreIsReady() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        temp.defaults.set("4600", forKey: SettingsStore.Key.routePlanOrigin)
+        temp.defaults.set("680", forKey: SettingsStore.Key.routePlanDestination)
+
+        let store = temp.settings()
+        store.preload()
+        #expect(store.routePlan == RoutePlan(originId: "4600", destinationId: "680"))
+        #expect(store.status == .notLoaded)
+
+        // A swap before the tips load lands, and the load keeps it
+        try store.switchDirection()
+        await store.load()
+        #expect(store.routePlan == RoutePlan(originId: "680", destinationId: "4600"))
+    }
+
     @Test func theRoutePlanKeepsWritingDefaultRouteForTheIntent() async throws {
         let temp = try TempStorage()
         defer { temp.remove() }

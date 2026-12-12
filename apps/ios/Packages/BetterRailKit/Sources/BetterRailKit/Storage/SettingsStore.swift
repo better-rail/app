@@ -145,6 +145,8 @@ public final class SettingsStore: TipLedgerStore {
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored public let tips: FileBackedStore<StoredTips>
     @ObservationIgnored private var importsClosed = false
+    /// Set by `preload()` or `load()`; writes that touch only the defaults need just this, not the tips
+    @ObservationIgnored private var defaultsRead = false
 
     public private(set) var status = Status.notLoaded
     /// The settings without tips, which live in `tips`
@@ -186,6 +188,18 @@ public final class SettingsStore: TipLedgerStore {
         }
         await tips.load()
         guard status != .ready else { return }
+        readDefaults()
+        status = .ready
+    }
+
+    /// Reads the defaults synchronously, so the first frame shows the saved stations and preferences. Writes to the
+    /// defaults work from here; the tips, imports and reset wait for `load()`.
+    public func preload() {
+        guard status == .notLoaded, Self.protectedDataAvailable(in: directory) else { return }
+        readDefaults()
+    }
+
+    private func readDefaults() {
         stored = Self.readSettings(defaults)
         routePlan = RoutePlan(
             originId: defaults.string(forKey: Key.routePlanOrigin),
@@ -195,14 +209,14 @@ public final class SettingsStore: TipLedgerStore {
             lastInAppReview: defaults.object(forKey: Key.lastInAppReview) as? Date,
             disableTelemetry: defaults.object(forKey: Key.disableTelemetry) as? Bool)
         language = AppLanguage(languageCode: Self.appleLanguage(standardDefaults))
-        status = .ready
+        defaultsRead = true
     }
 
     // MARK: Settings
 
     /// Changes settings and writes the keys that changed. Tips change only through `recordTip`.
     public func update(_ body: (inout AppSettings) -> Void) throws {
-        try requireReady()
+        try requireDefaults()
         var next = stored
         body(&next)
         markEdited(write(next))
@@ -237,7 +251,7 @@ public final class SettingsStore: TipLedgerStore {
 
     /// Saves the planner's stations. With both set, also writes `defaultRoute` for the Siri intent, as RN does.
     public func setRoutePlan(_ plan: RoutePlan) throws {
-        try requireReady()
+        try requireDefaults()
         guard plan != routePlan else { return }
         writeRoutePlan(plan)
         markEdited(["routePlan"])
@@ -251,21 +265,21 @@ public final class SettingsStore: TipLedgerStore {
 
     /// Records the first launch's date once (`planner-screen-header.tsx`)
     public func recordAppInstallIfNeeded(now: Date = Date()) throws {
-        try requireReady()
+        try requireDefaults()
         guard flags.appInstallDate == nil else { return }
         flags.appInstallDate = now
         defaults.set(now, forKey: Key.appInstallDate)
     }
 
     public func setLastInAppReview(_ date: Date) throws {
-        try requireReady()
+        try requireDefaults()
         flags.lastInAppReview = date
         defaults.set(date, forKey: Key.lastInAppReview)
     }
 
     /// The rider's own choice in Privacy; an import never overrides it
     public func setDisableTelemetry(_ disabled: Bool) throws {
-        try requireReady()
+        try requireDefaults()
         flags.disableTelemetry = disabled
         defaults.set(disabled, forKey: Key.disableTelemetry)
         markEdited([Key.disableTelemetry])
@@ -275,7 +289,7 @@ public final class SettingsStore: TipLedgerStore {
 
     /// Makes `language` the app's iOS language from the next launch, and marks it as the app's own choice
     public func setLanguage(_ language: AppLanguage) throws {
-        try requireReady()
+        try requireDefaults()
         writeLanguage(language)
         markEdited(["language"])
     }
@@ -403,6 +417,10 @@ public final class SettingsStore: TipLedgerStore {
         case .notLoaded: throw StoreError.notLoaded
         case .unavailable: throw StoreError.unavailable
         }
+    }
+
+    private func requireDefaults() throws {
+        if !defaultsRead { try requireReady() }
     }
 
     /// Loads first, so an import never merges into settings read before the first unlock

@@ -78,6 +78,7 @@ final class AppEnvironment {
         self.pushTokens = pushTokens
 
         let settings = SettingsStore(defaults: defaults, directory: directory)
+        settings.preload()
         let favorites = FavoritesStore(directory: directory)
         let recentSearches = RecentSearchesStore(directory: directory)
         let recurringRides = RecurringRidesStore(directory: directory)
