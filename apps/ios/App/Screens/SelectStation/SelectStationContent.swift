@@ -129,7 +129,8 @@ private struct StationSearchField: ViewModifier {
         }
     }
 
-    private var height: CGFloat { 48 * Typography.fontScale(dynamicTypeSize) }
+    /// Capped like the bar's text, or the buttons outgrow their labels at accessibility sizes
+    private var height: CGFloat { 48 * Typography.fontScale(min(dynamicTypeSize, Typography.maxDynamicTypeSize)) }
 
     private var bar: some View {
         HStack(spacing: Spacing[2]) {
@@ -149,7 +150,7 @@ private struct StationSearchField: ViewModifier {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(Localized.string("common.dismiss"))
+                    .accessibilityLabel(NativeStrings.string("selectStation.clearSearch"))
                 }
             }
             .padding(.horizontal, 14)
