@@ -81,7 +81,6 @@ struct PlannerScreen: View {
         }
         .sheet(isPresented: $showsDatePicker) {
             DatePickerSheet(initialDate: planner.date, dateType: $planner.dateType) { date in
-                showsDatePicker = false
                 planner.date = date
             }
         }

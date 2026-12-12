@@ -60,16 +60,21 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 
 /**
  * Picks when to travel: a Leave at / Arrive at toggle, the day, and an M3 time picker.
  * Replaces the RN Android modal's tabs and date-time wheel.
+ *
+ * Set takes the draft and Cancel drops it. Back or a tap outside keeps it too ([onDismiss]), as swiping the iOS
+ * sheet away does, with a null date when the rider left the date as it opened.
  */
 @Composable
 fun DateTimeDialog(
     initial: LocalDateTime,
     initialType: DateType,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: (LocalDateTime?, DateType) -> Unit,
     onConfirm: (LocalDateTime, DateType) -> Unit,
 ) {
     val language = currentLanguage()
@@ -80,8 +85,11 @@ fun DateTimeDialog(
     var date by rememberSaveable { mutableStateOf(initial.toLocalDate()) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val timeState = rememberTimePickerState(initial.hour, initial.minute, is24Hour = !use12HourClock())
+    // `initial` follows the clock while the planner shows "now"; a moved date is told apart from the one at opening
+    val opened = rememberSaveable { initial }
+    val picked = { LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)) }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    BasicAlertDialog(onDismissRequest = { onDismiss(dismissedDate(opened, picked()), type) }) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.secondaryBackground, tonalElevation = 6.dp) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
@@ -144,10 +152,8 @@ fun DateTimeDialog(
                 TimePicker(state = timeState, modifier = Modifier.padding(top = 8.dp))
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = colors.accentText) }
-                    TextButton(onClick = {
-                        onConfirm(LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)), type)
-                    }) { Text(stringResource(R.string.common_set), color = colors.accentText, style = MaterialTheme.typography.labelLarge) }
+                    TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel), color = colors.accentText) }
+                    TextButton(onClick = { onConfirm(picked(), type) }) { Text(stringResource(R.string.common_set), color = colors.accentText, style = MaterialTheme.typography.labelLarge) }
                 }
             }
         }
@@ -180,6 +186,12 @@ fun DateTimeDialog(
     }
 }
 
+/**
+ * The date Back or a tap outside keeps (RN `dismissedDate`): the picked one once it differs from the minute the
+ * picker opened on, else null, so "now" and an earlier pick stay as they were when only the type changed.
+ */
+internal fun dismissedDate(opened: LocalDateTime, picked: LocalDateTime): LocalDateTime? =
+    picked.takeIf { it != opened.truncatedTo(ChronoUnit.MINUTES) }
 
 /** "Today" / "Tomorrow" in the app's language, in the platform's own wording. */
 private fun relativeDay(daysAhead: Int, language: com.betterrail.data.stations.AppLanguage): String =

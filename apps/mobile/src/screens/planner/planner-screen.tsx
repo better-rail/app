@@ -68,7 +68,8 @@ export function PlannerScreen() {
     // We have to hide the date picker before changing the date value:
     // https://github.com/react-native-datetimepicker/datetimepicker/issues/54#issuecomment-552951685
     setDatePickerVisibility(false)
-    onDateChange(date)
+    // Already past by the time it's confirmed: now, as Android's `setDate`
+    onDateChange(date.getTime() < Date.now() ? new Date() : date)
   }
 
   const onDateReset = () => {

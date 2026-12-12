@@ -300,7 +300,11 @@ fun PlannerScreen(
         DateTimeDialog(
             initial = state.date ?: IsraelTime.now(),
             initialType = state.dateType,
-            onDismiss = { showDatePicker = false },
+            onCancel = { showDatePicker = false },
+            onDismiss = { value, type ->
+                showDatePicker = false
+                if (value != null) viewModel.setDate(value, type) else viewModel.setDateType(type)
+            },
             onConfirm = { value, type ->
                 showDatePicker = false
                 viewModel.setDate(value, type)

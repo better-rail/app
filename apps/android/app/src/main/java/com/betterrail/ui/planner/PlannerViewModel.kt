@@ -86,6 +86,11 @@ class PlannerViewModel @Inject constructor(
         dateType.value = type
     }
 
+    /** The picker dismissed with the date untouched: the picked time, or "now", stays as it is */
+    fun setDateType(type: DateType) {
+        dateType.value = type
+    }
+
     fun resetDate() {
         date.value = null
     }

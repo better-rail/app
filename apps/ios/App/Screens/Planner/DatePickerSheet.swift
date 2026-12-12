@@ -3,72 +3,88 @@ import BetterRailUI
 import SwiftUI
 import UIKit
 
-/// `date-picker-modal.ios.tsx`: leave at / arrive at, a date and time wheel in 15-minute steps from now, and OK. The
-/// date commits on OK only, so the planner's prefetch doesn't refetch on every wheel tick; the date type applies at
-/// once, as in RN. Dragging the sheet away cancels.
+/// As in `date-picker-modal.ios.tsx`, leave/arrive changes immediately. The date stays local while the wheel scrolls
+/// (no route prefetch per tick) and is committed when the sheet goes away, by the checkmark or a swipe.
 struct DatePickerSheet: View {
-    let initialDate: Date
     @Binding var dateType: DateType
-    var onConfirm: (Date) -> Void
+    var onCommit: (Date) -> Void
 
     @Environment(\.appLanguage) private var language
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var date: Date
-    @State private var height: CGFloat = 340
-    /// The sheet adds the bottom safe area to a height detent; RN's card ends right under OK
-    @State private var bottomInset: CGFloat = 0
-    @State private var typeChanges = 0
+    @Environment(\.appTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: PlannerDateDraft
+    /// The segmented control's height, which the checkmark's circle takes
+    @State private var controlHeight: CGFloat = 32
+    private let wheelHeight: CGFloat = 192
     private let minimumDate = Date.now
 
-    init(initialDate: Date, dateType: Binding<DateType>, onConfirm: @escaping (Date) -> Void) {
-        self.initialDate = initialDate
+    init(initialDate: Date, dateType: Binding<DateType>, onCommit: @escaping (Date) -> Void) {
         _dateType = dateType
-        self.onConfirm = onConfirm
-        _date = State(initialValue: initialDate)
+        self.onCommit = onCommit
+        _draft = State(initialValue: PlannerDateDraft(initialDate))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(selection: $dateType) {
-                Text(Localized.string("plan.leaveAt")).tag(DateType.departure)
-                Text(Localized.string("plan.arriveAt")).tag(DateType.arrival)
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Spacing[3])
-            .padding(.top, 15)
-            .onChange(of: dateType) { typeChanges += 1 }
+            HStack(spacing: Spacing[3]) {
+                Picker(selection: $dateType) {
+                    Text(Localized.string("plan.leaveAt")).tag(DateType.departure)
+                    Text(Localized.string("plan.arriveAt")).tag(DateType.arrival)
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.segmented)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlHeight = $0 }
+                .haptic(.impactLight, trigger: dateType)
 
-            // RN's header tucks the wheel 6pt under the segments
-            WheelDateTimePicker(date: $date, minimumDate: minimumDate, locale: language.dateLocale)
-                .frame(height: 216)
-                .padding(.top, -6)
-                .padding(.bottom, 7)
+                confirmButton
+            }
+            .padding(.horizontal, Spacing[4])
+            .padding(.top, Spacing[5])
+            .padding(.bottom, Spacing[2])
 
-            Divider()
-            Button {
-                onConfirm(date)
-            } label: {
-                Text(Localized.string("common.ok"))
-                    .font(.system(size: 20))
-                    .frame(maxWidth: .infinity, minHeight: 57)
-                    .contentShape(.rect)
-            }
-            .tint(Color(uiColor: .systemBlue))
+            WheelDateTimePicker(date: $draft.selection, minimumDate: minimumDate, locale: language.dateLocale)
+                // Keep both stations visible. UIKit draws the outer rows beyond a short wheel.
+                .frame(height: wheelHeight)
+                .contentShape(.rect)
+                .mask {
+                    LinearGradient(
+                        colors: [.clear, .black, .black, .black, .clear],
+                        startPoint: .top, endPoint: .bottom)
+                }
         }
-        .haptic(.impactLight, trigger: typeChanges)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(.container, edges: .bottom)
-        .background {
-            GeometryReader { proxy in
-                Color.clear.onChange(of: proxy.safeAreaInsets.bottom, initial: true) { bottomInset = $1 }
-            }
+        // Start at the content height so the sheet doesn't resize partway through its slide.
+        .presentationDetents([.height(Spacing[5] + controlHeight + Spacing[2] + wheelHeight)])
+        .presentationDragIndicator(.visible)
+        // Keep Find Routes in place behind the wheel without its blue tint showing through.
+        .presentationBackground(.thickMaterial)
+        .onDisappear(perform: commit)
+    }
+
+    private var confirmButton: some View {
+        // 44pt to tap around a circle as tall as the segments
+        let inset = max((44 - controlHeight) / 2, 0)
+        return Button {
+            commit()
+            dismiss()
+        } label: {
+            Image(systemName: "checkmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: controlHeight, height: controlHeight)
+                .glassEffect(
+                    .regular.tint(theme.hasOwnColors ? theme.colors.primary.color : .blue).interactive(), in: .circle
+                )
+                .padding(inset)
+                .contentShape(.rect)
+                .padding(-inset)
         }
-        .presentationDetents([.height(max(height - bottomInset, 200))])
-        // RN's picker card is opaque, white or #0E0E0E
-        .presentationBackground(colorScheme == .dark ? Color(red: 14 / 255, green: 14 / 255, blue: 14 / 255) : .white)
+        .buttonStyle(.unstyled)
+        .accessibilityLabel(Localized.string("common.ok"))
+    }
+
+    private func commit() {
+        if let date = draft.commit(now: .now) { onCommit(date) }
     }
 }
 
