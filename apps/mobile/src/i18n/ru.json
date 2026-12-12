@@ -139,6 +139,16 @@
     "noTrainDetails": "Подробности о поезде пока недоступны.",
     "noWagonInformationAvailable": "Информация о вагонах недоступна"
   },
+  "shareRoute": {
+    "title": "Поделиться поездкой",
+    "whatsapp": "WhatsApp",
+    "messages": "Сообщения",
+    "telegram": "Telegram",
+    "copyLink": "Скопировать ссылку",
+    "copied": "Скопировано",
+    "more": "Ещё",
+    "previewLabel": "Превью ссылки: %{route}, %{date}, отправление %{departure}, прибытие %{arrival}"
+  },
   "settings": {
     "title": "Настройки",
     "language": "Язык приложения",

@@ -171,13 +171,13 @@ private struct RouteListResults: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @Environment(\.appLanguage) private var language
-    @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.toastPresenter) private var toasts
     @Environment(\.appTheme) private var theme
     @State private var model: RouteListModel
     @State private var network = NetworkMonitor()
     @State private var calendarRequest: CalendarRequest?
+    @State private var shareRequest: RouteShareRequest?
     @State private var calendarTaps = 0
     @State private var topDay: Date?
     @State private var recordedSearch = false
@@ -272,6 +272,7 @@ private struct RouteListResults: View {
             }
             .ignoresSafeArea()
         }
+        .routeShareSheet($shareRequest)
         .haptic(.impactMedium, trigger: calendarTaps)
     }
 
@@ -294,10 +295,10 @@ private struct RouteListResults: View {
             },
             onOpen: open,
             onAddToCalendar: addToCalendar,
-            shareText: { route in
-                RouteSharing.shareText(
-                    for: route, originId: originId, destinationId: destinationId, language: language,
-                    use12Hour: uses12HourClock, stations: environment.stations)
+            onShare: { route in
+                shareRequest = RouteShareRequest(
+                    route: route, originId: originId, destinationId: destinationId, language: language,
+                    stations: environment.stations)
             },
             onTopDayChange: { topDay = $0 })
     }

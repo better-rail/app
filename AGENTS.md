@@ -13,3 +13,7 @@
 ## iOS builds go through slot.sh
 
 Every iOS build, test and simulator run (`xcodebuild`, `swift build`, `swift test`, `simctl`) goes through `apps/ios/scripts/slot.sh build -- …` or `slot.sh sim -- …`, a machine-wide queue shared by all worktrees. See `apps/ios/README.md`.
+
+## Delete build output when an agent worktree is done
+
+An agent working in its own worktree (`.claude/worktrees/agent-*`) deletes that worktree's build output once its last build and test have run, before it reports back: `rm -rf apps/ios/.build apps/android/app/build apps/android/build apps/android/.gradle`. Each worktree's `apps/ios/.build` grows to 5–15 GB, and a day of parallel agents filled the disk. The worktree and its commits stay; only the build caches go.

@@ -129,6 +129,14 @@
     <string name="routeDetails_trainInformation" formatted="false">Информация о поезде</string>
     <string name="routeDetails_noTrainDetails" formatted="false">Подробности о поезде пока недоступны.</string>
     <string name="routeDetails_noWagonInformationAvailable" formatted="false">Информация о вагонах недоступна</string>
+    <string name="shareRoute_title" formatted="false">Поделиться поездкой</string>
+    <string name="shareRoute_whatsapp" formatted="false">WhatsApp</string>
+    <string name="shareRoute_messages" formatted="false">Сообщения</string>
+    <string name="shareRoute_telegram" formatted="false">Telegram</string>
+    <string name="shareRoute_copyLink" formatted="false">Скопировать ссылку</string>
+    <string name="shareRoute_copied" formatted="false">Скопировано</string>
+    <string name="shareRoute_more" formatted="false">Ещё</string>
+    <string name="shareRoute_previewLabel">Превью ссылки: %1$s, %2$s, отправление %3$s, прибытие %4$s</string>
     <string name="settings_title" formatted="false">Настройки</string>
     <string name="settings_language" formatted="false">Язык приложения</string>
     <string name="settings_uiSettings" formatted="false">Настройки интерфейса</string>

@@ -21,7 +21,7 @@ struct RouteListView: View {
     let row: (RouteItem) -> RouteRowState
     let onOpen: (RouteItem) -> Void
     let onAddToCalendar: (RouteItem) -> Void
-    let shareText: (RouteItem) -> String
+    let onShare: (RouteItem) -> Void
     /// The day at the top of the list changed (nil before any shows)
     var onTopDayChange: (Date?) -> Void = { _ in }
 
@@ -327,11 +327,8 @@ private struct RouteListScroller: View {
             Button(Localized.string("routeDetails.addToCalendar"), systemImage: "calendar.badge.plus") {
                 list.onAddToCalendar(route)
             }
-            ShareLink(
-                item: list.shareText(route), subject: Text(RouteSharing.shareTitle()),
-                preview: SharePreview(RouteSharing.shareTitle())
-            ) {
-                Label(Localized.string("routes.share"), systemImage: "square.and.arrow.up")
+            Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+                list.onShare(route)
             }
         }
         .padding(.bottom, Spacing[3])

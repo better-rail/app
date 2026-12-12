@@ -33,6 +33,7 @@ struct RouteDetailsScreen: View {
     @State private var lastRideRoute: RouteItem?
     @State private var alert: ScreenAlert?
     @State private var calendarRequest: CalendarRequest?
+    @State private var shareRequest: RouteShareRequest?
     @State private var toasts = ToastPresenter()
     @State private var voucher = VoucherAvailability()
     @State private var haptics = HapticTriggers()
@@ -145,6 +146,7 @@ struct RouteDetailsScreen: View {
         .sheet(item: $calendarRequest) { request in
             CalendarEventEditor(draft: request.draft) { _ in calendarRequest = nil }.ignoresSafeArea()
         }
+        .routeShareSheet($shareRequest)
         .haptics(haptics)
         .userActivity(WebsiteActivity.activityType, isActive: true) { activity in
             guard
@@ -580,11 +582,9 @@ struct RouteDetailsScreen: View {
 
     private func share(_ route: RouteItem, _ params: Params) {
         haptics.impactMedium += 1
-        ShareSheet.present(
-            RouteSharing.shareText(
-                for: route, originId: params.originId, destinationId: params.destinationId,
-                language: language, use12Hour: uses12HourClock, stations: environment.stations),
-            subject: RouteSharing.shareTitle())
+        shareRequest = RouteShareRequest(
+            route: route, originId: params.originId, destinationId: params.destinationId, language: language,
+            stations: environment.stations)
     }
 
     private func hasRecurringRide(_ route: RouteItem, _ params: Params) -> Bool {

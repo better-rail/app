@@ -57,11 +57,24 @@ struct StartRideButton: View {
     }
 
     /// - Parameter stylePadding: the system glass style's own padding, which comes off RN's size
+    @ViewBuilder
     private func label(stylePadding: CGSize) -> some View {
         let scale = min(Typography.fontScale(dynamicTypeSize), 1.2)
+        if hugsScreenCorner {
+            // Over the map there's room to widen, so the title stays on one line (Russian's would wrap at RN's width)
+            content(wraps: false)
+                .padding(.horizontal, Spacing[5])
+                .padding(.vertical, Spacing[4])
+                .frame(minWidth: (language == .hebrew ? 160 : 148) * scale, minHeight: max(55, 55 * scale))
+        } else {
+            phoneLabel(stylePadding: stylePadding, scale: scale)
+        }
+    }
+
+    private func phoneLabel(stylePadding: CGSize, scale: CGFloat) -> some View {
         // RN's title wraps once it can't fit even into the padding (Russian); one a little wider (Hebrew) runs into
         // the padding instead
-        return ViewThatFits(in: .horizontal) {
+        ViewThatFits(in: .horizontal) {
             content(wraps: false).padding(.vertical, Spacing[4])
             content(wraps: true).padding(Spacing[4])
         }

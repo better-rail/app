@@ -10,35 +10,8 @@ public struct CalendarEventDraft: Sendable, Hashable {
     public var notes: String
 }
 
-/// The text a route card shares or copies, and its calendar event (`route-share-helpers.ts`, `calendar-helpers.ts`).
-/// Station names and the arrow's direction follow the app language; times are on Israel's clock.
+/// A route's calendar event (`calendar-helpers.ts`). Station names follow the app language. Sharing is `RouteShareLink`.
 public enum RouteSharing {
-    /// The share sheet's subject
-    public static func shareTitle(bundle: Bundle = Localized.bundle) -> String {
-        Localized.string("routes.routeDetails", bundle: bundle)
-    }
-
-    /// `formatRouteForSharing`: the route's stations, date, departure and arrival.
-    public static func shareText(
-        for route: RouteItem, originId: String, destinationId: String, language: AppLanguage, use12Hour: Bool,
-        stations: Stations, bundle: Bundle = Localized.bundle
-    ) -> String {
-        func name(_ id: String) -> String {
-            let name = stations[id]?.name(in: language) ?? ""
-            return name.isEmpty ? "Unknown Station" : name
-        }
-        let arrow = language == .hebrew || language == .arabic ? "←" : "→"
-        let day = IsraelTime.calendar.dateComponents([.year, .month, .day], from: route.departureTime)
-        let date = String(format: "%02d/%02d/%04d", day.day ?? 0, day.month ?? 0, day.year ?? 0)
-        return [
-            "🚆 \(name(originId)) \(arrow) \(name(destinationId))",
-            "",
-            "📅 \(date)",
-            "\(Localized.string("routes.departsAt", bundle: bundle)) \(ClockFormat.time(route.departureTime, use12Hour: use12Hour))",
-            "\(Localized.string("routes.arrivesAt", bundle: bundle)) \(ClockFormat.time(route.arrivalTime, use12Hour: use12Hour))",
-        ].joined(separator: "\n")
-    }
-
     /// `createEventConfig`: "Ride to <destination>" from departure to arrival, with each leg's train and boarding
     /// platform in the notes. nil for a route without trains (RN throws).
     public static func calendarEvent(

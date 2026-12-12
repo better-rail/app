@@ -37,6 +37,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- The route share sheet offers these apps when they're installed -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>tg</string>
+	</array>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>RouteIntent</string>

@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,6 +102,8 @@ import com.betterrail.data.telemetry.FlagKeys
 import com.betterrail.data.vouchers.findRouteVoucher
 import com.betterrail.ui.ExternalActions
 import com.betterrail.ui.fares.FaresSheet
+import com.betterrail.ui.routeshare.RouteShareSheet
+import com.betterrail.data.links.RouteShareLink
 import com.betterrail.ui.voucher.VouchersViewModel
 import com.betterrail.ui.voucher.voucherTitle
 
@@ -135,6 +135,7 @@ fun RouteListScreen(
     var showFares by rememberSaveable { mutableStateOf(false) }
     var showTrainInfoPrompt by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
     val flags by FeatureFlags.state.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
@@ -217,7 +218,9 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, origin?.name(language), destination?.name(language), rideRoute, stations, onOpenRoute)
+                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, rideRoute, stations, onOpenRoute, onShare = { route ->
+                    shareLink = RouteShareLink.make(route, key.originId, key.destinationId, language, stations::get)
+                })
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
                 ui.status == LoadStatus.NotFound -> Message(R.string.routes_noTrainsFound)
@@ -230,6 +233,7 @@ fun RouteListScreen(
     }
 
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
+    shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showTrainInfoPrompt) {
         TrainInfoPromptSheet(
             showHeader = ui.settings.showRouteCardHeader,
@@ -253,11 +257,10 @@ private fun RouteList(
     ui: RouteListUi,
     viewModel: RouteListViewModel,
     language: AppLanguage,
-    originName: String?,
-    destinationName: String?,
     rideRoute: RouteItem?,
     stations: StationsRepository,
     onOpenRoute: (RouteItem) -> Unit,
+    onShare: (RouteItem) -> Unit,
     vouchersViewModel: VouchersViewModel = hiltViewModel(),
 ) {
     val colors = BetterRailTheme.colors
@@ -346,7 +349,7 @@ private fun RouteList(
                                     text = { Text(stringResource(R.string.routes_share)) },
                                     onClick = {
                                         menu = false
-                                        shareRoute(context, route, originName, destinationName, language, twelveHour)
+                                        onShare(route)
                                     },
                                 )
                             }
@@ -511,19 +514,3 @@ private fun WarningBanner(warning: com.betterrail.data.routes.RouteListWarning, 
         }
     }
 }
-
-/** The share sheet text the RN app builds in `route-share-helpers.ts`. */
-fun shareRoute(context: Context, route: RouteItem, originName: String?, destinationName: String?, language: AppLanguage, twelveHour: Boolean) {
-    val arrow = if (language.isRtl) "←" else "→"
-    val unknown = context.getString(R.string.routeDetails_unknown)
-    val text = listOf(
-        "🚆 ${originName ?: unknown} $arrow ${destinationName ?: unknown}",
-        "",
-        "📅 ${route.departureTime.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))}",
-        "${context.getString(R.string.routes_departsAt)} ${DateFormatting.time(route.departureTime, twelveHour)}",
-        "${context.getString(R.string.routes_arrivesAt)} ${DateFormatting.time(route.arrivalTime, twelveHour)}",
-    ).joinToString("\n")
-    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    context.startActivity(Intent.createChooser(intent, context.getString(R.string.routes_routeDetails)))
-}
-

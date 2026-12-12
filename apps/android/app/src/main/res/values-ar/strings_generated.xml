@@ -126,6 +126,14 @@
     <string name="routeDetails_trainInformation" formatted="false">معلومات القطار</string>
     <string name="routeDetails_noTrainDetails" formatted="false">تفاصيل القطار غير متوفرة بعد لهذا القطار.</string>
     <string name="routeDetails_noWagonInformationAvailable" formatted="false">لا توجد معلومات عن العربات متاحة</string>
+    <string name="shareRoute_title" formatted="false">مشاركة الرحلة</string>
+    <string name="shareRoute_whatsapp" formatted="false">واتساب</string>
+    <string name="shareRoute_messages" formatted="false">الرسائل</string>
+    <string name="shareRoute_telegram" formatted="false">تيليجرام</string>
+    <string name="shareRoute_copyLink" formatted="false">نسخ الرابط</string>
+    <string name="shareRoute_copied" formatted="false">تم النسخ</string>
+    <string name="shareRoute_more" formatted="false">المزيد</string>
+    <string name="shareRoute_previewLabel">معاينة الرابط: %1$s، %2$s، المغادرة %3$s، الوصول %4$s</string>
     <string name="settings_title" formatted="false">اعدادت</string>
     <string name="settings_language" formatted="false">لغة</string>
     <string name="settings_uiSettings" formatted="false">إعدادات واجهة المستخدم</string>
