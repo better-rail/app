@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -75,9 +76,13 @@ fun RouteCard(
     val stops = route.trains.size - 1
     val departure = route.trains.first().departureTime
     val arrival = route.trains.last().arrivalTime
-    val isOvertaken = route.overtakenBy != null
-    val showRouteBadge = isOvertaken || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
-    val crowded = !route.isCancelled && listOf(showRouteBadge, route.delay > 0, stops > 0).count { it } > 1
+    val badge = when {
+        route.overtakenBy != null -> RouteBadge.Wait
+        route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains -> RouteBadge.Short
+        else -> null
+    }
+    val badgeWithChanges = !route.isCancelled && badge != null && stops > 0
+    val crowded = !route.isCancelled && listOf(badge != null, route.delay > 0, stops > 0).count { it } > 1
     // "12:08 PM" needs the room the dashed lines take at the default font size
     val showDashedLine = !crowded && !twelveHour
 
@@ -104,27 +109,39 @@ fun RouteCard(
         verticalArrangement = Arrangement.Center,
     ) {
         if (showHeader) TrainInfoHeader(route)
+        val timeSpacing = if (badgeWithChanges) 4.dp else 12.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TimeColumn(stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour), departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel)
-            DashedMiddle(showDashedLine, Modifier.weight(1f)) {
+            TimeColumn(
+                stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour),
+                departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel,
+            )
+            DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
                 Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         DateFormatting.duration(route.durationMinutes, language),
                         style = skin.label(16f),
                         color = colors.text,
                         maxLines = 1,
+                        autoSize = if (badgeWithChanges) TextAutoSize.StepBased(12.sp, 16.sp) else null,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    RouteIndicators(route, stops, hideSlowTrains, isActiveRide)
+                    RouteIndicators(route, stops, badge, isActiveRide)
                 }
             }
-            TimeColumn(stringResource(R.string.routes_arrival), DateFormatting.time(arrival, twelveHour), departure = false, cancelled = route.isCancelled, twelveHour)
+            TimeColumn(
+                stringResource(R.string.routes_arrival), DateFormatting.time(arrival, twelveHour),
+                departure = false, cancelled = route.isCancelled, twelveHour,
+            )
         }
     }
 }
 
+private enum class RouteBadge { Short, Wait }
+
 @Composable
-private fun TimeColumn(label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null) {
+private fun TimeColumn(
+    label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null,
+) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     val timeFont = skin.timeFont
@@ -138,10 +155,7 @@ private fun TimeColumn(label: String, time: String, departure: Boolean, cancelle
         lineHeight = if (twelveHour) 29.sp else 35.sp,
         textDecoration = if (cancelled) TextDecoration.LineThrough else null,
     )
-    Column(
-        horizontalAlignment = if (departure) Alignment.Start else Alignment.End,
-        modifier = Modifier.padding(start = if (departure) 0.dp else 12.dp, end = if (departure) 12.dp else 0.dp),
-    ) {
+    Column(horizontalAlignment = if (departure) Alignment.Start else Alignment.End) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
             if (voucherLabel != null) TintedIcon(R.drawable.ic_station_ticket, colors.voucherText, 15.dp, contentDescription = voucherLabel)
@@ -228,57 +242,104 @@ private fun TrainInfoHeader(route: RouteItem) {
 
 /** Stops count, delay, cancellation and the short-route / better-to-wait badge (route-indicators.tsx). */
 @Composable
-private fun RouteIndicators(route: RouteItem, stops: Int, hideShortRouteBadge: Boolean, isActiveRide: Boolean) {
+private fun RouteIndicators(
+    route: RouteItem, stops: Int, badge: RouteBadge?, isActiveRide: Boolean,
+) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
-    val textColor = colors.text
-    val stopsText = changesText(stops)
-    if (route.isCancelled) {
-        DelayBadge(text = stringResource(R.string.routes_cancelled))
-        return
+    val badgeWithChanges = badge != null && stops > 0
+    val size = if (badgeWithChanges) 13f else 14f
+    val delay = route.delay
+    val compact = stops > 0 && (delay > 0 || skin.labelFont != null)
+    val changes = @Composable {
+        Text(
+            changesText(stops), style = skin.label(size), color = colors.text, maxLines = 1,
+            autoSize = if (badgeWithChanges) TextAutoSize.StepBased(10.sp, size.sp) else null,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
-    val badge = when {
-        route.overtakenBy != null -> "wait"
-        route.isMuchShorter && !route.isMuchLonger && !hideShortRouteBadge -> "short"
-        else -> null
-    }
-    if (badge == null && route.delay <= 0) {
-        Text(stopsText, style = skin.label(14f), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        return
-    }
-    if (badge == null && stops == 0) {
-        DelayBadge(text = "${route.delay} ${stringResource(R.string.routes_delayTime)}")
-        return
-    }
-    val crowded = badge == "short" && stops > 0 && (route.delay > 0 || skin.labelFont != null)
-    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (route.delay > 0) DelayBadge(text = "+${route.delay}")
-            if (badge == "short") {
-                Text(
-                    stringResource(if (crowded) R.string.routes_shortRouteCompact else R.string.routes_shortRoute),
-                    style = skin.label(14f),
-                    color = colors.greenText,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(if (isActiveRide) colors.contrastedGreenBackground else colors.greenBackground, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 1.dp),
-                )
+    when {
+        route.isCancelled -> DelayBadge(text = stringResource(R.string.routes_cancelled))
+        badge == null && delay <= 0 -> changes()
+        badge == null && stops == 0 -> DelayBadge(text = "$delay ${stringResource(R.string.routes_delayTime)}")
+        badge != null && stops > 0 -> TransferWithBadge(
+            delay = delay,
+            changes = changes,
+            badge = { RouteBadgeLabel(badge, size, compact, isActiveRide) },
+        )
+        else -> Row(
+            Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (delay > 0) DelayBadge(text = "+$delay")
+                if (badge != null) RouteBadgeLabel(badge, size, compact, isActiveRide)
             }
-            if (badge == "wait") {
-                Text(
-                    stringResource(R.string.routes_betterToWait),
-                    style = skin.label(14f),
-                    color = if (colors.isDark) Color(0xFFF5C46B) else Color(0xFF9A5B00),
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(if (colors.isDark) Color(0xFF5A4523) else Color(0xFFFFF1D6), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 1.dp),
-                )
+            if (stops > 0) changes()
+        }
+    }
+}
+
+/** Keep a delay beside the transfer count. Without a delay the badge can share that line if it fits. */
+@Composable
+private fun TransferWithBadge(delay: Int, changes: @Composable () -> Unit, badge: @Composable () -> Unit) {
+    Layout(content = {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (delay > 0) DelayBadge(text = "+$delay")
+            changes()
+        }
+        badge()
+    }) { (transfer, label), constraints ->
+        val info = transfer.measure(constraints)
+        val tag = label.measure(constraints)
+        val gap = 8.dp.roundToPx()
+        val inlineWidth = tag.width + gap + info.width
+        if (delay > 0 || inlineWidth > constraints.maxWidth) {
+            val width = maxOf(info.width, tag.width)
+            val top = info.height + 1.dp.roundToPx()
+            layout(width, top + tag.height) {
+                info.placeRelative((width - info.width) / 2, 0)
+                tag.placeRelative((width - tag.width) / 2, top)
+            }
+        } else {
+            val top = 6.dp.roundToPx()
+            val height = maxOf(info.height, tag.height)
+            layout(inlineWidth, top + height) {
+                tag.placeRelative(0, top + (height - tag.height) / 2)
+                info.placeRelative(tag.width + gap, top + (height - info.height) / 2)
             }
         }
-        if (stops > 0) Text(stopsText, style = skin.label(14f), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+private fun RouteBadgeLabel(badge: RouteBadge, size: Float, compact: Boolean, isActiveRide: Boolean) {
+    val colors = BetterRailTheme.colors
+    val skin = BetterRailTheme.skin
+    val label = when {
+        badge == RouteBadge.Wait -> R.string.routes_betterToWait
+        compact -> R.string.routes_shortRouteCompact
+        else -> R.string.routes_shortRoute
+    }
+    val foreground = when {
+        badge == RouteBadge.Short -> colors.greenText
+        colors.isDark -> Color(0xFFF5C46B)
+        else -> Color(0xFF9A5B00)
+    }
+    val background = when {
+        badge == RouteBadge.Wait -> if (colors.isDark) Color(0xFF5A4523) else Color(0xFFFFF1D6)
+        isActiveRide -> colors.contrastedGreenBackground
+        else -> colors.greenBackground
+    }
+    Text(
+        stringResource(label),
+        style = skin.label(size),
+        color = foreground,
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(10.sp, size.sp),
+        modifier = Modifier.background(background, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
+    )
 }
 
 /** Delay ("5 min late" / "+5") and cancellation badges, red unless the theme has its own delay color. */

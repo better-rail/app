@@ -57,6 +57,7 @@ enum RouteFixtures {
         Card(id: "short", route: route(10, 5, minutes: 31, muchShorter: true)),
         Card(id: "short-change-delayed", route: route(10, 35, minutes: 65, legs: 2, delay: 3, muchShorter: true)),
         Card(id: "wait", route: route(11, 5, minutes: 52, overtaken: true)),
+        Card(id: "wait-change-delayed", route: route(20, 20, minutes: 114, legs: 2, delay: 7, overtaken: true)),
         Card(id: "cancelled", route: route(11, 35, cancelled: true)),
         Card(id: "active", route: route(12, 5, muchShorter: true), isActiveRide: true),
         Card(id: "voucher", route: route(12, 35), voucherLabel: "Voucher"),

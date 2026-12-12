@@ -73,12 +73,13 @@ struct RouteCard: View {
 
     private var mainRow: some View {
         let dashes = showsDashedLines && !isCrowded && !uses12HourClock
+        let timeSpacing = !route.isCancelled && routeBadge != nil && changes > 0 ? Spacing[1] : Spacing[3]
         // space-between: equal room between the columns and the dashes
         return HStack(spacing: 0) {
             timeColumn(
                 Localized.string("routes.departure"), route.departureTime, alignment: .leading, voucher: voucherLabel
             )
-            .padding(.trailing, Spacing[3])
+            .padding(.trailing, timeSpacing)
             Spacer(minLength: 0)
             if dashes {
                 DashedLine()
@@ -94,7 +95,7 @@ struct RouteCard: View {
                 Spacer(minLength: 0)
             }
             timeColumn(Localized.string("routes.arrival"), route.arrivalTime, alignment: .trailing, voucher: nil)
-                .padding(.leading, Spacing[3])
+                .padding(.leading, timeSpacing)
         }
     }
 
@@ -174,25 +175,55 @@ private struct RouteIndicators: View {
             changesText
         } else if badge == nil && changes == 0 {
             DelayBadge(delay: route.delay)
-        } else {
-            HStack(spacing: Spacing[2]) {
-                HStack(spacing: Spacing[1]) {
-                    if route.delay > 0 { DelayBadge(delay: route.delay, compact: true) }
-                    switch badge {
-                    case .short: shortRouteBadge
-                    case .wait: waitBadge
-                    case nil: EmptyView()
-                    }
+        } else if badge != nil && changes > 0 {
+            // Keep the delay with the transfer count, leaving both time columns unchanged.
+            if route.delay > 0 {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    inline
+                    stacked
                 }
-                if changes > 0 { changesText }
             }
-            .padding(.top, language == .hebrew ? 4 : 2)
+        } else {
+            inline
         }
     }
 
+    private var stacked: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: Spacing[1]) {
+                if route.delay > 0 { DelayBadge(delay: route.delay, compact: true).fixedSize() }
+                changesText
+            }
+            routeBadge
+        }
+    }
+
+    private var inline: some View {
+        HStack(spacing: Spacing[2]) {
+            HStack(spacing: Spacing[1]) {
+                if route.delay > 0 { DelayBadge(delay: route.delay, compact: true) }
+                routeBadge
+            }
+            if changes > 0 { changesText }
+        }
+        .padding(.top, language == .hebrew ? 4 : 2)
+    }
+
+    @ViewBuilder private var routeBadge: some View {
+        switch badge {
+        case .short: shortRouteBadge
+        case .wait: waitBadge
+        case nil: EmptyView()
+        }
+    }
+
+    private var labelSize: CGFloat { badge != nil && changes > 0 ? 13 : 14 }
+
     private var changesText: some View {
         Text(Self.changesText(changes))
-            .font(theme.labelFont(size: 14))
+            .font(theme.labelFont(size: labelSize))
             .foregroundStyle(theme.colors.text)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
@@ -204,6 +235,7 @@ private struct RouteIndicators: View {
         let crowded = changes > 0 && (route.delay > 0 || theme.hasFont(.label))
         return RouteBadgeLabel(
             text: Localized.string(crowded ? "routes.shortRouteCompact" : "routes.shortRoute"),
+            size: labelSize,
             foreground: theme.colors.greenText,
             background: isActiveRide ? theme.colors.contrastedGreenBackground : theme.colors.greenBackground)
     }
@@ -211,6 +243,7 @@ private struct RouteIndicators: View {
     private var waitBadge: some View {
         RouteBadgeLabel(
             text: Localized.string("routes.betterToWait"),
+            size: labelSize,
             foreground: DynamicColor(light: .argb(0xFF9A5B00), dark: .argb(0xFFF5C46B)),
             background: DynamicColor(light: .argb(0xFFFFF1D6), dark: .argb(0xFF5A4523)))
     }
@@ -226,6 +259,7 @@ private struct RouteIndicators: View {
 
 private struct RouteBadgeLabel: View {
     let text: String
+    let size: CGFloat
     let foreground: DynamicColor
     let background: DynamicColor
 
@@ -233,7 +267,7 @@ private struct RouteBadgeLabel: View {
 
     var body: some View {
         Text(text)
-            .font(theme.labelFont(size: 14))
+            .font(theme.labelFont(size: size))
             .foregroundStyle(foreground)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
