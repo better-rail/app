@@ -177,10 +177,13 @@ struct FaresSheetContent: View {
                         .font(.heebo(12.5, weight: .medium))
                         .foregroundStyle(theme.colors.label)
                         .lineLimit(1)
+                        // RN's line heights (16, 22), tighter than Heebo's own
+                        .frame(height: 16)
                     Text(value)
                         .font(.heebo(17, weight: .semibold))
                         .foregroundStyle(theme.colors.text)
                         .lineLimit(1)
+                        .frame(height: 22)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

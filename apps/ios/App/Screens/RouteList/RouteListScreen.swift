@@ -48,7 +48,7 @@ struct RouteListScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: toggleFavorite) {
                     Image(systemName: "star")
-                        .foregroundStyle(isFavorite ? AnyShapeStyle(Palette.orangeMuted.color) : AnyShapeStyle(.tint))
+                        .foregroundStyle(isFavorite ? Palette.orangeMuted.color : .white)
                 }
                 .accessibilityLabel(Localized.string("favorites.title"))
                 .accessibilityAddTraits(isFavorite ? .isSelected : [])
@@ -77,16 +77,23 @@ struct RouteListScreen: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
+                        // RN's badge is the filter icon's orange, not the system red, which reads as an alert
+                        .overlay(alignment: .topTrailing) {
+                            if filterCount > 0 { FilterCountBadge(count: filterCount) }
+                        }
                 }
+                // RN's menu draws its icons in the label color, not the tint
+                .tint(.primary)
                 .accessibilityLabel(Localized.string("routes.routeActions"))
-                .badge(filterCount)
+                .accessibilityValue(filterCount > 0 ? "\(filterCount)" : "")
             }
         }
         .toastHost(toasts)
         .haptic(.impactMedium, trigger: favoriteAdds)
         .haptic(.impactLight, trigger: favoriteRemovals)
         .haptic(.impactMedium, trigger: sheetOpens)
-        .onChange(of: environment.settings.routePlan) { _, plan in follow(plan) }
+        .onChange(of: environment.settings.routePlan, initial: true) { _, plan in follow(plan) }
     }
 
     private func toggleFavorite() {
@@ -114,13 +121,35 @@ struct RouteListScreen: View {
         }
     }
 
-    /// A station picked in select station searches again (RN's `setParams` on a route plan change)
+    /// A station picked in select station searches again, and a list opened with other stations than the planner's takes
+    /// the planner's (RN's `setParams` effect, which also runs on mount)
     private func follow(_ plan: RoutePlan) {
         guard let origin = plan.originId, let destination = plan.destinationId,
             origin != originId || destination != destinationId
         else { return }
         originId = origin
         destinationId = destination
+    }
+}
+
+/// The active filters' count on the menu button: RN's orange badge with black 12pt semibold digits
+private struct FilterCountBadge: View {
+    let count: Int
+
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    var body: some View {
+        Text("\(count)")
+            .font(.system(size: 12, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(Palette.black.color)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(Palette.orange.color, in: .capsule)
+            .fixedSize()
+            .offset(x: layoutDirection == .rightToLeft ? -13 : 13, y: -16)
+            .dynamicTypeSize(...DynamicTypeSize.large)
+            .accessibilityHidden(true)
     }
 }
 
@@ -172,11 +201,11 @@ private struct RouteListResults: View {
             if !display.isEmpty {
                 list(display, settings: settings)
             } else if !network.isReachable && !model.isLoading && data.isEmpty {
-                RouteListError(kind: .noInternet, onRetry: model.retry)
+                RouteListError(kind: .noInternet)
             } else if network.isReachable && !model.isLoading && model.error != nil && !model.noTrainsFound
                 && data.isEmpty
             {
-                RouteListError(kind: .requestError, onRetry: model.retry)
+                RouteListError(kind: .requestError)
             } else if model.isLoading && data.isEmpty {
                 ProgressView()
                     .controlSize(.large)

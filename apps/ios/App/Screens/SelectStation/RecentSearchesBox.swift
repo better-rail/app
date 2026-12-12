@@ -39,6 +39,8 @@ struct RecentSearchesBox: View {
             Image(systemName: "magnifyingglass")
                 .resizable()
                 .scaledToFit()
+                // search.png draws its glyph 46pt wide inside its 57.5pt box
+                .frame(width: 47, height: 47)
                 .frame(width: 57.5, height: 57.5)
                 .foregroundStyle(theme.colors.dim)
                 .opacity(0.8)

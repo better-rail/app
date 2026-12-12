@@ -97,7 +97,7 @@ final class RouteListModel {
         }
     }
 
-    /// Fetches the newest day again (the error state's "Try again", or the connection coming back)
+    /// Fetches the newest day again once the connection comes back
     func retry() {
         guard enableQuery, let page = pages.last else { return }
         Task { [routes, originId, destinationId] in

@@ -15,6 +15,8 @@ struct DatePickerSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var date: Date
     @State private var height: CGFloat = 340
+    /// The sheet adds the bottom safe area to a height detent; RN's card ends right under OK
+    @State private var bottomInset: CGFloat = 0
     @State private var typeChanges = 0
     private let minimumDate = Date.now
 
@@ -35,12 +37,14 @@ struct DatePickerSheet: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, Spacing[3])
-            .padding(.top, Spacing[5])
+            .padding(.top, 15)
             .onChange(of: dateType) { typeChanges += 1 }
 
+            // RN's header tucks the wheel 6pt under the segments
             WheelDateTimePicker(date: $date, minimumDate: minimumDate, locale: language.dateLocale)
                 .frame(height: 216)
-                .padding(.bottom, Spacing[2])
+                .padding(.top, -6)
+                .padding(.bottom, 7)
 
             Divider()
             Button {
@@ -53,10 +57,18 @@ struct DatePickerSheet: View {
             }
             .tint(Color(uiColor: .systemBlue))
         }
-        .padding(.bottom, Spacing[2])
         .haptic(.impactLight, trigger: typeChanges)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .presentationDetents([.height(height)])
+        .frame(maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .background {
+            GeometryReader { proxy in
+                Color.clear.onChange(of: proxy.safeAreaInsets.bottom, initial: true) { bottomInset = $1 }
+            }
+        }
+        .presentationDetents([.height(max(height - bottomInset, 200))])
+        // RN's picker card is opaque, white or #0E0E0E
+        .presentationBackground(colorScheme == .dark ? Color(red: 14 / 255, green: 14 / 255, blue: 14 / 255) : .white)
     }
 }
 
