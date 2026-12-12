@@ -143,9 +143,8 @@ struct ChangeDirectionButton: View {
                 .frame(width: iconSize, height: iconSize)
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .glassEffect(.regular.tint(theme.colors.secondary.color).interactive(action != nil), in: .circle)
         }
-        .buttonStyle(.unstyled)
+        .buttonStyle(.tintedGlass(theme.colors.secondary.color, in: .circle))
         .rotationEffect(.degrees(90))
         .scaleEffect(0.95)
         .disabled(action == nil)

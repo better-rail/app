@@ -34,7 +34,9 @@ struct RouteListScreen: View {
                 originId: originId, destinationId: destinationId, isEditable: true,
                 onSelectOrigin: { router.open(.selectStation(SelectStationParams(selectionType: "origin"))) },
                 onSelectDestination: { router.open(.selectStation(SelectStationParams(selectionType: "destination"))) },
-                onSwap: swap)
+                onSwap: swap
+            )
+            .pinned(as: .routeList)
             RouteListResults(
                 originId: originId, destinationId: destinationId, params: params,
                 dateType: environment.planner.dateType, routes: environment.routes,

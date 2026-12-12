@@ -56,9 +56,8 @@ struct UpcomingVoucherChip: View {
             .foregroundStyle(theme.colors.voucherText)
             .padding(.vertical, 4 * min(Typography.fontScale(dynamicTypeSize), 1.3))
             .padding(.horizontal, Spacing[3])
-            .glassEffect(.regular.tint(theme.colors.voucherBackground.color).interactive(), in: .capsule)
         }
-        .buttonStyle(.unstyled)
+        .buttonStyle(.tintedGlass(theme.colors.voucherBackground.color, in: .capsule))
         .accessibilityLabel(
             "\(Localized.string(VoucherHelpers.titleKey(fromStationId: voucher.fromStationId))), \(departure)")
         .accessibilityHint(Localized.string("voucher.show"))

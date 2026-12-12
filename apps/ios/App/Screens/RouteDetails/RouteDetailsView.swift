@@ -34,6 +34,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             // In the split layout the route list beside it already shows the stations
             if !isSplitDetail {
                 StationHeader(originId: originId, destinationId: destinationId, photoHeight: isActiveRide ? 155 : 200)
+                    .pinned(as: isActiveRide ? nil : .routeDetails)
                     // The pills overlap the timeline's top edge
                     .zIndex(1)
             }

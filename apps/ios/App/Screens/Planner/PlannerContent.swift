@@ -135,10 +135,8 @@ struct PlannerContent: View {
                 .frame(width: size.icon * 0.78, height: size.icon * 0.78)
                 .foregroundStyle(.white)
                 .frame(width: size.button, height: size.button)
-                .contentShape(.circle)
         }
-        .buttonStyle(.unstyled)
-        .glassEffect(.regular.tint(theme.colors.secondary.color).interactive(), in: .circle)
+        .buttonStyle(.tintedGlass(theme.colors.secondary.color, in: .circle))
         .disabled(!canSwap)
         .accessibilityLabel(Localized.string("plan.switchStations"))
         .accessibilityHint(Localized.string("plan.switchStationsHint"))

@@ -25,6 +25,7 @@ struct StartRideButton: View {
 
     var body: some View {
         let scale = min(Typography.fontScale(dynamicTypeSize), 1.2)
+        let insets = SystemGlassButton.insets(.regular)
         Button {
             isDisabled ? onDisabledTap() : onStart()
         } label: {
@@ -38,11 +39,15 @@ struct StartRideButton: View {
             .frame(width: fillsWidth ? nil : (language == .hebrew ? 160 : 148) * scale)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
             .frame(minHeight: max(55, 55 * scale))
-            .glassEffect(
-                .regular.tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color).interactive(),
-                in: .rect(cornerRadius: 16, style: .continuous))
+            // The system glass style's own padding comes off RN's size
+            .padding(.horizontal, -insets.width)
+            .padding(.vertical, -insets.height)
         }
-        .buttonStyle(.unstyled)
+        // The system's glass press: the stretch and glow while held, and the fluid release
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 16))
+        .controlSize(.regular)
+        .tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color)
         // A second start while one registers would race it
         .disabled(isLoading)
         .maxFontScale(1.3)
@@ -80,7 +85,7 @@ struct TrainInfoButton: View {
     @Environment(\.appTheme) private var theme
 
     var body: some View {
-        FloatingIconButton(isInteractive: hasWagonData, action: action) {
+        FloatingIconButton(action: action) {
             // Thin, like the stroke of RN's info.circle.png
             Image(systemName: "info.circle")
                 .font(.system(size: 22, weight: .thin))
@@ -103,7 +108,7 @@ struct VoucherButton: View {
     @Environment(\.appTheme) private var theme
 
     var body: some View {
-        FloatingIconButton(isInteractive: !state.isSoldOut || state.isBooked, action: action) {
+        FloatingIconButton(action: action) {
             Glyph.stationTicket.image
                 .resizable()
                 .frame(width: 26, height: 26)
@@ -144,7 +149,6 @@ struct VoucherButtonState: Hashable {
 
 /// The square glass buttons beside Start Ride, tinted like the system's tertiary background
 private struct FloatingIconButton<Label: View>: View {
-    let isInteractive: Bool
     let action: () -> Void
     @ViewBuilder let label: Label
 
@@ -152,13 +156,14 @@ private struct FloatingIconButton<Label: View>: View {
 
     var body: some View {
         let size = floatingButtonSize(dynamicTypeSize)
+        let insets = SystemGlassButton.insets(.regular)
         Button(action: action) {
             label
-                .frame(width: size, height: size)
-                .glassEffect(
-                    .regular.tint(Color(uiColor: .tertiarySystemBackground)).interactive(isInteractive),
-                    in: .rect(cornerRadius: 16, style: .continuous))
+                .frame(width: size - 2 * insets.width, height: size - 2 * insets.height)
         }
-        .buttonStyle(.unstyled)
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 16))
+        .controlSize(.regular)
+        .tint(Color(uiColor: .tertiarySystemBackground))
     }
 }
