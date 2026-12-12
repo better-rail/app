@@ -18,6 +18,8 @@ struct RouteCard: View {
     var voucherLabel: String?
     /// The list's call (font scale, screen width, label lengths); the card also drops them when crowded or on 12-hour
     var showsDashedLines = true
+    /// Replaces the default surface (the appearance settings' preview sits on the page color)
+    var cardBackground: DynamicColor?
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -57,7 +59,7 @@ struct RouteCard: View {
     private var background: DynamicColor {
         if isActiveRide { return theme.colors.greenBackground }
         if voucherLabel != nil { return theme.colors.voucherBackground }
-        return theme.colors.inputBackground
+        return cardBackground ?? theme.colors.inputBackground
     }
 
     private var mainRow: some View {

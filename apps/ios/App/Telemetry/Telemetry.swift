@@ -9,6 +9,8 @@ protocol AnalyticsClient: AnyObject {
     func start(distinctId: String?)
     func capture(_ event: String, properties: [String: any Sendable])
     func trackPurchase(_ product: TipProduct)
+    /// A person property (`setAnalyticsUserProperty`)
+    func setUserProperty(_ name: String, _ value: String)
     func setOptedOut(_ optedOut: Bool)
     func reset()
 }
@@ -26,6 +28,7 @@ final class NoopAnalytics: AnalyticsClient {
     func start(distinctId: String?) {}
     func capture(_ event: String, properties: [String: any Sendable]) {}
     func trackPurchase(_ product: TipProduct) {}
+    func setUserProperty(_ name: String, _ value: String) {}
     func setOptedOut(_ optedOut: Bool) {}
     func reset() {}
 }
@@ -76,6 +79,11 @@ final class Telemetry {
     func trackPurchase(_ product: TipProduct) {
         guard isEnabled else { return }
         analytics.trackPurchase(product)
+    }
+
+    func setUserProperty(_ name: String, _ value: String) {
+        guard isEnabled else { return }
+        analytics.setUserProperty(name, value)
     }
 
     func capture(_ error: any Error, tags: [String: String] = [:]) {

@@ -48,10 +48,11 @@ function generateStations() {
 // Station photos → BetterRailUI/Resources/Images.xcassets
 // ---------------------------------------------------------------------------
 // The JPEGs as RN bundles them (one scale, original size), named by the station's `image` key under `Stations/`, plus
-// RN's single-color glyphs under `Glyphs/` (template images), and its colored icons there as drawn. The generator owns
-// both folders.
-const glyphs = ["railway-station", "station-ticket", "arrow-left"]
+// RN's single-color glyphs under `Glyphs/` (template images), its colored icons there as drawn, and full-color images
+// under `Brand/`. The generator owns those folders.
+const glyphs = ["railway-station", "station-ticket", "arrow-left", "chevron", "checkmark", "external-link"]
 const colorGlyphs = ["important", "clock", "walking"]
+const brandImages = ["app-icon"]
 
 function generateImages() {
   const catalog = join(kit, "BetterRailUI/Resources/Images.xcassets")
@@ -93,7 +94,33 @@ function generateImages() {
       "template-rendering-intent": "original",
     })
   }
+  folder(join(catalog, "Brand"))
+  for (const image of brandImages) {
+    imageSet(join(catalog, `Brand/${image}.imageset`), join(mobile, `assets/${image}.png`))
+  }
   console.log(`wrote ${relative(root, catalog)} (${keys.length} station photos)`)
+}
+
+// ---------------------------------------------------------------------------
+// Theme art → BetterRailUI/Resources/ThemeArt
+// ---------------------------------------------------------------------------
+// The public themes' background doodles (two white masks each) and picker swatches (the @3x WebP). Asset catalogs
+// don't take WebP, so they're plain resources, flattened into the bundle: `theme-background-<id>-{primary,secondary}`
+// and `theme-swatch-<id>`, by accent theme id. Read them with `ThemeArt`.
+const themeArtFiles: Record<string, string> = { default: "classic", telAviv: "tel-aviv", jerusalem: "jerusalem", haifa: "haifa" }
+
+function copyThemeArt() {
+  const target = join(kit, "BetterRailUI/Resources/ThemeArt")
+  rmSync(target, { recursive: true, force: true })
+  mkdirSync(target, { recursive: true })
+  for (const [id, file] of Object.entries(themeArtFiles)) {
+    for (const layer of ["primary", "secondary"]) {
+      const source = join(mobile, `assets/backgrounds/${file}-${layer}.webp`)
+      copyFileSync(source, join(target, `theme-background-${id}-${layer}.webp`))
+    }
+    copyFileSync(join(mobile, `assets/theme-swatches/${file}@3x.webp`), join(target, `theme-swatch-${id}.webp`))
+  }
+  console.log(`wrote ${relative(root, target)}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -543,6 +570,7 @@ function copySharedFixtures() {
 
 generateStations()
 generateImages()
+copyThemeArt()
 generateStrings()
 generateThemes()
 await generateTokens()

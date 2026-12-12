@@ -32,12 +32,22 @@ public enum Glyph: String, Sendable, CaseIterable {
     case railwayStation = "railway-station"
     case stationTicket = "station-ticket"
     case arrowLeft = "arrow-left"
+    case chevron
+    case checkmark
+    case externalLink = "external-link"
     // Colored
     case important
     case clock
     case walking
 
     public var image: Image { Image("Glyphs/\(rawValue)", bundle: .module) }
+}
+
+/// RN's full-color images (`apps/mobile/assets`), generated into `Images.xcassets/Brand`.
+public enum BrandImage: String, Sendable, CaseIterable {
+    case appIcon = "app-icon"
+
+    public var image: Image { Image("Brand/\(rawValue)", bundle: .module) }
 }
 
 /// A station's photo filling the frame it's given (cropped, as RN's `cover`). Without a photo it shows RN's placeholder:

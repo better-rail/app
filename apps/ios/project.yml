@@ -33,6 +33,14 @@ targets:
     sources:
       - path: App
         excludes: [Info.plist, "*.entitlements"]
+      # The arrival alarm's ringtones (AlarmKit and the settings previews read them from the main bundle)
+      - path: ../mobile/ios-native/sounds
+        buildPhase: resources
+      - path: StoreKit/Tips.storekit
+        buildPhase: none
+    # Debug runs from Xcode sell the tips from the local StoreKit configuration
+    scheme:
+      storeKitConfiguration: StoreKit/Tips.storekit
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, LegacyImport]

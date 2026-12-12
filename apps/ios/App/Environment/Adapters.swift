@@ -31,8 +31,38 @@ struct AlarmTexts: ArrivalAlarmTexts {
     }
 }
 
-/// StoreKit 2 for the tip jar (react-native-iap's `fetchProducts`, `finishTransaction`, `getPendingTransactionsIOS`)
-struct StoreKitTipStore: TipStore {
+/// StoreKit 2 for the tip jar (react-native-iap's `fetchProducts`, `requestPurchase`, `finishTransaction`,
+/// `getPendingTransactionsIOS`)
+struct StoreKitTipStore: TipShop {
+    var canMakePayments: Bool { AppStore.canMakePayments }
+
+    func offers(ids: [String]) async throws -> [TipOffer] {
+        try await Product.products(for: ids).map { product in
+            TipOffer(
+                id: product.id, price: product.price, displayPrice: product.displayPrice,
+                currencyCode: product.priceFormatStyle.currencyCode)
+        }
+    }
+
+    func purchase(id: String) async -> TipPurchaseRequestResult {
+        do {
+            guard let product = try await Product.products(for: [id]).first else { return .failed(.other, message: nil) }
+            switch try await product.purchase() {
+            case .success(.verified(let transaction)): return .purchased(TipPurchase(transaction))
+            case .success(.unverified(_, let error)): return .failed(.other, message: error.localizedDescription)
+            case .pending: return .pending
+            case .userCancelled: return .failed(.cancelled, message: nil)
+            @unknown default: return .failed(.other, message: nil)
+            }
+        } catch Product.PurchaseError.purchaseNotAllowed {
+            return .failed(.unavailable, message: nil)
+        } catch StoreKitError.userCancelled {
+            return .failed(.cancelled, message: nil)
+        } catch {
+            return .failed(.other, message: error.localizedDescription)
+        }
+    }
+
     func product(id: String) async throws -> TipProduct? {
         guard let product = try await Product.products(for: [id]).first else { return nil }
         return TipProduct(

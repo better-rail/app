@@ -64,7 +64,7 @@ final class AppEnvironment {
     ///   - defaults: the App Group's defaults
     init(
         directory: URL?, defaults: UserDefaults, api: APIClient, analytics: any AnalyticsClient,
-        crashes: any CrashReporter, tipStore: any TipStore, liveActivitySystem: any LiveActivitySystem,
+        crashes: any CrashReporter, tipStore: any TipShop, liveActivitySystem: any LiveActivitySystem,
         alarmSystem: any ArrivalAlarmSystem
     ) {
         let telemetry = Telemetry(analytics: analytics, crashes: crashes)
@@ -116,24 +116,7 @@ final class AppEnvironment {
             ledgerDirectory: directory,
             isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable })
         self.importer = importer
-        // TODO(phase 4): `cleanUp` ends the live ride and its alarm, resets analytics and signs out of vouchers
-        dataReset = DataReset(
-            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide], settings: settings,
-            bookkeeping: bookkeeping, directory: directory,
-            cancelPendingImport: { await importer.cancel() },
-            didFinish: { try await importer.resetDidFinish() })
-
-        deviceSync = DeviceSync(
-            backend: DeviceAPI(client: api, identities: identities), identities: identities, lastSync: bookkeeping,
-            authority: importer.deviceSyncAuthority,
-            rides: { try await recurringRides.loadedRides() },
-            inputs: {
-                DeviceSyncInputs(
-                    locale: await settings.language, appVersion: Self.appVersion,
-                    apnsToken: try await pushTokens.value(), pushToStartToken: await liveActivities.pushToStartToken())
-            })
-
-        arrivalAlarms = ArrivalAlarms(
+        let arrivalAlarms = ArrivalAlarms(
             rides: LiveRideAlarmAdapter(store: liveRide), device: alarmDevice, server: RideAlarmAPI(client: api),
             texts: AlarmTexts(stations: stations),
             selectedSound: { settings.settings.arrivalAlarmSound },
@@ -144,7 +127,8 @@ final class AppEnvironment {
             },
             devicePushToken: { try await pushTokens.value() },
             track: { telemetry.track($0, $1) })
-        ride = RideSession(
+        self.arrivalAlarms = arrivalAlarms
+        let ride = RideSession(
             store: liveRide, activities: liveActivities, alarms: arrivalAlarms, telemetry: telemetry,
             refetch: { route in
                 guard let first = route.trains.first, let last = route.trains.last else { return nil }
@@ -155,6 +139,27 @@ final class AppEnvironment {
                 guard var fresh = routes.selectedRide(trainNumbers: route.trainNumbers) else { return nil }
                 fresh.viaStationId = route.viaStationId
                 return fresh
+            })
+        self.ride = ride
+        // RN's `resetRideStore`: the alarm (and the server's copy) goes before the ride, which then ends
+        dataReset = DataReset(
+            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide], settings: settings,
+            bookkeeping: bookkeeping, directory: directory,
+            cancelPendingImport: { await importer.cancel() },
+            didFinish: { try await importer.resetDidFinish() },
+            cleanUp: {
+                await arrivalAlarms.disable()
+                if let rideId = liveRide.ride.id { await ride.stop(rideId: rideId) }
+            })
+
+        deviceSync = DeviceSync(
+            backend: DeviceAPI(client: api, identities: identities), identities: identities, lastSync: bookkeeping,
+            authority: importer.deviceSyncAuthority,
+            rides: { try await recurringRides.loadedRides() },
+            inputs: {
+                DeviceSyncInputs(
+                    locale: await settings.language, appVersion: Self.appVersion,
+                    apnsToken: try await pushTokens.value(), pushToStartToken: await liveActivities.pushToStartToken())
             })
 
         tipJar = TipJar(store: tipStore, ledger: settings, telemetry: telemetry)
@@ -236,7 +241,16 @@ final class AppEnvironment {
 
     /// "Delete all data", then the server's copy of the device
     func deleteAllData() async throws {
-        try await dataReset.run()
+        // A failed step stays pending for the next launch; what did go is gone either way
+        var failure: (any Error)?
+        do { try await dataReset.run() } catch { failure = error }
+        // RN's restart publishes the emptied favorites and lands on the planner; widgets drop the erased route
+        publishQuickActions()
+        WidgetCenter.shared.reloadAllTimelines()
+        planner.date = .now
+        planner.dateType = .departure
+        router.goHome()
+        if let failure { throw failure }
         await deviceSync.sync()
     }
 

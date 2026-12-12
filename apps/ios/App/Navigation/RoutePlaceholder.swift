@@ -57,7 +57,6 @@ struct PlannerPlaceholder: View {
 struct RoutePlaceholder: View {
     let route: Route
     @Environment(Router.self) private var router
-    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         switch route {
@@ -68,6 +67,7 @@ struct RoutePlaceholder: View {
         case .routeDetails: RouteDetailsScreen(kind: .routeDetails)
         case .activeRide: ActiveRideScreen()
         case .trainInfo: TrainInfoScreen()
+        case .settings(let page): SettingsRoute(page: page)
         default: placeholder
         }
     }
@@ -84,18 +84,6 @@ struct RoutePlaceholder: View {
             ForEach(route.next, id: \.self) { next in
                 Button(next.path) { router.open(next) }
             }
-            // Enough of the two settings screens to check the theme and the language switch
-            if route == .settings(.language) {
-                ForEach(AppLanguage.allCases, id: \.self) { language in
-                    Button(language.rawValue) { try? environment.settings.setLanguage(language) }
-                        .accessibilityIdentifier("language.\(language.rawValue)")
-                }
-            }
-            if route == .settings(.uiSettings) {
-                ForEach(AccentTheme.allCases, id: \.self) { accent in
-                    Button(accent.rawValue) { try? environment.settings.update { $0.accentTheme = accent } }
-                }
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: route.presentation == .formSheet ? nil : .infinity, alignment: .topLeading)
         .padding()
@@ -106,7 +94,6 @@ extension Route {
     /// The screens this one leads to inside its flow
     fileprivate var next: [Route] {
         switch self {
-        case .settings(nil): AppScreen.Settings.allCases.map { .settings($0) }
         case .announcements: [.urgentAnnouncements]
         case .voucher(.order): [.voucher(.code(phone: nil))]
         case .voucher(.code(let phone)): [.voucher(.passengers(phone: phone))]

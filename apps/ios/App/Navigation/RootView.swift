@@ -21,13 +21,19 @@ struct RootView: View {
 private struct ModalPresenter: ViewModifier {
     let level: Int
     @Environment(Router.self) private var router
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         let modal = router.modal(at: level)
         let isCover = modal?.root.presentation == .fullScreenCover
+        // The presenter's resolved scheme: a modal handed nil keeps the dark or light it was last given
         content
-            .sheet(item: binding(isCover ? nil : modal)) { ModalHost(level: level, modal: $0) }
-            .fullScreenCover(item: binding(isCover ? modal : nil)) { ModalHost(level: level, modal: $0) }
+            .sheet(item: binding(isCover ? nil : modal)) {
+                ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+            }
+            .fullScreenCover(item: binding(isCover ? modal : nil)) {
+                ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+            }
     }
 
     /// Dismissing removes only the modal that was shown, so a modal replaced meanwhile stays
@@ -42,9 +48,13 @@ private struct ModalHost: View {
     let level: Int
     let modal: PresentedModal
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
-        content.modifier(ModalPresenter(level: level + 1))
+        // A presented controller takes its layout direction from UIKit, not the presenter's environment
+        content
+            .appLanguage(environment.language)
+            .modifier(ModalPresenter(level: level + 1))
     }
 
     @ViewBuilder private var content: some View {
