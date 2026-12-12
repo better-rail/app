@@ -49,6 +49,8 @@ struct StartRideButton: View {
                 in: .rect(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.unstyled)
+        // A second start while one registers would race it
+        .disabled(isLoading)
         .maxFontScale(1.3)
         .accessibilityIdentifier("start-ride-button")
     }

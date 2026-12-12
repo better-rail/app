@@ -121,6 +121,13 @@ public struct RecurringRidesState: Sendable, Codable, Hashable {
         }
     }
 
+    /// What a save from the sheet replaces, looked up as it saves: the ride it opened with (by id), or the trip's ride
+    /// of that kind, which an earlier save may have added since, so the trip doesn't get it twice under another id.
+    public func rideToReplace(saved: RecurringRide?, trip: RecurringTrip, date: String?) -> RecurringRide? {
+        if let saved { return rides.first { $0.id == saved.id } ?? saved }
+        return rideToSaveOver(trip, date: date)
+    }
+
     /// The saved ride for this trip's train on `date`: its one-time ride if there is one, else the weekly ride.
     public func findRide(_ trip: RecurringTrip, date: String? = nil) -> RecurringRide? {
         if let date, !date.isEmpty, let once = rideToSaveOver(trip, date: date) { return once }

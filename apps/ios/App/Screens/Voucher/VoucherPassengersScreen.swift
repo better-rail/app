@@ -55,24 +55,37 @@ struct VoucherPassengersScreen: View {
         guard !isOrdering else { return }
         error = nil
         isOrdering = true
+        let request = router.voucherRequest()
         let departureDate = VoucherHelpers.voucherDate(departure: train.departureTime)
         Task {
+            // Only order what can be kept: a lost QR ticket could only be ordered again
+            if environment.vouchers.status != .ready { await environment.vouchers.load() }
+            guard environment.vouchers.status == .ready else {
+                error = Localized.string("voucher.genericError")
+                isOrdering = false
+                return
+            }
             do {
                 let code = try await VoucherFlow.service(environment).order(
                     OrderVoucherParams(
                         trainNumber: train.trainNumber, departureDate: departureDate,
                         fromStationId: train.originStationId, toStationId: train.destinationStationId,
                         passengers: passengers))
-                try? environment.vouchers.add(
-                    Voucher(
-                        confirmationCode: code, trainNumber: train.trainNumber, departureDate: departureDate,
-                        departureTime: train.departureTime, arrivalTime: train.arrivalTime,
-                        fromStationId: train.originStationId, toStationId: train.destinationStationId,
-                        passengers: passengers, phone: phone, createdAt: .now))
+                // Kept in memory even if the write fails; the ticket offers to save it again
+                do {
+                    try await environment.vouchers.addOrdered(
+                        Voucher(
+                            confirmationCode: code, trainNumber: train.trainNumber, departureDate: departureDate,
+                            departureTime: train.departureTime, arrivalTime: train.arrivalTime,
+                            fromStationId: train.originStationId, toStationId: train.destinationStationId,
+                            passengers: passengers, phone: phone, createdAt: .now))
+                } catch {
+                    environment.telemetry.capture(error, tags: ["feature": "voucher"])
+                }
                 await VoucherAvailability.invalidateCapacity(date: departureDate, in: environment.queryClient)
                 booked += 1
                 environment.telemetry.track("voucher_booked", ["passengers": passengers])
-                router.replaceVoucherStep(with: .voucher(.ticket(code: code)))
+                router.complete(request, opening: .voucher(.ticket(code: code)), replacingStep: true)
             } catch {
                 self.error = VoucherFlow.errorText(error)
                 VoucherFlow.trackFailure("order", error, telemetry: environment.telemetry)

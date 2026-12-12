@@ -79,6 +79,34 @@ struct RecurringRidesTests {
     }
 }
 
+@MainActor
+struct RecurringRideSaveTests {
+    @Test func aSecondSaveOfANewRideReplacesTheFirstRatherThanAddingAnother() async throws {
+        let directory = try ScratchDirectory()
+        defer { directory.remove() }
+        let store = RecurringRidesStore(directory: directory.url)
+        await store.load()
+        // Both taps opened with no ride for the trip; the second looks again once the first saved
+        #expect(store.state.rideToReplace(saved: nil, trip: trip, date: nil) == nil)
+        try await store.saveDurably(ride("first"))
+        #expect(store.state.rideToReplace(saved: nil, trip: trip, date: nil)?.id == "first")
+        #expect(store.state.rideToReplace(saved: nil, trip: trip, date: "2026-12-20") == nil)
+
+        // A saved ride keeps its id, with its latest changes
+        try store.setEnabled(id: "first", false)
+        #expect(store.state.rideToReplace(saved: ride("first"), trip: trip, date: nil)?.enabled == false)
+    }
+
+    @Test func aSaveThatIsntWrittenFails() async throws {
+        let directory = try ScratchDirectory()
+        defer { directory.remove() }
+        let store = RecurringRidesStore(directory: directory.url)
+        await store.load()
+        try directory.setPermissions(0o555)
+        await #expect(throws: (any Error).self) { try await store.saveDurably(ride("first")) }
+    }
+}
+
 struct DayAvailabilityTests {
     // Thursday 12 Nov 2026, 15:00
     private let now = israel("2026-11-12T15:00")

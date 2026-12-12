@@ -105,6 +105,50 @@ struct VouchersStateTests {
     }
 }
 
+@MainActor
+struct VoucherOrderTests {
+    @Test func anOrderedVoucherWhoseWriteFailsIsKeptUntilItsSaved() async throws {
+        let directory = try ScratchDirectory()
+        defer { directory.remove() }
+        let store = VouchersStore(directory: directory.url, now: { now })
+        await store.load()
+        let ordered = voucher("A1")
+
+        try directory.setPermissions(0o555)
+        await #expect(throws: (any Error).self) { try await store.addOrdered(ordered) }
+        #expect(store.vouchers == [ordered] && store.isUnsaved(confirmationCode: "A1"))
+
+        try directory.setPermissions(0o755)
+        try await store.saveUnsaved()
+        #expect(store.vouchers == [ordered] && !store.isUnsaved(confirmationCode: "A1"))
+        let reloaded = VouchersStore(directory: directory.url, now: { now })
+        await reloaded.load()
+        #expect(reloaded.vouchers == [ordered])
+    }
+
+    @Test func aReplyMovesOnlyTheStepThatSentItInItsOwnModal() throws {
+        let phone = "0501234567"
+        let code = Route.voucher(.code(phone: phone))
+        let passengers = Route.voucher(.passengers(phone: phone))
+        let modal = ModalStack(id: UUID(), root: .voucher(.order), path: [])
+        let request = try #require(FlowStepRequest(flow: .voucher, modals: [modal]))
+        #expect(request.path(opening: code, replacingStep: false, in: [modal]) == [code])
+
+        // Dismissed, then another train's booking opened at the same step
+        let another = ModalStack(id: UUID(), root: .voucher(.order), path: [])
+        #expect(request.path(opening: code, replacingStep: false, in: [another]) == nil)
+        #expect(request.path(opening: code, replacingStep: false, in: []) == nil)
+        // The rider moved on in the same modal
+        var moved = modal
+        moved.path = [code]
+        #expect(request.path(opening: code, replacingStep: false, in: [moved]) == nil)
+
+        let verify = try #require(FlowStepRequest(flow: .voucher, modals: [moved]))
+        #expect(verify.path(opening: passengers, replacingStep: true, in: [moved]) == [passengers])
+        #expect(FlowStepRequest(flow: .voucher, modals: [ModalStack(id: UUID(), root: .settings(nil), path: [])]) == nil)
+    }
+}
+
 struct VoucherAPITests {
     private func api(_ transport: VoucherTransport) -> VoucherAPI {
         VoucherAPI(language: .english, transport: transport)

@@ -84,6 +84,7 @@ private struct RecurringRideEditor: View {
     @State private var availability: [Bool?] = []
     @State private var onceHasTrain: Bool?
     @State private var alert: EditorAlert?
+    @State private var isSaving = false
 
     init(context: RecurringRideContext) {
         self.context = context
@@ -121,7 +122,7 @@ private struct RecurringRideEditor: View {
             availability: availability, lead: Binding(get: { lead ?? leadMinutes }, set: { leadMinutes = $0 }),
             leadOptions: lead == nil ? [leadMinutes] : leadOptions, onceHasTrain: once ? onceHasTrain : nil,
             canSave: once ? onceHasTrain != false && lead != nil : !days.isEmpty, isEditing: editing != nil,
-            toggleDay: toggleDay, save: { save(editing: editing, onceDepartureAt: onceDepartureAt) },
+            toggleDay: toggleDay, save: { save(onceDepartureAt: onceDepartureAt) },
             remove: { if editing != nil { alert = .removeConfirm } }
         )
         .task(id: [trip.originId, trip.destinationId, trip.viaStationId ?? 0, trip.departureTime] as [AnyHashable]) {
@@ -204,11 +205,13 @@ private struct RecurringRideEditor: View {
         }
     }
 
-    private func save(editing: RecurringRide?, onceDepartureAt: Date) {
+    private func save(onceDepartureAt: Date) {
+        // Set before the task: a second tap during the notification prompt would save the trip again under another id
+        guard !isSaving else { return }
+        isSaving = true
         Task {
-            // A one-time ride whose train left no longer takes a place
-            let active = environment.recurringRides.rides.filter { !$0.isPastOneTimeRide(at: .now) }
-            if editing == nil, active.count >= RecurringRidesState.maxRides {
+            defer { isSaving = false }
+            if isLimitReached(rideToReplace()) {
                 alert = .limitReached
                 return
             }
@@ -217,6 +220,13 @@ private struct RecurringRideEditor: View {
             let granted =
                 (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]))
                 ?? false
+
+            // The rides may have changed during the prompt
+            let editing = rideToReplace()
+            if isLimitReached(editing) {
+                alert = .limitReached
+                return
+            }
 
             // The sheet may have stayed open past the start time it shows, so check it against the clock now
             let startLead =
@@ -235,8 +245,16 @@ private struct RecurringRideEditor: View {
                 days: once ? [] : days, date: once ? onceDate : nil, leadMinutes: startLead, mode: .auto,
                 // Saving changes doesn't resume a paused ride
                 enabled: editing?.enabled ?? true, skipDates: once ? [] : editing?.skipDates ?? [])
-            // Saving changes the rides, which syncs the device
-            try? environment.recurringRides.save(ride)
+            // Saving changes the rides, which syncs the device. Success only once it's on disk.
+            do {
+                try await environment.recurringRides.saveDurably(ride)
+            } catch {
+                environment.telemetry.capture(error, tags: ["feature": "recurring_ride"])
+                OverlayToast.show(
+                    Toast(Localized.string("voucher.genericError"), preset: .error, duration: 3), theme: theme,
+                    language: language)
+                return
+            }
             environment.telemetry.track(
                 editing != nil ? "recurring_ride_updated" : "recurring_ride_created",
                 ["days": once ? 0 : days.count, "leadMinutes": startLead, "once": once])
@@ -248,6 +266,17 @@ private struct RecurringRideEditor: View {
                 alert = .notificationsOff
             }
         }
+    }
+
+    private func rideToReplace() -> RecurringRide? {
+        environment.recurringRides.state.rideToReplace(saved: context.saved, trip: context.trip, date: once ? onceDate : nil)
+    }
+
+    /// A new ride past the limit; a one-time ride whose train left no longer takes a place
+    private func isLimitReached(_ editing: RecurringRide?) -> Bool {
+        editing == nil
+            && environment.recurringRides.rides.filter { !$0.isPastOneTimeRide(at: .now) }.count
+                >= RecurringRidesState.maxRides
     }
 }
 

@@ -145,6 +145,8 @@ private struct RouteListResults: View {
     @State private var topDay: Date?
     @State private var recordedSearch = false
     @State private var handledTrip = false
+    /// Goes up on reconnect, to search a website trip again
+    @State private var tripAttempt = 0
     @State private var presentedWarnings: Set<RouteListWarning> = []
     @State private var width: CGFloat = 0
 
@@ -202,7 +204,7 @@ private struct RouteListResults: View {
         .onAppear { model.start() }
         .task(id: warning) { await presentWarning(warning) }
         .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
-        .task(id: tripSourceReady) { await openTripIfNeeded() }
+        .task(id: [tripSourceReady, tripAttempt] as [AnyHashable]) { await openTripIfNeeded() }
         .onChange(of: model.results.isEmpty) { _, isEmpty in
             // RN counts a search once its results first arrive, once per list
             guard !isEmpty, !recordedSearch else { return }
@@ -212,6 +214,7 @@ private struct RouteListResults: View {
         .onChange(of: network.isReachable) { _, reachable in
             // react-query refetches on reconnect
             if reachable, model.error != nil { model.retry() }
+            if reachable, tripSourceReady { tripAttempt += 1 }
         }
         .userActivity(WebsiteActivity.activityType, isActive: handoff != nil) { activity in
             guard let handoff else { return }
@@ -336,9 +339,9 @@ private struct RouteListResults: View {
 
     // MARK: Website trips
 
-    /// A website link to a trip opens its route details once the requested day loads
+    /// A website link to a trip opens its route details once the requested day loads, while the list is on top
     private var tripSourceReady: Bool {
-        guard params.trip != nil, params.enableQuery, !handledTrip else { return false }
+        guard params.trip != nil, params.enableQuery, !handledTrip, router.top == .routeList(params) else { return false }
         return params.viaStationId != nil || model.states[params.time]?.data != nil
     }
 
@@ -346,16 +349,17 @@ private struct RouteListResults: View {
         guard tripSourceReady, let trip = params.trip else { return }
         let routes: [RouteItem]
         if let via = params.viaStationId {
-            let (date, hour) = RouteSearch.apiDateAndHour(params.time)
+            // A failure is searched again on reconnect, as react-query refetches
             guard
-                let fetched = try? await environment.routeAPI.getRoutes(
-                    originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: via)
+                let fetched = try? await environment.routes.websiteTrip(
+                    originId: originId, destinationId: destinationId, time: params.time, viaStationId: via)
             else { return }
             routes = fetched
         } else {
             routes = model.states[params.time]?.data?.routes ?? []
         }
-        guard !handledTrip else { return }
+        // Left, or another screen covered the list, meanwhile
+        guard !Task.isCancelled, tripSourceReady else { return }
         // An unavailable trip is handled once too, so a later refresh doesn't open it
         handledTrip = true
         let day = IsraelTime.calendar.startOfDay(for: params.time)

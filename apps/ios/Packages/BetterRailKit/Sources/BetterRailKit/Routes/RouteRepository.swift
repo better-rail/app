@@ -29,6 +29,17 @@ public struct RouteDetailsKey: QueryKey {
     public var trainNumbers: [Int]
 }
 
+/// A website trip link's day through its change station: `["websiteTrip", originId, destinationId, time, viaStationId]`.
+public struct WebsiteTripKey: QueryKey {
+    public typealias Value = [RouteItem]
+    public static let queryName = "websiteTrip"
+
+    public var originId: String
+    public var destinationId: String
+    public var time: Date
+    public var viaStationId: String
+}
+
 /// RN `changeStationReplacement`: the route re-planned through `viaStationId`; nil when there's none.
 public struct ChangeStationKey: QueryKey {
     public typealias Value = RouteItem?
@@ -127,6 +138,19 @@ public struct RouteRepository: Sendable {
             try await RouteSearch.search(requestedTime: key.time) { date, hour in
                 try await getRoutes(key.originId, key.destinationId, date, hour, nil)
             }
+        }
+    }
+
+    /// The day a website trip link through a change station searches (`websiteTripRoutes` in `route-list-screen.tsx`),
+    /// retried once on a dropped connection
+    public func websiteTrip(
+        originId: String, destinationId: String, time: Date, viaStationId: String
+    ) async throws -> [RouteItem] {
+        let key = WebsiteTripKey(originId: originId, destinationId: destinationId, time: time, viaStationId: viaStationId)
+        let getRoutes = getRoutes
+        return try await client.fetch(key, options: QueryOptions(retry: .onceOnNetworkError)) {
+            let (date, hour) = RouteSearch.apiDateAndHour(time)
+            return try await getRoutes(originId, destinationId, date, hour, viaStationId)
         }
     }
 

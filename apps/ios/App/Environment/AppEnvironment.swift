@@ -150,6 +150,7 @@ final class AppEnvironment {
             cleanUp: {
                 await arrivalAlarms.disable()
                 if let rideId = liveRide.ride.id { await ride.stop(rideId: rideId) }
+                vouchers.discardUnsaved()
             })
 
         deviceSync = DeviceSync(
@@ -277,6 +278,8 @@ final class AppEnvironment {
         if favoritesPublished { publishFavorites() }
         if telemetry.isEnabled { LaunchAnalytics.syncAppearance(telemetry: telemetry, settings: settings.settings) }
         Task { await tipJar.recover() }
+        // An ordered voucher whose write failed
+        Task { try? await vouchers.saveUnsaved() }
     }
 
     private func queryFocus(_ active: Bool) {

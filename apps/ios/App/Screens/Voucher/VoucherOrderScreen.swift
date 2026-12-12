@@ -30,13 +30,14 @@ struct VoucherOrderScreen: View {
         }
         error = nil
         isSending = true
+        let request = router.voucherRequest()
         Task {
             defer { isSending = false }
             do {
                 try await VoucherFlow.service(environment).sendCode(phone: normalized)
                 try? environment.vouchers.setPhone(normalized)
                 environment.telemetry.track("voucher_code_sent")
-                router.open(.voucher(.code(phone: normalized)))
+                router.complete(request, opening: .voucher(.code(phone: normalized)))
             } catch {
                 self.error = VoucherFlow.errorText(error)
                 VoucherFlow.trackFailure("send_code", error, telemetry: environment.telemetry)

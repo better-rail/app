@@ -59,6 +59,8 @@ final class Telemetry {
     /// Person properties set before the gate opened, when the cache may not be readable yet
     private var pendingProperties: [String: String] = [:]
     private var gateOpened = false
+    /// The Privacy switch's latest choice before the gate opened; it wins over the imported one
+    private var pendingEnabled: Bool?
     private var tags: [String: String] = [:]
     /// RN's `AppState`, for telling a request cut off by a suspension from a real network error
     private var isAppActive = UIApplication.shared.applicationState == .active
@@ -98,12 +100,17 @@ final class Telemetry {
             onFeatureFlags?(Self.parseOverrides(overrides))
         }
         #endif
-        apply(enabled: decision.enabled, distinctId: decision.distinctId)
+        apply(enabled: pendingEnabled ?? decision.enabled, distinctId: decision.distinctId)
+        pendingEnabled = nil
     }
 
-    /// The Privacy switch, once the gate opened. Opting back in resends every person property (RN
-    /// `setAnalyticsCollectionEnabled`).
+    /// The Privacy switch. Before the gate opens it's only kept, so neither SDK starts early. Opting back in resends
+    /// every person property (RN `setAnalyticsCollectionEnabled`).
     func setEnabled(_ enabled: Bool) {
+        guard gateOpened else {
+            pendingEnabled = enabled
+            return
+        }
         let wasEnabled = isEnabled
         apply(enabled: enabled, distinctId: bookkeeping.legacyPostHogDistinctId)
         if isEnabled, !wasEnabled, gateOpened, analyticsStarted {

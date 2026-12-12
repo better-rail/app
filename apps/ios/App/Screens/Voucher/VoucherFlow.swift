@@ -71,17 +71,27 @@ extension Router {
     /// The voucher modal, which every step of the flow sits in
     fileprivate var voucherModal: PresentedModal? { modals.last { $0.root.flow == .voucher } }
 
-    /// `router.replace` inside the voucher modal: the step on top gives way to `route`
-    func replaceVoucherStep(with route: Route) {
-        guard let modal = voucherModal else { return open(route) }
-        setModalPath(modal.id, modal.path.dropLast() + [route])
-    }
-
     /// `router.back()` inside the voucher modal
     func popVoucherStep() {
         guard let modal = voucherModal, !modal.path.isEmpty else { return }
         setModalPath(modal.id, Array(modal.path.dropLast()))
     }
+
+    /// Binds a request to the voucher step on top now, for `complete(_:opening:replacingStep:)`
+    func voucherRequest() -> FlowStepRequest? {
+        FlowStepRequest(flow: .voucher, modals: modalStacks)
+    }
+
+    /// Pushes the request's next step, or replaces the step with it (`router.replace`), unless the rider left the step
+    /// that sent it or closed its modal meanwhile
+    func complete(_ request: FlowStepRequest?, opening next: Route, replacingStep: Bool = false) {
+        guard let request, let path = request.path(opening: next, replacingStep: replacingStep, in: modalStacks) else {
+            return
+        }
+        setModalPath(request.modalId, path)
+    }
+
+    private var modalStacks: [ModalStack] { modals.map { ModalStack(id: $0.id, root: $0.root, path: $0.path) } }
 
     /// `closeVoucherFlow`: closes the whole modal, not only the step on top
     func closeVoucherFlow() {

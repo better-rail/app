@@ -43,12 +43,13 @@ struct VoucherCodeScreen: View {
     private func verify(_ enteredCode: String) {
         error = nil
         isVerifying = true
+        let request = router.voucherRequest()
         Task {
             do {
                 try await VoucherFlow.service(environment).verifyCode(phone: phone, code: enteredCode)
                 environment.telemetry.track("voucher_code_verified", ["source": "typed"])
                 // The code is spent, so going back from the next step returns to the phone number
-                router.replaceVoucherStep(with: .voucher(.passengers(phone: phone)))
+                router.complete(request, opening: .voucher(.passengers(phone: phone)), replacingStep: true)
             } catch {
                 errorHaptic += 1
                 self.error = VoucherFlow.errorText(error)

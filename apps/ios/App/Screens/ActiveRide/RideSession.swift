@@ -13,7 +13,8 @@ final class RideSession {
     typealias Refetch = @MainActor (RouteItem) async throws -> RouteItem?
 
     /// RN's `loading`: a start or a stop in flight
-    private(set) var isLoading = false
+    var isLoading: Bool { isStopping || starter.isStarting }
+    private var isStopping = false
     /// RN's `activityAuthorizationInfo`; nil until read
     private(set) var authorization: LiveActivityAuthorization?
     /// Goes up each time a start fails, for the screen's error toast
@@ -27,6 +28,7 @@ final class RideSession {
     @ObservationIgnored private let alarms: ArrivalAlarms
     @ObservationIgnored private let telemetry: Telemetry
     @ObservationIgnored private let refetch: Refetch
+    @ObservationIgnored private let starter: RideStarter
     @ObservationIgnored private var arrivalCheck: Task<Void, Never>?
     @ObservationIgnored private var armed: ArmedRide?
 
@@ -48,6 +50,7 @@ final class RideSession {
         self.alarms = alarms
         self.telemetry = telemetry
         self.refetch = refetch
+        starter = RideStarter(store: store)
     }
 
     var id: String? { store.ride.id }
@@ -60,31 +63,28 @@ final class RideSession {
 
     // MARK: Start and stop
 
-    /// Starts the route's Live Activity; the server's ride id arrives once it tracks the ride
+    /// Starts the route's Live Activity; the server's ride id arrives once it tracks the ride. One start at a time.
     func start(_ route: RouteItem) {
         guard canRunLiveActivities else { return }
-        try? store.update {
-            $0.route = route
-            $0.arrivalAlarmStops = nil
-            $0.arrivalAlarmRangStops = []
+        let start: RideStarter.Start
+        do {
+            guard let begun = try starter.begin(route) else { return }
+            start = begun
+        } catch {
+            startFailures += 1
+            return
         }
-        isLoading = true
         Task {
             do throws(LiveActivityStartError) {
                 let rideId = try await activities.startRide(route: ActivityRoute(route))
-                try? store.update {
-                    $0.id = rideId
-                    $0.rideCount += 1
+                // A reset or an adopted ride replaced it meanwhile: don't leave its activity running
+                if starter.finish(start, rideId: rideId) == .superseded, store.ride.id != rideId {
+                    await activities.endRide(rideId: rideId)
                 }
             } catch {
-                try? store.update {
-                    $0.route = nil
-                    $0.id = nil
-                }
                 report(error, route: route)
-                startFailures += 1
+                if starter.fail(start) { startFailures += 1 }
             }
-            isLoading = false
         }
     }
 
@@ -92,7 +92,7 @@ final class RideSession {
     func stop(rideId: String) async {
         guard canRunLiveActivities, store.ride.id == rideId else { return }
         let hadAlarm = store.ride.arrivalAlarm != nil
-        isLoading = true
+        isStopping = true
         try? store.update {
             $0.id = nil
             $0.route = nil
@@ -104,12 +104,15 @@ final class RideSession {
         // The server removes the alarm with the ride
         if hadAlarm { await alarms.rideEnded() }
         await activities.endRide(rideId: rideId)
-        isLoading = false
+        isStopping = false
     }
 
-    /// A stored ride whose Live Activity is gone is over (`isRideActive`), e.g. dismissed while the app was closed
+    /// A stored ride whose Live Activity is gone is over (`isRideActive`), e.g. dismissed while the app was closed. A
+    /// route whose start the app was killed in never got its id, so it's dropped.
     func stopIfActivityEnded() async {
-        guard canRunLiveActivities, let rideId = store.ride.id else { return }
+        guard canRunLiveActivities else { return }
+        starter.discardUnfinished()
+        guard let rideId = store.ride.id else { return }
         if await !activities.isRideActive(rideId: rideId) { await stop(rideId: rideId) }
     }
 

@@ -34,6 +34,12 @@ public final class RecurringRidesStore: PersistentStore {
         try change { $0.save(ride, now: $1) }
     }
 
+    /// `save`, then waits until it's on disk: the ride only auto-starts once it's kept
+    public func saveDurably(_ ride: RecurringRide) async throws {
+        try save(ride)
+        try await storage.save()
+    }
+
     public func setEnabled(id: String, _ enabled: Bool) throws {
         try change { state, _ in state.setEnabled(id: id, enabled) }
     }

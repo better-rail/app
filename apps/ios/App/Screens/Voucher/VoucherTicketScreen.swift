@@ -11,6 +11,7 @@ struct VoucherTicketScreen: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @State private var confirmsRemoval = false
+    @State private var saveFailed = false
 
     var body: some View {
         let voucher = environment.vouchers.vouchers.first { $0.confirmationCode == code }
@@ -20,6 +21,18 @@ struct VoucherTicketScreen: View {
                 VoucherTicketContent(
                     voucher: voucher, remove: { confirmsRemoval = true }, done: { router.closeVoucherFlow() })
             }
+        }
+        // The order went through but its write failed: saving it again never orders again
+        .task { saveFailed = environment.vouchers.isUnsaved(confirmationCode: code) }
+        .alert(Localized.string("common.error"), isPresented: $saveFailed) {
+            Button(Localized.string("common.cancel"), role: .cancel) {}
+            Button(Localized.string("common.tryAgain")) {
+                Task {
+                    do { try await environment.vouchers.saveUnsaved() } catch { saveFailed = true }
+                }
+            }
+        } message: {
+            Text(Localized.string("voucher.genericError"))
         }
         .voucherScreen(
             title: voucher.map { Localized.string(VoucherHelpers.titleKey(fromStationId: $0.fromStationId)) } ?? "")

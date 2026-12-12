@@ -57,6 +57,8 @@ final class TipJar {
     @ObservationIgnored private var queue: TipPurchaseQueue!
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private var loadingOffers = false
+    @ObservationIgnored private var isRecovering = false
+    @ObservationIgnored private var retries: Task<Void, Never>?
 
     init(store: any TipShop, ledger: SettingsStore, telemetry: Telemetry) {
         self.store = store
@@ -91,18 +93,34 @@ final class TipJar {
                 await self?.queue.handlePurchase(purchase)
             }
         }
+        retries = Task { [weak self] in await self?.retryWhilePending() }
         await recover()
     }
 
-    /// Again on foreground until it succeeds once
+    /// Again on every foreground (RN's `AppState` listener): retries the transactions still waiting to be counted and
+    /// takes any StoreKit left unfinished, even after the first recovery succeeded
     func recover() async {
-        guard updates != nil, !hasRecovered else { return }
+        guard updates != nil, !isRecovering else { return }
+        isRecovering = true
+        defer { isRecovering = false }
         do {
             try await queue.recover(from: store)
             hasRecovered = true
             state.hasRecovered = true
         } catch {
             telemetry.capture(error)
+        }
+    }
+
+    /// RN's 5 s timer: recovery until it succeeds once, then the pending transactions, so a failed write doesn't block
+    /// tipping until the next foreground
+    private func retryWhilePending() async {
+        while (try? await Task.sleep(for: .seconds(5))) != nil {
+            if !hasRecovered {
+                await recover()
+            } else if queue.hasPending, !isRecovering {
+                await queue.retry()
+            }
         }
     }
 
