@@ -124,7 +124,10 @@ struct RouteDetailsScreen: View {
             activity.isEligibleForSearch = false
         }
         .task(id: key) { await poll(params, key: key) }
-        .task(id: VoucherHelpers.voucherTrain(of: route)?.trainNumber) {
+        .task(
+            id: [VoucherHelpers.voucherTrain(of: route)?.trainNumber, environment.featureFlags.vouchersEnabled]
+                as [AnyHashable?]
+        ) {
             await voucher.load(VoucherHelpers.voucherTrain(of: route), environment: environment)
         }
         .task {
