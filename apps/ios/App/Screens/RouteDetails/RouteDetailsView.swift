@@ -14,6 +14,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// The timeline's ride states by stop station
     var stopStates: [Int: StopLineState] = [:]
     var showEntireRoute = false
+    /// The "Background Pattern" setting
+    var showsThemeBackground = false
     var now = Date.now
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index
@@ -40,11 +42,17 @@ struct RouteDetailsView<BottomBar: View>: View {
                 .padding(.bottom, Spacing[4])
             }
             .scrollIndicators(.hidden)
-            // Scrolled content stays under the pills, not between them
-            .clipped()
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            // Scrolled content stays under the pills, not between them, but runs under the buttons as in RN
+            .clipShape(TopEdgeClip())
         }
-        .background(theme.colors.background)
+        .background {
+            ZStack {
+                theme.colors.background.color
+                ThemeBackground(isVisible: showsThemeBackground, fade: .uniform)
+            }
+            .ignoresSafeArea()
+        }
     }
 
     @ViewBuilder private var warning: some View {

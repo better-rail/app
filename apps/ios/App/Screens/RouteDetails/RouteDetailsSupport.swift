@@ -112,3 +112,42 @@ extension Stations {
 
     static let app = (try? Stations.bundled.get()) ?? Stations([])
 }
+
+/// Clips only the top edge: the content may still draw past the other edges, into the safe area
+struct TopEdgeClip: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX - 1000, y: rect.minY, width: rect.width + 2000, height: rect.height + 1000))
+    }
+}
+
+/// react-native-share's `Share.open`: the system share sheet over whatever is on top, with the subject mail uses
+@MainActor
+enum ShareSheet {
+    static func present(_ text: String, subject: String) {
+        guard let top = InAppBrowser.topViewController() else { return }
+        let controller = UIActivityViewController(
+            activityItems: [Item(text: text, subject: subject)], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = top.view
+        top.present(controller, animated: true)
+    }
+
+    private final class Item: NSObject, UIActivityItemSource {
+        let text: String
+        let subject: String
+
+        init(text: String, subject: String) {
+            self.text = text
+            self.subject = subject
+        }
+
+        func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { text }
+
+        func activityViewController(
+            _ controller: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?
+        ) -> Any? { text }
+
+        func activityViewController(
+            _ controller: UIActivityViewController, subjectForActivityType type: UIActivity.ActivityType?
+        ) -> String { subject }
+    }
+}

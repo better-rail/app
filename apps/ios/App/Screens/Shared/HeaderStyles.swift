@@ -50,7 +50,8 @@ private struct LegacyOpaqueNavigationBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .tint(nil as Color?)
+            // The system blue RN's controls keep (cursor, menus); nil would take the stack's label-colored bar tint
+            .tint(Color.blue)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,15 +67,14 @@ private struct LegacyOpaqueNavigationBar: ViewModifier {
             .toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 
-    // React Navigation's theme: a theme with its own surfaces paints the bar in its background and titles in its text
-    // color; the default theme keeps DefaultTheme / DarkTheme's card and text
+    // React Navigation's theme: a theme with its own surfaces paints the bar in its background; the default theme
+    // keeps DefaultTheme / DarkTheme's card
     private var barColor: DynamicColor {
         theme.hasOwnColors ? theme.colors.background : DynamicColor(light: .argb(0xFFFFFFFF), dark: .argb(0xFF121212))
     }
 
-    private var titleColor: DynamicColor {
-        theme.hasOwnColors ? theme.colors.text : DynamicColor(light: .argb(0xFF1C1C1E), dark: .argb(0xFFE5E5E7))
-    }
+    /// native-stack colors the title with `headerTintColor` (accentText)
+    private var titleColor: DynamicColor { theme.colors.accentText }
 }
 
 private struct TransparentOverPhotoBar: ViewModifier {

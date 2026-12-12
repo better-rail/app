@@ -96,7 +96,8 @@ struct RouteDetailsScreen: View {
         return RouteDetailsView(
             route: route, originId: params.originId, destinationId: params.destinationId,
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
-            showEntireRoute: showEntireRoute, now: now,
+            showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
+            now: now,
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, params: params, isRide: isRide) }
         ) {
@@ -420,13 +421,13 @@ struct RouteDetailsScreen: View {
     private func menu(_ route: RouteItem, _ params: Params) -> some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu(Localized.string("routes.routeActions"), systemImage: "ellipsis") {
-                ShareLink(
-                    item: RouteSharing.shareText(
-                        for: route, originId: params.originId, destinationId: params.destinationId, language: language,
-                        use12Hour: uses12HourClock, stations: environment.stations),
-                    subject: Text(RouteSharing.shareTitle())
-                ) {
-                    Label(Localized.string("routes.share"), systemImage: "square.and.arrow.up")
+                Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+                    haptics.impactMedium += 1
+                    ShareSheet.present(
+                        RouteSharing.shareText(
+                            for: route, originId: params.originId, destinationId: params.destinationId,
+                            language: language, use12Hour: uses12HourClock, stations: environment.stations),
+                        subject: RouteSharing.shareTitle())
                 }
                 Button(Localized.string("routeDetails.addToCalendar"), systemImage: "calendar") {
                     environment.telemetry.track("add_route_to_calendar")
@@ -458,6 +459,8 @@ struct RouteDetailsScreen: View {
                                 departureAt: String(Int64(route.departureTime.timeIntervalSince1970 * 1000)))))
                 }
             }
+            // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent
+            .tint(.white)
             .accessibilityIdentifier("route-details-menu")
         }
     }

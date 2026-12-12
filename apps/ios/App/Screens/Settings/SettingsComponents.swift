@@ -155,8 +155,9 @@ struct SettingRowLabel<Trailing: View>: View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
                 if let icon {
+                    // In Heebo, whose taller line sets RN's row height
                     Text(verbatim: icon)
-                        .font(.system(size: 18))
+                        .font(.heebo(18))
                         .accessibilityHidden(true)
                 }
                 Text(title)
@@ -252,7 +253,8 @@ struct SettingsMenuPickerRow<Value: Hashable>: View {
             }
             .pickerStyle(.menu)
             .labelsHidden()
-            .tint(theme.hasOwnColors ? theme.colors.accentText.color : nil)
+            // Explicit: the menu's UIKit label would take the stack's label-colored bar tint
+            .tint(theme.hasOwnColors ? theme.colors.accentText.color : .blue)
             .accessibilityIdentifier(identifier ?? "")
         }
         .padding(.leading, 20)

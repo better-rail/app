@@ -29,9 +29,17 @@ private struct ScreenAlertModifier: ViewModifier {
     @Environment(\.openURL) private var openURL
 
     func body(content: Content) -> some View {
-        content.alert(
-            alert?.title ?? "", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } }),
-            presenting: alert
+        // Attached to a label-tinted background: RN's alert buttons keep the label color, not the stack's accent
+        content.background { Color.clear.alertBody(alert: $alert, openURL: openURL).tint(Color.primary) }
+    }
+}
+
+extension View {
+    fileprivate func alertBody(alert: Binding<ScreenAlert?>, openURL: OpenURLAction) -> some View {
+        self.alert(
+            alert.wrappedValue?.title ?? "",
+            isPresented: Binding(get: { alert.wrappedValue != nil }, set: { if !$0 { alert.wrappedValue = nil } }),
+            presenting: alert.wrappedValue
         ) { alert in
             switch alert.action {
             case .ok:

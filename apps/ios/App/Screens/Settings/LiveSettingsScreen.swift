@@ -79,8 +79,8 @@ private struct RecurringRidesEmptyState: View {
                 .multilineTextAlignment(.center)
                 .padding(.bottom, Spacing[2])
             Text(Localized.string("recurringRides.emptyBody"))
+                // RN's 21pt line height, about Heebo's own
                 .font(.heebo(15))
-                .lineSpacing(2)
                 .foregroundStyle(theme.colors.text)
                 .opacity(0.6)
                 .multilineTextAlignment(.center)

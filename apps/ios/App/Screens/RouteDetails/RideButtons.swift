@@ -30,14 +30,19 @@ struct StartRideButton: View {
                 if isLoading {
                     ProgressView().tint(theme.colors.whiteText.color)
                 } else {
+                    // RN's train.ios.png box, so the title keeps its full size beside it
                     Image(systemName: "train.side.front.car")
-                        .font(.system(size: 15, weight: .semibold))
+                        .resizable()
+                        .fontWeight(.semibold)
+                        .scaledToFit()
+                        .frame(width: 22.5, height: 14)
                         .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1)
                         .accessibilityHidden(true)
+                    // Full size, running into the padding when it's wider, as RN's title does in Hebrew
                     Text(Localized.string("ride.startRide"))
                         .font(theme.buttonFont(size: 18))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .fixedSize()
                 }
             }
             .foregroundStyle(theme.colors.whiteText)
@@ -65,8 +70,9 @@ struct TrainInfoButton: View {
 
     var body: some View {
         FloatingIconButton(isInteractive: hasWagonData, action: action) {
+            // Thin, like the stroke of RN's info.circle.png
             Image(systemName: "info.circle")
-                .resizable()
+                .font(.system(size: 22, weight: .thin))
                 .frame(width: 24, height: 24)
                 .foregroundStyle(theme.colors.text)
                 // Dims only the icon, so the button surface stays opaque over the route

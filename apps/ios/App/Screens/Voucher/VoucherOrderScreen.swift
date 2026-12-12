@@ -56,6 +56,7 @@ struct VoucherOrderContent: View {
     @State private var phone: String
     @FocusState private var isFocused: Bool
     @Environment(\.appTheme) private var theme
+    @Environment(\.layoutDirection) private var layoutDirection
 
     init(train: Train, savedPhone: String, isSending: Bool, error: Binding<String?>, sendCode: @escaping (String) -> Void) {
         self.train = train
@@ -130,6 +131,9 @@ struct VoucherOrderContent: View {
             .keyboardType(.phonePad)
             .textContentType(.telephoneNumber)
             .focused($isFocused)
+            // RN's natural alignment puts the number on the right in Hebrew; UIKit would align digits left there
+            .multilineTextAlignment(layoutDirection == .rightToLeft ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, Spacing[4])
             .frame(height: 56)
             .background(theme.colors.inputBackground, in: shape)

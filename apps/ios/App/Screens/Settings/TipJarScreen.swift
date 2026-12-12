@@ -89,6 +89,8 @@ struct TipJarContent: View {
             VStack(spacing: 0) {
                 Text(verbatim: "💖")
                     .font(.system(size: 68))
+                    // RN's line box around the emoji is about 8pt taller than the system font's
+                    .padding(.vertical, 4)
                     .padding(.bottom, Spacing[2])
                     .accessibilityHidden(true)
                 Text(Localized.string("settings.tipJarTitle"))
@@ -159,9 +161,10 @@ private struct TipRow: View {
                 Text(amount)
                     .font(.heebo(14, weight: .medium))
                     .foregroundStyle(theme.colors.whiteText)
-                    .frame(minWidth: 70 - Spacing[3] * 2)
-                    .padding(.horizontal, Spacing[3])
-                    .padding(.vertical, Spacing[1])
+                    // RN's transparent 1pt border adds to the padding
+                    .frame(minWidth: 70 - (Spacing[3] + 1) * 2)
+                    .padding(.horizontal, Spacing[3] + 1)
+                    .padding(.vertical, Spacing[1] + 1)
                     .background(theme.colors.success, in: .rect(cornerRadius: 6))
                     .opacity(isEnabled ? 1 : 0.5)
             }

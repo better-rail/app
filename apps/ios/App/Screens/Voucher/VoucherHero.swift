@@ -23,6 +23,10 @@ struct VoucherHero: View {
     // The widget's muted gray for arrival, readable over the dimmed photo
     private static let muted = Color(red: 0xA1 / 255, green: 0xA1 / 255, blue: 0xA6 / 255)
 
+    // Heebo's descent and natural line height as fractions of the font size (862 and 3008 of 2048 units)
+    private static let heeboDescent: CGFloat = 862 / 2048
+    private static func heeboLine(_ size: CGFloat) -> CGFloat { size * 3008 / 2048 }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
@@ -85,6 +89,9 @@ struct VoucherHero: View {
                         .monospacedDigit()
                         .foregroundStyle(.white)
                         .heroTextShadow()
+                        // RN's 48pt line trims Heebo's taller one from the top, and its negative margin the descent
+                        .padding(.top, 48 - Self.heeboLine(40))
+                        .padding(.bottom, -(40 - 26) * Self.heeboDescent)
                 }
                 if let arrivalTime {
                     VStack(alignment: .leading, spacing: 4) {
@@ -93,6 +100,7 @@ struct VoucherHero: View {
                             .font(.heebo(26, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(Self.muted)
+                            .padding(.top, 34 - Self.heeboLine(26))
                     }
                 }
             }

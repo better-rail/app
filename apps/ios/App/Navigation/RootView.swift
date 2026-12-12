@@ -52,6 +52,7 @@ private struct ModalHost: View {
     let modal: PresentedModal
     @Environment(Router.self) private var router
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         // A presented controller takes its layout direction from UIKit, not the presenter's environment
@@ -69,14 +70,27 @@ private struct ModalHost: View {
                     get: { router.modalPath(modal.id) }, set: { router.setModalPath(modal.id, $0) })
             ) {
                 RoutePlaceholder(route: modal.root)
+                    .tint(barTint)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(Localized.string("common.close"), systemImage: "xmark") { router.dismiss(modal.id) }
+                            Button { router.dismiss(modal.id) } label: {
+                                Image(systemName: "xmark").foregroundStyle(Color.primary)
+                            }
+                            .accessibilityLabel(Localized.string("common.close"))
                         }
                     }
-                    .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0) }
+                    .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0).tint(barTint) }
             }
-            .headerTint()
+            .tint(barTint)
+        }
+    }
+
+    /// In RN's legacy-header stacks (settings, voucher) the glass bar buttons and alerts keep the label color, not
+    /// headerTintColor; their content takes the system blue from `legacyOpaqueNavigationBar`
+    private var barTint: Color {
+        switch modal.root {
+        case .settings, .voucher: Color.primary
+        default: theme.colors.accentText.color
         }
     }
 }
