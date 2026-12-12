@@ -30,6 +30,35 @@
         }
       }
     },
+    "split.rideAvailableAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available from %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמין החל מ-%@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متاح من %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно с %@"
+          }
+        }
+      }
+    },
     "split.selectRoute" : {
       "extractionState" : "manual",
       "localizations" : {

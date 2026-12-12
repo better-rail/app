@@ -17,10 +17,47 @@ struct RouteStationCard: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isSplitDetail) private var isSplitDetail
+    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
+        if isSplitDetail { splitBody } else { phoneBody }
+    }
+
+    /// The split layout's fixed grid: the time, the glyph on the line's track, then the details, on the card's fill
+    private var splitBody: some View {
+        HStack(alignment: .center, spacing: SplitTimelineGrid.gap) {
+            splitTime
+                .frame(width: splitTimeWidth, alignment: .trailing)
+            Glyph.railwayStation.image
+                .resizable()
+                .frame(width: 36, height: 36)
+                .foregroundStyle(theme.hasOwnColors ? theme.colors.primary : DynamicColor(.argb(0xFF55_5555)))
+                .frame(width: SplitTimelineGrid.trackWidth)
+                .accessibilityHidden(true)
+            details
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, SplitTimelineGrid.inset)
+        .padding(.vertical, Spacing[3])
+        .accessibilityElement(children: .combine)
+    }
+
+    private var splitTime: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if let delayedTime {
+                timeText(time, size: 12).strikethrough().opacity(0.6).accessibilityHidden(true)
+                timeText(delayedTime, size: 18)
+            } else {
+                timeText(time, size: 18)
+            }
+        }
+        .maxFontScale(1.1)
+    }
+
+    private var phoneBody: some View {
         let fontScale = Typography.fontScale(dynamicTypeSize)
-        FlexRow {
+        return FlexRow {
             timeColumn(fontScale: fontScale)
                 .frame(maxWidth: .infinity, alignment: fontScale > 1.2 ? .leading : .trailing)
                 .flex(0.4)
@@ -117,8 +154,35 @@ struct RouteStopCard: View {
     var isCancelled = false
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.isSplitDetail) private var isSplitDetail
+    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
+        if isSplitDetail { splitBody } else { phoneBody }
+    }
+
+    private var splitBody: some View {
+        HStack(alignment: .center, spacing: SplitTimelineGrid.gap) {
+            times.frame(width: splitTimeWidth, alignment: .trailing)
+            VStack(spacing: 0) {
+                RouteLine(state: topLine)
+                RouteStationCircle(state: topLine == .hidden ? .idle : topLine)
+                RouteLine(state: bottomLine)
+            }
+            .frame(width: SplitTimelineGrid.trackWidth)
+            Text(stationName)
+                .font(theme.stopNameFont(size: 15))
+                .foregroundStyle(nameColor)
+                .strikethrough(isCancelled)
+                .opacity(isCancelled ? 0.5 : 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, SplitTimelineGrid.inset)
+        .maxFontScale(1.2)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var phoneBody: some View {
         FlexRow {
             times.frame(maxWidth: .infinity, alignment: .trailing).flex(0.265)
             VStack(spacing: 0) {
@@ -178,6 +242,16 @@ struct RouteStopCard: View {
     }
 }
 
+/// The split layout's timeline grid, shared by every row so the times, the line and the names line up
+enum SplitTimelineGrid {
+    /// The card's inner margin
+    static let inset: CGFloat = 14
+    static let timeWidth: CGFloat = 58
+    /// The line's track, under the station glyph
+    static let trackWidth: CGFloat = 40
+    static let gap: CGFloat = 12
+}
+
 /// `route-line.tsx`: a segment of the timeline, colored by the ride's progress.
 struct RouteLine: View {
     var state: RouteElementState = .idle
@@ -185,11 +259,14 @@ struct RouteLine: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isSplitDetail) private var isSplitDetail
 
     var body: some View {
         Rectangle()
             .fill(RouteColors.line(state, theme: theme))
-            .frame(width: 4, height: height ?? 18 * Typography.fontScale(dynamicTypeSize))
+            .frame(
+                width: isSplitDetail ? 3 : 4,
+                height: height ?? (isSplitDetail ? 16 : 18) * Typography.fontScale(dynamicTypeSize))
             .animation(.default, value: state)
     }
 }
@@ -199,12 +276,13 @@ struct RouteStationCircle: View {
     let state: RouteElementState
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.isSplitDetail) private var isSplitDetail
 
     var body: some View {
         Circle()
             .fill(RouteColors.circle(state, theme: theme))
-            .strokeBorder(RouteColors.line(state, theme: theme), lineWidth: 3.5)
-            .frame(width: 30, height: 30)
+            .strokeBorder(RouteColors.line(state, theme: theme), lineWidth: isSplitDetail ? 2.5 : 3.5)
+            .frame(width: isSplitDetail ? 18 : 30, height: isSplitDetail ? 18 : 30)
             .animation(.default, value: state)
     }
 }
@@ -217,6 +295,7 @@ struct RouteWarning<Action: View>: View {
     @ViewBuilder var action: Action
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.isSplitDetail) private var isSplitDetail
 
     var body: some View {
         VStack(spacing: 0) {
@@ -232,6 +311,9 @@ struct RouteWarning<Action: View>: View {
         .foregroundStyle(theme.colors.text)
         .frame(maxWidth: .infinity)
         .background(theme.colors.secondary)
+        // The split layout's cards are inset and rounded
+        .clipShape(.rect(cornerRadius: isSplitDetail ? 16 : 0, style: .continuous))
+        .padding(.horizontal, isSplitDetail ? Spacing[4] : 0)
         .padding(.bottom, Spacing[4])
         .accessibilityElement(children: .contain)
     }

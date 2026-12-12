@@ -44,22 +44,34 @@ private struct RouteDetailColumn: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appTheme) private var theme
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        if router.detail != nil, let params = environment.navigationParams.routeDetails {
-            RouteDetailsScreen(kind: .routeDetails)
-                .environment(\.isSplitDetail, true)
-                .id(params)
-        } else {
-            ContentUnavailableView {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.tertiary)
-            } description: {
-                Text(NativeStrings.string(router.path.isEmpty ? "split.planTrip" : "split.selectRoute"))
+        let params = router.detail != nil ? environment.navigationParams.routeDetails : nil
+        ZStack {
+            if let params {
+                RouteDetailsScreen(kind: .routeDetails)
+                    .environment(\.isSplitDetail, true)
+                    .id(params)
+                    .transition(.opacity)
+            } else {
+                hint
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.colors.background)
         }
+        // A short crossfade as another route is picked; the minute refresh doesn't change the params
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: params)
+    }
+
+    private var hint: some View {
+        ContentUnavailableView {
+            Image(systemName: "tram.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(.tertiary)
+        } description: {
+            Text(NativeStrings.string(router.path.isEmpty ? "split.planTrip" : "split.selectRoute"))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.colors.background)
     }
 }
 

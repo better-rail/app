@@ -26,6 +26,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.isSplitDetail) private var isSplitDetail
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,15 +37,28 @@ struct RouteDetailsView<BottomBar: View>: View {
                     // The pills overlap the timeline's top edge
                     .zIndex(1)
             }
-            ScrollView {
-                VStack(spacing: 0) {
-                    if !isActiveRide { warning }
-                    ForEach(route.trains.indices, id: \.self) { index in
-                        trainSection(index)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if !isActiveRide { warning }
+                        ForEach(route.trains.indices, id: \.self) { index in
+                            if isSplitDetail { splitTrainSection(index) } else { trainSection(index) }
+                        }
+                        if isSplitDetail { inlineTrainInfo }
+                    }
+                    .padding(.top, Spacing[4])
+                    .padding(.bottom, Spacing[4])
+                }
+                .onChange(of: showEntireRoute) { _, expanded in
+                    guard isSplitDetail else { return }
+                    // Keeps the boarding station in view as the stops before it appear, one of them peeking above
+                    Task {
+                        await Task.yield()
+                        withAnimation(reduceMotion ? nil : .smooth) {
+                            proxy.scrollTo(Self.boardingAnchor, anchor: expanded ? UnitPoint(x: 0.5, y: 0.12) : .top)
+                        }
                     }
                 }
-                .padding(.top, Spacing[4])
-                .padding(.bottom, Spacing[4])
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
@@ -77,7 +92,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             ForEach(Array(run.before.enumerated()), id: \.element.stationId) { offset, station in
                 runStop(train, station, top: offset == 0 ? .hidden : .idle, bottom: .idle).opacity(0.7)
             }
-            originCard(train)
+            originCard(train).id(originId(index))
             if run.between.isEmpty {
                 lineBetweenStations(train)
             } else {
@@ -92,7 +107,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                     .opacity(0.7)
             }
         } else {
-            originCard(train)
+            originCard(train).id(originId(index))
             if train.stopStations.isEmpty {
                 lineBetweenStations(train)
             } else {
@@ -114,6 +129,94 @@ struct RouteDetailsView<BottomBar: View>: View {
             RouteExchangeDetails(
                 first: train, second: next, now: now,
                 onChangeStation: hasAlternatives ? { onChangeStation(index) } : nil)
+        }
+    }
+
+    private static var boardingAnchor: String { "boarding-station" }
+
+    /// The split layout frames the rider's part of each train in a rounded card, like the list's cards beside it; the
+    /// full route's stops before and after it run on the page, the line threading through the card's edges
+    @ViewBuilder private func splitTrainSection(_ index: Int) -> some View {
+        let train = route.trains[index]
+        let run = showEntireRoute ? FullRun(train) : nil
+        RouteChangeWarnings(train: train, language: language)
+        if let run {
+            ForEach(Array(run.before.enumerated()), id: \.element.stationId) { offset, station in
+                runStop(train, station, top: offset == 0 ? .hidden : .idle, bottom: .idle).opacity(0.7)
+            }
+            .padding(.horizontal, Spacing[4])
+        }
+        VStack(spacing: 0) {
+            originCard(train).id(originId(index))
+            VStack(spacing: 0) {
+                if let run {
+                    if run.between.isEmpty {
+                        lineBetweenStations(train)
+                    } else {
+                        ForEach(run.between, id: \.stationId) { station in
+                            let state = rideState(station.stationId)
+                            runStop(train, station, top: state.top, bottom: state.bottom, outside: false)
+                        }
+                    }
+                } else if train.stopStations.isEmpty {
+                    lineBetweenStations(train)
+                } else {
+                    ForEach(train.stopStations, id: \.stationId) { stop in
+                        let state = rideState(stop.stationId)
+                        RouteStopCard(
+                            stationName: Stations.app.name(stop.stationId, language), time: time(stop.departureTime),
+                            delayedTime: ClockFormat.delayedTime(
+                                stop.departureTime, delayMinutes: train.displayedStationDelay(at: stop.stationId),
+                                use12Hour: uses12HourClock),
+                            topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
+                    }
+                }
+            }
+            // The stops sit in a recessed well between the two stations, as the phone's grey between its white bands
+            .background(theme.colors.background.color.opacity(0.55))
+            destinationCard(train)
+        }
+        .background(theme.colors.secondaryBackground)
+        .clipShape(.rect(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, Spacing[4])
+        if let run {
+            ForEach(Array(run.after.enumerated()), id: \.element.stationId) { offset, station in
+                runStop(train, station, top: .idle, bottom: offset == run.after.count - 1 ? .hidden : .idle)
+                    .opacity(0.7)
+            }
+            .padding(.horizontal, Spacing[4])
+        }
+        if route.isExchange, index < route.trains.count - 1 {
+            let next = route.trains[index + 1]
+            let hasAlternatives = !ChangeStations.alternativeChangeStations(train, next).isEmpty
+            RouteExchangeDetails(
+                first: train, second: next, now: now,
+                onChangeStation: hasAlternatives ? { onChangeStation(index) } : nil)
+            .clipShape(.rect(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, Spacing[4])
+            .padding(.vertical, Spacing[3])
+        }
+    }
+
+    private func originId(_ index: Int) -> String { index == 0 ? Self.boardingAnchor : "origin-\(index)" }
+
+    /// The split layout has room for the train's cars under the timeline, which the phone opens as a sheet
+    @ViewBuilder private var inlineTrainInfo: some View {
+        if route.trains.contains(where: { !($0.visaWagonData?.wagons.isEmpty ?? true) }) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Localized.string("routeDetails.trainInformation"))
+                    .font(theme.headingFont(size: 18, weight: .semibold))
+                    .foregroundStyle(theme.colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, Spacing[4])
+                    .padding(.top, Spacing[4])
+                TrainInfoView(trains: route.trains, initialIndex: route.currentTrainIndex(at: now))
+                    .padding(.bottom, Spacing[4])
+            }
+            .background(theme.colors.secondaryBackground)
+            .clipShape(.rect(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, Spacing[4])
+            .padding(.top, Spacing[4])
         }
     }
 
@@ -151,7 +254,20 @@ struct RouteDetailsView<BottomBar: View>: View {
     }
 
     /// Without stops, a line joins the two station cards, under their icons (RN: `start: 35.44%`)
-    private func lineBetweenStations(_ train: Train) -> some View {
+    @ViewBuilder private func lineBetweenStations(_ train: Train) -> some View {
+        let state = isRideOnThisRoute ? (stopStates[train.destinationStationId]?.bottom ?? .idle) : .idle
+        if isSplitDetail {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: SplitTimelineGrid.inset + splitTimeWidth + SplitTimelineGrid.gap, height: 0)
+                RouteLine(state: state, height: 30).frame(width: SplitTimelineGrid.trackWidth)
+                Spacer(minLength: 0)
+            }
+        } else {
+            phoneLineBetweenStations(train)
+        }
+    }
+
+    private func phoneLineBetweenStations(_ train: Train) -> some View {
         FlexRow {
             Color.clear.frame(height: 0).flex(0.3544)
             RouteLine(state: isRideOnThisRoute ? (stopStates[train.destinationStationId]?.bottom ?? .idle) : .idle, height: 30)
@@ -227,3 +343,4 @@ private struct RouteDetailsPreview: View {
         .appLanguage(.english)
 }
 #endif
+

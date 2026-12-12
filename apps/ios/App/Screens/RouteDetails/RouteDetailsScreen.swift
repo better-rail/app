@@ -22,6 +22,7 @@ struct RouteDetailsScreen: View {
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isSplitDetail) private var isSplitDetail
+    @Environment(\.appTheme) private var theme
 
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
@@ -181,7 +182,8 @@ struct RouteDetailsScreen: View {
                 GlassEffectContainer {
                     HStack(spacing: Spacing[3]) {
                         if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
-                        trainInfoButton(route)
+                        // The split layout shows the cars under the timeline
+                        if !isSplitDetail { trainInfoButton(route) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -190,12 +192,15 @@ struct RouteDetailsScreen: View {
                 livePanel(route: route, progress: progress)
             }
             .transition(.move(edge: .bottom))
+        } else if isSplitDetail, ride.canRunLiveActivities || voucherState != nil {
+            splitActionBar(route: route, voucherTrain: voucherTrain, voucherState: voucherState)
+                .transition(.move(edge: .bottom))
         } else if ride.canRunLiveActivities || voucherState != nil {
             GlassEffectContainer {
                 HStack(spacing: Spacing[3]) {
                     if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
                     if ride.canRunLiveActivities {
-                        trainInfoButton(route)
+                        if !isSplitDetail { trainInfoButton(route) }
                         startRideButton(route)
                     }
                 }
@@ -205,6 +210,46 @@ struct RouteDetailsScreen: View {
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom))
         }
+    }
+
+    /// The split layout's actions: a centered row with Start Ride as wide as it allows, over a fade so the stops
+    /// scrolling under it don't collide with it, and why it's not available yet
+    private func splitActionBar(route: RouteItem, voucherTrain: Train?, voucherState: VoucherButtonState?) -> some View {
+        let availableAt = rideAvailableAt(route)
+        return VStack(spacing: 6) {
+            GlassEffectContainer {
+                HStack(spacing: Spacing[3]) {
+                    if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
+                    if environment.ride.canRunLiveActivities { startRideButton(route, fillsWidth: true) }
+                }
+            }
+            if let availableAt {
+                Text(NativeStrings.string("split.rideAvailableAt", time(availableAt)))
+                    .font(theme.labelFont(size: 13))
+                    .foregroundStyle(theme.colors.dim)
+            }
+        }
+        .frame(maxWidth: 380)
+        .padding(.horizontal, Spacing[4])
+        .padding(.top, Spacing[5])
+        .padding(.bottom, Spacing[3])
+        .frame(maxWidth: .infinity)
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: theme.colors.background.color.opacity(0), location: 0),
+                    .init(color: theme.colors.background.color.opacity(0.92), location: 0.35),
+                ], startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    /// Start Ride opens an hour before the (delayed) departure; nil once it's open or the route is over
+    private func rideAvailableAt(_ route: RouteItem) -> Date? {
+        guard environment.ride.canRunLiveActivities else { return nil }
+        let opens = route.departureTime.addingTimeInterval(TimeInterval(route.delay - 60) * 60)
+        return opens > now ? opens : nil
     }
 
     private func livePanel(route: RouteItem, progress: RideProgress) -> some View {
@@ -293,7 +338,7 @@ struct RouteDetailsScreen: View {
         }
     }
 
-    private func startRideButton(_ route: RouteItem) -> some View {
+    private func startRideButton(_ route: RouteItem, fillsWidth: Bool = false) -> some View {
         let ride = environment.ride
         let israelNow = Date.now
         let isPast = ClockFormat.isRouteInThePast(arrivalTime: route.arrivalTime, delayMinutes: route.delay, now: israelNow)
@@ -320,7 +365,7 @@ struct RouteDetailsScreen: View {
                     alert = ScreenAlert(title: Localized.string("ride.rideInFutureAlert"))
                 }
                 environment.telemetry.track("start_live_ride_disabled_press", ["reason": reason])
-            })
+            }, fillsWidth: fillsWidth)
     }
 
     // MARK: Actions

@@ -15,6 +15,8 @@ struct StartRideButton: View {
     let isDisabled: Bool
     let onStart: () -> Void
     let onDisabledTap: () -> Void
+    /// The split layout's action bar: as wide as the bar allows instead of RN's fixed width
+    var fillsWidth = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -33,7 +35,8 @@ struct StartRideButton: View {
                 content(wraps: true).padding(Spacing[4])
             }
             .foregroundStyle(theme.colors.whiteText)
-            .frame(width: (language == .hebrew ? 160 : 148) * scale)
+            .frame(width: fillsWidth ? nil : (language == .hebrew ? 160 : 148) * scale)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .frame(minHeight: max(55, 55 * scale))
             .glassEffect(
                 .regular.tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color).interactive(),
