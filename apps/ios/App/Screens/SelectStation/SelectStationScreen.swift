@@ -53,7 +53,6 @@ struct SelectStationScreen: View {
             }
         )
         .measuresScreenHeight()
-        .toolbar(.hidden, for: .navigationBar)
         .toastHost(toasts)
         .alert(Localized.string("routeDetails.trainStartsHereInfoTitle"), isPresented: $showsTrainStartInfo) {
             Button(Localized.string("common.ok")) {}
