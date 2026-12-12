@@ -30,6 +30,7 @@ struct RouteMapPane: View {
     @Environment(\.sideStrip) private var sideStrip
     @State private var position = MapCameraPosition.region(Self.israel)
     @State private var plannedRoute: RouteItem?
+    @State private var cachedJourney: RouteMapJourney?
     @State private var showsSatellite = false
     /// Why Start Ride is off, in a tooltip over it after a tap
     @State private var blockedRide: StartRideBlock?
@@ -44,7 +45,8 @@ struct RouteMapPane: View {
     var body: some View {
         let route =
             router.path.contains(.routeDetails) ? environment.navigationParams.routeDetails?.route : plannedRoute
-        let journey = route.map { RouteMapJourney($0, stations: environment.stations, language: language) }
+        let key = route.map { RouteMapJourney.Key($0, language: language) }
+        let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
 
         Map(position: $position) {
@@ -76,7 +78,18 @@ struct RouteMapPane: View {
         .ignoresSafeArea(.keyboard)
         .safeAreaPadding(sheetEdgeSet, leadingInset)
         .task(id: planKey) { await loadPlannedRoute(planKey) }
-        .onChange(of: route?.id, initial: true) { frame(hasRoute: journey != nil) }
+        // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
+        .task(id: key) {
+            guard let key, cachedJourney?.key != key else { return }
+            let built = await RouteMapJourney.build(key, stations: environment.stations)
+            guard !Task.isCancelled else { return }
+            cachedJourney = built
+            frame(hasRoute: true)
+        }
+        .onChange(of: route?.id, initial: true) {
+            // Different departures can share the same line.
+            if route == nil || journey != nil { frame(hasRoute: journey != nil) }
+        }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
         // Above Apple's logo and legal link, where a map's credits go
@@ -257,7 +270,22 @@ private struct StationDot: View {
 }
 
 /// A route's trains as lines through their stops; origin, changes and destination are the labelled stops
-struct RouteMapJourney {
+private struct RouteMapJourney: Sendable {
+    /// Delays and departure times don't change the line. Keep leg boundaries for transfer markers.
+    struct Key: Equatable, Sendable {
+        let legs: [[Int]]
+        let language: AppLanguage
+
+        init(_ route: RouteItem, language: AppLanguage) {
+            self.language = language
+            legs = route.trains.map { train in
+                [train.originStationId]
+                    + train.stopStations.compactMap { $0.cancelled ? nil : $0.stationId }
+                    + [train.destinationStationId]
+            }
+        }
+    }
+
     struct Stop: Identifiable {
         let id: Int
         let name: String
@@ -265,29 +293,31 @@ struct RouteMapJourney {
         let isMajor: Bool
     }
 
+    let key: Key
     var legs: [[CLLocationCoordinate2D]] = []
     var stops: [Stop] = []
 
-    init(_ route: RouteItem, stations: Stations, language: AppLanguage) {
+    @concurrent static func build(_ key: Key, stations: Stations) async -> RouteMapJourney {
+        RouteMapJourney(key, stations: stations)
+    }
+
+    private init(_ key: Key, stations: Stations) {
+        self.key = key
         let tracks = RailwayNetwork.bundled
         var seen = Set<Int>()
-        for train in route.trains {
-            let ids =
-                [train.originStationId]
-                + train.stopStations.filter { !$0.cancelled }.map(\.stationId)
-                + [train.destinationStationId]
+        for ids in key.legs {
             let points = ids.compactMap { id -> (Int, Station)? in stations[id].map { (id, $0) } }
             // Along the tracks; straight only between stops the network doesn't connect
             let given = points.map { (id: $0.0, coordinate: TrackCoordinate(latitude: $0.1.lat, longitude: $0.1.lon)) }
             let line = tracks?.line(through: given) ?? given.map(\.coordinate)
             legs.append(line.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) })
             for (id, station) in points where seen.insert(id).inserted {
-                let isMajor = id == train.originStationId || id == train.destinationStationId
+                let isMajor = id == ids.first || id == ids.last
                 // On the line: the station's spot on the track, when the network has it
                 let onTrack = tracks?.trackCoordinate(ofStation: id)
                 stops.append(
                     Stop(
-                        id: id, name: station.name(in: language),
+                        id: id, name: station.name(in: key.language),
                         coordinate: CLLocationCoordinate2D(
                             latitude: onTrack?.latitude ?? station.lat, longitude: onTrack?.longitude ?? station.lon),
                         isMajor: isMajor))
