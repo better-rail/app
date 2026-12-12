@@ -346,7 +346,7 @@ private fun RouteList(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.routes_share)) },
+                                    text = { Text(stringResource(R.string.menu_share)) },
                                     onClick = {
                                         menu = false
                                         onShare(route)

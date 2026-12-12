@@ -327,7 +327,7 @@ private struct RouteListScroller: View {
             Button(Localized.string("routeDetails.addToCalendar"), systemImage: "calendar.badge.plus") {
                 list.onAddToCalendar(route)
             }
-            Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+            Button(NativeStrings.string("menu.share"), systemImage: "square.and.arrow.up") {
                 list.onShare(route)
             }
         }
