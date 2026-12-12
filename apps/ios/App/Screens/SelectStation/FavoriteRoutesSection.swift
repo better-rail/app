@@ -205,8 +205,11 @@ private struct FavoriteRouteBox: View {
             labelDraft = route.label ?? ""
             showsRename = true
         }
+        // Menu icons take the label color, not the screen's accent tint
+        .tint(.primary)
         if canReorder {
             Button(Localized.string("favorites.reorder"), systemImage: "arrow.up.arrow.down", action: onStartReorder)
+                .tint(.primary)
         }
         Button(Localized.string("favorites.delete"), systemImage: "star.slash", role: .destructive) {
             showsRemoveConfirmation = true
