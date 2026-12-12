@@ -1,14 +1,13 @@
 # Agent notes
 
-## Keep the three apps in step
+## Change the native apps, not React Native
 
-`apps/android` (native Kotlin + Compose) and `apps/ios` (native SwiftUI, in progress) are rewrites of the React Native app in `apps/mobile`, which still ships on iOS and is the source of truth for data, strings and theme tokens. A change to app behavior goes into all three:
+`apps/ios` (native SwiftUI) and `apps/android` (native Kotlin + Compose) are rewrites of the React Native app in `apps/mobile`, which they replace. A change to app behavior goes into `apps/ios` and `apps/android` together, unless the request explicitly says otherwise:
 
-- A change in `apps/mobile` (route search, list, route details, rides, settings, strings) needs the matching change in `apps/android` and `apps/ios`, usually in the Kotlin or Swift file that mirrors the RN one (its doc comments name the RN source, e.g. `RouteLogic.kt` ↔ `search-routes.ts`, `route-list-query.ts`; `RouteNormalization.swift` ↔ `route-api.ts`).
-- A change in `apps/android` or `apps/ios` that fixes or changes shared behavior goes back into `apps/mobile` and the other native app too.
-- `apps/mobile/targets` (widget, Live Activity, StationIntent, notification service, watch) stays the shipping copy of the Apple targets until the native app ships; `apps/ios/Targets` holds their move onto `BetterRailKit`. A fix in one goes into the other in the same PR.
-- Port the tests along with the logic (`bun test` in `apps/mobile`, `./gradlew :app:testDebugUnitTest` in `apps/android`, `swift test` in `apps/ios/Packages/BetterRailKit`).
-- Strings, stations and theme tokens reach the native apps through their generators (`bun apps/android/scripts/generate.ts`, `bun apps/ios/scripts/generate.ts`); rerun both after changing the RN sources.
+- Don't change `apps/mobile`, including `apps/mobile/targets`, unless the request explicitly asks for an RN change. New features are reserved for the native apps.
+- Keep the two native apps in step: a fix or feature in one goes into the other, usually in the Kotlin or Swift file that mirrors it (their doc comments name the RN source they were ported from).
+- Port the tests along with the logic (`./gradlew :app:testDebugUnitTest` in `apps/android`, `swift test` in `apps/ios/Packages/BetterRailKit`).
+- `apps/mobile` stays the read-only source of stations, strings and theme tokens, which reach the native apps through their generators (`bun apps/android/scripts/generate.ts`, `bun apps/ios/scripts/generate.ts`). Strings that exist only in the native apps go in their own native catalogs, never in `apps/mobile` i18n.
 
 ## iOS builds go through slot.sh
 
