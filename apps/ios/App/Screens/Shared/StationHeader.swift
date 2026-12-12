@@ -18,6 +18,11 @@ struct StationHeader: View {
     var onSelectOrigin: () -> Void = {}
     var onSelectDestination: () -> Void = {}
     var onSwap: () -> Void = {}
+    /// The origin's photo, already decoded, instead of the asset (the pinned copy draws it in its first frame)
+    var preparedPhoto: UIImage?
+    /// Fills the header's frame with the screen color under the pills, so a copy of the header hides the screen's own
+    /// header under it
+    var isOpaque = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -26,7 +31,7 @@ struct StationHeader: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StationPhoto(stationId: originId, showsPlaceholder: false)
+            photo
                 .frame(height: photoHeight)
                 .overlay {
                     LinearGradient(
@@ -44,7 +49,20 @@ struct StationHeader: View {
             .offset(y: -20)
             .padding(.bottom, Spacing[3] - 30)
         }
+        .background { if isOpaque { theme.colors.background.color } }
         .haptic(.impactMedium, trigger: swaps)
+    }
+
+    @ViewBuilder private var photo: some View {
+        if let preparedPhoto {
+            // StationPhoto's layout
+            Color.clear
+                .overlay { Image(uiImage: preparedPhoto).resizable().scaledToFill() }
+                .clipped()
+                .accessibilityHidden(true)
+        } else {
+            StationPhoto(stationId: originId, showsPlaceholder: false)
+        }
     }
 
     private func pill(_ stationId: String, role: String, action: @escaping () -> Void) -> some View {
