@@ -3,8 +3,8 @@ import Foundation
 import Observation
 
 /// The route list's days (`route-list-screen.tsx`): the requested day first, then each day "load next day" added.
-/// Only the newest day polls; earlier days keep what they loaded. Route details' refreshes reach every day through the
-/// query cache.
+/// Only the newest day polls, and only while the list is on screen; earlier days keep what they loaded. Route details'
+/// refreshes reach every day through the query cache.
 @MainActor
 @Observable
 final class RouteListModel {
@@ -25,6 +25,7 @@ final class RouteListModel {
     @ObservationIgnored private let routes: RouteRepository
     @ObservationIgnored private let tasks = TaskBag()
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var isObserving = false
 
     /// - Parameter cached: the planner's prefetched search, drawn at once while the observation refetches it
     init(
@@ -45,19 +46,28 @@ final class RouteListModel {
         }
     }
 
-    /// Starts observing once; the observations last as long as the model (RN keeps polling while the list is mounted)
+    /// Starts observing, or resumes after `pause()`: the newest day refetches if it's older than the poll interval
     func start() {
+        if enableQuery {
+            guard !isObserving else { return }
+            isObserving = true
+            observePages()
+            return
+        }
         guard !started else { return }
         started = true
-        if enableQuery {
-            observePages()
-        } else {
-            // A disabled query still shows what the cache has
-            Task { [weak self, routes, originId, destinationId, time] in
-                let cached = await routes.cachedSearch(originId: originId, destinationId: destinationId, time: time)
-                self?.receive(QueryState(data: cached), for: time)
-            }
+        // A disabled query still shows what the cache has
+        Task { [weak self, routes, originId, destinationId, time] in
+            let cached = await routes.cachedSearch(originId: originId, destinationId: destinationId, time: time)
+            self?.receive(QueryState(data: cached), for: time)
         }
+    }
+
+    /// Stops polling while another screen covers the list; route details keeps the shared cache fresh meanwhile
+    func pause() {
+        guard isObserving else { return }
+        isObserving = false
+        tasks.cancelAll()
     }
 
     // MARK: State of the newest day (RN's `trains` query)
@@ -103,7 +113,7 @@ final class RouteListModel {
             }
         } else {
             pages.append(next)
-            observePages()
+            if isObserving { observePages() }
         }
     }
 

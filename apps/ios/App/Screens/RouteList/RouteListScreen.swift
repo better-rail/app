@@ -242,6 +242,7 @@ private struct RouteListResults: View {
             }
         }
         .onAppear { model.start() }
+        .onDisappear { model.pause() }
         .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
         .task(id: [tripSourceReady, tripAttempt] as [AnyHashable]) { await openTripIfNeeded() }
         .onChange(of: model.results.isEmpty, initial: true) { _, isEmpty in

@@ -67,6 +67,29 @@ struct RouteRepositoryTests {
         try await until { await repository.cachedSearch(originId: "3700", destinationId: "2300", time: time) == nil }
     }
 
+    @Test func aListObservedAgainRefetchesOnlyDataOlderThanAPoll() async throws {
+        let clock = QueryTestClock()
+        let timetable = Timetable([morning: [try route()]])
+        let repository = RouteRepository(client: QueryClient(clock: clock), getRoutes: timetable.getRoutes)
+        let time = try fixtureTime("2026-12-13T08:00")
+        func observe() async throws -> Recorder<RouteSearchResult> {
+            let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: true))
+            try await until { list.last?.data != nil && list.last?.isFetching == false }
+            return list
+        }
+
+        try await observe().cancel()
+        #expect(timetable.count(morning) == 1)
+        // Back from route details within the minute: the cached day is drawn without a request
+        clock.advance(by: 30)
+        try await observe().cancel()
+        await settle()
+        #expect(timetable.count(morning) == 1)
+        clock.advance(by: 30)
+        try await observe().cancel()
+        #expect(timetable.count(morning) == 2)
+    }
+
     @Test func aDetailsRefreshPatchesTheListsSearchesOfItsPairOnly() async throws {
         let other = Request(originId: "4600", destinationId: "2300")
         let timetable = Timetable([morning: [try route()], other: [try route()]])
