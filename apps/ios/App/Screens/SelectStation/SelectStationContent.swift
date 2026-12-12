@@ -2,7 +2,7 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `select-station-screen.tsx`'s content: the search bar over the station cards that match. Without results (nothing
+/// `select-station-screen.tsx`'s content: the station cards that match the search field. Without results (nothing
 /// typed, or no match) it shows the recent searches and, from the second recent search, the favorite routes.
 struct SelectStationContent: View {
     @Binding var searchTerm: String
@@ -33,37 +33,46 @@ struct SelectStationContent: View {
     @State private var position = ScrollPosition(edge: .top)
 
     var body: some View {
-        VStack(spacing: 0) {
-            StationSearchBar(
-                searchTerm: $searchTerm, showsSearch: !isChangeStation, autoFocus: autoFocus,
-                showsTrainStartInfo: showsTrainStartInfo, onCancel: onCancel, onTrainStartInfo: onTrainStartInfo)
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    if results.isEmpty {
-                        if !isChangeStation { suggestions.transition(.opacity) }
-                    } else {
-                        ForEach(results) { station in
-                            stationButton(station)
-                                .padding(.horizontal, Spacing[3])
-                                .padding(.bottom, Spacing[3])
-                                .transition(.opacity)
-                        }
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if results.isEmpty {
+                    if !isChangeStation { suggestions.transition(.opacity) }
+                } else {
+                    ForEach(results) { station in
+                        stationButton(station)
+                            .padding(.horizontal, Spacing[3])
+                            .padding(.bottom, Spacing[3])
+                            .transition(.opacity)
                     }
                 }
-                .padding(.top, Spacing[3])
-                .animation(.smooth(duration: 0.4), value: results.map(\.id))
             }
-            .scrollPosition($position)
-            .scrollDismissesKeyboard(.never)
-            // RN's keyboard-avoiding screen ends the list at the keyboard, which stays opaque
-            .mask { Rectangle().ignoresSafeArea(.container, edges: .bottom) }
-            .background {
-                ThemeBackground(isVisible: showsThemeBackground, fade: .uniform, surface: .secondaryBackground)
-                    .ignoresSafeArea(edges: .bottom)
-            }
+            .padding(.top, Spacing[3])
+            .animation(.smooth(duration: 0.4), value: results.map(\.id))
+        }
+        .scrollPosition($position)
+        .scrollDismissesKeyboard(.never)
+        // RN's keyboard-avoiding screen ends the list at the keyboard, which stays opaque
+        .mask { Rectangle().ignoresSafeArea(.container) }
+        .background {
+            ThemeBackground(isVisible: showsThemeBackground, fade: .uniform, surface: .secondaryBackground)
+                .ignoresSafeArea()
         }
         .background(theme.colors.secondaryBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(
+            StationSearchField(
+                searchTerm: $searchTerm, isEnabled: !isChangeStation, autoFocus: autoFocus, onCancel: onCancel))
+        .toolbar {
+            if showsTrainStartInfo {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: onTrainStartInfo) {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel(Localized.string("routeDetails.trainStartsHereInfoTitle"))
+                    .accessibilityIdentifier("train-start-info-button")
+                }
+            }
+        }
         .onChange(of: searchTerm) { position.scrollTo(edge: .top) }
     }
 
@@ -94,30 +103,108 @@ struct SelectStationContent: View {
     }
 }
 
+/// `search-input.tsx` with its Cancel, as a glass search bar at the bottom where it rises with the keyboard (iOS 26's
+/// search placement). Not in the change-station picker, which keeps the navigation bar's close button.
+private struct StationSearchField: ViewModifier {
+    @Binding var searchTerm: String
+    let isEnabled: Bool
+    let autoFocus: Bool
+    let onCancel: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaBar(edge: .bottom) { bar }
+                .onAppear {
+                    // A plain field takes focus during the cover's slide, so the keyboard rises with it;
+                    // `.searchable` only activates after the slide ends, then pauses before the keyboard
+                    if autoFocus { isFocused = true }
+                }
+        } else {
+            content
+        }
+    }
+
+    private var height: CGFloat { 48 * Typography.fontScale(dynamicTypeSize) }
+
+    private var bar: some View {
+        HStack(spacing: Spacing[2]) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField(Localized.string("selectStation.placeholder"), text: $searchTerm)
+                    .focused($isFocused)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .accessibilityIdentifier("station-search-input")
+                if !searchTerm.isEmpty {
+                    Button {
+                        searchTerm = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Localized.string("common.dismiss"))
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: height)
+            .contentShape(.capsule)
+            .onTapGesture { isFocused = true }
+            .glassEffect(.regular.interactive(), in: .capsule)
+
+            Button(action: onCancel) {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.medium))
+                    .frame(width: height, height: height)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(Localized.string("common.cancel"))
+            .accessibilityIdentifier("cancel-station-selection")
+        }
+        .dynamicTypeSize(...Typography.maxDynamicTypeSize)
+        .padding(.horizontal, Spacing[3])
+        .padding(.bottom, Spacing[2])
+    }
+}
+
 #Preview("Select station") {
     @Previewable @State var term = ""
     let stations = try! Stations.bundled.get()
-    SelectStationContent(
-        searchTerm: $term,
-        results: StationSearch.bundled.search(term),
-        recents: ["3700", "680", "2300"].compactMap { stations[$0] },
-        favorites: [FavoriteRoute(originId: "3700", destinationId: "680", label: "Work")],
-        showsFavorites: true
-    )
+    NavigationStack {
+        SelectStationContent(
+            searchTerm: $term,
+            results: StationSearch.bundled.search(term),
+            recents: ["3700", "680", "2300"].compactMap { stations[$0] },
+            favorites: [FavoriteRoute(originId: "3700", destinationId: "680", label: "Work")],
+            showsFavorites: true
+        )
+    }
     .measuresScreenHeight()
     .appLanguage(.english)
 }
 
 #Preview("Change station") {
     let stations = try! Stations.bundled.get()
-    SelectStationContent(
-        searchTerm: .constant(""),
-        results: ["4600", "3700", "2300"].compactMap { stations[$0] },
-        isChangeStation: true,
-        showsTrainStartInfo: true,
-        badges: { $0.id == "2300" ? [.init(label: "Train starts here", systemImage: "star.fill", highlight: true)] : [] },
-        isSelected: { $0.id == "4600" }
-    )
+    NavigationStack {
+        SelectStationContent(
+            searchTerm: .constant(""),
+            results: ["4600", "3700", "2300"].compactMap { stations[$0] },
+            isChangeStation: true,
+            showsTrainStartInfo: true,
+            badges: {
+                $0.id == "2300" ? [.init(label: "Train starts here", systemImage: "star.fill", highlight: true)] : []
+            },
+            isSelected: { $0.id == "4600" }
+        )
+    }
     .measuresScreenHeight()
     .appLanguage(.english)
 }
