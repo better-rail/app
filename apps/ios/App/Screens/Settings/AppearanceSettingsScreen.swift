@@ -154,16 +154,23 @@ private struct RouteCardPreview: View {
     }
 }
 
+extension AccentTheme {
+    /// The theme's name in the picker
+    var labelKey: String {
+        switch self {
+        case .default: "settings.accentThemeDefault"
+        case .telAviv: "settings.accentThemeTelAviv"
+        case .jerusalem: "settings.accentThemeJerusalem"
+        case .haifa: "settings.accentThemeHaifa"
+        }
+    }
+}
+
 /// `accent-theme-picker.tsx`: the public themes as a row of swatches, the selected one ringed in its own primary color.
 private struct AccentThemePicker: View {
     @Binding var selection: AccentTheme
 
     @Environment(\.appTheme) private var theme
-
-    private static let labels: [AccentTheme: String] = [
-        .default: "settings.accentThemeDefault", .telAviv: "settings.accentThemeTelAviv",
-        .jerusalem: "settings.accentThemeJerusalem", .haifa: "settings.accentThemeHaifa",
-    ]
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -180,7 +187,7 @@ private struct AccentThemePicker: View {
 
     private func option(_ accent: AccentTheme) -> some View {
         let selected = accent == selection
-        let label = Localized.string(Self.labels[accent] ?? "")
+        let label = Localized.string(accent.labelKey)
         return Button { selection = accent } label: {
             VStack(spacing: Spacing[2]) {
                 // A 2.5pt ring 3pt off the swatch

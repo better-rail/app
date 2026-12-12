@@ -63,20 +63,20 @@ struct AboutSettingsContent: View {
             }
             SettingsGroup {
                 SettingRow(
-                    title: Localized.string("settings.feedback"), icon: "📨", isFirst: true, identifier: "settings-feedback",
+                    title: Localized.string("settings.feedback"), icon: .feedback, isFirst: true, identifier: "settings-feedback",
                     action: sendFeedback)
             }
             SettingsGroup {
                 SettingRow(
-                    title: Localized.string("settings.imageAttribution"), icon: "🖼", isFirst: true,
+                    title: Localized.string("settings.imageAttribution"), icon: .imageAttribution, isFirst: true,
                     identifier: "settings-image-attribution", action: openImageAttributions)
                 SettingRow(
-                    title: Localized.string("settings.privacy"), icon: "✋", trailing: .chevron,
+                    title: Localized.string("settings.privacy"), icon: .privacy, trailing: .chevron,
                     identifier: "settings-privacy", action: openPrivacy)
             }
             SettingsGroup {
                 SettingRow(
-                    title: Localized.string("settings.sourceCode"), icon: "🔧", isFirst: true, trailing: .externalLink,
+                    title: Localized.string("settings.sourceCode"), icon: .sourceCode, isFirst: true, trailing: .externalLink,
                     identifier: "settings-source-code", action: openSourceCode)
             }
         }

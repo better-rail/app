@@ -88,7 +88,7 @@ private struct ModalPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         let modal = router.modal(at: level)
-        let isCover = modal?.root.presentation == .fullScreenCover
+        let isCover = modal?.root.presentation == .fullScreenCover || modal?.coversScreen == true
         // The presenter's resolved scheme: a modal handed nil keeps the dark or light it was last given
         content
             .sheet(item: binding(isCover ? nil : modal)) {
@@ -124,25 +124,31 @@ private struct ModalHost: View {
     @ViewBuilder private var content: some View {
         if modal.root.presentation == .formSheet {
             RoutePlaceholder(route: modal.root).formSheet()
+        } else if modal.root == .settings(nil) {
+            SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }
         } else {
-            NavigationStack(
-                path: Binding(
-                    get: { router.modalPath(modal.id) }, set: { router.setModalPath(modal.id, $0) })
-            ) {
-                RoutePlaceholder(route: modal.root)
-                    .tint(barTint)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button { router.dismiss(modal.id) } label: {
-                                Image(systemName: "xmark").foregroundStyle(Color.primary)
-                            }
-                            .accessibilityLabel(Localized.string("common.close"))
-                        }
-                    }
-                    .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0).tint(barTint) }
-            }
-            .tint(barTint)
+            stack
         }
+    }
+
+    private var stack: some View {
+        NavigationStack(
+            path: Binding(
+                get: { router.modalPath(modal.id) }, set: { router.setModalPath(modal.id, $0) })
+        ) {
+            RoutePlaceholder(route: modal.root)
+                .tint(barTint)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { router.dismiss(modal.id) } label: {
+                            Image(systemName: "xmark").foregroundStyle(Color.primary)
+                        }
+                        .accessibilityLabel(Localized.string("common.close"))
+                    }
+                }
+                .navigationDestination(for: Route.self) { RoutePlaceholder(route: $0).tint(barTint) }
+        }
+        .tint(barTint)
     }
 
     /// In RN's legacy-header stacks (settings, voucher) the glass bar buttons and alerts keep the label color, not

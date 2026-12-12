@@ -60,8 +60,10 @@ struct SettingsGroupTitle: View {
     }
 }
 
-/// The 1pt line `SettingBox` draws above every row but a group's first.
+/// The 1pt line `SettingBox` draws above every row but a group's first; under an icon row it starts at the title.
 struct SettingsRowSeparator: View {
+    var leadingInset: CGFloat = 0
+
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
 
@@ -69,8 +71,39 @@ struct SettingsRowSeparator: View {
         Rectangle()
             .fill(colorScheme == .dark ? theme.colors.inputPlaceholderBackground : theme.colors.background)
             .frame(height: 1)
+            .padding(.leading, leadingInset)
             .accessibilityHidden(true)
     }
+}
+
+/// A row's icon: a white SF Symbol on a rounded square in its color, as in the iOS Settings app
+struct SettingsIcon: Hashable {
+    let symbol: String
+    let color: Color
+}
+
+struct SettingsIconTile: View {
+    let icon: SettingsIcon
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 29
+
+    init(_ icon: SettingsIcon, size: CGFloat = 29) {
+        self.icon = icon
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
+
+    var body: some View {
+        Image(systemName: icon.symbol)
+            .font(.system(size: size * 0.52, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(icon.color.gradient, in: .rect(cornerRadius: size * 0.26, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+extension SettingsIcon {
+    /// Where an icon row's separator starts: the row's 12pt padding, the tile and the gap after it
+    static let separatorInset: CGFloat = 12 + 29 + 12
 }
 
 /// What a settings row shows at its end
@@ -81,26 +114,39 @@ enum SettingRowTrailing: Equatable {
 /// `SettingBox`: an emoji, the title and an optional trailing mark, highlighted while pressed.
 struct SettingRow<Accessory: View>: View {
     let title: String
-    var icon: String?
+    var icon: SettingsIcon?
+    /// The current value, dimmed before the trailing mark
+    var detail: String?
     var isFirst = false
     var trailing = SettingRowTrailing.none
+    /// The page shown beside the split settings list
+    var isSelected = false
     var identifier: String?
     var accessibilityValue: String?
     let action: () -> Void
     /// Shown at the row's end, before the trailing mark
     @ViewBuilder var accessory: Accessory
 
+    @Environment(\.appTheme) private var theme
+
     var body: some View {
         VStack(spacing: 0) {
-            if !isFirst { SettingsRowSeparator() }
+            if !isFirst { SettingsRowSeparator(leadingInset: icon == nil ? 0 : SettingsIcon.separatorInset) }
             Button(action: action) {
                 SettingRowLabel(title: title, icon: icon) {
+                    if let detail {
+                        Text(detail)
+                            .font(theme.labelFont(size: 16.5))
+                            .foregroundStyle(theme.colors.dim)
+                            .lineLimit(1)
+                            .padding(.trailing, Spacing[2])
+                    }
                     accessory
                     SettingRowTrailingMark(trailing: trailing)
                 }
             }
-            .buttonStyle(SettingRowButtonStyle())
-            .accessibilityAddTraits(trailing == .checkmark ? .isSelected : [])
+            .buttonStyle(SettingRowButtonStyle(isSelected: isSelected))
+            .accessibilityAddTraits(trailing == .checkmark || isSelected ? .isSelected : [])
             .accessibilityValue(accessibilityValue ?? "")
             .accessibilityIdentifier(identifier.map { trailing == .checkmark ? "\($0)-selected" : $0 } ?? "")
         }
@@ -109,26 +155,27 @@ struct SettingRow<Accessory: View>: View {
 
 extension SettingRow where Accessory == EmptyView {
     init(
-        title: String, icon: String? = nil, isFirst: Bool = false, trailing: SettingRowTrailing = .none,
-        identifier: String? = nil, action: @escaping () -> Void
+        title: String, icon: SettingsIcon? = nil, detail: String? = nil, isFirst: Bool = false,
+        trailing: SettingRowTrailing = .none, isSelected: Bool = false, identifier: String? = nil,
+        action: @escaping () -> Void
     ) {
         self.init(
-            title: title, icon: icon, isFirst: isFirst, trailing: trailing, identifier: identifier, action: action,
-            accessory: { EmptyView() })
+            title: title, icon: icon, detail: detail, isFirst: isFirst, trailing: trailing,
+            isSelected: isSelected, identifier: identifier, action: action, accessory: { EmptyView() })
     }
 }
 
 /// `SettingBox` with `toggle`: tapping anywhere on the row flips the switch.
 struct SettingToggleRow: View {
     let title: String
-    var icon: String?
+    var icon: SettingsIcon?
     var isFirst = false
     var identifier: String?
     @Binding var isOn: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            if !isFirst { SettingsRowSeparator() }
+            if !isFirst { SettingsRowSeparator(leadingInset: icon == nil ? 0 : SettingsIcon.separatorInset) }
             Button { isOn.toggle() } label: {
                 SettingRowLabel(title: title, icon: icon) {
                     Toggle(title, isOn: $isOn)
@@ -145,34 +192,29 @@ struct SettingToggleRow: View {
     }
 }
 
-/// The row's content: 16 × 12 padding, the emoji and a wrapping title, then the trailing views
+/// The row's content: 16 × 12 padding and a wrapping title (after the icon tile, 12pt from it), then the trailing views
 struct SettingRowLabel<Trailing: View>: View {
     let title: String
-    let icon: String?
+    let icon: SettingsIcon?
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.appTheme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 0) {
-                if let icon {
-                    // In Heebo, whose taller line sets RN's row height
-                    Text(verbatim: icon)
-                        .font(.heebo(18))
-                        .accessibilityHidden(true)
-                }
+            HStack(spacing: Spacing[3]) {
+                if let icon { SettingsIconTile(icon) }
                 Text(title)
                     .font(theme.labelFont(size: 16.5))
                     .foregroundStyle(theme.colors.text)
                     .multilineTextAlignment(.leading)
-                    .padding(.leading, Spacing[2])
+                .padding(.leading, icon == nil ? Spacing[2] : 0)
             }
             .padding(.trailing, Spacing[2])
             Spacer(minLength: 0)
             trailing
         }
-        .padding(.vertical, 16)
+        .padding(.vertical, icon == nil ? 16 : 11)
         .padding(.horizontal, 12)
         .contentShape(.rect)
     }
@@ -220,13 +262,19 @@ struct SettingRowTrailingMark: View {
     }
 }
 
-/// `TouchableHighlight`'s underlay: the input placeholder color while pressed
+/// `TouchableHighlight`'s underlay: the input placeholder color while pressed, and on the split list's selected page
 struct SettingRowButtonStyle: ButtonStyle {
+    var isSelected = false
+
     @Environment(\.appTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
+        // An explicit rectangle: a bare style fill takes the container's rounded shape, rounding a row's inner corners
         configuration.label
-            .background(configuration.isPressed ? theme.colors.inputPlaceholderBackground : theme.colors.transparent)
+            .background {
+                Rectangle().fill(
+                    configuration.isPressed || isSelected ? theme.colors.inputPlaceholderBackground : theme.colors.transparent)
+            }
     }
 }
 

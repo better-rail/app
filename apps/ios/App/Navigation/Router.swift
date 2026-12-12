@@ -7,6 +7,9 @@ struct PresentedModal: Identifiable, Hashable {
     let id = UUID()
     var root: Route
     var path: [Route] = []
+    /// Shown full screen though its route is a sheet: settings opened on the unfolded Duo, whose sheets stay
+    /// phone-narrow. Kept after folding, so the modal isn't presented again.
+    var coversScreen = false
 }
 
 /// The navigation state: the `(main)` stack under the planner, and the modals over it, each presented by the one
@@ -43,7 +46,7 @@ final class Router {
         } else if let flow = route.flow, let last = modals.indices.last, modals[last].root.flow == flow {
             modals[last].path.append(route)
         } else {
-            modals.append(PresentedModal(root: route))
+            modals.append(PresentedModal(root: route, coversScreen: isSplit && route == .settings(nil)))
         }
     }
 

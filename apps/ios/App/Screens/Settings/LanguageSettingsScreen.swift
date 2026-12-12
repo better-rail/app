@@ -43,7 +43,7 @@ struct LanguageSettingsContent: View {
     let choose: (AppLanguage) -> Void
 
     /// RN's order and names
-    private static let languages: [(AppLanguage, String)] = [
+    static let languages: [(AppLanguage, String)] = [
         (.hebrew, "עברית"), (.arabic, "العربية"), (.english, "English"), (.russian, "Русский"),
     ]
 

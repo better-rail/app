@@ -56,7 +56,7 @@ struct LiveSettingsContent: View {
             if showsAlarmSound {
                 SettingsGroup {
                     SettingRow(
-                        title: Localized.string("alarmSound.settingsRow"), icon: "⏰", isFirst: true, trailing: .chevron,
+                        title: Localized.string("alarmSound.settingsRow"), icon: .alarmSound, isFirst: true, trailing: .chevron,
                         identifier: "settings-alarm-sound", action: openAlarmSound)
                 }
                 .padding(.top, Spacing[4])

@@ -21,18 +21,20 @@ struct SettingsRoute: View {
     }
 }
 
-/// `settings-screen.tsx`: the settings list. The modal host adds RN's close button.
+/// `settings-screen.tsx`: the settings list. The modal host adds RN's close button. In the split settings it's the list beside the page, and picking a page shows it there.
 struct SettingsScreen: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @Environment(\.appLanguage) private var language
     @Environment(\.requestReview) private var requestReview
+    @Environment(\.settingsSplit) private var split
     @State private var isBetaTester = false
 
     var body: some View {
         SettingsContent(
-            showsWidgetGuide: language != .arabic, isBetaTester: isBetaTester,
-            open: { router.open(.settings($0)) },
+            language: language, accentTheme: environment.settings.settings.accentTheme,
+            showsWidgetGuide: showsWidgetGuide, isBetaTester: isBetaTester, selected: split?.selected,
+            open: open,
             openWidgetGuide: { router.open(.widgetOnboarding(step: nil)) },
             rate: rate,
             openSocial: openSocial,
@@ -40,6 +42,13 @@ struct SettingsScreen: View {
         )
         .legacyOpaqueNavigationBar(title: Localized.string("settings.title"))
         .task { isBetaTester = await AppInfo.isTestFlight() }
+    }
+
+    private var showsWidgetGuide: Bool { language != .arabic }
+
+    /// Pushed in the stack; in the split settings, shown beside the list in place of the open page
+    private func open(_ page: AppScreen.Settings) {
+        if let split { split.select(page) } else { router.open(.settings(page)) }
     }
 
     /// `openStoreReviewPage`: the write-review page, or the in-app prompt when the App Store can't open
@@ -80,8 +89,12 @@ enum SocialNetwork: String {
 }
 
 struct SettingsContent: View {
+    var language = AppLanguage.hebrew
+    var accentTheme = AccentTheme.default
     var showsWidgetGuide = true
     var isBetaTester = false
+    /// The page beside the list in the split settings
+    var selected: AppScreen.Settings?
     var open: (AppScreen.Settings) -> Void = { _ in }
     var openWidgetGuide: () -> Void = {}
     var rate: () -> Void = {}
@@ -92,74 +105,103 @@ struct SettingsContent: View {
 
     var body: some View {
         SettingsPage {
-            SettingsGroup {
-                SettingRow(
-                    title: Localized.string("settings.language"), icon: "💬", isFirst: true, trailing: .chevron,
-                    identifier: "settings-language"
-                ) { open(.language) }
-                SettingRow(
-                    title: Localized.string("settings.uiSettings"), icon: "🎨", trailing: .chevron,
-                    identifier: "settings-appearance"
-                ) { open(.uiSettings) }
-            }
-            SettingsGroup {
-                SettingRow(
-                    title: Localized.string("settings.live"), icon: "🚆", isFirst: true, trailing: .chevron,
-                    identifier: "settings-live"
-                ) { open(.live) }
-            }
-            SettingsGroup {
-                SettingRow(
-                    title: Localized.string("settings.tipJar"), icon: "💖", isFirst: true, trailing: .chevron,
-                    identifier: "settings-tip-jar"
-                ) { open(.tipJar) }
-            }
-            if showsWidgetGuide {
-                SettingsGroup {
-                    SettingRow(
-                        title: Localized.string("settings.widget"), icon: "📱", isFirst: true,
-                        identifier: "settings-widget", action: openWidgetGuide)
-                }
-            }
-            SettingsGroup {
-                shareRow
-                SettingRow(title: Localized.string("settings.rateIOS"), icon: "⭐️", identifier: "settings-rate", action: rate)
-                SettingRow(
-                    title: Localized.string("settings.about"), icon: "ℹ️", trailing: .chevron, identifier: "settings-about"
-                ) { open(.about) }
-            }
-            #if DEBUG
-            if !ProcessInfo.processInfo.isiOSAppOnMac {
-                SettingsGroup {
-                    SettingRow(title: "Test arrival alarms (10s, 40s)", icon: "⏰", isFirst: true, action: testArrivalAlarm)
-                    SettingRow(title: "Test Live Activity (local)", icon: "🚆", action: DebugLiveActivity.start)
-                }
-            }
-            #endif
-            versionText
-            socialLinks
+        SettingsGroup { appRow }
+        SettingsGroup {
+            pageRow(
+                .language, isFirst: true, detail: LanguageSettingsContent.languages.first { $0.0 == language }?.1,
+                identifier: "settings-language")
+            pageRow(.uiSettings, detail: Localized.string(accentTheme.labelKey), identifier: "settings-appearance")
         }
+        SettingsGroup {
+            pageRow(.live, isFirst: true, identifier: "settings-live")
+            if showsWidgetGuide {
+                SettingRow(
+                    title: Localized.string("settings.widget"), icon: .widget, identifier: "settings-widget",
+                    action: openWidgetGuide)
+            }
+        }
+        SettingsGroup {
+            pageRow(.tipJar, isFirst: true, identifier: "settings-tip-jar")
+            shareRow
+            SettingRow(title: Localized.string("settings.rateIOS"), icon: .rate, identifier: "settings-rate", action: rate)
+        }
+        #if DEBUG
+        if !ProcessInfo.processInfo.isiOSAppOnMac {
+            SettingsGroup {
+                SettingRow(
+                    title: "Test arrival alarms (10s, 40s)", icon: SettingsIcon(symbol: "alarm.waves.left.and.right", color: .red),
+                    isFirst: true, action: testArrivalAlarm)
+                SettingRow(
+                    title: "Test Live Activity (local)", icon: SettingsIcon(symbol: "bolt.fill", color: .purple),
+                    action: DebugLiveActivity.start)
+            }
+        }
+        #endif
+        socialLinks
+        }
+    }
+
+    private func pageRow(
+        _ page: AppScreen.Settings, isFirst: Bool = false, detail: String? = nil, identifier: String
+    ) -> some View {
+        SettingRow(
+            title: page.title, icon: page.icon, detail: detail, isFirst: isFirst,
+            trailing: selected == nil ? .chevron : .none, isSelected: selected == page, identifier: identifier
+        ) { open(page) }
+    }
+
+    /// The app icon, name and version, leading to About
+    private var appRow: some View {
+        Button { open(.about) } label: {
+            HStack(spacing: Spacing[3]) {
+                BrandImage.appIcon.image
+                    .resizable()
+                    .frame(width: 58, height: 58)
+                    .clipShape(.rect(cornerRadius: 13, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .strokeBorder(theme.colors.separator, lineWidth: 0.5)
+                    }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Better Rail")
+                        .font(theme.subheadingFont(size: 20, weight: .semibold))
+                        .foregroundStyle(theme.colors.text)
+                    versionText
+                }
+                Spacer(minLength: 0)
+                SettingRowTrailingMark(trailing: selected == nil ? .chevron : .none)
+            }
+            .padding(12)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SettingRowButtonStyle(isSelected: selected == .about))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Localized.string("settings.about"))
+        .accessibilityAddTraits(selected == .about ? .isSelected : [])
+        .accessibilityIdentifier("settings-about")
     }
 
     /// `shareApp`: the app's pitch and the website, with "Better Rail" as the subject
     private var shareRow: some View {
         let message = Localized.string("settings.shareMessage")
-        return ShareLink(
-            item: "\(message) \(WebLinks.websiteOrigin)/", subject: Text(verbatim: "Better Rail"),
-            preview: SharePreview(message)
-        ) {
-            SettingRowLabel(title: Localized.string("settings.share"), icon: "🕺") { EmptyView() }
+        return VStack(spacing: 0) {
+            SettingsRowSeparator(leadingInset: SettingsIcon.separatorInset)
+            ShareLink(
+                item: "\(message) \(WebLinks.websiteOrigin)/", subject: Text(verbatim: "Better Rail"),
+                preview: SharePreview(message)
+            ) {
+                SettingRowLabel(title: Localized.string("settings.share"), icon: .share) { EmptyView() }
+            }
+            .buttonStyle(SettingRowButtonStyle())
+            .accessibilityIdentifier("settings-share")
         }
-        .buttonStyle(SettingRowButtonStyle())
-        .accessibilityIdentifier("settings-share")
     }
 
     private var versionText: some View {
-        Text(verbatim: "Better Rail \(isBetaTester ? "Beta " : "")v\(AppInfo.version) (Build \(AppInfo.build))")
-            .font(isBetaTester ? .system(size: 16, weight: .medium) : theme.labelFont(size: 16))
+        Text(verbatim: "\(isBetaTester ? "Beta " : "")v\(AppInfo.version) (Build \(AppInfo.build))")
+            .font(isBetaTester ? .system(size: 14, weight: .medium) : theme.labelFont(size: 14))
             .foregroundStyle(isBetaTester ? Color(uiColor: .systemOrange) : theme.colors.dim.color)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
     }
 
     private var socialLinks: some View {
@@ -168,7 +210,6 @@ struct SettingsContent: View {
             socialButton(.x, icon: SocialIcon.x, label: "X")
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, Spacing[3])
         .padding(.bottom, Spacing[4])
     }
 
