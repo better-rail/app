@@ -34,6 +34,7 @@ final class AppEnvironment {
     @ObservationIgnored let liveActivities: LiveActivitiesController
     @ObservationIgnored let alarmDevice: SchedulerArrivalAlarmDevice
     @ObservationIgnored let arrivalAlarms: ArrivalAlarms
+    @ObservationIgnored let ride: RideSession
     @ObservationIgnored let deviceSync: DeviceSync
     @ObservationIgnored let importer: LegacyImportCoordinator
     @ObservationIgnored let dataReset: DataReset
@@ -143,6 +144,18 @@ final class AppEnvironment {
             },
             devicePushToken: { try await pushTokens.value() },
             track: { telemetry.track($0, $1) })
+        ride = RideSession(
+            store: liveRide, activities: liveActivities, alarms: arrivalAlarms, telemetry: telemetry,
+            refetch: { route in
+                guard let first = route.trains.first, let last = route.trains.last else { return nil }
+                let (date, hour) = RouteSearch.apiDateAndHour(route.departureTime)
+                let routes = try await routeAPI.getRoutes(
+                    originId: String(first.originStationId), destinationId: String(last.destinationStationId),
+                    date: date, hour: hour, viaStation: route.viaStationId)
+                guard var fresh = routes.selectedRide(trainNumbers: route.trainNumbers) else { return nil }
+                fresh.viaStationId = route.viaStationId
+                return fresh
+            })
 
         tipJar = TipJar(store: tipStore, ledger: settings, telemetry: telemetry)
         Localized.language = language
@@ -266,8 +279,11 @@ final class AppEnvironment {
     /// Once the RN ride is resolved: adopt a push-started ride, then let ride links open and catch the alarm up
     private func startRide(after gate: ImportGate) async {
         guard (try? await gate.wait()) != nil else { return }
-        // TODO(phase 4): a stored ride whose activity is gone stops (`isRideActive`), then adopts as below
+        // A stored ride whose activity is gone stops (`isRideActive`); a push-started one may have replaced it
+        await ride.stopIfActivityEnded()
         await adoptAutoStartedRide()
+        ride.refreshAuthorization()
+        Task { await ride.monitorArrival() }
         rideReady = true
         if let link = links.markRideReady() { open(link) }
         await arrivalAlarms.refresh()
@@ -350,8 +366,13 @@ final class AppEnvironment {
         case .deepLinkedRouteList(let params): router.openDeepLinkedList(params)
         case .open(let route): router.open(route)
         case .activeRide:
-            // TODO(phase 4): skip when the ride's own route details are on top (`isViewingRideRoute`)
-            guard liveRide.ride.route != nil else { return }
+            guard let rideRoute = liveRide.ride.route else { return }
+            // Its own route details are already on top (`isViewingRideRoute`)
+            if router.top == .routeDetails, let shown = navigationParams.routeDetails?.route,
+                RouteItem.isSameRoute(rideRoute, shown)
+            {
+                return
+            }
             router.openActiveRide()
         }
     }

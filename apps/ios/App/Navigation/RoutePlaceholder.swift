@@ -65,6 +65,9 @@ struct RoutePlaceholder: View {
         case .filter: FilterSheet()
         case .fares(let originId, let destinationId): FaresSheet(originId: originId, destinationId: destinationId)
         case .trainInfoPrompt: TrainInfoPromptSheet()
+        case .routeDetails: RouteDetailsScreen(kind: .routeDetails)
+        case .activeRide: ActiveRideScreen()
+        case .trainInfo: TrainInfoScreen()
         default: placeholder
         }
     }

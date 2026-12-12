@@ -34,4 +34,26 @@ public enum ArrivalAlarmHelpers {
     public static func nextStop(_ stops: [ArrivalAlarm.Stop], now: Date) -> ArrivalAlarm.Stop? {
         stops.first { $0.fireDate > now } ?? stops.last
     }
+
+    /// A stop the alarm menu offers to ring before
+    public struct StopOption: Sendable, Hashable {
+        public var train: Int
+        public var checked: Bool
+        public var disabled: Bool
+    }
+
+    /// One option per train; none on a route without a transfer (`useArrivalAlarmStopOptions`)
+    public static func stopOptions(route: RouteItem, chosen: [Int]?, rang: [Int], now: Date) -> [StopOption] {
+        guard route.trains.count >= 2 else { return [] }
+        let next = nextStopTrain(route: route, now: now)
+        let checked = stops(route: route, chosen: chosen, now: now)
+        let pending = checked.filter { !rang.contains($0) }
+        return route.trains.indices.map { index in
+            let isChecked = checked.contains(index)
+            // A stop the train passed or whose alarm rang is done, and the only one left to ring can't be unchecked
+            let isDone = next.map { index < $0 } ?? true
+            let isLast = isChecked && pending == [index]
+            return StopOption(train: index, checked: isChecked, disabled: isDone || rang.contains(index) || isLast)
+        }
+    }
 }

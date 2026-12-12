@@ -1,0 +1,196 @@
+import BetterRailActivity
+import BetterRailKit
+import Foundation
+import Observation
+
+/// The live ride's lifecycle (`useRideStore` in `ride.ts`, `startLiveActivity` in `ios-helpers.tsx`): starting and
+/// stopping a ride, fresher data for its route, and ending it once it arrived. The ride itself lives in `LiveRideStore`;
+/// this keeps what RN held in memory only.
+@MainActor
+@Observable
+final class RideSession {
+    /// Searches the ride's trains again, with its change station; nil when the day no longer has them
+    typealias Refetch = @MainActor (RouteItem) async throws -> RouteItem?
+
+    /// RN's `loading`: a start or a stop in flight
+    private(set) var isLoading = false
+    /// RN's `activityAuthorizationInfo`; nil until read
+    private(set) var authorization: LiveActivityAuthorization?
+    /// Goes up each time a start fails, for the screen's error toast
+    private(set) var startFailures = 0
+
+    /// `canRunLiveActivities`: always on iOS 26, but not for the iPhone app on a Mac
+    let canRunLiveActivities = !ProcessInfo.processInfo.isiOSAppOnMac
+
+    @ObservationIgnored private let store: LiveRideStore
+    @ObservationIgnored private let activities: LiveActivitiesController
+    @ObservationIgnored private let alarms: ArrivalAlarms
+    @ObservationIgnored private let telemetry: Telemetry
+    @ObservationIgnored private let refetch: Refetch
+    @ObservationIgnored private var arrivalCheck: Task<Void, Never>?
+    @ObservationIgnored private var armed: ArmedRide?
+
+    private struct ArmedRide: Equatable {
+        var id: String
+        var route: RouteItem
+    }
+
+    static let arrivalRecheck: TimeInterval = 60
+    /// Without fresh data the ride still ends this long after arrival, like the server's overdue backstop
+    static let arrivalOverdue: TimeInterval = 30 * 60
+
+    init(
+        store: LiveRideStore, activities: LiveActivitiesController, alarms: ArrivalAlarms, telemetry: Telemetry,
+        refetch: @escaping Refetch
+    ) {
+        self.store = store
+        self.activities = activities
+        self.alarms = alarms
+        self.telemetry = telemetry
+        self.refetch = refetch
+    }
+
+    var id: String? { store.ride.id }
+    var route: RouteItem? { store.ride.route }
+
+    func refreshAuthorization() {
+        guard canRunLiveActivities else { return }
+        authorization = activities.authorization
+    }
+
+    // MARK: Start and stop
+
+    /// Starts the route's Live Activity; the server's ride id arrives once it tracks the ride
+    func start(_ route: RouteItem) {
+        guard canRunLiveActivities else { return }
+        try? store.update {
+            $0.route = route
+            $0.arrivalAlarmStops = nil
+            $0.arrivalAlarmRangStops = []
+        }
+        isLoading = true
+        Task {
+            do throws(LiveActivityStartError) {
+                let rideId = try await activities.startRide(route: ActivityRoute(route))
+                try? store.update {
+                    $0.id = rideId
+                    $0.rideCount += 1
+                }
+            } catch {
+                try? store.update {
+                    $0.route = nil
+                    $0.id = nil
+                }
+                report(error, route: route)
+                startFailures += 1
+            }
+            isLoading = false
+        }
+    }
+
+    /// Ends the ride and its alarm. Several signals can end the same ride; only the first one does.
+    func stop(rideId: String) async {
+        guard canRunLiveActivities, store.ride.id == rideId else { return }
+        let hadAlarm = store.ride.arrivalAlarm != nil
+        isLoading = true
+        try? store.update {
+            $0.id = nil
+            $0.route = nil
+            $0.arrivalAlarm = nil
+            $0.arrivalAlarmStops = nil
+            $0.arrivalAlarmRangStops = []
+            $0.pendingArrivalAlarmRemoval = nil
+        }
+        // The server removes the alarm with the ride
+        if hadAlarm { await alarms.rideEnded() }
+        await activities.endRide(rideId: rideId)
+        isLoading = false
+    }
+
+    /// A stored ride whose Live Activity is gone is over (`isRideActive`), e.g. dismissed while the app was closed
+    func stopIfActivityEnded() async {
+        guard canRunLiveActivities, let rideId = store.ride.id else { return }
+        if await !activities.isRideActive(rideId: rideId) { await stop(rideId: rideId) }
+    }
+
+    /// Fresher data for the ride's route, unless the ride or its change station changed meanwhile (`useRideRoute`)
+    func updateRoute(_ fresh: RouteItem) {
+        guard let current = store.ride.route, RouteItem.isSameRoute(current, fresh),
+            current.viaStationId == fresh.viaStationId, current.trainNumbers == fresh.trainNumbers, current != fresh
+        else { return }
+        try? store.update { $0.route = fresh }
+    }
+
+    // MARK: Arrival
+
+    /// Ends the ride once it arrived, while the app runs; each route refresh re-arms the check with the new delay
+    func monitorArrival() async {
+        for await ride in Observations({ self.store.ride }) {
+            arm(ride)
+        }
+    }
+
+    private func arm(_ ride: LiveRide) {
+        let next = ride.id.flatMap { id in ride.route.map { ArmedRide(id: id, route: $0) } }
+        guard next != armed else { return }
+        armed = next
+        arrivalCheck?.cancel()
+        guard let next else { return }
+        let wait = max(Self.arrival(of: next.route).timeIntervalSinceNow, 0)
+        arrivalCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            await self?.confirmArrival(next)
+        }
+    }
+
+    /// The stored route goes stale away from route details, so the ride ends only once fresh delays agree it arrived
+    private func confirmArrival(_ ride: ArmedRide) async {
+        while !Task.isCancelled {
+            let fresh = (try? await refetch(ride.route)) ?? nil
+            guard store.ride.id == ride.id, store.ride.route == ride.route else { return }
+            if let fresh, Self.arrival(of: fresh) > Date() {
+                // Re-arms with the new delay
+                try? store.update { $0.route = fresh }
+                return
+            }
+            if fresh != nil || Date() > Self.arrival(of: ride.route).addingTimeInterval(Self.arrivalOverdue) {
+                // Its own task: stopping re-arms, which cancels this one
+                Task { await stop(rideId: ride.id) }
+                return
+            }
+            try? await Task.sleep(for: .seconds(Self.arrivalRecheck))
+        }
+    }
+
+    /// RN's `arrivalOf`: the arrival with the last train's delay
+    static func arrival(of route: RouteItem) -> Date {
+        route.arrivalTime.addingTimeInterval(TimeInterval(route.trains.last?.delay ?? 0) * 60)
+    }
+
+    // MARK: Errors
+
+    /// `reportRideStartFailure`: Sentry, grouped by stage and reason, and the failure event
+    private func report(_ error: LiveActivityStartError, route: RouteItem) {
+        let rideError = RideStartError(LiveActivityStartFailure(error))
+        var tags = RideStartError.tags(for: rideError)
+        telemetry.track("start_live_ride_failed", tags.mapValues { $0 as any Sendable })
+        tags["feature"] = "live_ride"
+        tags["level"] = RideStartError.level(for: rideError).rawValue
+        telemetry.capture(rideError, tags: tags)
+    }
+}
+
+extension LiveActivityStartFailure {
+    /// The native start's failure by the code `RNBetterRail.startActivity` rejected with (`toLiveActivityError`)
+    init(_ error: LiveActivityStartError) {
+        switch error {
+        case .noResponse(let urlErrorCode): self = .noResponse(urlErrorCode: urlErrorCode)
+        case .serverTimedOut: self = .noResponse(urlErrorCode: nil)
+        case .serverRejected(let status, let reason): self = .serverRejected(status: status, reason: reason)
+        case .pushTokenTimeout: self = .pushTokenTimeout
+        case .activitiesDisabled: self = .activitiesDisabled
+        case .invalidRoute, .activityRequest, .ended: self = .other(code: error.code)
+        }
+    }
+}

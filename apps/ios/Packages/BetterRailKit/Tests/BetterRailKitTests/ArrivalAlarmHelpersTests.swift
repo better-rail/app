@@ -79,4 +79,31 @@ struct ArrivalAlarmHelpersTests {
         #expect(ArrivalAlarmHelpers.nextStop(stops, now: now) == stops[1])
         #expect(ArrivalAlarmHelpers.nextStop(stops, now: now + 30 * minute) == stops[1])
     }
+
+    @Test func offersEveryStopButLocksTheDoneAndTheLastPendingOne() {
+        typealias Option = ArrivalAlarmHelpers.StopOption
+        let onFirst = buildRoute(-10 * minute, now: now)
+        // Only the next stop is checked, and it's the only one left to ring
+        #expect(
+            ArrivalAlarmHelpers.stopOptions(route: onFirst, chosen: nil, rang: [], now: now)
+                == [Option(train: 0, checked: true, disabled: true), Option(train: 1, checked: false, disabled: false)])
+        // Both checked: either can be unchecked, unless the other already rang
+        #expect(
+            ArrivalAlarmHelpers.stopOptions(route: onFirst, chosen: [0, 1], rang: [], now: now).map(\.disabled)
+                == [false, false])
+        #expect(
+            ArrivalAlarmHelpers.stopOptions(route: onFirst, chosen: [0, 1], rang: [0], now: now).map(\.disabled)
+                == [true, true])
+        // The transfer is behind the rider
+        #expect(
+            ArrivalAlarmHelpers.stopOptions(route: buildRoute(-35 * minute, now: now), chosen: nil, rang: [], now: now)
+                .map(\.disabled) == [true, true])
+        // Arrived, or no transfer
+        let arrived = ArrivalAlarmHelpers.stopOptions(
+            route: buildRoute(-120 * minute, now: now), chosen: nil, rang: [], now: now)
+        #expect(arrived.map(\.disabled) == [true, true])
+        var direct = onFirst
+        direct.trains.removeLast()
+        #expect(ArrivalAlarmHelpers.stopOptions(route: direct, chosen: nil, rang: [], now: now).isEmpty)
+    }
 }

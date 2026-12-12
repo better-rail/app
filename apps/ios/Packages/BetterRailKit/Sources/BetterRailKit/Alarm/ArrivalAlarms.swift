@@ -311,6 +311,11 @@ public final class ArrivalAlarms {
         return .enabled
     }
 
+    /// The ride stopped: the device's alarm goes with it, and its server side with the ride (`stopRide`)
+    public func rideEnded() async {
+        await cancelOnDevice().value
+    }
+
     public func disable() async {
         let rideId = ride.id
         guard let alarm = ride.arrivalAlarm else { return }

@@ -1,0 +1,145 @@
+import BetterRailKit
+import BetterRailUI
+import SwiftUI
+
+/// The floating buttons' side (`floatingButtonSize`): the text button renders 4pt taller than its minimum at the
+/// default font scale, so the square ones match that.
+func floatingButtonSize(_ dynamicTypeSize: DynamicTypeSize) -> CGFloat {
+    max(59, 55 * min(Typography.fontScale(dynamicTypeSize), 1.2))
+}
+
+/// `start-ride-button.tsx` on Liquid Glass: the secondary-color glass button with the train glyph. Disabled outside
+/// the hour before departure, after arrival, or with Live Activities off; a tap then says why.
+struct StartRideButton: View {
+    let isLoading: Bool
+    let isDisabled: Bool
+    let onStart: () -> Void
+    let onDisabledTap: () -> Void
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.appLanguage) private var language
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    var body: some View {
+        let scale = min(Typography.fontScale(dynamicTypeSize), 1.2)
+        Button {
+            isDisabled ? onDisabledTap() : onStart()
+        } label: {
+            HStack(spacing: 8) {
+                if isLoading {
+                    ProgressView().tint(theme.colors.whiteText.color)
+                } else {
+                    Image(systemName: "train.side.front.car")
+                        .font(.system(size: 15, weight: .semibold))
+                        .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1)
+                        .accessibilityHidden(true)
+                    Text(Localized.string("ride.startRide"))
+                        .font(theme.buttonFont(size: 18))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(theme.colors.whiteText)
+            .padding(Spacing[4])
+            .frame(width: (language == .hebrew ? 160 : 148) * scale)
+            .frame(minHeight: max(55, 55 * scale))
+            .glassEffect(
+                .regular.tint((isDisabled ? theme.colors.disabled : theme.colors.secondary).color).interactive(),
+                in: .rect(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.unstyled)
+        .maxFontScale(1.3)
+        .accessibilityIdentifier("start-ride-button")
+    }
+}
+
+/// `train-info-button.tsx`: opens the train's composition (accessible, bike and quiet cars); dimmed without data.
+struct TrainInfoButton: View {
+    let hasWagonData: Bool
+    let action: () -> Void
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        FloatingIconButton(isInteractive: hasWagonData, action: action) {
+            Image(systemName: "info.circle")
+                .resizable()
+                .frame(width: 24, height: 24)
+                .foregroundStyle(theme.colors.text)
+                // Dims only the icon, so the button surface stays opaque over the route
+                .opacity(hasWagonData ? 1 : 0.4)
+        }
+        .accessibilityLabel(Localized.string("routeDetails.trainInformation"))
+        .accessibilityHint(hasWagonData ? "" : Localized.string("routeDetails.noTrainDetails"))
+        .accessibilityIdentifier("train-info-button")
+    }
+}
+
+/// `voucher-button.tsx`: orders, or shows the ordered, Jerusalem entry voucher for the route's Yitzhak Navon train.
+struct VoucherButton: View {
+    let state: VoucherButtonState
+    let action: () -> Void
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        FloatingIconButton(isInteractive: !state.isSoldOut || state.isBooked, action: action) {
+            Glyph.stationTicket.image
+                .resizable()
+                .frame(width: 26, height: 26)
+                .foregroundStyle(iconColor)
+                .opacity(state.isSoldOut && !state.isBooked ? 0.4 : 1)
+        }
+        .accessibilityLabel(state.accessibilityLabel)
+        .accessibilityHint(Localized.string(state.isBooked ? "voucher.show" : "voucher.book"))
+        .accessibilityIdentifier("voucher-button")
+    }
+
+    private var iconColor: DynamicColor {
+        if state.isBooked { return theme.colors.greenText }
+        if state.isLow { return theme.colors.error }
+        return theme.colors.text
+    }
+}
+
+/// What the voucher button shows for its train
+struct VoucherButtonState: Hashable {
+    var title: String
+    var bookedPassengers: Int?
+    var isSoldOut = false
+    var isLow = false
+    var remaining: Int?
+
+    var isBooked: Bool { bookedPassengers != nil }
+
+    var accessibilityLabel: String {
+        let availability: String? =
+            if let bookedPassengers { Localized.plural("voucher.booked", count: bookedPassengers) }
+            else if isSoldOut { Localized.string("voucher.soldOut") }
+            else if let remaining { Localized.string(isLow ? "voucher.almostSoldOut" : "voucher.seatsAvailable", remaining) }
+            else { nil }
+        return [title, availability].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The square glass buttons beside Start Ride, tinted like the system's tertiary background
+private struct FloatingIconButton<Label: View>: View {
+    let isInteractive: Bool
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let size = floatingButtonSize(dynamicTypeSize)
+        Button(action: action) {
+            label
+                .frame(width: size, height: size)
+                .glassEffect(
+                    .regular.tint(Color(uiColor: .tertiarySystemBackground)).interactive(isInteractive),
+                    in: .rect(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.unstyled)
+    }
+}

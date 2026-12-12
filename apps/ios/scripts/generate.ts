@@ -48,8 +48,10 @@ function generateStations() {
 // Station photos → BetterRailUI/Resources/Images.xcassets
 // ---------------------------------------------------------------------------
 // The JPEGs as RN bundles them (one scale, original size), named by the station's `image` key under `Stations/`, plus
-// RN's single-color glyphs under `Glyphs/` (template images). The generator owns both folders.
+// RN's single-color glyphs under `Glyphs/` (template images), and its colored icons there as drawn. The generator owns
+// both folders.
 const glyphs = ["railway-station", "station-ticket", "arrow-left"]
+const colorGlyphs = ["important", "clock", "walking"]
 
 function generateImages() {
   const catalog = join(kit, "BetterRailUI/Resources/Images.xcassets")
@@ -84,6 +86,11 @@ function generateImages() {
   for (const glyph of glyphs) {
     imageSet(join(catalog, `Glyphs/${glyph}.imageset`), join(mobile, `assets/${glyph}.png`), {
       "template-rendering-intent": "template",
+    })
+  }
+  for (const glyph of colorGlyphs) {
+    imageSet(join(catalog, `Glyphs/${glyph}.imageset`), join(mobile, `assets/${glyph}.png`), {
+      "template-rendering-intent": "original",
     })
   }
   console.log(`wrote ${relative(root, catalog)} (${keys.length} station photos)`)

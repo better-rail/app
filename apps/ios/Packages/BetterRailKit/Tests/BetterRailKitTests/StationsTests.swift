@@ -42,6 +42,15 @@ struct StationsTests {
         #expect(stations.name(of: 99999, in: .hebrew) == nil)
     }
 
+    @Test func headingFollowsTheWholeRun() throws {
+        let stations = try Stations.bundled.get()
+        // Be'er Sheva → Lod → Tel Aviv → Haifa: north, whatever the stops between
+        #expect(stations.heading(ofRun: [7300, 5000, 3700, 2300]) == .north)
+        #expect(stations.heading(ofRun: [2300, 3700]) == .south)
+        #expect(stations.heading(ofRun: [3700]) == nil)
+        #expect(stations.heading(ofRun: [3700, 1]) == nil)
+    }
+
     @Test func unreadableFileIsAnError() {
         #expect(throws: StationsError.self) { try Stations.decode(Data("[]".utf8)) }
     }

@@ -26,11 +26,16 @@ public enum StationPhotos {
     #endif
 }
 
-/// RN's single-color PNG glyphs (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs` as template images.
+/// RN's PNG glyphs (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs`: template images, except the colored
+/// icons, which draw as they are.
 public enum Glyph: String, Sendable, CaseIterable {
     case railwayStation = "railway-station"
     case stationTicket = "station-ticket"
     case arrowLeft = "arrow-left"
+    // Colored
+    case important
+    case clock
+    case walking
 
     public var image: Image { Image("Glyphs/\(rawValue)", bundle: .module) }
 }
