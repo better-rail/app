@@ -25,7 +25,7 @@ struct AccessoryEntryView: View {
             .resizable()
             .scaledToFit()
             .padding(12)
-        } else if !shouldShowUpcomingTrain(entry.isTomorrow, entry.departureDate) || entry.status == .noTrains {
+        } else if !shouldShowUpcomingTrain(entry.isTomorrow, entry.departureDate) || entry.status == .noTrains || entry.status == .unconfigured {
           Image(systemName: "tram")
             .resizable()
             .scaledToFit()
@@ -66,7 +66,7 @@ struct AccessoryEntryView: View {
                 .font(.system(size: geometry.size.width * 0.09))
                 .lineLimit(1)
                 .fontWeight(.medium)
-            } else {
+            } else if entry.status != .unconfigured {
               // Use an explicit HStack rather than a single interpolated Text so the
               // layout direction (not the bidi algorithm) controls ordering. A single
               // Text with an embedded SF Symbol gets reordered in RTL, which swapped

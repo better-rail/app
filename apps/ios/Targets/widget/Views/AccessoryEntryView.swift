@@ -42,7 +42,7 @@ struct AccessoryEntryView: View {
                             .font(.system(size: geometry.size.width * 0.09))
                             .lineLimit(1)
                             .fontWeight(.medium)
-                    } else {
+                    } else if entry.isConfigured {
                         // An HStack rather than one interpolated Text, so the layout direction (not the bidi algorithm)
                         // orders the stations: RTL reordered a Text with an embedded SF Symbol.
                         HStack(spacing: 3) {

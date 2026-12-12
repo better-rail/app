@@ -18,6 +18,15 @@ func getTrainFromStationId(route: Route, stationId: Int) -> Train? {
   return route.trains.first(where: { $0.orignStation == stationId }) ?? route.trains.first(where: { $0.destinationStation == stationId })
 }
 
+/// The train a state is about. The server pushes `getOff` a minute before a leg arrives, so it's about the leg ending at
+/// the station; at a change station `getTrainFromStationId` finds the onward train instead.
+func getStateTrain(route: Route, state: BetterRailActivityAttributes.ContentState) -> Train? {
+  if state.status == .getOff, let ending = route.trains.first(where: { $0.destinationStation == state.nextStationId }) {
+    return ending
+  }
+  return getTrainFromStationId(route: route, stationId: state.nextStationId)
+}
+
 /// Get the PREVIOUS train which includes the provided stop station
 func getPreviousTrainFromStationId(route: Route, stationId: Int) -> Train? {
   // the current station train
@@ -69,7 +78,7 @@ func getStatusStartDate(context: ActivityViewContext<BetterRailActivityAttribute
   let status = context.state.status;
   let route = context.attributes.route
   let nextStationId = context.state.nextStationId
-  let train = getTrainFromStationId(route: route, stationId: nextStationId)!
+  let train = getStateTrain(route: route, state: context.state)!
   let delay = context.state.delay
   let departureDate = isoDateStringToDate(train.departureTime).addMinutes(delay)
   
@@ -92,7 +101,7 @@ func getStatusEndDate(context: ActivityViewContext<BetterRailActivityAttributes>
   let route = context.attributes.route
   let nextStationId = context.state.nextStationId
   let delay = context.state.delay
-  let train = getTrainFromStationId(route: route, stationId: nextStationId)!
+  let train = getStateTrain(route: route, state: context.state)!
   
   let departureDate = isoDateStringToDate(train.departureTime).addMinutes(delay)
   let arrivalDate = isoDateStringToDate(train.arrivalTime).addMinutes(delay)

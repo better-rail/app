@@ -9,7 +9,8 @@ import WidgetKit
 struct ActivityViewModel {
     let context: ActivityViewContext<BetterRailActivityAttributes>
     let route: RouteItem
-    /// The train at the next station, or the route's first while that station isn't part of the route
+    /// The train the state is about (the one ending at the station for `getOff`), or the route's first while that
+    /// station isn't part of the route
     let train: Train
     private let now: Date
 
@@ -18,7 +19,7 @@ struct ActivityViewModel {
         self.now = now
         route = context.attributes.route.routeItem(fallback: now)
         train =
-            route.train(atStation: context.state.nextStationId) ?? route.trains.first
+            route.train(for: context.state) ?? route.trains.first
             ?? Train(
                 trainNumber: 0, originStationId: 0, destinationStationId: 0, departureTime: now, departureTimeString: "",
                 arrivalTime: now, arrivalTimeString: "", originPlatform: 0, destinationPlatform: 0)
@@ -62,12 +63,12 @@ struct ActivityViewModel {
 
     /// When the current state started, for the progress ring
     var statusStartDate: Date {
-        route.statusStartDate(context.state.rideState, activityStartDate: context.attributes.activityStartDate, now: now)
+        route.statusStartDate(context.state, activityStartDate: context.attributes.activityStartDate, now: now)
             ?? context.attributes.activityStartDate
     }
 
     /// When the current state ends: the (delayed) departure while waiting, else the arrival
-    var statusEndDate: Date { route.statusEndDate(context.state.rideState, now: now) ?? now }
+    var statusEndDate: Date { route.statusEndDate(context.state, now: now) ?? now }
 
     /// Minutes until `statusEndDate`, at least 1
     var minutesLeft: Int { max(1, RideProgress.minutesUntil(statusEndDate, now: now)) }

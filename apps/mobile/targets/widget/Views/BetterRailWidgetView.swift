@@ -32,8 +32,9 @@ struct BetterRailWidgetView: View {
     }
   }
 
-  var deepLinkURL: URL {
-    URL(string: "widget://route?originId=\(entry.origin.id)&destinationId=\(entry.destination.id)&family=\(familyName)")!
+  var deepLinkURL: URL? {
+    if entry.departureTime == "400" { return nil }
+    return URL(string: "widget://route?originId=\(entry.origin.id)&destinationId=\(entry.destination.id)&family=\(familyName)")!
   }
 
   var body: some View {

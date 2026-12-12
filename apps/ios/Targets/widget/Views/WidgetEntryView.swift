@@ -30,7 +30,9 @@ struct WidgetEntryView: View {
     VStack {
       HStack {
         VStack(alignment: .leading) {
-          WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name)
+          if entry.isConfigured {
+            WidgetRouteView(originName: entry.origin.name, destinationName: entry.destination.name)
+          }
           
           Spacer()
           

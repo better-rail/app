@@ -60,3 +60,4 @@
 "%@h %@m" = "%@ س %@ د";
 "%@ min" = "%@ دقيقة";
 "alarm set for %@" = "منبّه الوصول مضبوط على %@";
+"Edit the widget to choose your stations." = "عدّل القطعة لاختيار المحطات.";

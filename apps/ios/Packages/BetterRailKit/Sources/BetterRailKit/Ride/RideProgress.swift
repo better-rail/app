@@ -97,6 +97,18 @@ extension RouteItem {
         }
     }
 
+    /// The leg that ends at the station. At a change station `train(atStation:)` finds the onward train instead.
+    public func alightingTrain(atStation stationId: Int) -> Train? {
+        trains.first { $0.destinationStationId == stationId }
+    }
+
+    /// The Live Activity's pushed `getOff` (apps/api sends it a minute before a leg arrives, with that leg's arrival
+    /// forecast): from the alighting train's departure to its arrival, both pushed by `delay`. Nil when no leg ends there.
+    public func getOffInterval(nextStationId: Int, delay: Int) -> (start: Date, end: Date)? {
+        guard let train = alightingTrain(atStation: nextStationId) else { return nil }
+        return (train.departureTime.addingRideMinutes(delay), train.arrivalTime.addingRideMinutes(delay))
+    }
+
     /// RN's `rideProgress`: the next stop's index on its train and the train's stop count, the destination counting as
     /// the last; (0, 0) when the station isn't part of the route.
     public func stationProgress(nextStationId: Int) -> (index: Int, total: Int) {

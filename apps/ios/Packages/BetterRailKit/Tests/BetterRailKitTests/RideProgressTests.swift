@@ -74,6 +74,24 @@ struct RideProgressTests {
         #expect(disabled.minutesLeft == enabled.minutesLeft)
     }
 
+    // apps/api pushes getOff a minute before the incoming leg reaches the change station, with that leg's arrival delay
+    @Test func getOffAtAChangeCountsDownToTheIncomingTrain() throws {
+        let route = try RideFixture.route(departingIn: -29)
+        // Station 2 is where the second leg starts too, which train(atStation:) finds
+        #expect(route.train(atStation: 2)?.trainNumber == 200)
+        #expect(route.alightingTrain(atStation: 2)?.trainNumber == 100)
+        let interval = try #require(route.getOffInterval(nextStationId: 2, delay: 3))
+        #expect(interval.start == route.trains[0].departureTime.addingRideMinutes(3))
+        #expect(interval.end == route.trains[0].arrivalTime.addingRideMinutes(3))
+    }
+
+    @Test func getOffAtTheDestinationCountsDownToItsArrival() throws {
+        let route = try RideFixture.route(departingIn: -59)
+        let interval = try #require(route.getOffInterval(nextStationId: 3, delay: 0))
+        #expect(interval.end == route.trains[1].arrivalTime)
+        #expect(route.getOffInterval(nextStationId: 20, delay: 0) == nil)
+    }
+
     // ActivityUtils.swift's getStatusStartDate
     @Test func waitingStartsWhenTheActivityStarted() throws {
         let route = try RideFixture.route(departingIn: 10)

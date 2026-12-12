@@ -120,6 +120,7 @@ struct EntriesGenerator {
 
   func getDaysDiff(_ tomorrowRoutes: [RouteItem]) -> Int {
     guard let first = tomorrowRoutes.first else { return 0 }
-    return Calendar.current.dateComponents([.day], from: Date().midnight, to: first.departureTime).day ?? 0
+    let calendar = IsraelTime.calendar
+    return calendar.dateComponents([.day], from: calendar.startOfDay(for: Date()), to: first.departureTime).day ?? 0
   }
 }

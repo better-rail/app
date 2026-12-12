@@ -220,6 +220,35 @@
         }
       }
     },
+    "Edit the widget to choose your stations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدّل القطعة لاختيار المحطات."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the widget to choose your stations."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לערוך את הווידג׳ט כדי לבחור תחנות."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измените виджет, чтобы выбрать станции."
+          }
+        }
+      }
+    },
     "NEXT TRAIN": {
       "extractionState": "manual",
       "localizations": {

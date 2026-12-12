@@ -33,6 +33,16 @@ public enum IsraelTime {
         return calendar.date(from: components)
     }
 
+    /// The same Israel wall-clock time on the next day. Adding 24 hours skips or repeats a day across a DST change.
+    public static func sameTimeNextDay(_ date: Date) -> Date {
+        calendar.date(byAdding: .day, value: 1, to: date) ?? date.addingTimeInterval(24 * 60 * 60)
+    }
+
+    /// The midnight that starts the next Israel day, for the widgets' daily refresh.
+    public static func startOfNextDay(_ date: Date) -> Date {
+        calendar.startOfDay(for: sameTimeNextDay(date))
+    }
+
     /// The start of an API `yyyy-MM-dd` day in Israel.
     public static func day(fromAPI string: String) -> Date? {
         dayComponents(Substring(string)).flatMap { calendar.date(from: $0) }

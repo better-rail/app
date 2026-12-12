@@ -24,6 +24,8 @@ func getNoTrainsMessage(status: TrainDetail.Status, date: Date) -> String? {
     return String(localized: "No more trains for today.")
   case .failed:
     return String(localized: "Something went wrong.")
+  case .unconfigured:
+    return String(localized: "Edit the widget to choose your stations.")
   }
 }
 

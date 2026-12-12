@@ -14,7 +14,8 @@ struct Provider: IntentTimelineProvider {
        let destinationId = configuration.destination?.identifier, let destination = stations[destinationId] {
       completion(createSnapshotEntry(origin: origin, destination: destination, label: configuration.label))
     } else {
-      completion(createSnapshotEntry())
+      // Sample trains for the gallery only; a complication without known stations asks to be edited
+      completion(context.isPreview ? createSnapshotEntry() : TrainDetail.unconfigured())
     }
   }
 
@@ -33,14 +34,19 @@ struct Provider: IntentTimelineProvider {
     let stations = WatchLocale.stations
     guard let originId = configuration.origin?.identifier, let origin = stations[originId],
           let destinationId = configuration.destination?.identifier, let destination = stations[destinationId]
-    else { return }
+    else {
+      // A station missing from the catalog: WidgetKit waits for a completion, so check again later
+      let retryTime = Date().addingTimeInterval(30 * 60)
+      return completion(Timeline(entries: [TrainDetail.unconfigured()], policy: .after(retryTime)))
+    }
     let generator = EntriesGenerator(origin: origin, destination: destination, label: configuration.label)
     // WidgetKit calls the handler once, from any thread
     nonisolated(unsafe) let completion = completion
 
     Task {
       let now = Date()
-      let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+      // Calendar days in Israel: adding 24 hours picks the wrong service day across a DST change
+      let tomorrow = IsraelTime.sameTimeNextDay(now)
       async let todayRoutes = fetchRoutes(originId: originId, destinationId: destinationId, date: now)
       async let tomorrowRoutes = fetchRoutes(originId: originId, destinationId: destinationId, date: tomorrow)
       let routes = (today: await todayRoutes, tomorrow: await tomorrowRoutes)
@@ -53,9 +59,8 @@ struct Provider: IntentTimelineProvider {
       }
 
       let entries = generator.getTrains(todayRoutes: today, tomorrowRoutes: routes.tomorrow ?? [])
-      // Refresh the widget after midnight
-      let nextDay = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-      completion(Timeline(entries: entries, policy: .after(nextDay.midnight)))
+      // Refresh the widget at Israel's next midnight
+      completion(Timeline(entries: entries, policy: .after(IsraelTime.startOfNextDay(now))))
     }
   }
 

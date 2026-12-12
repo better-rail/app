@@ -22,6 +22,23 @@ struct IsraelTimeTests {
         #expect(IsraelTime.date(fromAPI: text) == nil)
     }
 
+    /// Israel springs forward on 2027-03-26, a 23-hour day: 24 hours after 23:30 the day before lands on the 27th
+    @Test func nextDayFollowsTheCalendarAcrossDST() throws {
+        let evening = try #require(IsraelTime.date(fromAPI: "2027-03-25T23:30:00"))
+        let next = IsraelTime.sameTimeNextDay(evening)
+        #expect(RouteSearch.apiDateAndHour(next) == ("2027-03-26", "23:30"))
+        #expect(RouteSearch.apiDateAndHour(evening.addingTimeInterval(24 * 60 * 60)).date == "2027-03-27")
+        #expect(IsraelTime.startOfNextDay(evening) == IsraelTime.date(fromAPI: "2027-03-26T00:00:00"))
+    }
+
+    @Test func nextMidnightIsIsraelsWhateverTheDeviceZone() throws {
+        let deviceZone = NSTimeZone.default
+        NSTimeZone.default = try #require(TimeZone(identifier: "America/New_York"))
+        defer { NSTimeZone.default = deviceZone }
+        let night = try #require(IsraelTime.date(fromAPI: "2026-12-13T22:00:00"))
+        #expect(IsraelTime.startOfNextDay(night) == IsraelTime.date(fromAPI: "2026-12-14T00:00:00"))
+    }
+
     @Test func leapDayExists() {
         #expect(IsraelTime.date(fromAPI: "2028-02-29T08:00:00") != nil)
         #expect(IsraelTime.day(fromAPI: "2026-04-31") == nil)
