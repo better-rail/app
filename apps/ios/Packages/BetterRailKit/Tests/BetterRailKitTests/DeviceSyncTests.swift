@@ -155,6 +155,10 @@ struct DeviceSyncTests {
         let deletes = Mutex(0)
         let calls = Mutex<[String]>([])
         let deleteDelay = Mutex<Duration?>(nil)
+        let syncDelay = Mutex<Duration?>(nil)
+        let syncFails = Mutex(false)
+        /// Requests that reached the backend, finished or not
+        let started = Mutex(0)
 
         init(identities: DeviceIdentityStore) {
             self.identities = identities
@@ -162,12 +166,16 @@ struct DeviceSyncTests {
 
         // Like the real one, the first sync creates the identity and a delete forgets it
         func syncDevice(body: Data) async throws {
+            started.withLock { $0 += 1 }
+            if let delay = syncDelay.withLock({ $0 }) { try await Task.sleep(for: delay) }
             _ = try await identities.identity()
             syncs.withLock { $0.append(body) }
             calls.withLock { $0.append("put") }
+            if syncFails.withLock({ $0 }) { throw URLError(.badServerResponse) }
         }
 
         func deleteDevice() async throws {
+            started.withLock { $0 += 1 }
             if let delay = deleteDelay.withLock({ $0 }) { try await Task.sleep(for: delay) }
             calls.withLock { $0.append("delete") }
             try await identities.clear()
@@ -213,8 +221,14 @@ struct DeviceSyncTests {
                 },
                 inputs: {
                     DeviceSyncInputs(locale: .hebrew, appVersion: "3.2.0", apnsToken: "apns", pushToStartToken: nil)
-                }
+                },
+                // Retries never come due within a test
+                sleep: { _ in try await Task.sleep(for: .seconds(3600)) }
             )
+        }
+
+        func untilRequestStarted() async throws {
+            while backend.started.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(1)) }
         }
     }
 
@@ -270,9 +284,24 @@ struct DeviceSyncTests {
         let harness = Harness(rides: [], stored: identity, perPass: [[], [ride]])
         harness.backend.deleteDelay.withLock { $0 = .milliseconds(100) }
         let older = await harness.sync.sync()
+        try await harness.untilRequestStarted()
         #expect(try await harness.sync.syncNow() == .synced)
         #expect(try await older.value.get() == .deleted)
         #expect(harness.backend.calls.withLock { $0 } == ["delete", "put"])
+    }
+
+    // A foreground, a due retry and a token change while a PUT is in flight used to queue a PUT each
+    @Test func requestsMadeBeforeAQueuedPassStartsShareIt() async throws {
+        let harness = Harness(rides: [ride])
+        harness.backend.syncFails.withLock { $0 = true }
+        harness.backend.syncDelay.withLock { $0 = .milliseconds(100) }
+        let inFlight = await harness.sync.sync()
+        try await harness.untilRequestStarted()
+        let foreground = await harness.sync.sync(resetRetries: true)
+        let retry = await harness.sync.sync()
+        let token = await harness.sync.sync()
+        for task in [inFlight, foreground, retry, token] { _ = await task.value }
+        #expect(harness.backend.syncs.withLock { $0.count } == 2)
     }
 
     @Test func aLockedKeychainFailsTheSyncInsteadOfRegisteringAgain() async throws {

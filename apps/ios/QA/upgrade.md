@@ -83,7 +83,7 @@ RN → native → RN → native → "Delete all data". Screenshots are in `rollb
 | Step                                          | Result      | Notes                                                                                                                                                                                                                 |
 | --------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Native leaves the RN files untouched          | Pass        | `diff -r` against `02-pre-upgrade/` was empty after the native session                                                                                                                                                |
-| RN launches after reinstalling over native    | **Fail**    | Black screen on every launch, even after rebooting the simulator, and a crash when it goes to the background. Fixed only by swiping the app away in the app switcher. See B1                                          |
+| RN launches after reinstalling over native    | **Fixed**   | Was a black screen on every launch, even after rebooting the simulator, and a crash when it goes to the background, until the app was swiped away. Fixed in native, see B1                                          |
 | RN comes back with its pre-upgrade data       | Pass        | After the swipe: Hebrew, Jerusalem dark, route plan, voucher chip, and the three pre-upgrade favorites (`02-…`, `03-…`)                                                                                               |
 | RN loses what changed natively                | As designed | The favorite added natively (Savidor → Haifa) is missing in RN. Anything changed natively after the import is lost on rollback: favorites, settings, rides, vouchers, the route plan                                  |
 | RN edit during the rollback isn't re-imported | Pass        | RN removed HaShalom → Navon. Back on native, it is still there (4 favorites), the route plan is native's, and `legacy-import.json` is unchanged (`05-…`)                                                              |
@@ -91,39 +91,71 @@ RN → native → RN → native → "Delete all data". Screenshots are in `rollb
 | "Delete all data" in native                   | Pass        | `DELETE /device` sent once (guard answered 404) and the Keychain identity was removed. `RCTAsyncLocalStorage_V1` deleted, native stores emptied, the ledger `cancelled` + `resetFinished`, the telemetry opt-out kept |
 | RN after native "Delete all data"             | Pass        | RN starts empty (`07-…`); the erased data doesn't come back                                                                                                                                                           |
 
-### B1: RN shows a black screen after a rollback from native (open, Phase 7 blocker for rollback)
+### B1: RN shows a black screen after a rollback from native (fixed in native)
 
-The native app's first launch creates its scene session with SwiftUI's own delegate. UIKit saves that configuration in the
-data container (`Library/Saved Application State/il.co.better-rail.savedState/KnownSceneSessions`: delegate class
-`SwiftUI.AppSceneDelegate`, not from the plist). An RN build installed over it restores that session, and the dev client
+The native app's scene session was saved with SwiftUI's own delegate. UIKit keeps it in the data container
+(`Library/Saved Application State/il.co.better-rail.savedState/KnownSceneSessions`): delegate class
+`SwiftUI.AppSceneDelegate`, no name, `FromPlist` false. An RN build installed over it can restore that session, and RN
 links SwiftUI, so the class resolves. The RN app then has a SwiftUI scene delegate with no SwiftUI `App`: the window stays
 black, and `AppSceneDelegate.stateRestorationActivity(for:)` traps with "Missing AppGraph" when the scene deactivates
 (`rollback/*.ips`). Relaunching or rebooting doesn't help; swiping the app away in the app switcher destroys the session,
 and the next launch works. Native launched over RN's session works, so only native → RN is affected.
 
 An App Store rollback (an RN build with a higher version) is an update, which keeps the data container and the session.
-So every user who opened 3.0.0 would very likely get a black RN app until they force-quit it. This still needs
-confirming on a device.
+A higher version doesn't help: the RN dev client re-signed as 3.0.1 (2) stayed black on the same session.
 
-Fix options, none tried here:
+**Spike (2026-12-12, BR-iPhone, base `a4e42ac3`; screenshots and session files in `.build/qa/upgrade-fixes/`):**
 
-- In the RN rollback build (`withBetterRailIos` AppDelegate): in `didFinishLaunching`, before scenes connect, call
-  `requestSceneSessionDestruction` on every open session whose `configuration.delegateClass` isn't RN's `SceneDelegate`.
-- In native, before 3.0.0 ships: return a plist-backed configuration (`UISceneConfiguration(name: "Default Configuration")`
-  plus a matching `UIApplicationSceneManifest` entry). A restored session would then be looked up by name in whichever
-  Info.plist is installed. SwiftUI's lifecycle has to keep working with that, so it needs a spike.
+- Reproduced: RN Debug → native Release (opened a route, backgrounded on route details) → RN Debug over it: black
+  (`shots/06`). That build only added a configuration name in code, which SwiftUI drops, so it saved the same session as
+  3.0.0. Removing the session's restoration files (`userInfo.data`, `data.data`) left RN black (`07`, `08`); the
+  `KnownSceneSessions` entry is what matters. On the simulator it isn't deterministic: in 5 other runs with the 3.0.0
+  build UIKit discarded the SwiftUI session and RN opened normally (`02`–`04`, `13`, `14`), and the QA run above hit it
+  twice. Which run keeps the session seems to depend on SpringBoard's scene state, not on the files alone (`15`).
+- Option (b) doesn't work: `requestSceneSessionDestruction` from RN's `didFinishLaunching` fails on iPhone ("The current
+  device does not support multiple scenes", tested by injecting the call into the dev client, `09`), and
+  `application(_:configurationForConnecting:)` isn't called for a restored session.
+- Option (a) works. A session saved from Info.plist is stored by name only, and UIKit resolves the name through the
+  installed app's Info.plist on every launch. Editing the black session to `Default Configuration` / `FromPlist` made RN
+  open normally with its own `SceneDelegate` (`11`).
+- Naming the configuration in code alone isn't enough: SwiftUI replaces it with an unnamed one. With an Info.plist entry,
+  the delegate class there must be `SwiftUI.AppSceneDelegate`: with native's `SceneDelegate` the restored scene has no
+  SwiftUI window (black native, `16`). `AppSceneDelegate` then asks the app delegate's
+  `configurationForConnecting` for the user delegate, so that must still return native's `SceneDelegate`; returning the
+  plist configuration recurses.
+
+**Fix (native):** `App/Info.plist` declares `UIApplicationSceneManifest` with RN's configuration name, `Default
+Configuration`, and delegate `SwiftUI.AppSceneDelegate`. `AppDelegate` returns `UISceneConfiguration(name: "Default
+Configuration", …)` with `delegateClass = SceneDelegate`. The saved session is now `{Name: Default Configuration}` with no
+class, which resolves to SwiftUI's delegate in native and to RN's `BetterRail.SceneDelegate` in any RN build, including
+the RN builds already in the App Store, so the rollback build needs no change.
+
+Verified with the real sequence: RN Debug (fresh) → native Release over it (renders, `20`) → cold relaunch, route
+details, background (session saved as `Default Configuration`, with restoration files, `native-session/`) → RN Debug
+over it: RN opens normally (`21`), survives going to the background, and opens again after a cold launch (`22`). Native
+over an RN-saved session and native restoring its own session both still work (`23`, `24`). The guard saw no writes.
 
 ## Other observations (not bugs in the import)
 
 - The widget renders in Hebrew after the upgrade, while the RN extension drew it in English after the language change.
-  Both extensions follow `Bundle.main.preferredLocalizations`, so this is likely when each extension process last
-  started. It belongs to the widget parity check (open question 7).
-- On foreground, native sometimes sends two `PUT /device` within the same second (the foreground sync plus a queued
-  retry). Unchanged state makes the second one a no-op on the server. Harmless, but worth a look in device sync.
+  Not a native difference: iOS starts the widget extension with `-AppleLanguages ("<code>")` taken from the app's own
+  `AppleLanguages`, which both apps write on an in-app language change (RN `i18n.ts`, native `SettingsStore`). With RN
+  installed, switching RN to Hebrew and restarting the extension started it with `-AppleLanguages ("he")` (it had
+  `("en")` before). An extension process keeps the language it started with, so the English RN widget was a process
+  started before the switch; the native install restarted it. RN's widget and Live Activity (same extension) therefore
+  follow the in-app language once the process restarts, and the native ones match. The watch app runs
+  in the watch's own language in both. Nothing changed natively; open question 7's "widgets follow the system language"
+  doesn't describe RN, so it needs a decision before anything is changed.
+- On foreground, native sometimes sent two `PUT /device` within the same second. With the server failing (the guard's
+  503s) every pass sends, and a retry that came due while the app was suspended fired right as the foreground sync was
+  queued. Fixed in `DeviceSync`: a request made before the queued pass starts joins it, and a failed pass doesn't
+  schedule a retry when another pass is already queued (`requestsMadeBeforeAQueuedPassStartsShareIt`). With a working
+  server the second pass was already `unchanged`, as in RN.
 
 ## Bugs fixed
 
-None in the import or upgrade path. Every store carried over as specified. B1 is open.
+None in the import or upgrade path; every store carried over as specified. B1 (scene configuration) and the duplicate
+`PUT /device` are fixed natively; the rollback RN build needs no change.
 
 ## Manual steps for Guy (phone, production or staging)
 
@@ -144,8 +176,9 @@ None in the import or upgrade path. Every store carried over as specified. B1 is
    watch and check the phone order; add a favorite on the phone and check the watch.
 6. **Push-to-start.** With a weekly auto ride due, let the server start it after the upgrade. The activity must start,
    and the app must show the ride on open.
-7. **B1 on hardware.** After 3.0.0 has been opened, install the previous RN TestFlight build. Check for the black screen,
-   and that swiping the app away fixes it.
+7. **B1 on hardware.** Open 3.0.0, go to a route's details and leave it in the background (don't swipe it away). Install
+   the previous RN TestFlight build over it and open it from the icon: it must show the planner, not a black screen, and
+   must not crash when sent to the background. Then install 3.0.0 again: it must open normally.
 
 ## Reproduce
 
