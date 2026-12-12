@@ -26,13 +26,23 @@ final class RouteListModel {
     @ObservationIgnored private let tasks = TaskBag()
     @ObservationIgnored private var started = false
 
-    init(originId: String, destinationId: String, time: Date, enableQuery: Bool, routes: RouteRepository) {
+    /// - Parameter cached: the planner's prefetched search, drawn at once while the observation refetches it
+    init(
+        originId: String, destinationId: String, time: Date, enableQuery: Bool, routes: RouteRepository,
+        cached: RouteSearchResult? = nil
+    ) {
         self.originId = originId
         self.destinationId = destinationId
         self.time = time
         self.enableQuery = enableQuery
         self.routes = routes
         pages = [time]
+        if enableQuery, let cached {
+            // A stale entry refetches as soon as it's observed, as the observation's first state will say
+            states[time] = QueryState(data: cached, isFetching: true)
+            results = [cached]
+            data = RouteList.organize(results)
+        }
     }
 
     /// Starts observing once; the observations last as long as the model (RN keeps polling while the list is mounted)

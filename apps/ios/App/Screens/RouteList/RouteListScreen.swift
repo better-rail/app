@@ -37,7 +37,9 @@ struct RouteListScreen: View {
                 onSwap: swap)
             RouteListResults(
                 originId: originId, destinationId: destinationId, params: params,
-                dateType: environment.planner.dateType, routes: environment.routes
+                dateType: environment.planner.dateType, routes: environment.routes,
+                cached: environment.planner.prefetched(
+                    originId: originId, destinationId: destinationId, time: params.time)
             )
             .id("\(originId)-\(destinationId)")
         }
@@ -179,7 +181,10 @@ private struct RouteListResults: View {
     @State private var presentedWarnings: Set<RouteListWarning> = []
     @State private var width: CGFloat = 0
 
-    init(originId: String, destinationId: String, params: RouteListParams, dateType: DateType, routes: RouteRepository) {
+    init(
+        originId: String, destinationId: String, params: RouteListParams, dateType: DateType, routes: RouteRepository,
+        cached: RouteSearchResult?
+    ) {
         self.originId = originId
         self.destinationId = destinationId
         self.params = params
@@ -187,7 +192,7 @@ private struct RouteListResults: View {
         _model = State(
             initialValue: RouteListModel(
                 originId: originId, destinationId: destinationId, time: params.time, enableQuery: params.enableQuery,
-                routes: routes))
+                routes: routes, cached: cached))
     }
 
     var body: some View {
