@@ -89,7 +89,7 @@ private struct RecentStationEntry: View {
                     .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             }
         }
-        .buttonStyle(ScaleButtonStyle(scale: 0.96, friction: 8))
+        .buttonStyle(.unstyled)  // The context menu owns the long press; the system lift is the press feedback, as in RN
         .accessibilityLabel(name)
         .accessibilityIdentifier("recent-station-\(station.id)")
     }

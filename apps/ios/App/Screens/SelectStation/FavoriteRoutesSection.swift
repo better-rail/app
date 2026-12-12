@@ -175,7 +175,7 @@ private struct FavoriteRouteBox: View {
 
     var body: some View {
         Button(action: onPick) { box }
-            .buttonStyle(ScaleButtonStyle(scale: 0.96, friction: 8))
+            .buttonStyle(.unstyled)  // The context menu owns the long press; the system lift is the press feedback, as in RN
             .disabled(isEditing)
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
             .contextMenu { if !isEditing { menu } }
