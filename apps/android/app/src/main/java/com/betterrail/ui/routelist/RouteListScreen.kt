@@ -2,6 +2,10 @@ package com.betterrail.ui.routelist
 
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -33,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -492,23 +495,20 @@ private fun WarningBanner(warning: com.betterrail.data.routes.RouteListWarning, 
     } else {
         stringResource(R.string.modals_showingTrainsForDate, DateFormatting.weekdayDate(warning.routesDate.toLocalDate(), language))
     }
-    val snackbar = LocalSnackbarHostState.current
-    var presented by rememberSaveable(warning) { mutableStateOf(false) }
-    LaunchedEffect(warning) {
-        if (presented) return@LaunchedEffect
-        presented = true
-        snackbar.showSnackbar("$title\n$message", withDismissAction = true)
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Color(0xFFFFF0C2))
-            .border(0.5.dp, Color(0xFFD4A029))
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Text(title, color = Color(0xFF4D3400), style = BetterRailTheme.skin.label(14f, FontWeight.Bold))
-        Text(message, color = Color(0xFF4D3400), style = BetterRailTheme.skin.label(14f))
+    // Slides up once per warning; the system animator scale (Remove animations) turns it off
+    val shown = remember(warning) { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(shown, enter = slideInVertically { it } + fadeIn()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(0xFFFFF0C2))
+                .border(0.5.dp, Color(0xFFD4A029))
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(title, color = Color(0xFF4D3400), style = BetterRailTheme.skin.label(14f, FontWeight.Bold))
+            Text(message, color = Color(0xFF4D3400), style = BetterRailTheme.skin.label(14f))
+        }
     }
 }
 
