@@ -83,6 +83,9 @@ private struct WheelDateTimePicker: UIViewRepresentable {
         picker.datePickerMode = .dateAndTime
         picker.preferredDatePickerStyle = .wheels
         picker.minuteInterval = 15
+        // The planned time is Israel wall-clock time (the kit's rule, as on Android), whatever the device's zone
+        picker.calendar = IsraelTime.calendar
+        picker.timeZone = IsraelTime.timeZone
         picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
         picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return picker

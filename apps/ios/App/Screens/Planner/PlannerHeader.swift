@@ -2,9 +2,10 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-// `planner-screen-header.tsx`'s items, which sit in the planner's toolbar: the live ride chip, the upcoming voucher chip,
-// the "New" chip and settings. The updates button and the urgent announcement bar stay behind RN's kill switch
-// (`HIDE_RAIL_SERVICE_UPDATES`).
+// `planner-screen-header.tsx`'s items, which sit in the planner's toolbar: the live ride chip, the upcoming voucher chip
+// and settings. The updates button and the urgent announcement bar stay behind RN's kill switch
+// (`HIDE_RAIL_SERVICE_UPDATES`); the "New" chip isn't ported, as it opens the live announcement onboarding, which
+// MIGRATION_PLAN.md open question 4 leaves out.
 
 /// The green "Live" chip while a ride runs; opens the active ride.
 struct LiveRideChip: View {
@@ -28,28 +29,6 @@ struct LiveRideChip: View {
         }
         .buttonStyle(.glassChip(.success))
         .accessibilityIdentifier("live-ride-chip")
-    }
-}
-
-/// The "New" chip with sparkles, which opens the live activities announcement.
-struct NewFeatureChip: View {
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing[2]) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .medium))
-                    .accessibilityHidden(true)
-                Text(Localized.string("common.new"))
-                    .font(.heebo(16, weight: .medium))
-                    .padding(.vertical, Spacing[1] + 1)
-            }
-            .foregroundStyle(.white)
-            .dynamicTypeSize(...Typography.maxDynamicTypeSize)
-        }
-        .buttonStyle(.glassChip(.primary))
-        .accessibilityIdentifier("new-feature-chip")
     }
 }
 
@@ -128,7 +107,6 @@ extension Array where Element == Voucher {
         HStack {
             LiveRideChip {}
             UpcomingVoucherChip(voucher: voucher, departure: "17:45") {}
-            NewFeatureChip {}
             PlannerSettingsButton {}
         }
     }

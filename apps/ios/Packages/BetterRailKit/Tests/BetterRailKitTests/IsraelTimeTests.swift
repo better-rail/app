@@ -22,6 +22,15 @@ struct IsraelTimeTests {
         #expect(IsraelTime.date(fromAPI: text) == nil)
     }
 
+    /// The planned time is an Israel wall-clock time, so the planner's field reads it in Israel time on any device
+    @Test func plannerLabelIsInIsraelTime() throws {
+        let now = try Date("2026-12-13T10:00:00Z", strategy: .iso8601)
+        let eight = try Date("2026-12-14T06:00:00Z", strategy: .iso8601)
+        let pastMidnight = try Date("2026-12-13T22:30:00Z", strategy: .iso8601)
+        #expect(RelativeDateFormat.plannerLabel(eight, now: now, language: .english) == "tomorrow at 8:00 AM")
+        #expect(RelativeDateFormat.plannerLabel(pastMidnight, now: now, language: .english) == "tomorrow at 12:30 AM")
+    }
+
     @Test func leapDayExists() {
         #expect(IsraelTime.date(fromAPI: "2028-02-29T08:00:00") != nil)
         #expect(IsraelTime.day(fromAPI: "2026-04-31") == nil)

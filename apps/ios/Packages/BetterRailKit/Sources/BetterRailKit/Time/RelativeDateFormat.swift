@@ -2,11 +2,12 @@ import Foundation
 
 /// date-fns 2.30 `formatRelative(date, now)` in the app's locales (`useFormattedDate` in `i18n/formatted-date.ts`,
 /// Android `DateFormatting.relative`): "today at 5:30 PM", "היום בשעה 17:30", a weekday within the week, else a date.
-/// Uses the device's calendar and time zone, as RN's JavaScript dates do.
+/// Uses the device's calendar and time zone, as RN's JavaScript dates do, except the planner's label (Israel time).
 public enum RelativeDateFormat {
-    /// The planner's date field: nil within two minutes of `now` (shown as "Now"), else the relative date
+    /// The planner's date field: nil within two minutes of `now` (shown as "Now"), else the relative date. In Israel
+    /// time on any device, as the planned time is an Israel wall-clock time (like Android).
     public static func plannerLabel(
-        _ date: Date, now: Date, language: AppLanguage, calendar: Calendar = .current
+        _ date: Date, now: Date, language: AppLanguage, calendar: Calendar = IsraelTime.calendar
     ) -> String? {
         // differenceInMinutes truncates, so anything under two minutes ahead (or in the past) is "now"
         guard date.timeIntervalSince(now) >= 120 else { return nil }

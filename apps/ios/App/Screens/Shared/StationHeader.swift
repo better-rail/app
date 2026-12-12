@@ -22,10 +22,7 @@ struct StationHeader: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swaps = 0
-    /// The pills dip to 0.94 and back while the stations swap (RN's `scaleStationCards`)
-    @State private var pillScale: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,7 +60,6 @@ struct StationHeader: View {
                     in: .rect(cornerRadius: 25))
         }
         .buttonStyle(.unstyled)
-        .scaleEffect(pillScale)
         .disabled(!isEditable)
         .accessibilityLabel("\(Localized.string(role)): \(name)")
         .accessibilityHint(Localized.string("plan.selectStation"))
@@ -72,13 +68,6 @@ struct StationHeader: View {
     private var swapButton: some View {
         Button {
             swaps += 1
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 0.175)) {
-                    pillScale = 0.94
-                } completion: {
-                    withAnimation(.easeInOut(duration: 0.175)) { pillScale = 1 }
-                }
-            }
             onSwap()
         } label: {
             Glyph.arrowLeft.image
