@@ -12,10 +12,8 @@ from datetime import datetime
 
 SLOT_DIR = os.environ.get("BR_SLOT_DIR", "/tmp/betterrail-slots")
 LIMITS = {"build": 2, "sim": 1}
-SIM_NAME = "BR-Test"
-SIM_RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-27-1"
-# Preferred models; otherwise the first iPhone the runtime supports (the 27.1 beta runtime only runs the iPhone Duo)
-SIM_DEVICE_TYPES = ("iPhone-17-Pro", "iPhone-18-Pro")
+SIM_NAME = "BR-iPhone"
+SIM_DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
 
 IOS_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 REPO_ROOT = os.path.dirname(os.path.dirname(IOS_DIR))
@@ -25,7 +23,7 @@ LOG_DIR = os.path.join(IOS_DIR, ".logs")
 HELD_ENV = "BR_SLOT_HELD"
 
 USAGE = """usage: slot.sh build -- <cmd...>   at most 2 at once (xcodebuild, swift build/test)
-       slot.sh sim -- <cmd...>     at most 1 at once, also holds a build slot; exports SIM_UDID (BR-Test)
+       slot.sh sim -- <cmd...>     at most 1 at once, also holds a build slot; exports SIM_UDID (BR-iPhone)
        slot.sh status              held and queued slots"""
 
 
@@ -73,20 +71,18 @@ def simctl(*args):
 
 
 def ensure_simulator():
-    devices = json.loads(simctl("list", "devices", "-j"))["devices"].get(SIM_RUNTIME, [])
+    # The newest iOS runtime that runs an iPhone 18 Pro (the 27.1 runtimes only run the iPhone Duo)
+    runtimes = json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
+    usable = [r for r in runtimes if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")
+              and any(t["identifier"] == SIM_DEVICE_TYPE for t in r.get("supportedDeviceTypes", []))]
+    if not usable:
+        raise RuntimeError(f"no installed iOS runtime supports {SIM_DEVICE_TYPE}")
+    runtime = max(usable, key=lambda r: [int(p) for p in r["version"].split(".")])["identifier"]
+    devices = json.loads(simctl("list", "devices", "-j"))["devices"].get(runtime, [])
     device = next((d for d in devices if d["name"] == SIM_NAME and d.get("isAvailable", True)), None)
     if device is None:
-        runtimes = json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
-        runtime = next((r for r in runtimes if r["identifier"] == SIM_RUNTIME), None)
-        if runtime is None:
-            raise RuntimeError(f"runtime {SIM_RUNTIME} is not installed")
-        iphones = [d["identifier"] for d in runtime.get("supportedDeviceTypes", []) if ".iPhone" in d["identifier"]]
-        preferred = [t for name in SIM_DEVICE_TYPES for t in iphones if t.endswith("." + name)]
-        if not preferred and not iphones:
-            raise RuntimeError(f"{SIM_RUNTIME} supports no iPhone")
-        device_type = (preferred or iphones)[0]
-        say(f"creating simulator {SIM_NAME} ({device_type.rsplit('.', 1)[-1]})")
-        udid = simctl("create", SIM_NAME, device_type, SIM_RUNTIME).strip()
+        say(f"creating simulator {SIM_NAME} (iPhone 18 Pro, {runtime.rsplit('.', 1)[-1]})")
+        udid = simctl("create", SIM_NAME, SIM_DEVICE_TYPE, runtime).strip()
         state = "Shutdown"
     else:
         udid, state = device["udid"], device["state"]

@@ -88,5 +88,5 @@ worktree's files, failing tests and test totals, and the last 30 lines on failur
 The command runs under a holder process that keeps the locks until the command exits, even if `slot.sh` itself is
 killed. A `slot.sh` call inside a job that already holds that kind of slot runs directly (a `sim` job holds a build slot
 too). A `sim` call inside a `build` job fails at once, because waiting there could deadlock: run it as its own job.
-`sim` jobs reuse one simulator, `BR-Test` (iOS 27.1). It's created and booted on first use and never once per job; this
-runtime only supports the iPhone Duo.
+`sim` jobs reuse one simulator, `BR-iPhone` (an iPhone 18 Pro on the newest iOS runtime that supports it; the 27.1
+runtimes only run the iPhone Duo). It's created and booted on first use and never once per job;
