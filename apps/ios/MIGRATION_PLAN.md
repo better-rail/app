@@ -116,7 +116,8 @@ small adapters in the app and the watch app.
 **Early target check.** During phase 1, build a signed host (from the apple-preview project, with the real bundle ids)
 that uses the targets in place. Inspect embedding, entitlements, versions (the widget plist hard-codes
 `CFBundleVersion = 1`), the compiled intent definition and the watch icon, then edit an already-placed widget. The move
-itself still happens in phase 5.
+itself still happens in phase 5. Done as `TargetsCheck`, retired in phase 6 once `project.yml` built the moved
+targets.
 
 **Logic ports** (into `BetterRailKit`, tests ported with them; regression-prone logic only, no smoke or
 formatting tests):

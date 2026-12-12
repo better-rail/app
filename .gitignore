@@ -128,10 +128,6 @@ web-build/
 /apps/ios/Packages/*/.swiftpm/
 # The licensed Tel Aviv fonts, copied by scripts/generate.ts when apps/mobile has them
 /apps/ios/Packages/BetterRailKit/Sources/BetterRailUI/Fonts/Licensed/
-/apps/ios/TargetsCheck/*.xcodeproj
-/apps/ios/TargetsCheck/Generated/
-/apps/ios/TargetsCheck/.build/
-/apps/ios/TargetsCheck/screenshots/
 # The PostHog key for local builds (see apps/ios/Config/Telemetry.xcconfig)
 /apps/ios/Config/Telemetry.local.xcconfig
 /apps/ios/Spikes/*.xcodeproj

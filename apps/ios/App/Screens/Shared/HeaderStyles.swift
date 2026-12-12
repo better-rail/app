@@ -47,6 +47,7 @@ private struct LegacyOpaqueNavigationBar: ViewModifier {
     let titleSize: CGFloat
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.displayScale) private var displayScale
 
     func body(content: Content) -> some View {
         content
@@ -65,6 +66,10 @@ private struct LegacyOpaqueNavigationBar: ViewModifier {
             // A trait-resolved color: the bar doesn't resolve a ShapeStyle in the screen's color scheme
             .toolbarBackground(barColor.color, for: .navigationBar)
             .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            // The opaque UIKit bar's hairline shadow, which the SwiftUI bar background drops
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Rectangle().fill(Color.black.opacity(0.3)).frame(height: 1 / displayScale)
+            }
     }
 
     // React Navigation's theme: a theme with its own surfaces paints the bar in its background; the default theme
