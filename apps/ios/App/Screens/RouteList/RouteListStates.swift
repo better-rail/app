@@ -115,12 +115,14 @@ private struct SearchGlyph: View {
 }
 
 /// `route-list-warning.tsx` on Liquid Glass: the list shows another hour or day than asked for. A glass panel tinted
-/// orange floats over the bottom of the list.
+/// orange floats over the bottom of the list, sliding up from the bottom edge when it first appears.
 struct RouteListWarningBar: View {
     let title: String
     let message: String
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -138,6 +140,13 @@ struct RouteListWarningBar: View {
             in: .rect(cornerRadius: 24, style: .continuous)
         )
         .padding(.horizontal, Spacing[4])
+        // A move, never a fade: glass under a faded container doesn't render
+        .visualEffect { [isShown] content, proxy in
+            content.offset(y: isShown ? 0 : proxy.size.height + proxy.safeAreaInsets.bottom)
+        }
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { isShown = true }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(message)")
         .accessibilityIdentifier("route-list-warning")

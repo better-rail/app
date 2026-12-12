@@ -178,7 +178,6 @@ private struct RouteListResults: View {
     @State private var handledTrip = false
     /// Goes up on reconnect, to search a website trip again
     @State private var tripAttempt = 0
-    @State private var presentedWarnings: Set<RouteListWarning> = []
     @State private var width: CGFloat = 0
 
     init(
@@ -233,10 +232,10 @@ private struct RouteListResults: View {
             if let warning {
                 let texts = warning.texts(language: language)
                 RouteListWarningBar(title: texts.title, message: texts.message)
+                    .id(warning)
             }
         }
         .onAppear { model.start() }
-        .task(id: warning) { await presentWarning(warning) }
         .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
         .task(id: [tripSourceReady, tripAttempt] as [AnyHashable]) { await openTripIfNeeded() }
         .onChange(of: model.results.isEmpty, initial: true) { _, isEmpty in
@@ -338,16 +337,6 @@ private struct RouteListResults: View {
     }
 
     // MARK: Prompts
-
-    /// The persistent banner shows at once; the alert waits for the push to settle, once per warning
-    private func presentWarning(_ warning: RouteListWarning?) async {
-        guard let warning, !presentedWarnings.contains(warning) else { return }
-        try? await Task.sleep(for: .milliseconds(600))
-        guard !Task.isCancelled else { return }
-        presentedWarnings.insert(warning)
-        let texts = warning.texts(language: language)
-        toasts?.show(texts.title, message: texts.message, preset: .warning, duration: 3.5)
-    }
 
     /// Once, after the second search, behind the `show-train-info-prompt` flag
     private func isTrainInfoPromptDue(_ settings: AppSettings) -> Bool {
