@@ -464,9 +464,9 @@ public actor QueryClient {
     }
 
     // Polls `interval` after the last fetch ended or poll was due, so a refetch someone else triggered (or a failed one)
-    // pushes the next poll back
+    // pushes the next poll back. A returning observer keeps the data's schedule rather than waiting a full interval.
     private func poll(_ entry: Entry, every interval: TimeInterval, retry: RetryPolicy) async {
-        var lastAttempt = clock.now
+        var lastAttempt = entry.lastFetchedAt ?? clock.now
         while !Task.isCancelled {
             let since = max(lastAttempt, entry.lastFetchedAt ?? lastAttempt)
             let wait = interval - clock.now.timeIntervalSince(since)

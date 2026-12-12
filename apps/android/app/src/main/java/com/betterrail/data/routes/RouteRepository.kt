@@ -107,12 +107,13 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     }
 
     /**
-     * The route list's search. The newest day refetches when stale and stays live (RN `refetchInterval: 60_000`);
-     * earlier days keep what they loaded, as RN keeps them in the list's state.
+     * The route list's search. The newest day polls while observed (RN `refetchInterval: 60_000`) and is fresh for one
+     * interval, so a list observed again (back from route details) only refetches data older than that; earlier days
+     * keep what they loaded, as RN keeps them in the list's state.
      */
     fun search(originId: String, destinationId: String, time: LocalDateTime, newest: Boolean): Flow<QueryState<RouteSearchResult>> {
         val key = RouteSearchKey(originId, destinationId, time)
-        val options = if (newest) SEARCH_OPTIONS.copy(refetchInterval = REFRESH_MS) else SEARCH_OPTIONS.copy(staleTime = Long.MAX_VALUE)
+        val options = if (newest) SEARCH_OPTIONS.copy(staleTime = REFRESH_MS, refetchInterval = REFRESH_MS) else SEARCH_OPTIONS.copy(staleTime = Long.MAX_VALUE)
         return client.observe(key, options, searchFetcher(key))
     }
 

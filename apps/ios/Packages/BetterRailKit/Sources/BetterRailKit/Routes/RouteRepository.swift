@@ -75,8 +75,10 @@ public struct RouteRepository: Sendable {
         ) async throws -> [RouteItem]
 
     static let refetchInterval: TimeInterval = 60
-    /// The list's newest day: react-query defaults, polled every minute, one retry on a dropped connection
-    static let newestDayOptions = QueryOptions(refetchInterval: refetchInterval, retry: .onceOnNetworkError)
+    /// The list's newest day: polled every minute, one retry on a dropped connection. Fresh for a poll interval, so a list
+    /// observed again (back from route details, or the planner's fresh prefetch) only refetches data older than that.
+    static let newestDayOptions = QueryOptions(
+        staleTime: refetchInterval, refetchInterval: refetchInterval, retry: .onceOnNetworkError)
     /// Earlier days keep what they loaded, as RN keeps them in the list's state
     static let earlierDayOptions = QueryOptions(staleTime: .infinity, retry: .onceOnNetworkError)
     static let plannerOptions = QueryOptions(cacheTime: 2 * 60 * 60, retry: .never)
@@ -101,8 +103,8 @@ public struct RouteRepository: Sendable {
 
     // MARK: Route list
 
-    /// One day of the route list. The newest day refetches when stale, on foreground and every minute while observed;
-    /// earlier days keep what they loaded. Combine the days with `RouteList.upsert` and `RouteList.organize`.
+    /// One day of the route list. The newest day refetches when over a minute old, on foreground and every minute while
+    /// observed; earlier days keep what they loaded. Combine the days with `RouteList.upsert` and `RouteList.organize`.
     public func search(
         originId: String, destinationId: String, time: Date, newest: Bool
     ) async -> QueryObservation<RouteSearchResult> {

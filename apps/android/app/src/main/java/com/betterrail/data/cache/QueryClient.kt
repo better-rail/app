@@ -189,9 +189,10 @@ class QueryClient(
         }
     }
 
-    // Polls `interval` after the last refresh or attempt, so a refetch someone else triggered pushes the next poll back
+    // Polls `interval` after the last refresh or attempt, so a refetch someone else triggered pushes the next poll back.
+    // A returning collector keeps the data's schedule rather than waiting a full interval.
     private suspend fun poll(entry: Entry, options: QueryOptions, interval: Long) {
-        var lastAttempt = clock()
+        var lastAttempt = synchronized(lock) { entry.state.value.let { if (it.data != null) it.dataUpdatedAt else clock() } }
         while (true) {
             val since = maxOf(lastAttempt, synchronized(lock) { entry.state.value.dataUpdatedAt })
             val wait = interval - (clock() - since)

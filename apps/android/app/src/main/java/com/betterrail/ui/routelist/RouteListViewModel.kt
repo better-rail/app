@@ -155,6 +155,7 @@ class RouteListViewModel @AssistedInject constructor(
     /** The row being opened, with the flags the list shows, is what route details starts from. */
     fun opening(route: RouteItem) = routes.remember(listOf(route))
 
+    // Released 5 s after the list leaves the screen (route details covers it on a phone), which stops the poll
     val ui: StateFlow<RouteListUi> = combine(organized, userData.settings, userData.favorites, ::uiFor)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), firstFrame)
 
