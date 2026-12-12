@@ -23,8 +23,9 @@ extension View {
     /// The route list and route details: no title, a transparent bar with dark glass items over the photo (RN's
     /// `headerTransparent` under a dark navigation theme), and a light status bar. The screen runs under the bar, so
     /// put a `StationHeader` at its top.
-    func transparentOverPhotoBar() -> some View {
-        modifier(TransparentOverPhotoBar())
+    /// `overPhoto: false` keeps the bar's items in the label color, for a screen shown without its photo
+    func transparentOverPhotoBar(overPhoto: Bool = true) -> some View {
+        modifier(TransparentOverPhotoBar(overPhoto: overPhoto))
     }
 
     /// RN's `formSheetOptions`: sized to its content (`fitToContents`) with a grabber, on the default iOS 26 sheet
@@ -83,6 +84,7 @@ private struct LegacyOpaqueNavigationBar: ViewModifier {
 }
 
 private struct TransparentOverPhotoBar: ViewModifier {
+    let overPhoto: Bool
     @Environment(\.appTheme) private var theme
 
     func body(content: Content) -> some View {
@@ -93,7 +95,7 @@ private struct TransparentOverPhotoBar: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             // Also turns the status bar light while the bar shows
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarColorScheme(overPhoto ? .dark : nil, for: .navigationBar)
     }
 }
 

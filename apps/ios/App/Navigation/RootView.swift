@@ -7,16 +7,65 @@ struct RootView: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        @Bindable var router = router
-        NavigationStack(path: $router.path) {
-            PlannerScreen()
-                .navigationDestination(for: Route.self) {
-                    RoutePlaceholder(route: $0)
+        Group {
+            if router.isSplit {
+                NavigationSplitView(columnVisibility: .constant(.all)) {
+                    mainStack
+                        .navigationSplitViewColumnWidth(min: 360, ideal: 420, max: 460)
+                } detail: {
+                    NavigationStack { RouteDetailColumn() }
                 }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                mainStack
+            }
         }
         .headerTint()
         .modifier(ModalPresenter(level: 0))
+        // RN's `useSplitLayout`: only the unfolded iPhone Duo is this wide
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 768 } action: { router.setSplit($0) }
     }
+
+    private var mainStack: some View {
+        @Bindable var router = router
+        return NavigationStack(path: $router.path) {
+            PlannerScreen()
+                .toolbar(removing: .sidebarToggle)
+                .navigationDestination(for: Route.self) {
+                    RoutePlaceholder(route: $0).toolbar(removing: .sidebarToggle)
+                }
+        }
+    }
+}
+
+/// The split layout's detail column: the route picked in the list, or a hint to pick one
+private struct RouteDetailColumn: View {
+    @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        if router.detail != nil, let params = environment.navigationParams.routeDetails {
+            RouteDetailsScreen(kind: .routeDetails)
+                .environment(\.isSplitDetail, true)
+                .id(params)
+        } else {
+            ContentUnavailableView {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.tertiary)
+            } description: {
+                Text(NativeStrings.string(router.path.isEmpty ? "split.planTrip" : "split.selectRoute"))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(theme.colors.background)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Shown in the split layout's detail column, beside the route list
+    @Entry var isSplitDetail = false
 }
 
 /// Presents the router's modal at `level` as a sheet or a full-screen cover; the modal presents the next level.

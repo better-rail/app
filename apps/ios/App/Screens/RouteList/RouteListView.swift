@@ -41,6 +41,7 @@ struct RouteListView: View {
 struct RouteRowState {
     var isActiveRide = false
     var voucherLabel: String?
+    var isSelected = false
 }
 
 /// `DateScroll`: the day after the last one loaded
@@ -318,7 +319,8 @@ private struct RouteListScroller: View {
                 isActiveRide: state.isActiveRide,
                 isPast: ClockFormat.isRouteInThePast(
                     arrivalTime: last?.arrivalTime ?? route.arrivalTime, delayMinutes: route.delay, now: now),
-                voucherLabel: state.voucherLabel, showsDashedLines: list.showsDashedLines)
+                isSelected: state.isSelected, voucherLabel: state.voucherLabel,
+                showsDashedLines: list.showsDashedLines)
         }
         .buttonStyle(.unstyled)
         .contextMenu {

@@ -14,6 +14,8 @@ struct RouteCard: View {
     /// The live ride is on this route's trains: the card turns green
     var isActiveRide = false
     var isPast = false
+    /// Open in the split layout's detail column: outlined in the accent color
+    var isSelected = false
     /// Set when the rider holds a voucher for this route: a gold card, with a ticket labelled this by the departure
     var voucherLabel: String?
     /// The list's call (font scale, screen width, label lengths); the card also drops them when crowded or on 12-hour
@@ -49,6 +51,13 @@ struct RouteCard: View {
         .frame(height: height)
         .background(background, in: shape)
         .overlay { if voucherLabel != nil { shape.strokeBorder(theme.colors.voucherBorder, lineWidth: 1) } }
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(theme.colors.accentText, lineWidth: 2)
+                    .padding(-3)
+            }
+        }
         .shadow(color: Palette.black.color.opacity(isActiveRide ? 0.15 : 0.05), radius: 3)
         .opacity(isPast ? 0.4 : 1)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)

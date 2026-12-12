@@ -21,6 +21,7 @@ struct RouteDetailsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isSplitDetail) private var isSplitDetail
 
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
@@ -103,7 +104,7 @@ struct RouteDetailsScreen: View {
         ) {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
-        .transparentOverPhotoBar()
+        .transparentOverPhotoBar(overPhoto: !isSplitDetail)
         .toolbar { if kind == .routeDetails { menu(route, params) } }
         .toastHost(toasts)
         .screenAlert($alert)
@@ -419,15 +420,25 @@ struct RouteDetailsScreen: View {
 
     @ToolbarContentBuilder
     private func menu(_ route: RouteItem, _ params: Params) -> some ToolbarContent {
+        // The Duo's side strip has room for share and all-stations as their own buttons, as in RN's split view
+        if isSplitDetail {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") { share(route, params) }
+                    .tint(.primary)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(allStationsTitle, systemImage: allStationsIcon) { showEntireRoute.toggle() }
+                    .tint(.primary)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu(Localized.string("routes.routeActions"), systemImage: "ellipsis") {
-                Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
-                    haptics.impactMedium += 1
-                    ShareSheet.present(
-                        RouteSharing.shareText(
-                            for: route, originId: params.originId, destinationId: params.destinationId,
-                            language: language, use12Hour: uses12HourClock, stations: environment.stations),
-                        subject: RouteSharing.shareTitle())
+                if !isSplitDetail {
+                    Button(Localized.string("routes.share"), systemImage: "square.and.arrow.up") {
+                        share(route, params)
+                    }
                 }
                 Button(Localized.string("routeDetails.addToCalendar"), systemImage: "calendar") {
                     environment.telemetry.track("add_route_to_calendar")
@@ -435,11 +446,8 @@ struct RouteDetailsScreen: View {
                         calendarRequest = CalendarRequest(draft: draft)
                     }
                 }
-                Button(
-                    Localized.string(showEntireRoute ? "routeDetails.hideAllStations" : "routeDetails.showAllStations"),
-                    systemImage: showEntireRoute ? "rectangle.compress.vertical" : "rectangle.expand.vertical"
-                ) {
-                    showEntireRoute.toggle()
+                if !isSplitDetail {
+                    Button(allStationsTitle, systemImage: allStationsIcon) { showEntireRoute.toggle() }
                 }
                 Button(Localized.string("fares.title"), systemImage: "shekelsign.circle") {
                     haptics.impactMedium += 1
@@ -460,10 +468,28 @@ struct RouteDetailsScreen: View {
                                     .map { String(Int64($0)) })))
                 }
             }
-            // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent
-            .tint(.white)
+            // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent; in
+            // the split layout there's no photo under it
+            .tint(isSplitDetail ? .primary : .white)
             .accessibilityIdentifier("route-details-menu")
         }
+    }
+
+    private var allStationsTitle: String {
+        Localized.string(showEntireRoute ? "routeDetails.hideAllStations" : "routeDetails.showAllStations")
+    }
+
+    private var allStationsIcon: String {
+        showEntireRoute ? "rectangle.compress.vertical" : "rectangle.expand.vertical"
+    }
+
+    private func share(_ route: RouteItem, _ params: Params) {
+        haptics.impactMedium += 1
+        ShareSheet.present(
+            RouteSharing.shareText(
+                for: route, originId: params.originId, destinationId: params.destinationId,
+                language: language, use12Hour: uses12HourClock, stations: environment.stations),
+            subject: RouteSharing.shareTitle())
     }
 
     private func hasRecurringRide(_ route: RouteItem, _ params: Params) -> Bool {

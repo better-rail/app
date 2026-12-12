@@ -25,12 +25,16 @@ struct RouteDetailsView<BottomBar: View>: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.uses12HourClock) private var uses12HourClock
+    @Environment(\.isSplitDetail) private var isSplitDetail
 
     var body: some View {
         VStack(spacing: 0) {
-            StationHeader(originId: originId, destinationId: destinationId, photoHeight: isActiveRide ? 155 : 200)
-                // The pills overlap the timeline's top edge
-                .zIndex(1)
+            // In the split layout the route list beside it already shows the stations
+            if !isSplitDetail {
+                StationHeader(originId: originId, destinationId: destinationId, photoHeight: isActiveRide ? 155 : 200)
+                    // The pills overlap the timeline's top edge
+                    .zIndex(1)
+            }
             ScrollView {
                 VStack(spacing: 0) {
                     if !isActiveRide { warning }
