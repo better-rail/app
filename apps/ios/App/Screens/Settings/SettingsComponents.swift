@@ -10,17 +10,23 @@ struct SettingsPage<Content: View>: View {
     var padsBottom = false
     /// The appearance page previews the theme's background behind its content
     var showsThemeBackground = false
+    /// At least as tall as the screen, so a `Spacer` in the content pushes what follows it to the bottom
+    var fillsHeight = false
     @ViewBuilder var content: Content
 
     @Environment(\.appTheme) private var theme
+    @State private var viewportHeight: CGFloat = 0
 
     var body: some View {
+        let verticalPadding = Spacing[4] + (padsBottom ? Spacing[4] : 0)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content }
+                .frame(minHeight: fillsHeight ? max(0, viewportHeight - verticalPadding) : nil, alignment: .top)
                 .padding([.top, .horizontal], Spacing[4])
                 .padding(.bottom, padsBottom ? Spacing[4] : 0)
                 .background { ThemeBackground(isVisible: showsThemeBackground, fade: .uniform) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
         .background(theme.colors.background)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
     }

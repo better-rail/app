@@ -2,20 +2,23 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `settings-about-screen.tsx`: the app icon and what the app is, feedback by mail, image credits, privacy and the
+/// `settings-about-screen.tsx`: the app icon, what the app is and its version, feedback by mail, image credits, privacy and the
 /// source code.
 struct AboutSettingsScreen: View {
     @Environment(Router.self) private var router
     @State private var showsMailError = false
+    @State private var isBetaTester = false
 
     var body: some View {
         AboutSettingsContent(
+            isBetaTester: isBetaTester,
             sendFeedback: sendFeedback,
             openImageAttributions: { InAppBrowser.open("https://better-rail.co.il/image-attributions/") },
             openPrivacy: { router.open(.settings(.privacy)) },
             openSourceCode: { UIApplication.shared.open(URL(string: "https://github.com/guytepper/better-rail")!) }
         )
         .legacyOpaqueNavigationBar(title: Localized.string("settings.about"))
+        .task { isBetaTester = await AppInfo.isTestFlight() }
         .alert(Localized.string("settings.feedbackMailError"), isPresented: $showsMailError) {
             Button(Localized.string("common.ok")) {}
         }
@@ -35,6 +38,7 @@ struct AboutSettingsScreen: View {
 }
 
 struct AboutSettingsContent: View {
+    var isBetaTester = false
     var sendFeedback: () -> Void = {}
     var openImageAttributions: () -> Void = {}
     var openPrivacy: () -> Void = {}
@@ -43,7 +47,7 @@ struct AboutSettingsContent: View {
     @Environment(\.appTheme) private var theme
 
     var body: some View {
-        SettingsPage(padsBottom: true) {
+        SettingsPage(padsBottom: true, fillsHeight: true) {
             SettingsGroup {
                 VStack(spacing: 0) {
                     BrandImage.appIcon.image
@@ -79,6 +83,12 @@ struct AboutSettingsContent: View {
                     title: Localized.string("settings.sourceCode"), icon: .sourceCode, isFirst: true, trailing: .externalLink,
                     identifier: "settings-source-code", action: openSourceCode)
             }
+            Spacer(minLength: 0)
+            // At the bottom of the page, on its background; TestFlight builds say Beta, in orange
+            Text(verbatim: "\(isBetaTester ? "Beta " : "")v\(AppInfo.version) (Build \(AppInfo.build))")
+                .font(isBetaTester ? .system(size: 14, weight: .medium) : theme.labelFont(size: 14))
+                .foregroundStyle(isBetaTester ? Color(uiColor: .systemOrange) : theme.colors.dim.color)
+                .frame(maxWidth: .infinity)
         }
     }
 }
