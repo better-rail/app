@@ -51,14 +51,36 @@ export const withTrainDelays = <T extends RailApiGetRoutesResult | undefined>(re
   }
 }
 
+/** A run this fresh may list no delays yet, as the first trains after Shabbat seemed to on 2026-12-12. */
+const FRESH_RUN_MS = 10 * 60_000
+/** Fewer trains than this on the way says too little, e.g. as service resumes with a handful of requests. */
+const MIN_TRAINS_ON_THE_WAY = 2
+
+/** When `train`'s run left its first station, from `routeStations`' bare "HH:mm" (the boarding day or the one before). */
+const runStart = ({ routeStations, departureTime }: Train): number | undefined => {
+  const time = routeStations?.[0]?.arrivalTime
+  if (!/^\d{2}:\d{2}$/.test(time ?? "")) return undefined
+  const departure = israelEpoch(departureTime)
+  const start = israelEpoch(`${departureTime.slice(0, 10)}T${time}:00`)
+  return start > departure ? start - 24 * 60 * 60_000 : start
+}
+
 /**
  * The share of `result`'s trains on the way at `now` (between the rider's boarding and alighting) that have no delay,
- * or undefined when none is. Near 0 on a normal day; near 1 when the rail API stops sending delays.
+ * or undefined when fewer than `MIN_TRAINS_ON_THE_WAY` are. Runs that started under `FRESH_RUN_MS` ago are left out.
+ * Near 0 on a normal day; near 1 when the rail API stops sending delays.
  */
 export const liveDelayMissingShare = (result: RailApiGetRoutesResult | undefined, now = Date.now()): number | undefined => {
   const trains = (result?.result?.travels ?? []).flatMap((travel) => travel?.trains ?? [])
-  const onTheWay = trains.filter((train) => israelEpoch(train.departureTime) <= now && now <= israelEpoch(train.arrivalTime))
-  if (onTheWay.length === 0) return undefined
+  // Once per run: itineraries with a transfer often share their first train.
+  const runs = [...new Map(trains.map((train) => [`${train.trainNumber} ${train.departureTime}`, train])).values()]
+  const onTheWay = runs.filter(
+    (train) =>
+      israelEpoch(train.departureTime) <= now &&
+      now <= israelEpoch(train.arrivalTime) &&
+      (runStart(train) ?? 0) <= now - FRESH_RUN_MS,
+  )
+  if (onTheWay.length < MIN_TRAINS_ON_THE_WAY) return undefined
   return onTheWay.filter((train) => typeof train.trainPosition?.calcDiffMinutes !== "number").length / onTheWay.length
 }
 
