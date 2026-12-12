@@ -70,6 +70,9 @@ public actor DeviceSync {
     private let sleep: @Sendable (Duration) async throws -> Void
 
     private var tail: Task<Result<Outcome, any Error>, Never>?
+    /// The queued pass that hasn't read the state yet: a request made meanwhile joins it
+    private var waiting: Task<Result<Outcome, any Error>, Never>?
+    private var waitingResetsRetries = false
     private var retry: Task<Void, Never>?
     private var retryAttempt = 0
 
@@ -125,15 +128,19 @@ public actor DeviceSync {
     }
 
     /// Syncs the device, one pass at a time. A failed sync stays unsynced and is retried a few times. Pass
-    /// `resetRetries` on foreground, so a sync that ran out of retries gets them back.
+    /// `resetRetries` on foreground, so a sync that ran out of retries gets them back. Requests made before the queued
+    /// pass starts share it, so a foreground, a due retry and a ride or token change send one request.
     @discardableResult
     public func sync(resetRetries: Bool = false) -> Task<Result<Outcome, any Error>, Never> {
         retry?.cancel()
+        if resetRetries { waitingResetsRetries = true }
+        if let waiting { return waiting }
         let previous = tail
         let task = Task {
             _ = await previous?.value
-            return await self.runPass(resetRetries: resetRetries)
+            return await self.runPass()
         }
+        waiting = task
         tail = task
         return task
     }
@@ -143,14 +150,17 @@ public actor DeviceSync {
         try await sync(resetRetries: resetRetries).value.get()
     }
 
-    private func runPass(resetRetries: Bool) async -> Result<Outcome, any Error> {
-        if resetRetries { retryAttempt = 0 }
+    private func runPass() async -> Result<Outcome, any Error> {
+        waiting = nil
+        if waitingResetsRetries { retryAttempt = 0 }
+        waitingResetsRetries = false
         do {
             let outcome = try await pass()
             retryAttempt = 0
             return .success(outcome)
         } catch {
-            if retryAttempt < Self.retryDelays.count {
+            // A pass queued meanwhile is the retry
+            if waiting == nil, retryAttempt < Self.retryDelays.count {
                 let delay = Self.retryDelays[retryAttempt]
                 retryAttempt += 1
                 retry = Task { [sleep] in

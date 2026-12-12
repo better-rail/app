@@ -26,7 +26,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if let item = options.shortcutItem {
             environment.receive(.shortcut(userInfo: item.userInfo.map { $0 as [String: Any] }))
         }
-        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        // Info.plist's "Default Configuration", which RN declares too: UIKit saves the session by that name, so an RN
+        // build installed over this one resolves it to RN's own scene delegate (apps/ios/QA/upgrade.md, B1)
+        let configuration = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        // SwiftUI asks for this delegate on restored sessions too; the plist's SwiftUI one would recurse
         configuration.delegateClass = SceneDelegate.self
         return configuration
     }

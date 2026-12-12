@@ -42,6 +42,25 @@
 		<string>RouteIntent</string>
 		<string>il.co.better-rail.expo.index_route</string>
 	</array>
+	<!-- RN's configuration name. A session saved under it resolves through whichever app is installed: here to
+	     SwiftUI's scene delegate, in an RN rollback build to RN's (AppDelegate, QA/upgrade.md B1) -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>SwiftUI.AppSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
