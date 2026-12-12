@@ -10,10 +10,14 @@ import Observation
 final class VoucherAvailability {
     private(set) var config: VoucherConfig?
     private(set) var capacity: [TrainRemainingCapacity] = []
+    /// The "jerusalem-vouchers" kill switch: off, the button only opens vouchers the rider already holds
+    private var isEnabled = true
 
-    func load(_ train: Train?, environment: AppEnvironment) async {
+    /// - Parameter honorsFlag: the route details button follows the kill switch; the passengers step doesn't
+    func load(_ train: Train?, environment: AppEnvironment, honorsFlag: Bool = true) async {
         capacity = []
-        guard let train else { return }
+        isEnabled = !honorsFlag || environment.featureFlags.vouchersEnabled
+        guard let train, isEnabled else { return }
         let api = VoucherAPI(language: environment.settings.language)
         let client = environment.queryClient
         config = try? await client.fetch(VoucherConfigKey(), options: QueryOptions(staleTime: 60 * 60)) {
@@ -43,9 +47,20 @@ final class VoucherAvailability {
             isLow: remaining.map { $0 > 0 && Double($0) <= lowThreshold } ?? false, remaining: remaining)
     }
 
-    // Booking can be switched off with the "jerusalem-vouchers" flag; the flags aren't read natively yet, so it's on
+    /// Seats left on the train while it's bookable, and whether that's few (the passengers step)
+    func seats(for train: Train) -> (remaining: Int?, isLow: Bool) {
+        let remaining = isBookable(train, at: .now) ? capacity.first { $0.trainNumber == train.trainNumber }?.remaining : nil
+        let lowThreshold = config.map { $0.defaultTrainCapacity * $0.lowCapacityPercent / 100 } ?? 0
+        return (remaining, remaining.map { $0 > 0 && Double($0) <= lowThreshold } ?? false)
+    }
+
+    /// An order took seats: refetch the day's capacity (`invalidateQueries(voucherCapacityQueryKey(date))`)
+    static func invalidateCapacity(date: String, in client: QueryClient) async {
+        await client.invalidate(VoucherCapacityKey.self) { $0.date == date }
+    }
+
     private func isBookable(_ train: Train, at now: Date) -> Bool {
-        guard let config, config.isActive else { return false }
+        guard isEnabled, let config, config.isActive else { return false }
         return VoucherHelpers.isBookable(departure: train.departureTime, arrival: train.arrivalTime, config: config, now: now)
     }
 }
