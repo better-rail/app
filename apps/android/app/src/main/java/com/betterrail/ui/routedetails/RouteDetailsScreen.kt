@@ -231,7 +231,7 @@ fun RouteDetailsScreen(
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.routes_routeActions), tint = HeaderGlyph)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, enabled = route != null, onClick = {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_share)) }, enabled = route != null, onClick = {
                             menuOpen = false
                             shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
                         })

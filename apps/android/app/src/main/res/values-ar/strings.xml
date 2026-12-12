@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings only the native app has (RN i18n does not feed them) -->
+<resources>
+    <string name="menu_share">مشاركة</string>
+</resources>
