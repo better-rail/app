@@ -106,7 +106,9 @@ struct RouteListScreen: View {
             try? environment.favorites.remove(id: favoriteId)
             environment.telemetry.track("favorite_route_removed")
         } else {
-            toasts.show(Localized.string("favorites.added"), preset: .none, duration: 1.5)
+            // Fully open for 2.3s, after its ~0.65s entrance
+            toasts.show(
+                Localized.string("favorites.added"), preset: .symbol("star.fill", Palette.orangeMuted.color), duration: 2.95)
             favoriteAdds += 1
             try? environment.favorites.add(FavoriteRoute(originId: originId, destinationId: destinationId))
             environment.telemetry.track("favorite_route_added")
