@@ -1,16 +1,19 @@
-import React, { useEffect, useRef, useState } from "react"
+import React from "react"
 import { Platform, View } from "react-native"
+import Animated, { Easing, SlideInDown } from "react-native-reanimated"
 import { StyleSheet } from "react-native-unistyles"
-import { Stack, useIsFocused } from "expo-router"
+import { Stack } from "expo-router"
 import { GlassView } from "expo-glass-effect"
 import { isLiquidGlassSupported } from "@/utils/liquid-glass"
 import { Text } from "@/components"
 import { format } from "date-fns"
 import { dateFnsLocalization, translate } from "@/i18n"
-import * as Burnt from "burnt"
-import { RouteListWarningModal, type WarningType } from "./route-list-warning-modal"
+import type { ResultType } from "@/models/train-routes/search-routes"
 
-export type { WarningType }
+export type WarningType = Exclude<ResultType, "normal">
+
+// Slides up from the bottom once per warning; Reanimated skips it under Reduce Motion
+const bannerEntering = SlideInDown.duration(350).easing(Easing.out(Easing.cubic))
 
 export interface RouteListModalProps {
   requestedTime: number
@@ -20,9 +23,6 @@ export interface RouteListModalProps {
 
 export function RouteListWarning({ requestedTime, routesDate, warningType }: RouteListModalProps) {
   const useNativeToolbar = Platform.OS === "ios" && isLiquidGlassSupported
-  const isFocused = useIsFocused()
-  const hasPresentedPopup = useRef(false)
-  const [warningVisible, setWarningVisible] = useState(false)
   const formattedRequestedDate = format(requestedTime, "eeee, dd/MM/yyyy", { locale: dateFnsLocalization })
   const formattedRoutesDate = format(routesDate, "eeee, dd/MM/yyyy", { locale: dateFnsLocalization })
   const title =
@@ -34,26 +34,6 @@ export function RouteListWarning({ requestedTime, routesDate, warningType }: Rou
       ? translate("modals.foundTrainsAtHour")
       : translate("modals.showingTrainsForDate", { date: formattedRoutesDate })) ?? ""
 
-  useEffect(() => {
-    if (!isFocused || hasPresentedPopup.current) return
-    // Let the push transition settle; the persistent banner is already visible.
-    const timeout = setTimeout(() => {
-      hasPresentedPopup.current = true
-      if (Platform.OS === "android") {
-        setWarningVisible(true)
-      } else {
-        Burnt.alert({
-          title,
-          message,
-          duration: 3.5,
-          preset: "custom",
-          icon: { ios: { name: "exclamationmark.triangle.fill", color: "#FF9F0AFF" } },
-        })
-      }
-    }, 600)
-    return () => clearTimeout(timeout)
-  }, [isFocused, title, message])
-
   const warningContent = (
     <>
       <Text preset="bold" text={title} style={useNativeToolbar ? styles.glassText : styles.warningText} />
@@ -61,32 +41,21 @@ export function RouteListWarning({ requestedTime, routesDate, warningType }: Rou
     </>
   )
 
-  return (
-    <>
-      {Platform.OS === "android" && (
-        <RouteListWarningModal
-          visible={warningVisible && isFocused}
-          title={title}
-          message={message}
-          onClose={() => setWarningVisible(false)}
-        />
-      )}
-      {useNativeToolbar ? (
-        <Stack.Toolbar>
-          <Stack.Toolbar.View hidesSharedBackground>
-            <GlassView style={styles.toolbarContent} tintColor="rgba(255, 159, 10, 0.55)">
-              <View testID="route-list-warning" accessible accessibilityRole="alert" accessibilityLabel={`${title}. ${message}`}>
-                {warningContent}
-              </View>
-            </GlassView>
-          </Stack.Toolbar.View>
-        </Stack.Toolbar>
-      ) : (
-        <View testID="route-list-warning" accessibilityRole="alert" style={styles.banner}>
-          {warningContent}
-        </View>
-      )}
-    </>
+  // Static: the glass panel lives in a UIKit toolbar item, which lays it out outside Reanimated's reach
+  return useNativeToolbar ? (
+    <Stack.Toolbar>
+      <Stack.Toolbar.View hidesSharedBackground>
+        <GlassView style={styles.toolbarContent} tintColor="rgba(255, 159, 10, 0.55)">
+          <View testID="route-list-warning" accessible accessibilityRole="alert" accessibilityLabel={`${title}. ${message}`}>
+            {warningContent}
+          </View>
+        </GlassView>
+      </Stack.Toolbar.View>
+    </Stack.Toolbar>
+  ) : (
+    <Animated.View testID="route-list-warning" accessibilityRole="alert" entering={bannerEntering} style={styles.banner}>
+      {warningContent}
+    </Animated.View>
   )
 }
 

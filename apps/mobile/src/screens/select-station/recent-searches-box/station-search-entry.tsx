@@ -30,7 +30,7 @@ export const StationSearchEntry = (props: StationSearchEntryProps) => (
       disabled={IS_E2E}
       title={props.name}
       previewBorderRadius={6}
-      actions={[{ title: translate("selectStation.hide"), systemIcon: "trash", destructive: true, onPress: props.onHide }]}
+      actions={[{ title: translate("selectStation.hide"), systemIcon: "eye.slash", destructive: true, onPress: props.onHide }]}
     >
       <View style={styles.searchEntryImageWrapper}>
         {props.image ? (

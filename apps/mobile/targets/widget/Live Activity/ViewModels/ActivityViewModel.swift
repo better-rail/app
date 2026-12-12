@@ -21,7 +21,7 @@ class ActivityViewModel {
   var activityStartDate: Date { context.attributes.activityStartDate }
   
   // route properties
-  var train: Train { getTrainFromStationId(route: route, stationId: context.state.nextStationId)! }
+  var train: Train { getStateTrain(route: route, state: context.state)! }
   var nextStop: Station { getStationById(nextStationId)! }
   /// The platform to board from, preferring the server's over the one saved when the ride started (0 is unknown)
   var boardingPlatform: Int {

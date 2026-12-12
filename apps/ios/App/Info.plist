@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The strings live in BetterRailUI's bundle, so the app declares its languages here; Xcode merges the generated keys in -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>he</string>
+		<string>ar</string>
+		<string>ru</string>
+	</array>
+	<!-- RN's expo-splash-screen: the planner's grouped background, not a white (or black) frame before it -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<!-- The App Group the kit's `AppGroup` reads -->
+	<key>BetterRailAppGroup</key>
+	<string>$(APP_GROUP_IDENTIFIER)</string>
+	<!-- Read by PostHogAnalytics and SentryCrashReporter; empty turns them off -->
+	<key>BetterRailPostHogKey</key>
+	<string>$(POSTHOG_API_KEY)</string>
+	<key>BetterRailSentryDSN</key>
+	<string>$(SENTRY_DSN)</string>
+	<!-- RN's schemes, and the bundle-id scheme Expo registers -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>betterrail</string>
+				<string>widget</string>
+				<string>liveactivity</string>
+				<string>il.co.better-rail</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The route share sheet offers these apps when they're installed -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>tg</string>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>RouteIntent</string>
+		<string>il.co.better-rail.expo.index_route</string>
+	</array>
+	<!-- RN's configuration name. A session saved under it resolves through whichever app is installed: here to
+	     SwiftUI's scene delegate, in an RN rollback build to RN's (AppDelegate, QA/upgrade.md B1) -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>SwiftUI.AppSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Better Rail rings a few minutes before your train reaches your destination. If the train is delayed, the alarm will ring later to match.</string>
+</dict>
+</plist>

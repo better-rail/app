@@ -1,0 +1,17 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "update",
+    "content-state": {
+      "delay": 5,
+      "status": "getOff",
+      "nextStationId": 3700
+    },
+    "stale-date": 1794721035,
+    "dismissal-date": 1794728340,
+    "alert": {
+      "title": "Time to get off!",
+      "body": "Change to Platform 5. Wait 8 minutes for your next train."
+    }
+  }
+}

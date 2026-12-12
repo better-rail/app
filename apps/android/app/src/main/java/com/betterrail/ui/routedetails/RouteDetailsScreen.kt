@@ -73,7 +73,8 @@ import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
-import com.betterrail.ui.routelist.shareRoute
+import com.betterrail.ui.routeshare.RouteShareSheet
+import com.betterrail.data.links.RouteShareLink
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
@@ -154,6 +155,7 @@ fun RouteDetailsScreen(
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
+    var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
     val alarmResult by rideViewModel.alarmResult.collectAsStateWithLifecycle()
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -229,9 +231,9 @@ fun RouteDetailsScreen(
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.routes_routeActions), tint = HeaderGlyph)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, onClick = {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.routes_share)) }, enabled = route != null, onClick = {
                             menuOpen = false
-                            route?.let { shareRoute(context, it, origin?.name(language), destination?.name(language), language, twelveHour) }
+                            shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
                         })
                         DropdownMenuItem(text = { Text(stringResource(R.string.routeDetails_addToCalendar)) }, enabled = route != null, onClick = {
                             menuOpen = false
@@ -421,6 +423,7 @@ fun RouteDetailsScreen(
         )
     }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
+    shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showRecurringRide && route != null) {
         RecurringRideSheet(
             onSaved = { granted -> scope.launch { showRecurringRideSaved(granted, snackbar, context) } },

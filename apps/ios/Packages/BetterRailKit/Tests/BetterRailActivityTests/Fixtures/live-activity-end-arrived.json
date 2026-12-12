@@ -1,0 +1,13 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "end",
+    "content-state": {
+      "nextStationId": 680,
+      "status": "arrived",
+      "delay": 2
+    },
+    "stale-date": false,
+    "dismissal-date": 1794728160
+  }
+}

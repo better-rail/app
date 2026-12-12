@@ -1,5 +1,13 @@
 import { test, expect, beforeEach } from "bun:test"
-import { useSettingsStore, hydrateSettingsStore, getSettingsSnapshot, resetSettingsStore, filterRouteData } from "./settings"
+import {
+  useSettingsStore,
+  hydrateSettingsStore,
+  getSettingsSnapshot,
+  resetSettingsStore,
+  filterRouteData,
+  type MaxChanges,
+} from "./settings"
+import routeFiltersFixture from "../../../test/fixtures/route-filters.json"
 
 beforeEach(resetSettingsStore)
 
@@ -88,35 +96,36 @@ test("transaction IDs survive persistence and prevent recounting after relaunch"
   expect(useSettingsStore.getState().recordedTipTransactionIds).toEqual(["tip-1", "tip-2"])
 })
 
-test("filterRouteData drops routes over the change limit and orphaned date headers", () => {
-  const direct = { trains: [1], isMuchLonger: false }
-  const oneChange = { trains: [1, 2], isMuchLonger: false }
-  const twoChanges = { trains: [1, 2, 3], isMuchLonger: false }
-  const data = ["Mon", direct, oneChange, "Tue", twoChanges, "Wed", oneChange]
+// Shared with the native iOS tests (RouteListTests.swift)
+function asMaxChanges(value: number | null): MaxChanges {
+  if (value !== null && value !== 0 && value !== 1) throw new Error(`Invalid maxChanges ${value}`)
+  return value
+}
 
-  expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: null })).toBe(data)
-  expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: 0 })).toEqual(["Mon", direct])
-  expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: 1 })).toEqual(["Mon", direct, oneChange, "Wed", oneChange])
-})
+const isDateRow = (row: string) => /^\d{4}-\d{2}-\d{2}$/.test(row)
 
-test("filterRouteData hides slow trains", () => {
-  const fast = { trains: [1], isMuchLonger: false }
-  const slow = { trains: [1], isMuchLonger: true }
-  const slowChange = { trains: [1, 2], isMuchLonger: true }
-  const data = ["Mon", fast, slow, "Tue", slowChange]
+for (const group of routeFiltersFixture.groups) {
+  test(`filterRouteData ${group.name}`, () => {
+    const routes = new Map<string, { trains: number[]; isMuchLonger: boolean; overtakenBy?: object }>(
+      Object.entries(group.routes).map(([id, spec]: [string, { legs: number; isMuchLonger?: boolean; overtaken?: boolean }]) => [
+        id,
+        {
+          trains: Array.from({ length: spec.legs }, (_, index) => index + 1),
+          isMuchLonger: spec.isMuchLonger ?? false,
+          ...(spec.overtaken ? { overtakenBy: { departureTime: 2, arrivalTime: 3, trainNumbers: [5] } } : {}),
+        },
+      ]),
+    )
+    const toRow = (row: string) => (isDateRow(row) ? row : routes.get(row)!)
+    const data = group.rows.map(toRow)
 
-  expect(filterRouteData(data, { hideSlowTrains: true, maxChanges: null })).toEqual(["Mon", fast])
-  expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: 0 })).toEqual(["Mon", fast, slow])
-})
-
-test("filterRouteData counts a route a later train beats as slow", () => {
-  const fast = { trains: [1, 2], isMuchLonger: false }
-  const overtaken = { trains: [1, 2], isMuchLonger: false, overtakenBy: { departureTime: 2, arrivalTime: 3, trainNumbers: [5] } }
-  const data = ["Mon", overtaken, fast]
-
-  expect(filterRouteData(data, { hideSlowTrains: true, maxChanges: null })).toEqual(["Mon", fast])
-  expect(filterRouteData(data, { hideSlowTrains: false, maxChanges: null })).toBe(data)
-})
+    for (const { hideSlowTrains, maxChanges, expected } of group.cases) {
+      const filtered = filterRouteData(data, { hideSlowTrains, maxChanges: asMaxChanges(maxChanges) })
+      expect(filtered).toEqual(expected.map(toRow))
+      if (!hideSlowTrains && maxChanges === null) expect(filtered).toBe(data)
+    }
+  })
+}
 
 test("persists the arrival alarm sound, falling back to the system default", () => {
   expect(useSettingsStore.getState().arrivalAlarmSound).toBe("default")

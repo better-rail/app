@@ -136,6 +136,16 @@
     "noTrainDetails": "تفاصيل القطار غير متوفرة بعد لهذا القطار.",
     "noWagonInformationAvailable": "لا توجد معلومات عن العربات متاحة"
   },
+  "shareRoute": {
+    "title": "مشاركة الرحلة",
+    "whatsapp": "واتساب",
+    "messages": "الرسائل",
+    "telegram": "تيليجرام",
+    "copyLink": "نسخ الرابط",
+    "copied": "تم النسخ",
+    "more": "المزيد",
+    "previewLabel": "معاينة الرابط: %{route}، %{date}، المغادرة %{departure}، الوصول %{arrival}"
+  },
   "settings": {
     "title": "اعدادت",
     "language": "لغة",

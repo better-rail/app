@@ -8,14 +8,11 @@ struct Provider: IntentTimelineProvider {
   func placeholder(in context: Context) -> Entry { createSnapshotEntry() }
 
   func getSnapshot(for configuration: RouteIntent, in context: Context, completion: @escaping (TrainDetail) -> ()) {
-    if let originId = configuration.origin?.identifier,
-       let destinationId = configuration.destination?.identifier {
-      let origin = getStationById(Int(originId)!)!
-      let destination = getStationById(Int(destinationId)!)!
-      
-      completion(createSnapshotEntry(origin: origin, destination: destination, label: configuration.label))
+    if let stations = configuredStations(configuration) {
+      completion(createSnapshotEntry(origin: stations.origin, destination: stations.destination, label: configuration.label))
     } else {
-      completion(createSnapshotEntry())
+      // Sample trains for the gallery only; a placed widget without stations asks to be edited
+      completion(context.isPreview ? createSnapshotEntry() : EntriesGenerator().getUnconfiguredEntry())
     }
   }
 
@@ -43,7 +40,8 @@ struct Provider: IntentTimelineProvider {
     let routeModel = RouteModel()
     let entriesGenerator = EntriesGenerator()
     
-    if let originId = configuration.origin?.identifier,
+    if configuredStations(configuration) != nil,
+       let originId = configuration.origin?.identifier,
        let destinationId = configuration.destination?.identifier {
 
       Task {
@@ -75,8 +73,22 @@ struct Provider: IntentTimelineProvider {
           completion(timeline)
         }
       }
+    } else {
+      // An archived configuration can lose a station: ask the rider to edit the widget, and check again later
+      let retryTime = Calendar.current.date(byAdding: .minute, value: 30, to: Date())!
+      completion(Timeline(entries: [entriesGenerator.getUnconfiguredEntry()], policy: .after(retryTime)))
     }
   }
+}
+
+/// The configured stations; nil when one is missing or isn't in the station list
+func configuredStations(_ configuration: RouteIntent) -> (origin: Station, destination: Station)? {
+  guard let originId = configuration.origin?.identifier.flatMap({ Int($0) }),
+        let destinationId = configuration.destination?.identifier.flatMap({ Int($0) }),
+        let origin = getStationById(originId),
+        let destination = getStationById(destinationId)
+  else { return nil }
+  return (origin, destination)
 }
 
 struct BetterRailWidget: Widget {

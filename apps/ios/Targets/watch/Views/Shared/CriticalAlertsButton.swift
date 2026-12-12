@@ -1,0 +1,38 @@
+import SwiftUI
+
+struct CriticalAlertsButton: View {
+  @State var isAlertOpen = false
+  @Environment(\.criticalAlertsModel) var criticalAlertsModel
+
+  var body: some View {
+    if let criticalAlertsModel, !criticalAlertsModel.messages.isEmpty {
+      Button {
+        isAlertOpen = true
+      } label: {
+        HStack {
+          Image(systemName: "megaphone")
+          Text("critical alert")
+            .bold()
+        }
+        .padding(.top, -4)
+        .padding(.vertical, 2)
+        .padding(.horizontal, 6)
+      }
+      .padding(.top, 4)
+      .buttonStyle(.plain)
+      .background {
+        Rectangle()
+          .fill(.red)
+          .cornerRadius(12)
+      }
+      .alert(criticalAlertsModel.title, isPresented: $isAlertOpen, actions: {}, message: {
+        Text(criticalAlertsModel.body)
+      })
+    }
+  }
+}
+
+#Preview {
+  CriticalAlertsButton()
+    .environment(\.criticalAlertsModel, CriticalAlertsViewModel())
+}

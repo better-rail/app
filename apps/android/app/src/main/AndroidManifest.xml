@@ -21,6 +21,13 @@
         <intent>
             <action android:name="android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" />
         </intent>
+        <!-- The route share sheet's targets: WhatsApp and Telegram when installed, and the SMS app -->
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
     </queries>
 
     <application

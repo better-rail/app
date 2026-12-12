@@ -1,9 +1,10 @@
 import type { RouteItem, Train } from "@/services/api"
+import fixture from "./ride-route.json"
 
 export const MINUTE = 60 * 1000
 
 /**
- * A two-leg route with an exchange at station 2:
+ * A two-leg route with an exchange at station 2 (`ride-route.json`, shared with the Swift tests):
  * train 100: 1 -> (10, 11) -> 2
  * train 200: 2 -> (20) -> 3
  *
@@ -11,30 +12,17 @@ export const MINUTE = 60 * 1000
  */
 export const buildRoute = (departureOffset: number): RouteItem => {
   const departureTime = Date.now() + departureOffset
+  const at = (minute: number) => departureTime + minute * MINUTE
 
-  const firstTrain = {
-    trainNumber: 100,
-    originStationId: 1,
-    destinationStationId: 2,
-    departureTime,
-    arrivalTime: departureTime + 30 * MINUTE,
-    stopStations: [
-      { stationId: 10, departureTime: departureTime + 10 * MINUTE },
-      { stationId: 11, departureTime: departureTime + 20 * MINUTE },
-    ],
-    delay: 0,
-  } as Train
+  const trains = fixture.trains.map(
+    ({ departureMinute, arrivalMinute, stopStations, ...train }) =>
+      ({
+        ...train,
+        departureTime: at(departureMinute),
+        arrivalTime: at(arrivalMinute),
+        stopStations: stopStations.map((stop) => ({ stationId: stop.stationId, departureTime: at(stop.departureMinute) })),
+      }) as Train,
+  )
 
-  const secondTrain = {
-    trainNumber: 200,
-    originStationId: 2,
-    destinationStationId: 3,
-    destinationStationName: "Tel Aviv - Savidor Center",
-    departureTime: departureTime + 40 * MINUTE,
-    arrivalTime: departureTime + 60 * MINUTE,
-    stopStations: [{ stationId: 20, departureTime: departureTime + 50 * MINUTE }],
-    delay: 0,
-  } as Train
-
-  return { trains: [firstTrain, secondTrain] } as RouteItem
+  return { trains } as RouteItem
 }

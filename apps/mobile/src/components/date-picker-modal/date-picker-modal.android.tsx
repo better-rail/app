@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Modal, Pressable, View, type ViewStyle } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { useShallow } from "zustand/react/shallow"
@@ -8,6 +8,7 @@ import { color } from "@/theme"
 import DatePicker from "react-native-date-picker"
 import { Button } from "@/components/button/button"
 import { Text } from "@/components/text/text"
+import { dismissedDate, openingDate } from "./date-picker-draft"
 
 export interface DatePickerModalProps {
   isVisible: boolean
@@ -21,16 +22,30 @@ export function DatePickerModal({ isVisible, onConfirm, onCancel, minimumDate }:
   const { rt, theme } = useUnistyles()
   const isDarkMode = rt.themeName === "dark"
   const rippleColor = isDarkMode ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"
-  const { setDateType, dateType } = useRoutePlanStore(useShallow((s) => ({ setDateType: s.setDateType, dateType: s.dateType })))
+  const { setDateType, dateType, date } = useRoutePlanStore(
+    useShallow((s) => ({ setDateType: s.setDateType, dateType: s.dateType, date: s.date })),
+  )
   const [selectedTab, setSelectedTab] = useState(dateType === "arrival" ? 1 : 0)
   const [modalDate, setModalDate] = useState(new Date())
+  // What the wheel opened on, and whether the rider moved it since
+  const opened = useRef(modalDate)
+  const touched = useRef(false)
 
   useEffect(() => {
     if (isVisible) {
       setSelectedTab(dateType === "arrival" ? 1 : 0)
-      setModalDate(new Date())
+      opened.current = openingDate(date, new Date())
+      touched.current = false
+      setModalDate(opened.current)
     }
   }, [isVisible])
+
+  // Back keeps a moved date, as on native Android; only Cancel drops it
+  const onBack = () => {
+    const kept = dismissedDate(opened.current, modalDate, touched.current)
+    if (kept) onConfirm(kept)
+    else onCancel()
+  }
 
   const onDateTypeChange = (selectedTabIndex: number) => {
     setSelectedTab(selectedTabIndex)
@@ -38,7 +53,7 @@ export function DatePickerModal({ isVisible, onConfirm, onCancel, minimumDate }:
   }
 
   return (
-    <Modal visible={isVisible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={isVisible} transparent animationType="fade" onRequestClose={onBack}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalWrapper}>
           <View style={styles.content}>
@@ -58,15 +73,21 @@ export function DatePickerModal({ isVisible, onConfirm, onCancel, minimumDate }:
                 <Text tx="plan.arriveAt" style={styles.tabText} />
               </Pressable>
             </View>
-            <DatePicker
-              date={modalDate}
-              onDateChange={setModalDate}
-              minuteInterval={15}
-              locale={dateLocale}
-              mode="datetime"
-              minimumDate={minimumDate}
-              style={styles.datePicker}
-            />
+            <View
+              onTouchStart={() => {
+                touched.current = true
+              }}
+            >
+              <DatePicker
+                date={modalDate}
+                onDateChange={setModalDate}
+                minuteInterval={15}
+                locale={dateLocale}
+                mode="datetime"
+                minimumDate={minimumDate}
+                style={styles.datePicker}
+              />
+            </View>
 
             <View style={styles.actionsRow}>
               <Button

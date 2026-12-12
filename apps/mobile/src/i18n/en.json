@@ -142,6 +142,16 @@
     "noTrainDetails": "Train details are not available yet for this train.",
     "noWagonInformationAvailable": "No wagon information available"
   },
+  "shareRoute": {
+    "title": "Share Trip",
+    "whatsapp": "WhatsApp",
+    "messages": "Messages",
+    "telegram": "Telegram",
+    "copyLink": "Copy Link",
+    "copied": "Copied",
+    "more": "More",
+    "previewLabel": "Link preview: %{route}, %{date}, departs %{departure}, arrives %{arrival}"
+  },
   "settings": {
     "title": "Settings",
     "language": "App Language",

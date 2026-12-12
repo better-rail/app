@@ -1,0 +1,83 @@
+{
+  "description": "organizeRouteResults (route-list-query.ts) vectors. Times are Israel wall-clock; a string row is a date header.",
+  "organize": [
+    {
+      "name": "judges after-midnight trains against the evening before, whichever day's copy is kept",
+      "results": [
+        {
+          "requestedTime": "2026-10-21T23:40",
+          "routes": [
+            { "departureTime": "2026-10-21T23:40", "arrivalTime": "2026-10-21T23:55", "trains": [1] },
+            { "departureTime": "2026-10-22T00:30", "arrivalTime": "2026-10-22T01:22", "trains": [2] }
+          ]
+        },
+        {
+          "requestedTime": "2026-10-22T00:40",
+          "routes": [{ "departureTime": "2026-10-22T00:30", "arrivalTime": "2026-10-22T01:22", "trains": [2] }]
+        }
+      ],
+      "expected": [
+        "2026-10-21",
+        { "trains": [1], "isMuchLonger": false, "isMuchShorter": true, "overtakenBy": null },
+        "2026-10-22",
+        { "trains": [2], "isMuchLonger": true, "isMuchShorter": false, "overtakenBy": null }
+      ]
+    },
+    {
+      "name": "points a route a later train beats at the one to wait for",
+      "results": [
+        {
+          "requestedTime": "2026-11-29T22:02",
+          "routes": [
+            { "departureTime": "2026-11-29T22:02", "arrivalTime": "2026-11-29T22:47", "trains": [281, 675] },
+            { "departureTime": "2026-11-29T22:24", "arrivalTime": "2026-11-30T00:48", "trains": [290, 683] },
+            { "departureTime": "2026-11-29T23:02", "arrivalTime": "2026-11-29T23:48", "trains": [285, 679] }
+          ]
+        }
+      ],
+      "expected": [
+        "2026-11-29",
+        { "trains": [281, 675], "isMuchLonger": false, "isMuchShorter": true, "overtakenBy": null },
+        {
+          "trains": [290, 683],
+          "isMuchLonger": true,
+          "isMuchShorter": false,
+          "overtakenBy": { "departureTime": "2026-11-29T23:02", "arrivalTime": "2026-11-29T23:48", "trainNumbers": [285, 679] }
+        },
+        { "trains": [285, 679], "isMuchLonger": false, "isMuchShorter": true, "overtakenBy": null }
+      ]
+    },
+    {
+      "name": "sorts by departure and starts a header for each day, keeping the latest copy of a repeated route",
+      "results": [
+        {
+          "requestedTime": "2026-12-03T08:00",
+          "routes": [
+            { "departureTime": "2026-12-03T09:00", "arrivalTime": "2026-12-03T09:30", "trains": [20] },
+            { "departureTime": "2026-12-04T01:00", "arrivalTime": "2026-12-04T01:30", "trains": [30], "delays": [3] }
+          ]
+        },
+        {
+          "requestedTime": "2026-12-04T08:00",
+          "routes": [
+            { "departureTime": "2026-12-04T01:00", "arrivalTime": "2026-12-04T01:30", "trains": [30], "delays": [7] },
+            { "departureTime": "2026-12-04T08:00", "arrivalTime": "2026-12-04T08:30", "trains": [20] }
+          ]
+        },
+        {
+          "requestedTime": "2026-12-02T23:00",
+          "routes": [{ "departureTime": "2026-12-02T23:10", "arrivalTime": "2026-12-02T23:40", "trains": [10] }]
+        }
+      ],
+      "expected": [
+        "2026-12-02",
+        { "trains": [10], "delay": 0, "isMuchLonger": false, "isMuchShorter": false, "overtakenBy": null },
+        "2026-12-03",
+        { "trains": [20], "delay": 0, "isMuchLonger": false, "isMuchShorter": false, "overtakenBy": null },
+        "2026-12-04",
+        { "trains": [30], "delay": 7, "isMuchLonger": false, "isMuchShorter": false, "overtakenBy": null },
+        { "trains": [20], "delay": 0, "isMuchLonger": false, "isMuchShorter": false, "overtakenBy": null }
+      ]
+    }
+  ]
+}

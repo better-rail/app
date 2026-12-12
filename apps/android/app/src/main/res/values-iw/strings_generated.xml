@@ -132,6 +132,14 @@
     <string name="routeDetails_trainInformation" formatted="false">פרטי רכבת</string>
     <string name="routeDetails_noTrainDetails" formatted="false">פרטי הרכבת עדיין לא זמינים לנסיעה זו.</string>
     <string name="routeDetails_noWagonInformationAvailable" formatted="false">לא נמצא מידע על הרכבת</string>
+    <string name="shareRoute_title" formatted="false">שיתוף נסיעה</string>
+    <string name="shareRoute_whatsapp" formatted="false">וואטסאפ</string>
+    <string name="shareRoute_messages" formatted="false">הודעות</string>
+    <string name="shareRoute_telegram" formatted="false">טלגרם</string>
+    <string name="shareRoute_copyLink" formatted="false">העתקת קישור</string>
+    <string name="shareRoute_copied" formatted="false">הועתק</string>
+    <string name="shareRoute_more" formatted="false">עוד</string>
+    <string name="shareRoute_previewLabel">תצוגה מקדימה של הקישור: %1$s, %2$s, יציאה ב-%3$s, הגעה ב-%4$s</string>
     <string name="settings_title" formatted="false">הגדרות</string>
     <string name="settings_language" formatted="false">שפה</string>
     <string name="settings_uiSettings" formatted="false">תצוגה</string>

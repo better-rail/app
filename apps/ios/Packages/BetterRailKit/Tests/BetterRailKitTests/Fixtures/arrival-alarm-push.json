@@ -1,0 +1,21 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Alarm moved to 07:53",
+      "body": "It will ring 5 minutes before arriving at Haifa Center - HaShmona."
+    },
+    "thread-id": "arrival-alarm-ride-1",
+    "mutable-content": 1,
+    "content-available": 1,
+    "interruption-level": "passive"
+  },
+  "alarm": {
+    "rideId": "ride-1",
+    "alarmId": "6f9619ff-8b86-4d11-b42d-00c04fc964ff",
+    "stops": [
+      { "train": 0, "fireDate": 1797141180 },
+      { "train": 1, "fireDate": 1797143280 }
+    ],
+    "failedBody": "Your arrival time changed. Open Better Rail to update the arrival alarm."
+  }
+}

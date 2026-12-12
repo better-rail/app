@@ -132,6 +132,14 @@
     <string name="routeDetails_trainInformation" formatted="false">Train information</string>
     <string name="routeDetails_noTrainDetails" formatted="false">Train details are not available yet for this train.</string>
     <string name="routeDetails_noWagonInformationAvailable" formatted="false">No wagon information available</string>
+    <string name="shareRoute_title" formatted="false">Share Trip</string>
+    <string name="shareRoute_whatsapp" formatted="false">WhatsApp</string>
+    <string name="shareRoute_messages" formatted="false">Messages</string>
+    <string name="shareRoute_telegram" formatted="false">Telegram</string>
+    <string name="shareRoute_copyLink" formatted="false">Copy Link</string>
+    <string name="shareRoute_copied" formatted="false">Copied</string>
+    <string name="shareRoute_more" formatted="false">More</string>
+    <string name="shareRoute_previewLabel">Link preview: %1$s, %2$s, departs %3$s, arrives %4$s</string>
     <string name="settings_title" formatted="false">Settings</string>
     <string name="settings_language" formatted="false">App Language</string>
     <string name="settings_uiSettings" formatted="false">Appearance</string>

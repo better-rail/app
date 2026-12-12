@@ -1,0 +1,43 @@
+import Foundation
+import Testing
+
+@testable import BetterRailKit
+
+/// `route-duration-flags.ts`: a change against a direct train needs only 15 minutes to count.
+struct RouteDurationFlagsTests {
+    private func route(_ departure: String, _ arrival: String, legs: Int) throws -> RouteItem {
+        let dep = try #require(IsraelTime.date(fromAPI: "2026-12-13T\(departure)"))
+        let arr = try #require(IsraelTime.date(fromAPI: "2026-12-13T\(arrival)"))
+        let trains = (0..<legs).map { leg in
+            Train(
+                trainNumber: leg, originStationId: 3700, destinationStationId: 2300, departureTime: dep,
+                departureTimeString: departure, arrivalTime: arr, arrivalTimeString: arrival, originPlatform: 1,
+                destinationPlatform: 1
+            )
+        }
+        return RouteItem(
+            departureTime: dep, departureTimeString: departure, arrivalTime: arr, arrivalTimeString: arrival, trains: trains
+        )
+    }
+
+    @Test func exchangeTwentyMinutesLongerIsMuchLonger() throws {
+        let routes = RouteDurationFlags.apply(to: [
+            try route("08:00:00", "09:00:00", legs: 1),
+            try route("08:20:00", "09:40:00", legs: 2),
+            // Two hours later: out of range
+            try route("10:00:00", "11:00:00", legs: 1),
+        ])
+        #expect(routes.map(\.isMuchShorter) == [true, false, false])
+        #expect(routes.map(\.isMuchLonger) == [false, true, false])
+    }
+
+    @Test func directTrainsNeedThirtyMinutes() throws {
+        let routes = RouteDurationFlags.apply(to: [
+            try route("08:00:00", "09:00:00", legs: 1),
+            try route("08:20:00", "09:49:00", legs: 1),
+            try route("08:40:00", "10:10:00", legs: 1),
+        ])
+        #expect(routes.map(\.isMuchLonger) == [false, false, true])
+        #expect(routes.map(\.isMuchShorter) == [true, false, false])
+    }
+}

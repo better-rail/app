@@ -7,6 +7,9 @@ npm-debug.*
 yarn-error.log
 *.log
 
+# Python
+__pycache__/
+
 # Environment files
 .env
 .env.local
@@ -116,3 +119,17 @@ web-build/
 # apps/server
 # ---------------------------------------------------------------------------
 /apps/server/db
+
+# ---------------------------------------------------------------------------
+# apps/ios
+# ---------------------------------------------------------------------------
+# XcodeGen output: regenerate with `xcodegen generate` in apps/ios
+/apps/ios/*.xcodeproj
+/apps/ios/.logs/
+/apps/ios/.build/
+/apps/ios/Packages/*/.build/
+/apps/ios/Packages/*/.swiftpm/
+# The licensed Tel Aviv fonts, copied by scripts/generate.ts when apps/mobile has them
+/apps/ios/Packages/BetterRailKit/Sources/BetterRailUI/Fonts/Licensed/
+# The PostHog key for local builds (see apps/ios/Config/Telemetry.xcconfig)
+/apps/ios/Config/Telemetry.local.xcconfig

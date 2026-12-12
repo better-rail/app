@@ -142,7 +142,8 @@ export function getRideStatus(
 
     if (nextTrain && addMinutes(nextTrain.departureTime, departureDelay(nextTrain)).getTime() >= now) {
       return "inExchange"
-    } else if (timeToArrival >= 0) {
+    } else if (timeToArrival >= 0 || train.trainNumber !== route.trains[route.trains.length - 1].trainNumber) {
+      // Only the final leg arrives: once the onward train departs, the rider is on it
       return "inTransit"
     } else {
       return "arrived"

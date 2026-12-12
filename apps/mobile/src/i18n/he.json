@@ -142,6 +142,16 @@
     "noTrainDetails": "פרטי הרכבת עדיין לא זמינים לנסיעה זו.",
     "noWagonInformationAvailable": "לא נמצא מידע על הרכבת"
   },
+  "shareRoute": {
+    "title": "שיתוף נסיעה",
+    "whatsapp": "וואטסאפ",
+    "messages": "הודעות",
+    "telegram": "טלגרם",
+    "copyLink": "העתקת קישור",
+    "copied": "הועתק",
+    "more": "עוד",
+    "previewLabel": "תצוגה מקדימה של הקישור: %{route}, %{date}, יציאה ב-%{departure}, הגעה ב-%{arrival}"
+  },
   "settings": {
     "title": "הגדרות",
     "language": "שפה",

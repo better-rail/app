@@ -1,0 +1,28 @@
+{
+  "intent": 3,
+  "pending": [
+    { "id": "99999999-8888-4777-8666-555555555555", "intent": 3, "claimedAt": 818833200 },
+    { "id": "12345678-1234-4234-8234-123456789ABC", "claimedAt": 818833200, "revision": 5 }
+  ],
+  "revision": 5,
+  "state": {
+    "alarmId": "6F9619FF-8B86-4D11-B42D-00C04FC964FF",
+    "stopText": "Stop",
+    "sound": "morning",
+    "rideId": "ride-1",
+    "stops": [
+      {
+        "train": 0,
+        "systemAlarmId": "11111111-2222-4333-8444-555555555555",
+        "title": "Approaching your transfer at Haifa Center",
+        "fireDate": 818833920
+      },
+      {
+        "train": 1,
+        "fireDate": 818836020,
+        "title": "Approaching Tel Aviv - Savidor Center",
+        "systemAlarmId": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE"
+      }
+    ]
+  }
+}
