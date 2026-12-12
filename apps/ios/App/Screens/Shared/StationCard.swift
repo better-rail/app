@@ -141,17 +141,6 @@ struct StationCard: View {
     }
 }
 
-/// RN's `TouchableScale` (`activeScale`, `friction`): the view springs smaller while pressed.
-struct ScaleButtonStyle: ButtonStyle {
-    var scale: CGFloat = 0.95
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
-    }
-}
-
 extension EnvironmentValues {
     /// RN's `rt.screen.height`: the window's full height, which sizes the station cards and the swap button
     @Entry var screenHeight: CGFloat = 852

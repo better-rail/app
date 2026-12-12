@@ -89,7 +89,7 @@ private struct RecentStationEntry: View {
                     .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             }
         }
-        .buttonStyle(ScaleButtonStyle(scale: 0.96))
+        .buttonStyle(ScaleButtonStyle(scale: 0.96, friction: 8))
         .accessibilityLabel(name)
         .accessibilityIdentifier("recent-station-\(station.id)")
     }

@@ -175,7 +175,7 @@ private struct FavoriteRouteBox: View {
 
     var body: some View {
         Button(action: onPick) { box }
-            .buttonStyle(ScaleButtonStyle(scale: 0.96))
+            .buttonStyle(ScaleButtonStyle(scale: 0.96, friction: 8))
             .disabled(isEditing)
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
             .contextMenu { if !isEditing { menu } }
