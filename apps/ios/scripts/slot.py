@@ -11,8 +11,9 @@ import time
 from datetime import datetime
 
 SLOT_DIR = os.environ.get("BR_SLOT_DIR", "/tmp/betterrail-slots")
-LIMITS = {"build": 2, "sim": 1}
-SIM_NAME = "BR-iPhone"
+LIMITS = {"build": 3, "sim": 2}
+# One simulator per sim slot
+SIM_NAMES = ("BR-iPhone", "BR-iPhone-2")
 SIM_DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
 
 IOS_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -22,8 +23,8 @@ LOG_DIR = os.path.join(IOS_DIR, ".logs")
 # The kinds a job's ancestors hold, so a nested slot.sh doesn't wait on its own parent's lock
 HELD_ENV = "BR_SLOT_HELD"
 
-USAGE = """usage: slot.sh build -- <cmd...>   at most 2 at once (xcodebuild, swift build/test)
-       slot.sh sim -- <cmd...>     at most 1 at once, also holds a build slot; exports SIM_UDID (BR-iPhone)
+USAGE = """usage: slot.sh build -- <cmd...>   at most 3 at once (xcodebuild, swift build/test)
+       slot.sh sim -- <cmd...>     at most 2 at once, also holds a build slot; exports SIM_UDID (BR-iPhone or BR-iPhone-2)
        slot.sh status              held and queued slots"""
 
 
@@ -43,12 +44,12 @@ def try_lock(kind):
         except BlockingIOError:
             os.close(fd)
             continue
-        return fd
-    return None
+        return fd, index
+    return None, None
 
 
 def acquire(kind, info):
-    fd = try_lock(kind)
+    fd, index = try_lock(kind)
     if fd is None:
         queue_file = os.path.join(SLOT_DIR, "queue", f"{os.getpid()}-{kind}.json")
         with open(queue_file, "w") as f:
@@ -57,20 +58,20 @@ def acquire(kind, info):
         try:
             while fd is None:
                 time.sleep(1)
-                fd = try_lock(kind)
+                fd, index = try_lock(kind)
         finally:
             os.unlink(queue_file)
     # The holder's details, for `status`; the kernel drops the lock itself if this process dies
     os.ftruncate(fd, 0)
     os.pwrite(fd, json.dumps(info).encode(), 0)
-    return fd
+    return fd, index
 
 
 def simctl(*args):
     return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True, text=True).stdout
 
 
-def ensure_simulator():
+def ensure_simulator(SIM_NAME):
     # The newest iOS runtime that runs an iPhone 18 Pro (the 27.1 runtimes only run the iPhone Duo)
     runtimes = json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
     usable = [r for r in runtimes if r.get("isAvailable") and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")
@@ -147,16 +148,18 @@ def run(kind, cmd):
     started = datetime.now()
     info = {"pid": os.getpid(), "worktree": WORKTREE, "cwd": os.getcwd(), "cmd": " ".join(cmd), "since": started.isoformat()}
     held = []
+    sim_index = None
     if kind == "sim":
-        held.append(acquire("sim", info))
-    held.append(acquire("build", info))
+        fd, sim_index = acquire("sim", info)
+        held.append(fd)
+    held.append(acquire("build", info)[0])
     waited = (datetime.now() - started).total_seconds()
 
     env = dict(os.environ)
     env[HELD_ENV] = "sim,build" if kind == "sim" else "build"
     if kind == "sim":
         try:
-            env["SIM_UDID"] = ensure_simulator()
+            env["SIM_UDID"] = ensure_simulator(SIM_NAMES[sim_index])
         except subprocess.CalledProcessError as error:
             say(f"simulator setup failed: {(error.stderr or '').strip()}")
             return 1
