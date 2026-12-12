@@ -456,7 +456,8 @@ struct RouteDetailsScreen: View {
                             RecurringRideParams(
                                 originId: params.originId, destinationId: params.destinationId,
                                 viaStationId: route.viaStationId.flatMap { Int($0) }.map(String.init),
-                                departureAt: String(Int64(route.departureTime.timeIntervalSince1970 * 1000)))))
+                                departureAt: IsraelTime.legacyMillis(of: route.departureTime)
+                                    .map { String(Int64($0)) })))
                 }
             }
             // RN's bar item and the menu's icons are white over the photo, like the back button, not the accent

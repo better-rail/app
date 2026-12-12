@@ -51,6 +51,7 @@ struct SheetSettingsRow: View {
                 case .toggle(let isOn):
                     Toggle("", isOn: isOn)
                         .labelsHidden()
+                        .tint(Color(uiColor: .systemGreen))
                         .padding(.trailing, Spacing[4])
                 case .checkmark(let checked):
                     if checked {

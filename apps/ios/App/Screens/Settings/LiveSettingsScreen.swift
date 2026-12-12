@@ -175,6 +175,7 @@ private struct RecurringRideCard: View {
     private var enabledToggle: some View {
         Toggle(Localized.string("recurringRides.settingsTitle"), isOn: Binding(get: { ride.enabled }, set: setEnabled))
             .labelsHidden()
+            .tint(Color(uiColor: .systemGreen))
             .accessibilityIdentifier("recurring-ride-\(ride.id)-\(ride.enabled ? "on" : "off")")
     }
 

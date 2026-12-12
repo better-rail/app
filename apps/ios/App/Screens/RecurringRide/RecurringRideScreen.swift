@@ -46,7 +46,8 @@ struct RecurringRideContext {
             if let saved {
                 RecurringRideEditing.departure(on: saved.date?.isEmpty == false ? saved.date : nil, at: saved.departureTime)
             } else {
-                params.departureAt.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
+                // An RN timestamp, as RN's links carry it
+                params.departureAt.flatMap { Double($0) }.flatMap { IsraelTime.date(fromLegacyMillis: $0) }
             }
         guard
             let departureAt,
@@ -588,7 +589,8 @@ enum RecurringRideDemo: String {
         let tomorrow = IsraelTime.calendar.date(byAdding: .day, value: 1, to: now) ?? now
         let departure = RecurringRideEditing.departure(on: RecurringRideEditing.dateKey(tomorrow), at: "07:45") ?? now
         return RecurringRideParams(
-            originId: "3700", destinationId: "680", departureAt: String(Int64(departure.timeIntervalSince1970 * 1000)))
+            originId: "3700", destinationId: "680",
+            departureAt: IsraelTime.legacyMillis(of: departure).map { String(Int64($0)) })
     }
 
     func ride(now: Date) -> RecurringRide? {

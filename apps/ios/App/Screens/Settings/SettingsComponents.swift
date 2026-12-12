@@ -133,6 +133,8 @@ struct SettingToggleRow: View {
                 SettingRowLabel(title: title, icon: icon) {
                     Toggle(title, isOn: $isOn)
                         .labelsHidden()
+                        // RN's Switch keeps the system green, not the screen's tint
+                        .tint(Color(uiColor: .systemGreen))
                         .padding(.trailing, Spacing[4])
                 }
             }

@@ -26,27 +26,13 @@ struct StartRideButton: View {
         Button {
             isDisabled ? onDisabledTap() : onStart()
         } label: {
-            HStack(spacing: 8) {
-                if isLoading {
-                    ProgressView().tint(theme.colors.whiteText.color)
-                } else {
-                    // RN's train.ios.png box, so the title keeps its full size beside it
-                    Image(systemName: "train.side.front.car")
-                        .resizable()
-                        .fontWeight(.semibold)
-                        .scaledToFit()
-                        .frame(width: 22.5, height: 14)
-                        .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1)
-                        .accessibilityHidden(true)
-                    // Full size, running into the padding when it's wider, as RN's title does in Hebrew
-                    Text(Localized.string("ride.startRide"))
-                        .font(theme.buttonFont(size: 18))
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+            // RN's title wraps once it can't fit even into the padding (Russian); one a little wider (Hebrew)
+            // runs into the padding instead
+            ViewThatFits(in: .horizontal) {
+                content(wraps: false).padding(.vertical, Spacing[4])
+                content(wraps: true).padding(Spacing[4])
             }
             .foregroundStyle(theme.colors.whiteText)
-            .padding(Spacing[4])
             .frame(width: (language == .hebrew ? 160 : 148) * scale)
             .frame(minHeight: max(55, 55 * scale))
             .glassEffect(
@@ -58,6 +44,28 @@ struct StartRideButton: View {
         .disabled(isLoading)
         .maxFontScale(1.3)
         .accessibilityIdentifier("start-ride-button")
+    }
+
+    private func content(wraps: Bool) -> some View {
+        HStack(spacing: 8) {
+            if isLoading {
+                ProgressView().tint(theme.colors.whiteText.color)
+            } else {
+                // RN's train.ios.png box, so the title keeps its full size beside it
+                Image(systemName: "train.side.front.car")
+                    .resizable()
+                    .fontWeight(.semibold)
+                    .scaledToFit()
+                    .frame(width: 22.5, height: 14)
+                    .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1)
+                    .accessibilityHidden(true)
+                Text(Localized.string("ride.startRide"))
+                    .font(theme.buttonFont(size: 18))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(wraps ? nil : 1)
+                    .fixedSize(horizontal: !wraps, vertical: true)
+            }
+        }
     }
 }
 
