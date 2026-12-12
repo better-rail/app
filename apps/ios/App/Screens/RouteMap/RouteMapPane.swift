@@ -9,6 +9,19 @@ import SwiftUI
 struct RouteMapPane: View {
     /// The width the app's sheet covers on the leading edge, kept clear when framing a route
     var leadingInset: CGFloat = 0
+    /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
+    /// the Duo's side strip
+    var sheetEdge: HorizontalEdge = .leading
+
+    private var sheetEdgeSet: Edge.Set { sheetEdge == .leading ? .leading : .trailing }
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    /// Start Ride's corner on screen, across from the card, which the tooltip grows out of. A unit point doesn't flip
+    /// for right-to-left, so this works out the physical side.
+    private var startRideCorner: UnitPoint {
+        let onRight = (sheetEdge == .leading) == (layoutDirection == .leftToRight)
+        return onRight ? .bottomTrailing : .bottomLeading
+    }
     @Environment(Router.self) private var router
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appTheme) private var theme
@@ -61,24 +74,24 @@ struct RouteMapPane: View {
         .mapControls { MapCompass() }
         // The station picker's keyboard would otherwise shrink the map and shift Israel out of frame
         .ignoresSafeArea(.keyboard)
-        .safeAreaPadding(.leading, leadingInset)
+        .safeAreaPadding(sheetEdgeSet, leadingInset)
         .task(id: planKey) { await loadPlannedRoute(planKey) }
         .onChange(of: route?.id, initial: true) { frame(hasRoute: journey != nil) }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
         // Above Apple's logo and legal link, where a map's credits go
-        .overlay(alignment: .bottomLeading) {
-            if journey != nil { osmCredit.padding(.leading, leadingInset + 8).padding(.bottom, 30) }
+        .overlay(alignment: sheetEdge == .leading ? .bottomLeading : .bottomTrailing) {
+            if journey != nil { osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30) }
         }
         .overlay {
             if let startRide = sideStrip?.startRide {
-                VStack(alignment: .trailing, spacing: Spacing[2]) {
+                VStack(alignment: sheetEdge == .leading ? .trailing : .leading, spacing: Spacing[2]) {
                     if blockedRide != nil {
                         StartRideTooltip(block: tooltipBlock) { withAnimation(tooltipAnimation(closing: true)) { blockedRide = nil } }
                             .transition(
                                 reduceMotion
                                     ? .opacity
-                                    : .scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .offset(y: 44))
+                                    : .scale(scale: 0.2, anchor: startRideCorner).combined(with: .offset(y: 44))
                                         .combined(with: .opacity))
                     }
                     StartRideButton(
@@ -108,7 +121,11 @@ struct RouteMapPane: View {
                 .onChange(of: startRide.route.id) { blockedRide = nil }
                 // In line with the side strip's buttons above it
                 .padding(24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                // Across from the card; with the card on the trailing edge, Apple's logo shares this corner
+                .padding(.bottom, sheetEdge == .leading ? 0 : 28)
+                .frame(
+                    maxWidth: .infinity, maxHeight: .infinity,
+                    alignment: sheetEdge == .leading ? .bottomTrailing : .bottomLeading)
                 .ignoresSafeArea()
             }
         }
@@ -214,7 +231,8 @@ private struct StartRideTooltip: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: 260, alignment: .leading)
+        // Clear of the card held upright, where the map beside it is about 300pt wide
+        .frame(maxWidth: 220, alignment: .leading)
         .padding(.horizontal, Spacing[4])
         .padding(.vertical, Spacing[3])
         // A material, not glass: glass jumps to its end state when it goes away, so it can't shrink back out

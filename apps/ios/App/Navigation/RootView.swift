@@ -43,6 +43,11 @@ private struct MapRoot<Content: View>: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var sheetWidth: CGFloat = 0
     @State private var sideStrip = SideStrip()
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    /// On its side, the Duo's status bar strip runs down the right edge whatever the language, so in right-to-left
+    /// languages the card stays on the left (trailing) rather than covering it
+    private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
     @State private var uprightDetent = Self.uprightHeight
 
     /// Upright, a shorter card at the bottom leaves the map most of the screen
@@ -51,7 +56,7 @@ private struct MapRoot<Content: View>: View {
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
-        NavigationStack { RouteMapPane(leadingInset: sheetWidth) }
+        NavigationStack { RouteMapPane(leadingInset: sheetWidth, sheetEdge: sheetEdge) }
             .environment(\.sideStrip, sideStrip)
             .sheet(isPresented: .constant(true)) {
                 content
@@ -59,7 +64,7 @@ private struct MapRoot<Content: View>: View {
                     // A presented controller takes its layout direction from UIKit, not the presenter's environment
                     .appLanguage(environment.language)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
-                    .presentationPlacement(.leading)
+                    .presentationPlacement(sheetEdge == .leading ? .leading : .trailing)
                     .presentationSizing(CardSizing(isUpright: isUpright))
                     // Two detents: UIKit keeps a single-detent floating sheet as far from the bottom as the status bar is from the
                     // top, while a resizable one sits down by the home indicator. A point apart, so it can't really resize.
@@ -67,7 +72,8 @@ private struct MapRoot<Content: View>: View {
                         isUpright ? [Self.uprightHeight, Self.uprightHeightTwin] : [.large],
                         selection: isUpright ? $uprightDetent : .constant(.large))
                     .presentationDragIndicator(.hidden)
-                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
+                    // Up through the largest detent there is: naming one the sheet doesn't have turns the map's touches off
+                    .presentationBackgroundInteraction(.enabled(upThrough: isUpright ? Self.uprightHeightTwin : .large))
                     .interactiveDismissDisabled()
             }
     }
