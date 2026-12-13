@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import {
   alternativeHeader,
+  alternativeStationLabels,
   askedRoutes,
   formatAlternativeTravels,
   groupRouteList,
@@ -196,6 +197,22 @@ describe("alternativeHeader", () => {
     expect(alternativeHeader("he", toBatGalim, savidorToHaShmona)).toEqual({
       title: "רכבות מתל אביב - סבידור מרכז לחיפה - מרכז השמונה",
       subtitle: "אין רכבות בין התחנות שבחרת בשעות אלה",
+    })
+  })
+
+  test("labels the side of each card whose station differs", () => {
+    expect(alternativeStationLabels("he", fromHaShalom, fromSavidor)).toEqual({ departure: "סבידור מרכז", arrival: undefined })
+    expect(alternativeStationLabels("en", asked, { originId: "3100", destinationId: "3700" })).toEqual({
+      departure: undefined,
+      arrival: "Savidor Center",
+    })
+    expect(alternativeStationLabels("he", toBatGalim, savidorToHaShmona)).toEqual({
+      departure: "סבידור מרכז",
+      arrival: "מרכז השמונה",
+    })
+    expect(alternativeStationLabels("en", toBatGalim, savidorToHaShmona)).toEqual({
+      departure: "Savidor Center",
+      arrival: "Haifa Center - HaShmona",
     })
   })
 })

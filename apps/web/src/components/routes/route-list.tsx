@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useId, useMemo, ViewTransition, type ReactNode } from "react"
 import { useNavigate, useRouter } from "@tanstack/react-router"
-import { Flag, MoonStar } from "lucide-react"
+import { Flag, Moon } from "lucide-react"
 import { useLocale, useT } from "@/i18n"
 import type { AlternativeStations, RouteItem } from "@/lib/api/types"
 import { isRouteInThePast } from "@/lib/api/route-format"
-import { alternativeHeader, groupRouteList } from "@/lib/api/alternative-routes"
+import { alternativeHeader, alternativeStationLabels, groupRouteList } from "@/lib/api/alternative-routes"
 import type { NaiveTime } from "@/lib/time"
 import { useLocaleParam } from "../locale-link"
 import { RouteCard } from "./route-card"
@@ -44,6 +44,7 @@ export function RouteList({
 }) {
   const router = useRouter()
   const locale = useLocaleParam()
+  const language = useLocale()
   const navigate = useNavigate({ from: ROUTES_PATH })
 
   // Each card links to this page with itself as the trip. Built here, once per list rather than per card per
@@ -72,7 +73,7 @@ export function RouteList({
 
   const entries = useMemo(() => groupRouteList(routes), [routes])
 
-  const renderRoute = (route: RouteItem, describedBy?: string) => (
+  const renderRoute = (route: RouteItem, alternative?: { headerId: string; departure?: string; arrival?: string }) => (
     <Fragment key={route.id}>
       <ViewTransition default="route-card">
         <li>
@@ -82,7 +83,9 @@ export function RouteList({
             selected={route.id === selectedId}
             isPast={isRouteInThePast(route, now)}
             onSelect={onSelect}
-            describedBy={describedBy}
+            describedBy={alternative?.headerId}
+            departureStation={alternative?.departure}
+            arrivalStation={alternative?.arrival}
           />
         </li>
       </ViewTransition>
@@ -94,19 +97,20 @@ export function RouteList({
     <ol data-day={day} className="flex flex-col gap-3">
       {arriveBy?.afterId === null && <ArriveByMarker time={arriveBy.time} />}
       {/* Animates only in a React transition — the page's deferred slow-trains filter; see `routes.$from.$to.tsx`. */}
-      {entries.map((entry) =>
-        entry.kind === "route" ? (
-          renderRoute(entry.route)
-        ) : (
+      {entries.map((entry) => {
+        if (entry.kind === "route") return renderRoute(entry.route)
+        const asked = { originId: from, destinationId: to }
+        const labels = alternativeStationLabels(language, asked, entry.stations)
+        return (
           <ViewTransition key={`alternative-${entry.routes[0].id}`} default="route-card">
             <li>
-              <AlternativeGroup stations={entry.stations} asked={{ originId: from, destinationId: to }}>
-                {(headerId) => entry.routes.map((route) => renderRoute(route, headerId))}
+              <AlternativeGroup stations={entry.stations} asked={asked}>
+                {(headerId) => entry.routes.map((route) => renderRoute(route, { headerId, ...labels }))}
               </AlternativeGroup>
             </li>
           </ViewTransition>
-        ),
-      )}
+        )
+      })}
     </ol>
   )
 }
@@ -132,22 +136,26 @@ function AlternativeGroup({
 
   // A solid banner in the buttons' blue, so the station it names is the first thing seen in the box: as a line of
   // text it went unnoticed. The frame in the same blue makes banner and cards one unit; its 2px plus 4px of padding
-  // keeps the cards within 6px of the regular ones' edges, so the times still line up. The subtitle's 95% white is
-  // as faint as it gets and still passes AA on the blue.
+  // keeps the cards within 6px of the regular ones' edges, so the times still line up, and the banner's 21px lines its
+  // text up with theirs. The subtitle's 95% white is as faint as it gets and still passes AA on the blue.
   return (
     <section
       data-alternative-group
       aria-labelledby={titleId}
       className="flex flex-col rounded-[16px] border-2 border-brand-fill bg-brand-soft"
     >
-      <div id={headerId} className="flex items-start gap-2.5 rounded-t-[14px] bg-brand-fill px-4 py-3 text-white">
-        <MoonStar className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <h3 id={titleId} className="text-[18px] font-bold leading-6">
-            {title}
-          </h3>
-          <p className="mt-0.5 text-[14px] leading-snug text-white/95">{subtitle}</p>
-        </div>
+      <div id={headerId} className="relative overflow-hidden rounded-t-[14px] bg-brand-fill px-[21px] py-3 text-white">
+        {/* Only a crescent of a big moon shows, tucked into the end corner and opening toward the text: the banner
+            clips the rest. It sits far enough into the corner to clear the English title and subtitle at phone width,
+            and is drawn first, so a longer title would still paint over it. */}
+        <Moon
+          className="pointer-events-none absolute -end-[42px] -top-[52px] size-[104px] rotate-45 fill-current opacity-20 ltr:-rotate-45 ltr:-scale-x-100"
+          aria-hidden="true"
+        />
+        <h3 id={titleId} className="relative text-[18px] font-bold leading-6">
+          {title}
+        </h3>
+        <p className="relative mt-0.5 text-[14px] leading-[19px] text-white/95">{subtitle}</p>
       </div>
       <ul className="flex flex-col gap-2 px-1 py-2">{children(headerId)}</ul>
     </section>

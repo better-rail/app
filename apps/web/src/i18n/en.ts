@@ -58,6 +58,8 @@ export const en: Record<TranslationKey, string> = {
   "routes.title": "{from} → {to}",
   "routes.departure": "Departure",
   "routes.arrival": "Arrival",
+  "routes.departureFromStation": "From",
+  "routes.arrivalAtStation": "To",
   "routes.duration": "Duration",
   "routes.noChange": "Direct",
   "routes.oneChange": "1 change",

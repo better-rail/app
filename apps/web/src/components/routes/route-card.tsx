@@ -18,6 +18,8 @@ export const RouteCard = memo(function RouteCard({
   isPast,
   onSelect,
   describedBy,
+  departureStation,
+  arrivalStation,
 }: {
   route: RouteItem
   href: string
@@ -26,6 +28,10 @@ export const RouteCard = memo(function RouteCard({
   onSelect: (route: RouteItem, selected: boolean) => void
   /** The header of the box an alternative trip sits in, which says the station it runs from or to */
   describedBy?: string
+  /** An alternative trip's open station, named above the departure time when it leaves from one */
+  departureStation?: string
+  /** An alternative trip's open station, named above the arrival time when it gets to one */
+  arrivalStation?: string
 }) {
   const t = useT()
   const locale = useLocale()
@@ -57,56 +63,86 @@ export const RouteCard = memo(function RouteCard({
     >
       {/* The greyed-out times are all that marks a trip gone by; this says it out loud. */}
       {isPast && <span className="sr-only">{t("a11y.departed")}, </span>}
-      <div className="flex items-center gap-3">
-        <TimeColumn
+      {/* A grid rather than three columns, so a label naming an alternative trip's station can run past its time
+          toward the duration and be cut short just before it. Spans and offsets keep the layout of the columns it
+          replaced: each time a little above the dashed line, the changes or badges beside its lower half. */}
+      <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)_64px] gap-y-1">
+        <TimeLabel
           label={t("routes.departure")}
-          time={formatClock(route.departureTime)}
-          cancelled={route.isCancelled}
+          stationPrefix={t("routes.departureFromStation")}
+          station={departureStation}
           align="start"
         />
+        <Time time={formatClock(route.departureTime)} cancelled={route.isCancelled} align="start" />
 
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-          <span className="text-[15px] font-semibold text-text-2 group-data-past:text-muted">
-            {formatDuration(route.durationMs, locale)}
-          </span>
-          <div className="flex h-1 w-full items-center gap-1" aria-hidden="true">
-            <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
-            {changes > 0 && <span className="size-2 rounded-full border-2 border-line-strong bg-surface" />}
-            <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
-          </div>
+        <span className="col-3 row-1 px-2 text-center text-[15px] font-semibold text-text-2 group-data-past:text-muted">
+          {formatDuration(route.durationMs, locale)}
+        </span>
+        <div className="col-[2/5] row-2 mx-3 flex h-1 items-center gap-1" aria-hidden="true">
+          <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
+          {changes > 0 && <span className="size-2 rounded-full border-2 border-line-strong bg-surface" />}
+          <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
+        </div>
+        <div className="col-[2/5] row-3 mx-3 flex min-w-0 justify-center text-center">
           <RouteIndicators route={route} changesText={changesText(changes)} />
         </div>
 
-        <TimeColumn label={t("routes.arrival")} time={formatClock(route.arrivalTime)} cancelled={route.isCancelled} align="end" />
+        <TimeLabel
+          label={t("routes.arrival")}
+          stationPrefix={t("routes.arrivalAtStation")}
+          station={arrivalStation}
+          align="end"
+        />
+        <Time time={formatClock(route.arrivalTime)} cancelled={route.isCancelled} align="end" />
       </div>
     </a>
   )
 })
 
-function TimeColumn({
+/** "Departure" or "Arrival" above a time, or, on an alternative trip's changed side, the station it really uses. */
+function TimeLabel({
   label,
-  time,
-  cancelled,
+  stationPrefix,
+  station,
   align,
 }: {
   label: string
-  time: string
-  cancelled: boolean
+  stationPrefix: string
+  station?: string
   align: "start" | "end"
 }) {
   return (
-    <div className={cn("flex w-[64px] shrink-0 flex-col leading-none", align === "end" ? "items-end" : "items-start")}>
-      <span className="mb-1 text-[12px] font-medium text-muted">{label}</span>
-      <span
-        className={cn(
-          "tabular text-[24px] font-bold tracking-tight",
-          cancelled ? "line-through opacity-60" : "group-data-past:text-muted",
-        )}
-        dir="ltr"
-      >
-        {time}
-      </span>
-    </div>
+    <span
+      className={cn(
+        "row-1 mb-0.5 flex min-w-0 self-end whitespace-nowrap text-[12px] font-medium leading-[14px] text-muted",
+        align === "start" ? "col-[1/3]" : "col-[4/6] justify-end",
+      )}
+    >
+      {station ? (
+        <>
+          {/* `pre` keeps the space before the name, which a flex row would drop */}
+          <span className="shrink-0 whitespace-pre">{`${stationPrefix} `}</span>
+          <span className="min-w-0 truncate text-brand-text">{station}</span>
+        </>
+      ) : (
+        label
+      )}
+    </span>
+  )
+}
+
+function Time({ time, cancelled, align }: { time: string; cancelled: boolean; align: "start" | "end" }) {
+  return (
+    <span
+      className={cn(
+        "tabular row-[2/4] -mt-[3px] self-start text-[24px] font-bold leading-none tracking-tight",
+        align === "start" ? "col-1 justify-self-start" : "col-5 justify-self-end",
+        cancelled ? "line-through opacity-60" : "group-data-past:text-muted",
+      )}
+      dir="ltr"
+    >
+      {time}
+    </span>
   )
 }
 

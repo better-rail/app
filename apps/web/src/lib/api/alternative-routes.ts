@@ -1,5 +1,6 @@
 import { getStationById, stationNameById } from "@/data/stations"
 import { translate, type Locale } from "@/i18n"
+import { stationLabelName } from "@/lib/station-label"
 import { formatTravels } from "./route-format"
 import type { AlternativeStations, ApiAlternativeTravels, RouteItem } from "./types"
 
@@ -73,6 +74,24 @@ export function replacedStations(asked: SearchStations, alternative: Alternative
   const origin = alternative.originId !== asked.originId
   const destination = alternative.destinationId !== asked.destinationId
   return origin && destination ? "both" : origin ? "origin" : "destination"
+}
+
+/**
+ * The station each alternative card names above its departure or arrival time, for the side that differs from the
+ * picked one: the header says it once for the box, and this keeps it on every trip in it.
+ */
+export function alternativeStationLabels(
+  locale: Locale,
+  asked: SearchStations,
+  alternative: AlternativeStations,
+): { departure?: string; arrival?: string } {
+  const label = (openId: string, pickedId: string) =>
+    stationLabelName(stationNameById(openId, locale), stationNameById(pickedId, locale))
+  const replaced = replacedStations(asked, alternative)
+  return {
+    departure: replaced === "destination" ? undefined : label(alternative.originId, asked.originId),
+    arrival: replaced === "origin" ? undefined : label(alternative.destinationId, asked.destinationId),
+  }
 }
 
 /** The alternative trips' header: the station they leave from or get to, and that the one picked has no trains then. */
