@@ -10,6 +10,8 @@ public enum AppScreen: Sendable, Hashable {
         case alarmSound = "alarm-sound"
         case language
         case live
+        case notifications
+        case notificationsStations = "notifications-stations"
         case privacy
         case tipJar = "tip-jar"
         case uiSettings = "ui-settings"
@@ -37,6 +39,13 @@ public enum AppScreen: Sendable, Hashable {
     case voucherTicket(code: String?)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
+    case serviceStatus
+    case serviceStatusLine(lineId: String)
+    /// A station's card over the Service Status modal (`service-status/station`), as a tapped station alert opens it
+    case serviceStatusStation(stationId: String)
+    /// A station's card over the main stack (`station`)
+    case station(stationId: String)
+    case notificationsStation(stationId: String)
 
     /// The screen at an expo-router path ("settings/tip-jar"), reading its params with `param`; nil for no screen.
     static func at(path: String, param: (String) -> String?) -> AppScreen? {
@@ -59,6 +68,8 @@ public enum AppScreen: Sendable, Hashable {
         case ("train-info-prompt", nil): return .trainInfoPrompt
         case ("active-ride", nil): return .activeRide
         case ("settings", nil): return .settings(nil)
+        case ("settings", "notifications-station"):
+            return param("stationId").map { .notificationsStation(stationId: $0) }
         case ("settings", let page?): return Settings(rawValue: page).map { .settings($0) }
         case ("train-info", nil): return .trainInfo
         case ("voucher", nil): return .voucherOrder
@@ -69,6 +80,10 @@ public enum AppScreen: Sendable, Hashable {
         case ("widget-onboarding", "step-1"): return .widgetOnboarding(step: 1)
         case ("widget-onboarding", "step-2"): return .widgetOnboarding(step: 2)
         case ("widget-onboarding", "step-3"): return .widgetOnboarding(step: 3)
+        case ("service-status", nil): return .serviceStatus
+        case ("service-status", "line"): return param("lineId").map { .serviceStatusLine(lineId: $0) }
+        case ("service-status", "station"): return param("stationId").map { .serviceStatusStation(stationId: $0) }
+        case ("station", nil): return param("stationId").map { .station(stationId: $0) }
         default: return nil
         }
     }

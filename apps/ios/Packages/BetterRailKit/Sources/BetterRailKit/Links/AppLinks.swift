@@ -25,6 +25,10 @@ public enum AppLink: Sendable, Hashable {
     /// A tapped recurring ride reminder: opens only when both stations exist; sets the planner's stations, date and
     /// "departure" and opens the route list at the departure.
     case recurringRideReminder(RecurringRideReminder)
+    /// A tapped station alert (`openStationAlert`): the station's card over Service Status, when the station exists.
+    case stationAlert(StationAlertPayload)
+    /// A tapped Delay Notification (`openDelayGuard`): the trains from the boarding station to the destination, now.
+    case delayGuard(DelayGuardPayload)
     /// Any other expo-router screen reachable by URL
     case screen(AppScreen)
 }
@@ -115,9 +119,12 @@ extension AppLink {
         return .shortcut(originId: text("originId"), destinationId: text("destinationId"))
     }
 
-    /// A tapped notification: only a recurring ride reminder opens anything.
+    /// A tapped notification: a recurring ride reminder, a station alert or a Delay Notification.
     public static func notification(userInfo: [AnyHashable: Any]) -> AppLink? {
-        RecurringRideReminder.find(in: userInfo).map { .recurringRideReminder($0) }
+        if let reminder = RecurringRideReminder.find(in: userInfo) { return .recurringRideReminder(reminder) }
+        if let alert = StationAlertPayload(userInfo: userInfo) { return .stationAlert(alert) }
+        if let delay = DelayGuardPayload(userInfo: userInfo) { return .delayGuard(delay) }
+        return nil
     }
 
     /// The schemes expo-router opens: the app's own, and the bundle-id scheme Expo also registers

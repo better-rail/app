@@ -13,6 +13,8 @@ public struct LinkResolution: Sendable, Hashable {
         case open(Route)
         /// The ride in progress (`openActiveRide`), unless its route details are already showing
         case activeRide
+        /// A station's card over the Service Status modal, reusing a card already open
+        case serviceStatusStation(stationId: String)
     }
 
     public var planner: PlannerChange?
@@ -135,6 +137,23 @@ extension AppLink {
                     RouteListParams(
                         originId: origin, destinationId: destination, time: reminder.departureAt, deepLink: true)),
                 event: LinkEvent("recurring_ride_reminder_opened"))
+
+        case .stationAlert(let alert):
+            guard let stationId = station(alert.stationId) else { return LinkResolution(navigation: .none) }
+            return LinkResolution(
+                navigation: .serviceStatusStation(stationId: stationId),
+                event: LinkEvent("station_alert_opened", ["stationId": stationId]))
+
+        case .delayGuard(let delay):
+            guard let origin = station(delay.originStationId), let destination = station(delay.destinationStationId)
+            else { return LinkResolution(navigation: .none) }
+            return LinkResolution(
+                planner: PlannerChange(originId: origin, destinationId: destination, date: now),
+                navigation: .open(.routeList(RouteListParams(originId: origin, destinationId: destination, time: now))),
+                event: LinkEvent("delay_guard_opened", ["trainNumber": delay.trainNumber]))
+
+        case .screen(.serviceStatusStation(let stationId)):
+            return LinkResolution(navigation: .serviceStatusStation(stationId: stationId))
 
         case .screen(let screen):
             return LinkResolution(navigation: .open(Route(screen)))

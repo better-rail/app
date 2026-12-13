@@ -12,6 +12,12 @@ public enum Route: Hashable, Codable, Sendable {
     case fares(originId: String?, destinationId: String?)
     case trainInfoPrompt
     case recurringRide(RecurringRideParams)
+    /// A station's card (`station.tsx`): its status, next trains, entrances and hours. Over the main stack from route
+    /// details, or over the Service Status modal (`service-status/station.tsx`).
+    case station(stationId: String)
+    /// Delay Notifications for a train (`delay-guard.tsx`); reads its train from in-memory state, as RN's navigation
+    /// params store
+    case delayGuard
 
     // Root stack
     /// nil is the settings list
@@ -21,6 +27,14 @@ public enum Route: Hashable, Codable, Sendable {
     case voucher(VoucherStep)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
+    /// The Service Status modal's list of lines (`service-status/index.tsx`)
+    case serviceStatus
+    /// A line's details, pushed in the Service Status modal (`service-status/line.tsx`)
+    case serviceStatusLine(lineId: String)
+    /// A followed station's lines and days, pushed in settings (`settings/notifications-station.tsx`)
+    case notificationsStation(stationId: String)
+    /// A watched train's Delay Notifications, pushed in settings (`settings/notifications-train.tsx`)
+    case notificationsTrain
 }
 
 /// The route list's params (`route-list.tsx`). `deepLink` marks a list a link opened, which the next link replaces.
@@ -109,11 +123,13 @@ public enum RoutePresentation: Hashable, Sendable {
     case formSheet
     /// `presentation: "fullScreenModal"`
     case fullScreenCover
+    /// `stationSheetOptions`: a long page, so the sheet opens to most of the screen and grows to all of it
+    case stationSheet
 }
 
 /// A modal with its own stack (a nested `_layout.tsx`): its screens push inside it.
 public enum ModalFlow: Hashable, Sendable {
-    case settings, voucher, widgetOnboarding
+    case settings, voucher, widgetOnboarding, serviceStatus
 }
 
 extension Route {
@@ -121,17 +137,30 @@ extension Route {
         switch self {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
-        case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .voucher: .sheet
+        case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo, .delayGuard: .formSheet
+        case .settings, .activeRide, .voucher, .serviceStatus, .serviceStatusLine, .notificationsStation,
+            .notificationsTrain:
+            .sheet
         case .widgetOnboarding: .fullScreenCover
+        case .station: .stationSheet
         }
     }
 
     public var flow: ModalFlow? {
         switch self {
-        case .settings: .settings
+        case .settings, .notificationsStation, .notificationsTrain: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
+        case .serviceStatus, .serviceStatusLine: .serviceStatus
+        default: nil
+        }
+    }
+
+    /// The screen a flow's page opens over when nothing of the flow is showing: a link straight to a line still gets
+    /// the list of lines beneath it to go back to (`unstable_settings.initialRouteName`)
+    public var flowRoot: Route? {
+        switch self {
+        case .serviceStatusLine: .serviceStatus
         default: nil
         }
     }
@@ -154,6 +183,12 @@ extension Route {
         case .voucher(.passengers): "voucher/passengers"
         case .voucher(.ticket): "voucher/ticket"
         case .widgetOnboarding(let step): step.map { "widget-onboarding/step-\($0)" } ?? "widget-onboarding"
+        case .station: "station"
+        case .delayGuard: "delay-guard"
+        case .serviceStatus: "service-status"
+        case .serviceStatusLine: "service-status/line"
+        case .notificationsStation: "settings/notifications-station"
+        case .notificationsTrain: "settings/notifications-train"
         }
     }
 
@@ -181,6 +216,10 @@ extension Route {
         case .voucherPassengers(let phone): self = .voucher(.passengers(phone: phone))
         case .voucherTicket(let code): self = .voucher(.ticket(code: code))
         case .widgetOnboarding(let step): self = .widgetOnboarding(step: step)
+        case .serviceStatus: self = .serviceStatus
+        case .serviceStatusLine(let lineId): self = .serviceStatusLine(lineId: lineId)
+        case .station(let stationId), .serviceStatusStation(let stationId): self = .station(stationId: stationId)
+        case .notificationsStation(let stationId): self = .notificationsStation(stationId: stationId)
         }
     }
 }
