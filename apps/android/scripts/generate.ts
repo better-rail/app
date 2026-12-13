@@ -37,8 +37,9 @@ function generateStations() {
       shortName: station.shortName,
       image: file,
       alias: station.alias ?? [],
-      // The train info sheet tells north from south by latitude
+      // The train info sheet tells north from south by latitude; the station card opens the maps app on the point
       lat: station.lat,
+      lon: station.lon,
     }
   })
   writeFileSync(join(app, "assets/stations.json"), JSON.stringify(out))
