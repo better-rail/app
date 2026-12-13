@@ -103,6 +103,7 @@ class DataReset @Inject constructor(
     private val voucherRepository: VoucherRepository,
     private val deviceSync: DeviceSync,
     private val widgets: WidgetRepository,
+    private val pushSubscriptions: com.betterrail.data.push.PushSubscriptions,
     val markers: ResetMarkers,
 ) {
     // A failing reset is logged and retried on the next launch, never thrown at the app's startup
@@ -154,6 +155,8 @@ class DataReset @Inject constructor(
                 LiveRideNotifier.cancel(context)
                 cancelReminders()
             }
+            // Best effort: the server stops pushing station alerts and Delay Notifications before their tokens are forgotten
+            step("pushSubscriptions") { pushSubscriptions.unsubscribeAll() }
             // The analytics identity first: a properties write in flight must not bring the old ones back after the clear
             step("analytics") { Telemetry.resetIdentity(context) }
             step("stores") {

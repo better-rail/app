@@ -161,6 +161,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         when (val target = pendingNavigation.value) {
             is PendingNavigation.RouteList -> arrayOf(PlannerKey, target.key)
             is PendingNavigation.ActiveRide -> arrayOf(PlannerKey, target.key)
+            // RN: a station opened from an alert has the lines' list beneath it to go back to
+            is PendingNavigation.Station -> arrayOf(PlannerKey, ServiceStatusKey, target.key)
             null -> arrayOf<NavKey>(PlannerKey)
         }
     }
@@ -213,6 +215,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 backStack.add(key)
             }
             is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
+            // A card already open on top is kept rather than stacked again
+            is PendingNavigation.Station -> if (backStack.last() != target.key) {
+                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey) backStack.add(ServiceStatusKey)
+                backStack.add(target.key)
+            }
         }
     }
 

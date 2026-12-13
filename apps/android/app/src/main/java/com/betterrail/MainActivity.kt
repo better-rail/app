@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import android.view.Choreographer
 import androidx.compose.runtime.mutableStateOf
+import com.betterrail.data.push.AlertTarget
 import com.betterrail.data.push.RecurringRideReminder
+import com.betterrail.ui.navigation.StationKey
 import com.betterrail.data.push.departureTime
 import com.betterrail.data.routes.DateType
 import com.betterrail.ui.navigation.RouteListKey
@@ -115,6 +117,14 @@ class MainActivity : AppCompatActivity() {
                     // Cleared only once opened: a screen recreated while this waits for the startup opens it instead
                     openReminder(reminder)
                     ReminderActivity.opened(this@MainActivity, reminder)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            AlertActivity.pending.collect { target ->
+                if (target != null) {
+                    openAlert(target)
+                    AlertActivity.pending.compareAndSet(target, null)
                 }
             }
         }
@@ -357,6 +367,33 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         (application as BetterRailApplication).onAppResumed()
+    }
+
+    /**
+     * A tapped station alert opens the station's card over the Service Status screen (RN openStationAlert); a Delay
+     * Notification, the trains from the boarding station to the destination, now (RN openDelayGuard).
+     */
+    private suspend fun openAlert(target: AlertTarget) {
+        val taken = ResetMarkers.generation(this)
+        (application as BetterRailApplication).awaitReady()
+        if (!ResetMarkers.mayWrite(this, taken)) return
+        when (target) {
+            is AlertTarget.Station -> {
+                if (stations[target.stationId] == null) return
+                Analytics.track("station_alert_opened", mapOf("stationId" to target.stationId))
+                pendingNavigation.value = PendingNavigation.Station(StationKey(target.stationId))
+            }
+            is AlertTarget.DelayGuard -> {
+                val origin = target.originStationId
+                val destination = target.destinationStationId
+                if (stations[origin] == null || stations[destination] == null) return
+                Analytics.track("delay_guard_opened", mapOf("trainNumber" to target.trainNumber))
+                userData.setRoute(origin, destination)
+                val now = IsraelTime.now()
+                userData.planTime.value = now to DateType.Departure
+                pendingNavigation.value = PendingNavigation.RouteList(RouteListKey(origin, destination, now.toString(), DateType.Departure.value))
+            }
+        }
     }
 
     /** The route list at the reminder's departure, with its stations planned (RN openRecurringRideReminder). */
