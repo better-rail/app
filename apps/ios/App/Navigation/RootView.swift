@@ -139,6 +139,9 @@ private struct ModalHost: View {
     @ViewBuilder private var content: some View {
         if modal.root.presentation == .formSheet {
             RouteDestination(route: modal.root).formSheet()
+        } else if modal.root.presentation == .stationSheet {
+            // Headerless, as RN's: the card's photo header has its own close button
+            RouteDestination(route: modal.root).stationSheet()
         } else if modal.root == .settings(nil) {
             SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }
         } else {
@@ -170,7 +173,7 @@ private struct ModalHost: View {
     /// headerTintColor; their content takes the system blue from `legacyOpaqueNavigationBar`
     private var barTint: Color {
         switch modal.root {
-        case .settings, .voucher: Color.primary
+        case .settings, .voucher, .serviceStatus: Color.primary
         default: theme.colors.accentText.color
         }
     }

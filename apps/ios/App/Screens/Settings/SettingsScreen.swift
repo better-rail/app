@@ -17,6 +17,8 @@ struct SettingsRoute: View {
         case .privacy: PrivacySettingsScreen()
         case .about: AboutSettingsScreen()
         case .tipJar: TipJarScreen()
+        case .notifications: NotificationsSetupScreen()
+        case .notificationsStations: NotificationsSelectStationsScreen()
         }
     }
 }

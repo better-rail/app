@@ -14,6 +14,8 @@ final class NavigationParams {
     private(set) var initialTrainIndex = 0
     /// `setVoucherTrain`: the train the voucher order is for
     var voucherTrain: Train?
+    /// `setDelayGuardDraft`: the train the Delay Notifications sheet is about
+    var delayGuardDraft: DelayGuardDraft?
 
     func setTrainInfo(_ trains: [Train], initialIndex: Int) {
         self.trains = trains

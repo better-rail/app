@@ -16,6 +16,8 @@ extension SettingsIcon {
     static let imageAttribution = SettingsIcon(symbol: "photo.on.rectangle.angled", color: .purple)
     static let privacy = SettingsIcon(symbol: "hand.raised.fill", color: .blue)
     static let sourceCode = SettingsIcon(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+    static let serviceStatus = SettingsIcon(symbol: "light.beacon.max.fill", color: .green)
+    static let notifications = SettingsIcon(symbol: "bell.badge.fill", color: .red)
 }
 
 extension AppScreen.Settings {
@@ -28,6 +30,7 @@ extension AppScreen.Settings {
         case .privacy: .privacy
         case .tipJar: .tipJar
         case .uiSettings: .appearance
+        case .notifications, .notificationsStations: .notifications
         }
     }
 
@@ -40,6 +43,8 @@ extension AppScreen.Settings {
         case .privacy: Localized.string("settings.privacy")
         case .tipJar: Localized.string("settings.tipJar")
         case .uiSettings: Localized.string("settings.uiSettings")
+        case .notifications: Localized.string("stationAlerts.settingsTitle")
+        case .notificationsStations: Localized.string("stationAlerts.selectStations")
         }
     }
 }

@@ -33,6 +33,23 @@ extension View {
     func formSheet() -> some View {
         modifier(FitToContentsSheet())
     }
+
+    /// RN's `stationSheetOptions`: a station's card is a long page, so the sheet opens to most of the screen and grows
+    /// to all of it, like a place card in Maps, on the screen's background.
+    func stationSheet() -> some View {
+        modifier(StationSheet())
+    }
+}
+
+private struct StationSheet: ViewModifier {
+    @Environment(\.appTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .presentationDetents([.fraction(0.7), .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(theme.colors.background.color)
+    }
 }
 
 private struct HeaderTint: ViewModifier {

@@ -36,6 +36,8 @@ final class Router {
             path.append(route)
         } else if let flow = route.flow, let last = modals.indices.last, modals[last].root.flow == flow {
             modals[last].path.append(route)
+        } else if let root = route.flowRoot {
+            modals.append(PresentedModal(root: root, path: [route]))
         } else {
             modals.append(PresentedModal(root: route, coversScreen: isSplit && route == .settings(nil)))
         }
@@ -65,6 +67,17 @@ final class Router {
         } else {
             modals.append(PresentedModal(root: .activeRide))
         }
+    }
+
+    /// `router.navigate("/service-status/station")`: the station's card over the Service Status modal, which opens
+    /// beneath it when it isn't open; a card already open there is replaced rather than stacked
+    func openServiceStatusStation(_ stationId: String) {
+        if let index = modals.lastIndex(where: { $0.root.flow == .serviceStatus }) {
+            modals.removeSubrange((index + 1)...)
+        } else {
+            modals.append(PresentedModal(root: .serviceStatus))
+        }
+        modals.append(PresentedModal(root: .station(stationId: stationId)))
     }
 
     func modal(at level: Int) -> PresentedModal? {

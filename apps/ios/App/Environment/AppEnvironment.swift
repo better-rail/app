@@ -41,6 +41,8 @@ final class AppEnvironment {
     @ObservationIgnored let tipJar: TipJar
     @ObservationIgnored let telemetry: Telemetry
     @ObservationIgnored let pushTokens: PushTokens
+    @ObservationIgnored let pushSubscriptions: PushSubscriptions
+    @ObservationIgnored let railLines = RailLines.bundled
     @ObservationIgnored let router = Router()
     @ObservationIgnored let watch = WatchSync()
 
@@ -56,6 +58,16 @@ final class AppEnvironment {
     @ObservationIgnored private var deviceSyncStarted = false
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+    /// Debug builds launched with `-SimulateServiceStatus YES` show a made-up status with every kind of disruption,
+    /// for working on the status screens while no trains run (`SIMULATE_SERVICE_STATUS`)
+    nonisolated static var simulatesServiceStatus: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "SimulateServiceStatus")
+        #else
+        false
+        #endif
+    }
 
     nonisolated static let appVersion =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -165,6 +177,7 @@ final class AppEnvironment {
             })
 
         tipJar = TipJar(store: tipStore, ledger: settings, telemetry: telemetry)
+        pushSubscriptions = PushSubscriptions(settings: settings, api: api, pushTokens: pushTokens, telemetry: telemetry)
         Localized.language = language
     }
 
@@ -195,7 +208,10 @@ final class AppEnvironment {
         guard !launched else { return }
         launched = true
 
-        pushTokens.onChange = { [weak self] _ in self?.syncDeviceIfStarted() }
+        pushTokens.onChange = { [weak self] _ in
+            self?.syncDeviceIfStarted()
+            self?.pushSubscriptions.tokenChanged()
+        }
         pushTokens.register()
 
         let gates = importer.gates
@@ -277,6 +293,8 @@ final class AppEnvironment {
     private func importPassFinished() {
         // RN's hydration: the planner's and the ride's stores are read
         guard settings.status == .ready, liveRide.status == .ready else { return }
+        // The station alerts and Delay Notifications follow the settings they live in (`watchStationAlerts`)
+        pushSubscriptions.start()
         if !links.isReady, let link = links.markReady() { open(link) }
     }
 
@@ -422,6 +440,7 @@ final class AppEnvironment {
                 return
             }
             router.openActiveRide()
+        case .serviceStatusStation(let stationId): router.openServiceStatusStation(stationId)
         }
     }
 
