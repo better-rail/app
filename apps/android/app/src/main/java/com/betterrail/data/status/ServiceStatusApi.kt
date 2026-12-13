@@ -36,7 +36,7 @@ interface ServiceStatusService {
 /** The server answered with something this app can't read (a newer schema, a broken payload). */
 class UnexpectedPayloadException(what: String) : Exception("Unexpected $what payload")
 
-data object ServiceStatusKey : QueryKey {
+data object ServiceStatusQueryKey : QueryKey {
     override val queryName get() = "serviceStatus"
 }
 
@@ -76,20 +76,20 @@ class ServiceStatusRepository @Inject constructor(
      * own pace: the query client polls at its first collector's interval, so the live collector ticks on its own.
      */
     fun serviceStatus(background: Boolean = false): Flow<QueryState<ServiceStatusSnapshot>> {
-        if (background) return client.observe(ServiceStatusKey, BACKGROUND, ::fetchServiceStatus)
+        if (background) return client.observe(ServiceStatusQueryKey, BACKGROUND, ::fetchServiceStatus)
         return channelFlow {
             launch {
                 while (true) {
                     delay(LIVE_INTERVAL_MS)
-                    client.invalidate { it == ServiceStatusKey }
+                    client.invalidate { it == ServiceStatusQueryKey }
                 }
             }
-            client.observe(ServiceStatusKey, LIVE, ::fetchServiceStatus).collect { send(it) }
+            client.observe(ServiceStatusQueryKey, LIVE, ::fetchServiceStatus).collect { send(it) }
         }
     }
 
     /** A pull to refresh, or a retry after an error. */
-    fun refreshServiceStatus() = client.invalidate { it == ServiceStatusKey }
+    fun refreshServiceStatus() = client.invalidate { it == ServiceStatusQueryKey }
 
     fun stationInfo(stationId: String, locale: String): Flow<QueryState<StationInfoLookup>> =
         client.observe(StationInfoKey(stationId, locale), STATION_INFO) {

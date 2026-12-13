@@ -1,5 +1,7 @@
 package com.betterrail.ui.planner
 
+import com.betterrail.ui.status.ServiceDisruptionBanner
+import com.betterrail.ui.status.ServiceStatusButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -102,6 +104,8 @@ fun PlannerScreen(
     onSelectStation: (SelectionType) -> Unit,
     onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenServiceStatus: () -> Unit,
+    onOpenLineStatus: (lineId: String) -> Unit,
     onOpenActiveRide: (RouteDetailsKey) -> Unit,
     onOpenVoucher: (code: String) -> Unit,
     viewModel: PlannerViewModel = hiltViewModel(),
@@ -207,6 +211,7 @@ fun PlannerScreen(
                     })
                 }
                 upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
+                ServiceStatusButton(onOpen = onOpenServiceStatus)
                 IconButton(onClick = {
                     onOpenSettings()
                     Analytics.track("settings_icon_pressed")
@@ -219,6 +224,8 @@ fun PlannerScreen(
                     )
                 }
             }
+
+            ServiceDisruptionBanner(onOpenLine = onOpenLineStatus, modifier = Modifier.padding(bottom = 12.dp))
 
             Text(
                 stringResource(R.string.plan_title),
