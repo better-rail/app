@@ -27,6 +27,8 @@ struct ServiceStatusScreen: View {
         .task {
             for await state in await environment.observeServiceStatus() { status = state }
         }
+        // A line's disruptions open on maps: their names are placed while the list is read (`useRailMapWarmup`)
+        .task { await RailMapNames.warmUp(language: StatusText.language) }
         .accessibilityIdentifier("service-status-screen")
     }
 
