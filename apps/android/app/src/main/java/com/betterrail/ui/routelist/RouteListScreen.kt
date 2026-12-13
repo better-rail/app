@@ -64,13 +64,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -601,12 +608,46 @@ private fun AlternativeRunHeader(
             Modifier
                 .fillMaxWidth()
                 .background(accent, RoundedCornerShape(topStart = ALTERNATIVE_CORNER, topEnd = ALTERNATIVE_CORNER))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .moonCorner(colors.whiteText.copy(alpha = 0.2f))
+                // The text starts where the route cards' does: their inset plus their own padding
+                .padding(horizontal = 22.dp, vertical = 12.dp),
         ) {
             Text(title, color = colors.whiteText, style = BetterRailTheme.skin.label(18f, FontWeight.Bold).copy(lineHeight = 24.sp))
-            Text(subtitle, color = colors.whiteText.copy(alpha = 0.88f), style = BetterRailTheme.skin.label(14f).copy(lineHeight = 19.sp))
+            Text(subtitle, color = colors.whiteText.copy(alpha = 0.95f), style = BetterRailTheme.skin.label(14f).copy(lineHeight = 19.sp))
         }
     }
+}
+
+// A crescent like lucide's Moon (the web's), in its 24-unit box: a disk with a bite at its top end
+private val MOON_SIZE = 104.dp
+private const val MOON_RADIUS = 9f
+private const val MOON_BITE_OFFSET = 4.5f
+private const val MOON_BITE_RADIUS = 6.364f
+
+/**
+ * Draws a large, decorative crescent behind the banner's text, mostly past its end-side top corner so the banner shows
+ * only ~45×55 of it, opening toward the text. It's clipped inside the card's border; the text draws over it.
+ */
+private fun Modifier.moonCorner(color: Color): Modifier = drawWithCache {
+    val inset = ALTERNATIVE_BORDER.toPx()
+    val corner = CornerRadius((ALTERNATIVE_CORNER - ALTERNATIVE_BORDER).toPx())
+    val banner = Path().apply {
+        addRoundRect(RoundRect(inset, inset, size.width - inset, size.height, topLeftCornerRadius = corner, topRightCornerRadius = corner))
+    }
+    val unit = MOON_SIZE.toPx() / 24f
+    val radius = MOON_RADIUS * unit
+    // Toward the end of the banner; the bite faces back toward the start, where the text is
+    val toEnd = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
+    val endEdge = if (toEnd > 0) size.width - inset else inset
+    // The disk's start-most point 45dp in from the end, its bottom 55dp below the top
+    val center = Offset(endEdge - toEnd * (45.dp.toPx() - radius), inset + 55.dp.toPx() - radius)
+    val bite = Offset(center.x - toEnd * MOON_BITE_OFFSET * unit, center.y - MOON_BITE_OFFSET * unit)
+    val moon = Path.combine(
+        PathOperation.Difference,
+        Path().apply { addOval(Rect(center, radius)) },
+        Path().apply { addOval(Rect(bite, MOON_BITE_RADIUS * unit)) },
+    )
+    onDrawBehind { clipPath(banner) { drawPath(moon, color) } }
 }
 
 @Composable
