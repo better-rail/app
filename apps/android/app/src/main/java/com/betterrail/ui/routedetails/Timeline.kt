@@ -1,5 +1,7 @@
 package com.betterrail.ui.routedetails
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +84,10 @@ private fun circleColor(state: LineState): State<Color> {
     )
 }
 
+/** A station on the route opens its card (how it's doing, its entrances and hours), announced as such. */
+private fun Modifier.stationClick(onClick: (() -> Unit)?, label: String): Modifier =
+    if (onClick == null) this else clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+
 /** A boarding / alighting station: time, platform, train number and last stop (route-station-card.tsx). */
 @Composable
 fun RouteStationRow(
@@ -93,6 +99,8 @@ fun RouteStationRow(
     trainNumber: Int? = null,
     lastStop: String? = null,
     lastStopChanged: Boolean = false,
+    /** Opens the station's card; without it the row isn't clickable */
+    onClick: (() -> Unit)? = null,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -105,7 +113,7 @@ fun RouteStationRow(
         TextStyle(fontFamily = Heebo, fontWeight = FontWeight.Bold, fontSize = 18.sp)
     }).copy(color = colors.text)
     Row(
-        Modifier.fillMaxWidth().background(colors.secondaryBackground).padding(top = 12.dp, bottom = 12.dp, start = 32.dp, end = 8.dp),
+        Modifier.fillMaxWidth().background(colors.secondaryBackground).stationClick(onClick, stringResource(R.string.serviceStatus_station_details)).padding(top = 12.dp, bottom = 12.dp, start = 32.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(0.4f), horizontalAlignment = Alignment.End) {
@@ -154,6 +162,8 @@ fun RouteStopRow(
     bottom: LineState = LineState.Idle,
     outsideJourney: Boolean = false,
     cancelled: Boolean = false,
+    /** Opens the station's card; without it the row isn't clickable */
+    onClick: (() -> Unit)? = null,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -164,7 +174,7 @@ fun RouteStopRow(
         TextStyle(fontFamily = Heebo, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = colors.text)
     }
     val dimmed = if (outsideJourney) baseTime.copy(color = colors.dim) else baseTime
-    Row(Modifier.fillMaxWidth().alpha(if (outsideJourney) 0.7f else 1f), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().stationClick(onClick, stringResource(R.string.serviceStatus_station_details)).alpha(if (outsideJourney) 0.7f else 1f), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(0.265f), horizontalAlignment = Alignment.End) {
             Text(
                 time,
