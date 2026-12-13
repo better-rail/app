@@ -68,10 +68,12 @@ public struct RouteDetails: Sendable, Hashable {
 /// patches the cached searches of its station pair, which reach the list through its observations (RN
 /// `publishFreshRoutes`).
 public struct RouteRepository: Sendable {
-    /// One service day's routes, optionally through a change station, e.g. `RouteAPI.getRoutes`
+    /// One service day's routes, optionally through a change station, e.g. `RouteAPI.getRoutes`. `withAlternative`
+    /// asks for the open stations' trains too, for the hours the asked ones have none (only the list shows them).
     public typealias GetRoutes =
         @Sendable (
-            _ originId: String, _ destinationId: String, _ date: String, _ hour: String, _ viaStation: String?
+            _ originId: String, _ destinationId: String, _ date: String, _ hour: String, _ viaStation: String?,
+            _ withAlternative: Bool
         ) async throws -> [RouteItem]
 
     static let refetchInterval: TimeInterval = 60
@@ -89,9 +91,10 @@ public struct RouteRepository: Sendable {
     private let getRoutes: GetRoutes
 
     public init(api: RouteAPI, client: QueryClient) {
-        self.init(client: client) { originId, destinationId, date, hour, viaStation in
+        self.init(client: client) { originId, destinationId, date, hour, viaStation, withAlternative in
             try await api.getRoutes(
-                originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: viaStation
+                originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: viaStation,
+                withAlternative: withAlternative
             )
         }
     }
@@ -138,7 +141,8 @@ public struct RouteRepository: Sendable {
         let getRoutes = getRoutes
         return {
             try await RouteSearch.search(requestedTime: key.time) { date, hour in
-                try await getRoutes(key.originId, key.destinationId, date, hour, nil)
+                // Only the list shows the open stations' trains for the picked stations' empty hours
+                try await getRoutes(key.originId, key.destinationId, date, hour, nil, true)
             }
         }
     }
@@ -152,7 +156,7 @@ public struct RouteRepository: Sendable {
         let getRoutes = getRoutes
         return try await client.fetch(key, options: QueryOptions(retry: .onceOnNetworkError)) {
             let (date, hour) = RouteSearch.apiDateAndHour(time)
-            return try await getRoutes(originId, destinationId, date, hour, viaStationId)
+            return try await getRoutes(originId, destinationId, date, hour, viaStationId, false)
         }
     }
 
@@ -180,7 +184,7 @@ public struct RouteRepository: Sendable {
             let (date, hour) = RouteSearch.apiDateAndHour(route.departureTime)
             let viaStationId = route.viaStationId
             let routes = try await getRoutes(
-                String(first.originStationId), String(last.destinationStationId), date, hour, viaStationId
+                String(first.originStationId), String(last.destinationStationId), date, hour, viaStationId, false
             )
             // A change-station search isn't what the list shows
             if viaStationId?.isEmpty ?? true, let originId, let destinationId, !routes.isEmpty {
@@ -240,7 +244,7 @@ public struct RouteRepository: Sendable {
         let getRoutes = getRoutes
         return {
             let (date, hour) = RouteSearch.apiDateAndHour(key.departureTime)
-            let routes = try await getRoutes(key.originId, key.destinationId, date, hour, key.viaStationId)
+            let routes = try await getRoutes(key.originId, key.destinationId, date, hour, key.viaStationId, false)
             return ReplaceChangeStation.replacement(in: routes, departureTime: key.departureTime)
         }
     }

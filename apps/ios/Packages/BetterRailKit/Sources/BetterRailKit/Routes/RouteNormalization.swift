@@ -5,13 +5,43 @@ import Foundation
 public enum RouteNormalization {
     /// - Parameter requestDay: the start of the searched service day in Israel (`IsraelTime.day(fromAPI:)`)
     public static func routes(from travels: [RailAPI.Travel], requestDay: Date, stations: Stations) -> [RouteItem] {
-        let routes = travels.compactMap { travel -> RouteItem? in
+        RouteDurationFlags.apply(to: serviceDayRoutes(from: travels, requestDay: requestDay, stations: stations))
+    }
+
+    /// The asked travels and, when wanted, the alternative ones, in one list by departure (`RouteApi.mapResult`).
+    public static func routes(
+        from travels: [RailAPI.Travel], alternative: RailAPI.AlternativeTravels?, withAlternative: Bool,
+        requestDay: Date, stations: Stations
+    ) -> [RouteItem] {
+        let asked = routes(from: travels, requestDay: requestDay, stations: stations)
+        guard withAlternative, let alternative else { return asked }
+        return RouteList.mergeAlternative(
+            asked, alternativeRoutes(from: alternative, requestDay: requestDay, stations: stations))
+    }
+
+    /// The open station's travels, marked with their stations. They get no duration flags: comparing them with the
+    /// asked trains, which leave from another station, would mislead.
+    public static func alternativeRoutes(
+        from alternative: RailAPI.AlternativeTravels, requestDay: Date, stations: Stations
+    ) -> [RouteItem] {
+        let marked = AlternativeStations(
+            originId: String(alternative.fromStation), destinationId: String(alternative.toStation))
+        return serviceDayRoutes(from: alternative.travels, requestDay: requestDay, stations: stations).map {
+            var route = $0
+            route.alternative = marked
+            return route
+        }
+    }
+
+    private static func serviceDayRoutes(
+        from travels: [RailAPI.Travel], requestDay: Date, stations: Stations
+    ) -> [RouteItem] {
+        travels.compactMap { travel -> RouteItem? in
             guard let departure = IsraelTime.date(fromAPI: travel.departureTime),
                 isOnServiceDay(departure, requestDay: requestDay)
             else { return nil }
             return route(from: travel, stations: stations)
         }
-        return RouteDurationFlags.apply(to: routes)
     }
 
     /// The API can return the next day's departures: keep only those between midnight and 02:00.

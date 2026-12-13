@@ -10,36 +10,68 @@ public enum RailAPI {
     public struct SearchResult: Decodable, Sendable {
         /// The travels that decoded; a malformed one is dropped instead of failing the day
         public var travels: [Travel]?
+        /// An open station's trains for hours the asked stations have none (the night line, apps/api
+        /// `alternative-stations.ts`); absent when there are none. Unreadable, it's left out rather than failing the day.
+        public var alternative: AlternativeTravels?
 
-        public init(travels: [Travel]?) {
+        public init(travels: [Travel]?, alternative: AlternativeTravels? = nil) {
             self.travels = travels
+            self.alternative = alternative
         }
 
-        enum CodingKeys: String, CodingKey { case travels }
+        enum CodingKeys: String, CodingKey { case travels, alternative }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            guard container.contains(.travels), try !container.decodeNil(forKey: .travels) else {
-                travels = nil
-                return
-            }
-            // A non-array `travels` is still an envelope error
-            var list = try container.nestedUnkeyedContainer(forKey: .travels)
-            var decoded: [Travel] = []
-            while !list.isAtEnd {
-                if let travel = try? list.decode(Travel.self) {
-                    decoded.append(travel)
-                } else {
-                    _ = try list.decode(Skipped.self)
-                }
-            }
-            travels = decoded
+            travels = try RailAPI.lenientTravels(in: container, forKey: .travels)
+            alternative = try? container.decodeIfPresent(AlternativeTravels.self, forKey: .alternative)
+        }
+    }
+
+    /// The server already kept only the travels that fill a gap in `travels`: the app shows them as they come.
+    public struct AlternativeTravels: Decodable, Sendable {
+        /// The asked origin, or the open station that replaces it
+        public var fromStation: Int
+        /// The asked destination, or the open station that replaces it
+        public var toStation: Int
+        public var travels: [Travel]
+
+        public init(fromStation: Int, toStation: Int, travels: [Travel]) {
+            self.fromStation = fromStation
+            self.toStation = toStation
+            self.travels = travels
         }
 
-        /// Consumes one element without reading it
-        private struct Skipped: Decodable {
-            init(from decoder: any Decoder) throws {}
+        enum CodingKeys: String, CodingKey { case fromStation, toStation, travels }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            fromStation = try container.decode(Int.self, forKey: .fromStation)
+            toStation = try container.decode(Int.self, forKey: .toStation)
+            travels = try RailAPI.lenientTravels(in: container, forKey: .travels) ?? []
         }
+    }
+
+    /// The travels that decoded, nil when the key is missing or null. A non-array is still an envelope error.
+    fileprivate static func lenientTravels<Key: CodingKey>(
+        in container: KeyedDecodingContainer<Key>, forKey key: Key
+    ) throws -> [Travel]? {
+        guard container.contains(key), try !container.decodeNil(forKey: key) else { return nil }
+        var list = try container.nestedUnkeyedContainer(forKey: key)
+        var decoded: [Travel] = []
+        while !list.isAtEnd {
+            if let travel = try? list.decode(Travel.self) {
+                decoded.append(travel)
+            } else {
+                _ = try list.decode(Skipped.self)
+            }
+        }
+        return decoded
+    }
+
+    /// Consumes one element without reading it
+    private struct Skipped: Decodable {
+        init(from decoder: any Decoder) throws {}
     }
 
     public struct Travel: Decodable, Sendable {

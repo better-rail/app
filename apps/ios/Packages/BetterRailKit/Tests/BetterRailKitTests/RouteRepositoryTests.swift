@@ -24,7 +24,7 @@ struct RouteRepositoryTests {
         func count(_ request: Request) -> Int { requests.withLock { $0.filter { $0 == request }.count } }
 
         var getRoutes: RouteRepository.GetRoutes {
-            { originId, destinationId, _, _, viaStation in
+            { originId, destinationId, _, _, viaStation, _ in
                 let request = Request(originId: originId, destinationId: destinationId, viaStation: viaStation)
                 self.requests.withLock { $0.append(request) }
                 return self.routes.withLock { $0[request] ?? [] }
@@ -43,7 +43,7 @@ struct RouteRepositoryTests {
         let clock = QueryTestClock()
         let gate = QueryGate<[RouteItem]>()
         let requests = Counter()
-        let repository = RouteRepository(client: QueryClient(clock: clock)) { _, _, _, _, _ in
+        let repository = RouteRepository(client: QueryClient(clock: clock)) { _, _, _, _, _, _ in
             requests.increment()
             return try await gate.wait()
         }
@@ -131,7 +131,7 @@ struct RouteRepositoryTests {
         let listed = try route()
         let client = QueryClient(clock: QueryTestClock())
         // Details ask for the route's own departure hour, the list for the searched one
-        let repository = RouteRepository(client: client) { _, _, _, hour, _ in
+        let repository = RouteRepository(client: client) { _, _, _, hour, _, _ in
             hour == "08:15" ? try await detailsGate.wait() : [listed]
         }
         let details = Recorder(await repository.details(of: listed, originId: "3700", destinationId: "2300"))
@@ -145,6 +145,28 @@ struct RouteRepositoryTests {
         await settle()
         #expect(list.last?.data?.routes.first?.delay == 0)
         list.cancel()
+    }
+
+    @Test func onlyTheListsSearchAsksForTheOpenStationsTrains() async throws {
+        final class Asks: Sendable { let list = Mutex<[String]>([]) }
+        let asks = Asks()
+        let listed = try route()
+        let repository = RouteRepository(client: QueryClient(clock: QueryTestClock())) {
+            _, _, _, hour, viaStation, withAlternative in
+            asks.list.withLock { $0.append("\(viaStation ?? "-") \(hour) \(withAlternative)") }
+            return [listed]
+        }
+        let time = try fixtureTime("2026-12-13T08:00")
+        let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: false))
+        try await until { list.last?.data != nil }
+        list.cancel()
+        // Details ask for the route's own departure hour
+        let details = Recorder(await repository.details(of: listed, originId: "3700", destinationId: "2300"))
+        try await until { asks.list.withLock { $0.count } == 2 }
+        details.cancel()
+        _ = try await repository.changeStationRoute(
+            for: listed, originId: "3700", destinationId: "2300", viaStationId: "4600")
+        #expect(asks.list.withLock { $0 } == ["- 08:00 true", "- 08:15 false", "4600 08:15 false"])
     }
 
     @Test func aChangeStationReplacementIsKeptAMinuteUnlessEmpty() async throws {
@@ -176,7 +198,7 @@ struct RouteRepositoryTests {
     @Test func changeStationFetchesKeepNothingAfterAResetOrAnEmptyAnswer() async throws {
         let gate = QueryGate<[RouteItem]>()
         let client = QueryClient(clock: QueryTestClock())
-        let repository = RouteRepository(client: client) { _, _, _, _, _ in try await gate.wait() }
+        let repository = RouteRepository(client: client) { _, _, _, _, _, _ in try await gate.wait() }
         let current = try route()
         func key(_ station: String) -> ChangeStationKey {
             ChangeStationKey(

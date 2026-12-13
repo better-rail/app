@@ -51,8 +51,11 @@ public struct RouteAPI: Sendable {
         self.stations = stations
     }
 
+    /// - Parameter withAlternative: also the open stations' trains the server adds for hours the asked stations have
+    ///   none (the route list's search), merged by departure and marked with their stations
     public func getRoutes(
-        originId: String, destinationId: String, date: String, hour: String, viaStation: String? = nil
+        originId: String, destinationId: String, date: String, hour: String, viaStation: String? = nil,
+        withAlternative: Bool = false
     ) async throws(APIError) -> [RouteItem] {
         let body = try SearchTrainsRequest(
             originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: viaStation
@@ -60,7 +63,9 @@ public struct RouteAPI: Sendable {
         guard let requestDay = IsraelTime.day(fromAPI: date) else { throw .invalidRequest("Invalid date \(date)") }
         let request = try client.makeRequest(method: "POST", path: Self.searchPath, body: body)
         let response = try await client.send(request, as: RailAPI.SearchResponse.self)
-        guard let travels = response.result?.travels else { throw .missingResult }
-        return RouteNormalization.routes(from: travels, requestDay: requestDay, stations: stations)
+        guard let result = response.result, let travels = result.travels else { throw .missingResult }
+        return RouteNormalization.routes(
+            from: travels, alternative: result.alternative, withAlternative: withAlternative, requestDay: requestDay,
+            stations: stations)
     }
 }
