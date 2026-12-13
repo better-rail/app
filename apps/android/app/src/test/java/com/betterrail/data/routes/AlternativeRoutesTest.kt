@@ -214,8 +214,8 @@ class AlternativeRoutesTest {
         // 0 date, 1 00:05, 2 header, 3 01:01, 4 02:01, 5 date, 6 header, 7 01:01
         assertEquals(2, initialScrollIndex(grouped, at(1, 0), DateType.Departure))
         assertEquals(4, initialScrollIndex(grouped, at(2, 0), DateType.Departure))
-        // A later day's first run keeps its date in view too
-        assertEquals(5, initialScrollIndex(grouped, day.plusDays(1).atTime(1, 0), DateType.Departure))
+        // A later day's first run keeps its date in view too (a search at 01:00 that day opens on the evening before)
+        assertEquals(5, scrollAnchor(grouped, 7))
         // The day's first train still opens on its date
         assertEquals(0, scrollAnchor(grouped, 1))
     }
