@@ -21,6 +21,9 @@
     "apps/mobile/assets/icons/AppIcon.icon",
     "apps/mobile/google-services.development.json",
     "apps/ios/Packages/BetterRailKit/Sources/BetterRailKit/Resources/stations.json",
+    "packages/rail-lines/rail-lines.json",
+    "apps/ios/Packages/BetterRailKit/Sources/BetterRailKit/Resources/rail-lines.json",
+    "apps/android/app/src/main/assets/rail-lines.json",
     "**/dist",
     ".claude"
   ]
