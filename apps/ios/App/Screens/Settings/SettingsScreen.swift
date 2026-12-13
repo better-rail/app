@@ -37,6 +37,10 @@ struct SettingsScreen: View {
             showsWidgetGuide: showsWidgetGuide, selected: split?.selected,
             open: open,
             openWidgetGuide: { router.open(.widgetOnboarding(step: nil)) },
+            openServiceStatus: {
+                environment.telemetry.track("service_status_icon_pressed", ["source": "settings"])
+                router.open(.serviceStatus)
+            },
             rate: rate,
             openSocial: openSocial,
             testArrivalAlarm: { Task { await environment.arrivalAlarms.scheduleTestAlarm(seconds: 10) } }
@@ -48,6 +52,7 @@ struct SettingsScreen: View {
 
     /// Pushed in the stack; in the split settings, shown beside the list in place of the open page
     private func open(_ page: AppScreen.Settings) {
+        if page == .notifications { environment.telemetry.track("station_alerts_settings_pressed") }
         if let split { split.select(page) } else { router.open(.settings(page)) }
     }
 
@@ -96,6 +101,7 @@ struct SettingsContent: View {
     var selected: AppScreen.Settings?
     var open: (AppScreen.Settings) -> Void = { _ in }
     var openWidgetGuide: () -> Void = {}
+    var openServiceStatus: () -> Void = {}
     var rate: () -> Void = {}
     var openSocial: (SocialNetwork) -> Void = { _ in }
     var testArrivalAlarm: () -> Void = {}
@@ -109,6 +115,11 @@ struct SettingsContent: View {
                 .language, isFirst: true, detail: LanguageSettingsContent.languages.first { $0.0 == language }?.1,
                 identifier: "settings-language")
             pageRow(.uiSettings, detail: Localized.string(accentTheme.labelKey), identifier: "settings-appearance")
+            SettingRow(
+                title: Localized.string("settings.serviceStatus"), icon: .serviceStatus,
+                trailing: selected == nil ? .chevron : .none, identifier: "settings-service-status",
+                action: openServiceStatus)
+            pageRow(.notifications, identifier: "settings-station-alerts")
         }
         SettingsGroup {
             pageRow(.live, isFirst: true, identifier: "settings-live")

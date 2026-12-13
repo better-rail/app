@@ -21,6 +21,9 @@ struct PlannerContent: View {
     var onOpenDatePicker: () -> Void = {}
     var onResetDate: () -> Void = {}
     var onFind: () -> Void = {}
+    /// The rider's lines' disruptions, worst first, for the banner over the title
+    var disruptions: [UserDisruption] = []
+    var onOpenDisruption: (UserDisruption) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
     @Environment(\.screenHeight) private var screenHeight
@@ -40,6 +43,10 @@ struct PlannerContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if !disruptions.isEmpty {
+                    ServiceDisruptionBanner(disruptions: disruptions, onOpen: onOpenDisruption)
+                        .padding(.bottom, Spacing[3])
+                }
                 if showsTitle {
                     Text(Localized.string("plan.title"))
                         .textPreset(.header)

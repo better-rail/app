@@ -20,6 +20,8 @@ struct PlannerScreen: View {
     @State private var now = Date.now
     @State private var resets = 0
     @State private var voucherTaps = 0
+    @State private var serviceStatus: ServiceStatusSnapshot?
+    @State private var statusTaps = 0
 
     var body: some View {
         @Bindable var planner = environment.planner
@@ -38,7 +40,9 @@ struct PlannerScreen: View {
             onSwap: swapStations,
             onOpenDatePicker: { showsDatePicker = true },
             onResetDate: resetDate,
-            onFind: findRoutes
+            onFind: findRoutes,
+            disruptions: environment.railLines.userDisruptions(serviceStatus, routes: environment.userRoutes),
+            onOpenDisruption: openDisruption
         )
         .measuresScreenHeight()
         .navigationTitle("")
@@ -66,8 +70,10 @@ struct PlannerScreen: View {
                                 voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
                         ) { openVoucher(voucher) }
                     }
-                    // The map layout has it in the side strip
+                    // The map layout has them in the side strip
                     if sideStrip == nil {
+                        ServiceStatusButton(level: serviceStatus?.network.level, action: openServiceStatus)
+                            .padding(.leading, Spacing[1])
                         PlannerSettingsButton(action: openSettings)
                             .padding(.leading, Spacing[1])
                     }
@@ -86,14 +92,25 @@ struct PlannerScreen: View {
         }
         .onAppear {
             sideStrip?.actions = [
+                BarAction(
+                    id: "service-status", title: Localized.string("serviceStatus.title"),
+                    systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+                ) { openServiceStatus() },
                 BarAction(id: "settings", title: Localized.string("settings.title"), systemImage: "gearshape") {
                     openSettings()
-                }
+                },
             ]
         }
         .onDisappear { sideStrip?.actions = [] }
         .haptic(.impactLight, trigger: resets)
         .haptic(.impactLight, trigger: voucherTaps)
+        .haptic(.impactLight, trigger: statusTaps)
+        // Glanced at for the icon and the banner, so refreshed only every few minutes (`useServiceStatus({ background })`)
+        .task {
+            for await state in await environment.observeServiceStatus(background: true) {
+                if let data = state.data { serviceStatus = data }
+            }
+        }
         .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)
         .task(id: prefetchKey) { await prefetch(prefetchKey) }
         .task(id: voucher?.arrivalTime) { await refreshAfterVoucher(voucher) }
@@ -158,6 +175,18 @@ struct PlannerScreen: View {
         voucherTaps += 1
         router.open(.voucher(.ticket(code: voucher.confirmationCode)))
         environment.telemetry.track("voucher_chip_pressed")
+    }
+
+    private func openServiceStatus() {
+        router.open(.serviceStatus)
+        environment.telemetry.track("service_status_icon_pressed")
+    }
+
+    private func openDisruption(_ found: UserDisruption) {
+        statusTaps += 1
+        environment.telemetry.track(
+            "service_status_banner_pressed", ["lineId": found.status.lineId, "disruptionId": found.disruption.id])
+        router.open(.serviceStatusLine(lineId: found.status.lineId))
     }
 
     private func openSettings() {
