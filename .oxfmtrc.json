@@ -24,6 +24,7 @@
     "packages/rail-lines/rail-lines.json",
     "apps/ios/Packages/BetterRailKit/Sources/BetterRailKit/Resources/rail-lines.json",
     "apps/android/app/src/main/assets/rail-lines.json",
+    "packages/rail-lines/test-fixtures/placed-labels.json",
     "**/dist",
     ".claude"
   ]

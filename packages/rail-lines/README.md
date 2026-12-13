@@ -15,6 +15,7 @@ which the native apps read.
 | `src/map-theme.ts`          | The map's light and dark palettes.                                                                                                                                                                                |
 | `src/status/`               | The Service Status screens' pure logic (station status, opening hours, the rider's lines, station alert choices, day type, text keys, a simulated snapshot) and the server contracts they read (`*.types.ts`).    |
 | `scripts/export.ts`         | Writes `rail-lines.json`.                                                                                                                                                                                         |
+| `scripts/placed-labels.ts`  | Writes `test-fixtures/placed-labels.json`: `placeLabels` on `rail-lines.json` with a fake text measure, per day type in he/en. The native apps' ports place their names the same way in their tests.              |
 | `scripts/map-preview.ts`    | Renders a day type's map to an SVG (and an HTML page with the app's fonts) to check the layout without a device.                                                                                                  |
 | `scripts/service-patterns/` | Generators for `src/service-patterns.ts` (from the GTFS feed) and the server's `through-stations.ts` (from the layout).                                                                                           |
 

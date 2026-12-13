@@ -11,7 +11,7 @@
   },
   "files": ["src", "rail-lines.json"],
   "scripts": {
-    "generate": "bun scripts/export.ts",
+    "generate": "bun scripts/export.ts && bun scripts/placed-labels.ts",
     "test": "bun test",
     "compile": "tsc --noEmit"
   },
