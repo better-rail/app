@@ -116,4 +116,21 @@ struct UserLinesTests {
         #expect(lines["3X"]?.badgeStyle == .outline)
         #expect(lines.pattern(.night).lines == ["1", "7"])
     }
+
+    @Test func lineStopsLeaveOutRunThroughStationsAndMarkTheWorstDisruption() {
+        let status = lineStatus(
+            "1",
+            [
+                disruption("a", .minorDelays, ["2100", "2200"]), disruption("b", .suspended, ["2200", "2300"]),
+                disruption("extra", .goodService, ["2500"]),
+            ])
+        let stops = lines.lineStops(line1, status: status, dayType: .weekday)
+        // Line 1 runs through Herzliya (3500) on weekdays without calling; Binyamina (2500) is irregular
+        #expect(!stops.map(\.stationId).contains("3500"))
+        #expect(stops.first { $0.stationId == "2500" }?.irregular == true)
+        #expect(stops.first { $0.stationId == "2500" }?.level == nil)
+        #expect(stops.first { $0.stationId == "2100" }?.level == .minorDelays)
+        #expect(stops.first { $0.stationId == "2200" }?.level == .suspended)
+        #expect(lines.lineStops(line1, status: nil, dayType: .weekend).map(\.stationId).contains("3500"))
+    }
 }
