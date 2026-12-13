@@ -30,6 +30,14 @@ public struct AppSettings: Sendable, Hashable {
     public var seenTrainInfoPrompt = false
     /// An `ArrivalAlarmSound` id
     public var arrivalAlarmSound = ArrivalAlarmSound.default.rawValue
+    /// Stations to be pushed about when they're disrupted
+    public var stationAlerts: [StationAlert] = []
+    /// The push token the server holds the station alerts under (nil: none), so an emptied list, a revoked
+    /// permission or a new token can still be told to it
+    public var stationAlertsToken: String?
+    /// Trains to be told about when they run late (Delay Notifications)
+    public var delayGuards: [DelayGuard] = []
+    public var delayGuardsToken: String?
 
     public init() {}
 
@@ -115,6 +123,11 @@ public final class SettingsStore: TipLedgerStore {
         public static let trainSearchCount = "trainSearchCount"
         public static let seenTrainInfoPrompt = "seenTrainInfoPrompt"
         public static let arrivalAlarmSound = "arrivalAlarmSound"
+        /// JSON, as RN persists them
+        public static let stationAlerts = "stationAlerts"
+        public static let stationAlertsToken = "stationAlertsToken"
+        public static let delayGuards = "delayGuards"
+        public static let delayGuardsToken = "delayGuardsToken"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
         /// `[originId, destinationId]` as strings, read by the `StationIntent` extension (`saveCurrentRoute`)
@@ -219,8 +232,13 @@ public final class SettingsStore: TipLedgerStore {
         try requireDefaults()
         var next = stored
         body(&next)
-        markEdited(write(next))
+        markEdited(write(next).filter { !Self.nativeOnlyKeys.contains($0) })
     }
+
+    /// Settings RN never shipped, which an import leaves alone, so changing them isn't a native edit
+    static let nativeOnlyKeys: Set<String> = [
+        Key.stationAlerts, Key.stationAlertsToken, Key.delayGuards, Key.delayGuardsToken,
+    ]
 
     /// Counts a search toward the train info prompt, up to the threshold (`recordTrainSearch`)
     public func recordTrainSearch() throws {
@@ -338,6 +356,11 @@ public final class SettingsStore: TipLedgerStore {
         merged.seenUrgentMessagesIds =
             stored.seenUrgentMessagesIds
             + imported.seenUrgentMessagesIds.filter { !stored.seenUrgentMessagesIds.contains($0) }
+        // No shipped RN build had them, so they're only ever the native app's own
+        merged.stationAlerts = stored.stationAlerts
+        merged.stationAlertsToken = stored.stationAlertsToken
+        merged.delayGuards = stored.delayGuards
+        merged.delayGuardsToken = stored.delayGuardsToken
 
         write(merged)
         return edited.isDisjoint(with: Self.plist(AppSettings()).keys) ? .imported : .merged
@@ -399,7 +422,11 @@ public final class SettingsStore: TipLedgerStore {
         if status != .ready { await load() }
         try requireReady()
         try await tips.reset()
-        write(AppSettings())
+        // The tokens stay, so the emptied lists still unsubscribe the device on the server
+        var cleared = AppSettings()
+        cleared.stationAlertsToken = stored.stationAlertsToken
+        cleared.delayGuardsToken = stored.delayGuardsToken
+        write(cleared)
         writeRoutePlan(RoutePlan())
         defaults.removeObject(forKey: Key.defaultRoute)
         defaults.removeObject(forKey: Key.appInstallDate)
@@ -504,6 +531,10 @@ public final class SettingsStore: TipLedgerStore {
             Key.trainSearchCount: settings.trainSearchCount,
             Key.seenTrainInfoPrompt: settings.seenTrainInfoPrompt,
             Key.arrivalAlarmSound: settings.arrivalAlarmSound,
+            Key.stationAlerts: settings.stationAlerts.isEmpty ? nil : PushSubscriptionLists.json(settings.stationAlerts),
+            Key.stationAlertsToken: settings.stationAlertsToken,
+            Key.delayGuards: settings.delayGuards.isEmpty ? nil : PushSubscriptionLists.json(settings.delayGuards),
+            Key.delayGuardsToken: settings.delayGuardsToken,
         ]
     }
 
@@ -536,6 +567,10 @@ public final class SettingsStore: TipLedgerStore {
         settings.arrivalAlarmSound =
             value(Key.arrivalAlarmSound, String.self).flatMap(ArrivalAlarmSound.init)?.rawValue
             ?? ArrivalAlarmSound.default.rawValue
+        settings.stationAlerts = PushSubscriptionLists.stationAlerts(fromJSON: value(Key.stationAlerts))
+        settings.stationAlertsToken = value(Key.stationAlertsToken)
+        settings.delayGuards = PushSubscriptionLists.delayGuards(fromJSON: value(Key.delayGuards))
+        settings.delayGuardsToken = value(Key.delayGuardsToken)
         return settings
     }
 }
