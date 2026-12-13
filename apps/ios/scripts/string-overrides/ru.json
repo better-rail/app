@@ -1,0 +1,12 @@
+{
+  "routes": {
+    "alternativeBetweenTitle": "Поезда от станции %{origin} до станции %{destination}",
+    "alternativeFromTitle": "Поезда от станции %{station}",
+    "alternativeNoTrainsBetween": "В эти часы нет поездов между выбранными станциями",
+    "alternativeNoTrainsFrom": "В эти часы нет поездов от станции %{station}",
+    "alternativeNoTrainsTo": "В эти часы нет поездов до станции %{station}",
+    "alternativeToTitle": "Поезда до станции %{station}",
+    "arrivalAtStation": "Прибытие ·",
+    "departureFromStation": "Отправление ·"
+  }
+}

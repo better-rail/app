@@ -1,0 +1,12 @@
+{
+  "routes": {
+    "alternativeBetweenTitle": "רכבות מ%{origin} ל%{destination}",
+    "alternativeFromTitle": "רכבות מ%{station}",
+    "alternativeNoTrainsBetween": "אין רכבות בין התחנות שבחרת בשעות אלה",
+    "alternativeNoTrainsFrom": "אין רכבות מ%{station} בשעות אלה",
+    "alternativeNoTrainsTo": "אין רכבות ל%{station} בשעות אלה",
+    "alternativeToTitle": "רכבות ל%{station}",
+    "arrivalAtStation": "הגעה ·",
+    "departureFromStation": "יציאה ·"
+  }
+}
