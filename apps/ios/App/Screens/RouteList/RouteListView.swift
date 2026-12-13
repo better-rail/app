@@ -22,6 +22,8 @@ struct RouteListView: View {
     let onOpen: (RouteItem) -> Void
     let onAddToCalendar: (RouteItem) -> Void
     let onShare: (RouteItem) -> Void
+    /// Opens Delay Notifications for the route's first train
+    var onDelayGuard: (RouteItem) -> Void = { _ in }
     /// The day at the top of the list changed (nil before any shows)
     var onTopDayChange: (Date?) -> Void = { _ in }
 
@@ -329,6 +331,9 @@ private struct RouteListScroller: View {
             }
             Button(NativeStrings.string("menu.share"), systemImage: "square.and.arrow.up") {
                 list.onShare(route)
+            }
+            Button(Localized.string("delayGuard.title"), systemImage: "bell.badge") {
+                list.onDelayGuard(route)
             }
         }
         .padding(.bottom, Spacing[3])

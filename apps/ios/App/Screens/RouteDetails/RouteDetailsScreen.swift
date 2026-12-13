@@ -108,7 +108,9 @@ struct RouteDetailsScreen: View {
             showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
-            onChangeStation: { changeStation(route, after: $0, params: params, isRide: isRide) }
+            onChangeStation: { changeStation(route, after: $0, params: params, isRide: isRide) },
+            // Not from the live ride's modal, where the card's sheet has no stack of its own to open on
+            onOpenStation: kind == .routeDetails ? openStation : nil
         ) {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
@@ -548,8 +550,32 @@ struct RouteDetailsScreen: View {
                         viaStationId: route.viaStationId.flatMap { Int($0) }.map(String.init),
                         departureAt: IsraelTime.legacyMillis(of: route.departureTime).map { String(Int64($0)) })))
         }
-        if inStrip { return [calendar, fares, recurring] }
-        return [shareAction(route, params), calendar, allStationsAction, fares, recurring]
+        let delayGuard = BarAction(id: "delayGuard", title: Localized.string("delayGuard.title"), systemImage: "bell.badge") {
+            DelayGuardSheet.open(route, source: "route_details", environment: environment, router: router)
+        }
+        // The trip's two stations, each opening its card
+        let stations = [
+            stationAction(params.originId, title: "routes.aboutOrigin"),
+            stationAction(params.destinationId, title: "routes.aboutDestination"),
+        ]
+        if inStrip { return [calendar, fares, recurring, delayGuard] + stations }
+        return [shareAction(route, params), calendar, allStationsAction, fares, recurring, delayGuard] + stations
+    }
+
+    private func stationAction(_ stationId: String, title: String) -> BarAction {
+        BarAction(id: "station-\(stationId)-\(title)", title: Localized.string(title), systemImage: "info.circle") {
+            environment.telemetry.track("route_station_info_opened", ["stationId": stationId, "source": "routeDetails"])
+            router.open(.station(stationId: stationId))
+        }
+    }
+
+    /// A station on the route opens its card
+    private func openStation(_ stationId: Int) {
+        let id = String(stationId)
+        guard environment.stations[id] != nil else { return }
+        haptics.impactLight += 1
+        environment.telemetry.track("route_station_pressed", ["stationId": id])
+        router.open(.station(stationId: id))
     }
 
     private func shareAction(_ route: RouteItem, _ params: Params) -> BarAction {

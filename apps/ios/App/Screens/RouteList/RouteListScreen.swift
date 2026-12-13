@@ -26,6 +26,19 @@ struct RouteListScreen: View {
 
     private var favoriteId: String { FavoriteRoute.routeId(originId: originId, destinationId: destinationId) }
 
+    /// "About origin station" and "About destination station", each opening the station's card
+    @ViewBuilder private var stationActions: some View {
+        stationAction(originId, title: "routes.aboutOrigin")
+        stationAction(destinationId, title: "routes.aboutDestination")
+    }
+
+    private func stationAction(_ stationId: String, title: String) -> some View {
+        Button(Localized.string(title), systemImage: "info.circle") {
+            environment.telemetry.track("route_station_info_opened", ["stationId": stationId, "source": "routeList"])
+            router.open(.station(stationId: stationId))
+        }
+    }
+
     var body: some View {
         let isFavorite = environment.favorites.isFavorite(id: favoriteId)
         let filterCount = environment.settings.settings.activeFilterCount
@@ -64,6 +77,8 @@ struct RouteListScreen: View {
                         sheetOpens += 1
                         router.open(.fares(originId: originId, destinationId: destinationId))
                     }
+                    // The trip's two stations, each opening its card
+                    stationActions
                     // A toggle draws the menu item's "on" state; choosing it only opens the sheet
                     Toggle(
                         isOn: Binding(
@@ -300,6 +315,9 @@ private struct RouteListResults: View {
                 shareRequest = RouteShareRequest(
                     route: route, originId: originId, destinationId: destinationId, language: language,
                     stations: environment.stations)
+            },
+            onDelayGuard: { route in
+                DelayGuardSheet.open(route, source: "route_list", environment: environment, router: router)
             },
             onTopDayChange: { topDay = $0 })
     }

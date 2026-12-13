@@ -20,6 +20,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index
     var onChangeStation: (Int) -> Void = { _ in }
+    /// Opens a station's card; nil leaves the stations untappable, as in the live ride's modal
+    var onOpenStation: ((Int) -> Void)?
     @ViewBuilder var bottomBar: BottomBar
 
     @Environment(\.appTheme) private var theme
@@ -119,7 +121,9 @@ struct RouteDetailsView<BottomBar: View>: View {
                         delayedTime: ClockFormat.delayedTime(
                             stop.departureTime, delayMinutes: train.displayedStationDelay(at: stop.stationId),
                             use12Hour: uses12HourClock),
-                        topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
+                        topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled
+                    )
+                    .modifier(StationTap(stationId: stop.stationId, onOpen: onOpenStation))
                 }
             }
             destinationCard(train)
@@ -169,7 +173,9 @@ struct RouteDetailsView<BottomBar: View>: View {
                             delayedTime: ClockFormat.delayedTime(
                                 stop.departureTime, delayMinutes: train.displayedStationDelay(at: stop.stationId),
                                 use12Hour: uses12HourClock),
-                            topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
+                            topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled
+                        )
+                        .modifier(StationTap(stationId: stop.stationId, onOpen: onOpenStation))
                     }
                 }
             }
@@ -229,7 +235,9 @@ struct RouteDetailsView<BottomBar: View>: View {
                 use12Hour: uses12HourClock),
             platform: train.originPlatform, platformChanged: train.originPlatformChanged,
             trainNumber: train.trainNumber, lastStop: Stations.app.name(train.lastStopStationId, language),
-            lastStopChanged: train.isLastStopChanged)
+            lastStopChanged: train.isLastStopChanged
+        )
+        .modifier(StationTap(stationId: train.originStationId, onOpen: onOpenStation))
     }
 
     private func destinationCard(_ train: Train) -> some View {
@@ -238,7 +246,9 @@ struct RouteDetailsView<BottomBar: View>: View {
             delayedTime: ClockFormat.delayedTime(
                 train.arrivalTime, delayMinutes: train.displayedStationDelay(at: train.destinationStationId),
                 use12Hour: uses12HourClock),
-            platform: train.destinationPlatform, platformChanged: train.destinationPlatformChanged)
+            platform: train.destinationPlatform, platformChanged: train.destinationPlatformChanged
+        )
+        .modifier(StationTap(stationId: train.destinationStationId, onOpen: onOpenStation))
     }
 
     /// A station on the train's whole run, which has a bare clock time
@@ -251,7 +261,9 @@ struct RouteDetailsView<BottomBar: View>: View {
             delayedTime: ClockFormat.delayedClockTime(
                 station.arrivalTime, delayMinutes: train.displayedStationDelay(at: station.stationId),
                 use12Hour: uses12HourClock),
-            topLine: top, bottomLine: bottom, isOutsideJourney: outside, isCancelled: station.cancelled)
+            topLine: top, bottomLine: bottom, isOutsideJourney: outside, isCancelled: station.cancelled
+        )
+        .modifier(StationTap(stationId: station.stationId, onOpen: onOpenStation))
     }
 
     /// Without stops, a line joins the two station cards, under their icons (RN: `start: 35.44%`)
@@ -345,3 +357,19 @@ private struct RouteDetailsPreview: View {
 }
 #endif
 
+
+/// A station on the route opens its card (`route-station-card.tsx`'s `onPress`): how it's doing, its entrances and hours
+private struct StationTap: ViewModifier {
+    let stationId: Int
+    let onOpen: ((Int) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onOpen {
+            Button { onOpen(stationId) } label: { content.contentShape(.rect) }
+                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                .accessibilityHint(Localized.string("serviceStatus.station.details"))
+        } else {
+            content
+        }
+    }
+}
