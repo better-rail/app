@@ -1,10 +1,20 @@
 package com.betterrail.data.status
 
+import com.betterrail.data.stations.AppLanguage
+import com.betterrail.data.stations.Station
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Test
 import java.io.File
 import kotlin.math.abs
@@ -179,6 +189,57 @@ class RailMapModelTest {
             val box = labels.first { it.stationId == id }.box
             assertTrue(id, box.left >= telAviv.box.left && box.right <= telAviv.box.right && box.top >= telAviv.box.top && box.bottom <= telAviv.box.bottom)
         }
+    }
+
+    @Test
+    fun placesEveryNameAsTheTsReferenceDoesWithTheSameFakeMeasure() {
+        // The golden fixture packages/rail-lines writes: TS placeLabels on this same rail-lines.json, with a fake measure
+        val file = File("../../../packages/rail-lines/test-fixtures/placed-labels.json")
+        Assume.assumeTrue("no ${file.path}", file.exists())
+        val golden = Json.parseToJsonElement(file.readText()).jsonObject.getValue("placements").jsonObject
+        val stations = Json { ignoreUnknownKeys = true }.decodeFromString<List<Station>>(File("src/main/assets/stations.json").readText()).associateBy { it.id }
+        val point = { e: JsonElement -> MapPoint(e.jsonObject.getValue("x").jsonPrimitive.double, e.jsonObject.getValue("y").jsonPrimitive.double) }
+        val box = { e: JsonElement ->
+            val o = e.jsonObject
+            MapBox(o.getValue("left").jsonPrimitive.double, o.getValue("top").jsonPrimitive.double, o.getValue("right").jsonPrimitive.double, o.getValue("bottom").jsonPrimitive.double)
+        }
+        val rounded = { b: MapBox -> MapBox(round3(b.left), round3(b.top), round3(b.right), round3(b.bottom)) }
+        var checked = 0
+        for ((dayKey, byLanguage) in golden) {
+            val dayType = DayType.entries.first { it.key == dayKey }
+            val model = map.model(dayType)
+            for ((code, expected) in byLanguage.jsonObject) {
+                val language = AppLanguage.fromCode(code) ?: error("language $code")
+                // width = length × 0.55 × font size, capped at the wrap width; height = the lines it wraps to × the line height
+                val measure = { stationId: String, maxWidth: Double ->
+                    val name = map.nameOverrides[stationId]?.forLanguage(language) ?: stations[stationId]?.name(language) ?: stationId
+                    val text = mapStationName(name, model.label(stationId)?.stationNameOnly ?: false)
+                    val size = nameFontSize(text, c)
+                    val full = text.length * 0.55 * size
+                    TextSize(min(full, maxWidth), max(1.0, ceil(full / maxWidth)) * c.labelLineHeight * size)
+                }
+                val (labels, frames) = placeLabels(model, c, map.cityFrames, measure)
+                val where = "$dayKey/$code"
+                val expectedLabels = expected.jsonObject.getValue("labels").jsonArray.map { it.jsonObject }
+                assertEquals(where, expectedLabels.map { it.getValue("stationId").jsonPrimitive.content }, labels.map { it.stationId })
+                expectedLabels.zip(labels).forEach { (e, label) ->
+                    val at = "$where ${label.stationId}"
+                    assertEquals(at, e.getValue("side").jsonPrimitive.content, label.side.key)
+                    assertEquals(at, point(e.getValue("anchor")), MapPoint(round3(label.anchor.x), round3(label.anchor.y)))
+                    assertEquals(at, e.getValue("maxWidth").jsonPrimitive.double, round3(label.maxWidth), 0.0)
+                    assertEquals(at, box(e.getValue("box")), rounded(label.box))
+                }
+                val expectedFrames = expected.jsonObject.getValue("frames").jsonArray.map { it.jsonObject }
+                assertEquals(where, expectedFrames.map { it.getValue("id").jsonPrimitive.content }, frames.map { it.frame.id })
+                expectedFrames.zip(frames).forEach { (e, frame) ->
+                    assertEquals("$where ${frame.frame.id}", box(e.getValue("box")), rounded(frame.box))
+                    assertEquals("$where ${frame.frame.id}", point(e.getValue("caption")), MapPoint(round3(frame.caption.x), round3(frame.caption.y)))
+                }
+                checked += 1
+            }
+        }
+        // Every day type, in Hebrew and English
+        assertEquals(DayType.entries.size * 2, checked)
     }
 
     @Test
