@@ -128,6 +128,8 @@ fun ServiceStatusScreen(onClose: () -> Unit, onSelectLine: (String) -> Unit, vie
     }
 
     StatusScaffold(stringResource(R.string.serviceStatus_title), onClose, close = true) { modifier ->
+        // A line's disruptions open on maps: their names are placed while the list is read
+        RailMapWarmup(viewModel.rail, viewModel.stations)
         // A pull refreshes once the first load is in; before that the list shows its own spinner
         PullToRefreshBox(isRefreshing = data != null && state.isFetching, onRefresh = viewModel::refresh, modifier = modifier) {
             Column(
