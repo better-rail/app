@@ -29,6 +29,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -69,6 +73,10 @@ fun RouteCard(
     /** The rider holds a Jerusalem voucher for this route: a gold card with a ticket by the departure */
     voucherLabel: String? = null,
     twelveHour: Boolean = use12HourClock(),
+    /** Another station's train: the station it really leaves from, named in the departure label */
+    departureStation: String? = null,
+    /** Another station's train: the station it really arrives at, named in the arrival label */
+    arrivalStation: String? = null,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -110,37 +118,51 @@ fun RouteCard(
     ) {
         if (showHeader) TrainInfoHeader(route)
         val timeSpacing = if (badgeWithChanges) 4.dp else 12.dp
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val departureColumn: @Composable () -> Unit = {
             TimeColumn(
-                stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour),
+                stringResource(if (departureStation != null) R.string.routes_departureFromStation else R.string.routes_departure),
+                departureStation, DateFormatting.time(departure, twelveHour),
                 departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel,
             )
-            DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
-                Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        DateFormatting.duration(route.durationMinutes, language),
-                        style = skin.label(16f),
-                        color = colors.text,
-                        maxLines = 1,
-                        autoSize = if (badgeWithChanges) TextAutoSize.StepBased(12.sp, 16.sp) else null,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    RouteIndicators(route, stops, badge, isActiveRide)
-                }
+        }
+        val middle: @Composable () -> Unit = {
+            Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    DateFormatting.duration(route.durationMinutes, language),
+                    style = skin.label(16f),
+                    color = colors.text,
+                    maxLines = 1,
+                    autoSize = if (badgeWithChanges) TextAutoSize.StepBased(12.sp, 16.sp) else null,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RouteIndicators(route, stops, badge, isActiveRide)
             }
+        }
+        val arrivalColumn: @Composable () -> Unit = {
             TimeColumn(
-                stringResource(R.string.routes_arrival), DateFormatting.time(arrival, twelveHour),
+                stringResource(if (arrivalStation != null) R.string.routes_arrivalAtStation else R.string.routes_arrival),
+                arrivalStation, DateFormatting.time(arrival, twelveHour),
                 departure = false, cancelled = route.isCancelled, twelveHour,
             )
+        }
+        if (departureStation == null && arrivalStation == null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                departureColumn()
+                DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing), middle)
+                arrivalColumn()
+            }
+        } else {
+            StationTimesRow(timeSpacing, showDashedLine, departureColumn, middle, arrivalColumn)
         }
     }
 }
 
 private enum class RouteBadge { Short, Wait }
 
+/** [station], when set, follows [label] in the accent color: the station another station's train really uses. */
 @Composable
 private fun TimeColumn(
-    label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null,
+    label: String, station: String?, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -156,11 +178,91 @@ private fun TimeColumn(
         textDecoration = if (cancelled) TextDecoration.LineThrough else null,
     )
     Column(horizontalAlignment = if (departure) Alignment.Start else Alignment.End) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
+        Row(
+            if (station != null) Modifier.overhang(alignEnd = !departure) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (station == null) {
+                Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
+            } else {
+                val text = buildAnnotatedString {
+                    append("$label ")
+                    withStyle(SpanStyle(color = colors.accentText, fontWeight = FontWeight.Medium)) { append(station) }
+                }
+                // Shrinks first, so the ticket of a voucher stays whole
+                Text(
+                    text, style = skin.label(14f, FontWeight.Medium), color = colors.dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
             if (voucherLabel != null) TintedIcon(R.drawable.ic_station_ticket, colors.voucherText, 15.dp, contentDescription = voucherLabel)
         }
         Text(time, style = style, color = colors.text.copy(alpha = if (cancelled) 0.6f else 1f), maxLines = 1)
+    }
+}
+
+/**
+ * Lets a station label run past its time column toward the duration without widening the column, so the times and the
+ * duration sit where they do on the other cards; [StationTimesRow] bounds how far it may run. An end-aligned label
+ * (the arrival's) runs toward the start.
+ */
+private fun Modifier.overhang(alignEnd: Boolean): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0))
+    layout(0, placeable.height) { placeable.placeRelative(if (alignEnd) -placeable.width else 0, 0) }
+}
+
+/**
+ * [Row] + [DashedMiddle] for a card whose labels name a station ([overhang]): the columns keep their times' width, and
+ * each label may run toward the duration until a small gap before it, then ends in an ellipsis.
+ */
+@Composable
+private fun StationTimesRow(
+    spacing: Dp,
+    showDashes: Boolean,
+    departure: @Composable () -> Unit,
+    middle: @Composable () -> Unit,
+    arrival: @Composable () -> Unit,
+) {
+    val dashWidth = if (BetterRailTheme.skin.timeFont?.compact == true) 20.dp else 35.dp
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            departure()
+            middle()
+            arrival()
+            if (showDashes) {
+                DashedLine(Modifier)
+                DashedLine(Modifier)
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = spacing.roundToPx()
+        val labelGap = 6.dp.roundToPx()
+        val dashHeight = 5.dp.roundToPx()
+        // The overhanging labels report no width, so these are the times'
+        val departureWidth = measurables[0].maxIntrinsicWidth(Constraints.Infinity)
+        val arrivalWidth = measurables[2].maxIntrinsicWidth(Constraints.Infinity)
+        val between = (width - departureWidth - arrivalWidth - 2 * gap).coerceAtLeast(0)
+        val center = measurables[1].measure(Constraints(maxWidth = between))
+        val startOfCenter = departureWidth + gap + (between - center.width) / 2
+        val endOfCenter = startOfCenter + center.width
+        val start = measurables[0].measure(Constraints(maxWidth = maxOf(departureWidth, startOfCenter - labelGap)))
+        val end = measurables[2].measure(Constraints(maxWidth = maxOf(arrivalWidth, width - endOfCenter - labelGap)))
+        val spare = (between - center.width).coerceAtLeast(0)
+        val each = if (showDashes) minOf(dashWidth.roundToPx(), spare / 2) else 0
+        val dashes = measurables.drop(3).map { it.measure(Constraints.fixed(each, dashHeight)) }
+        val height = maxOf(start.height, center.height, end.height)
+        layout(width, height) {
+            start.placeRelative(0, (height - start.height) / 2)
+            center.placeRelative(startOfCenter, (height - center.height) / 2)
+            end.placeRelative(width - end.width, (height - end.height) / 2)
+            val dashY = (height - dashHeight) / 2
+            val inner = (between - center.width) / 2
+            dashes.getOrNull(0)?.placeRelative(departureWidth + gap + (inner - each) / 2, dashY)
+            dashes.getOrNull(1)?.placeRelative(endOfCenter + (between - inner - center.width - each) / 2, dashY)
+        }
     }
 }
 

@@ -324,6 +324,40 @@ fun replacedStations(originId: String, destinationId: String, alternative: Alter
     }
 }
 
+// " - " or " – " between a station's city and its name within the city
+private val STATION_NAME_SEPARATOR = Regex(" [-–] ")
+private val WHITESPACE = Regex("\\s+")
+
+/**
+ * How an open station's train card names it beside the picked (closed) station it stands in for, both in the display
+ * language: just the part after the city when both names start with the same city ("סבידור מרכז" for HaShalom), since
+ * the rider already knows the city; the full name otherwise. A single word after the city ("חדרה - מערב") reads too
+ * bare alone, so it keeps the full name too. Same rule on every platform.
+ */
+fun alternativeLabelName(openName: String, pickedName: String): String {
+    val open = STATION_NAME_SEPARATOR.find(openName) ?: return openName
+    val picked = STATION_NAME_SEPARATOR.find(pickedName) ?: return openName
+    val sameCity = openName.substring(0, open.range.first).trim() == pickedName.substring(0, picked.range.first).trim()
+    val place = openName.substring(open.range.last + 1).trim()
+    return if (sameCity && place.split(WHITESPACE).count { it.isNotEmpty() } >= 2) place else openName
+}
+
+/** The station names an open station's train shows above its times: only on the sides it replaces, else null. */
+data class AlternativeLabels(val departure: String?, val arrival: String?)
+
+/** [name] gives a station's name in the display language, or null for an unknown station (which gets no label). */
+fun alternativeLabels(originId: String, destinationId: String, alternative: AlternativeStations, name: (String) -> String?): AlternativeLabels {
+    fun label(openId: String, pickedId: String): String? {
+        val open = name(openId) ?: return null
+        return name(pickedId)?.let { alternativeLabelName(open, it) } ?: open
+    }
+    val replaced = replacedStations(originId, destinationId, alternative)
+    return AlternativeLabels(
+        departure = if (replaced != ReplacedStations.Destination) label(alternative.originId, originId) else null,
+        arrival = if (replaced != ReplacedStations.Origin) label(alternative.destinationId, destinationId) else null,
+    )
+}
+
 /**
  * Where to scroll to show the route at `index`: the header of the run of another station's trains it opens, and the
  * date header of a day it's the first of, stay in view above it.

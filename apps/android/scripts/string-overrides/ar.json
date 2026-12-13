@@ -14,6 +14,8 @@
     "alternativeTrainsFrom": "قطارات من %{station}",
     "alternativeTrainsFromTo": "قطارات من %{origin} إلى %{destination}",
     "alternativeTrainsTo": "قطارات إلى %{station}",
+    "arrivalAtStation": "وصول ·",
+    "departureFromStation": "انطلاق ·",
     "noTrainsFound": "لم يتم العثور على قطارات لهذا المسار في الأيام القادمة",
     "sameStationsMessage": "اختر محطتي انطلاق ووصول مختلفتين"
   },

@@ -94,6 +94,7 @@ import com.betterrail.data.routes.ReplacedStations
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteListItem
 import com.betterrail.data.routes.ResultType
+import com.betterrail.data.routes.alternativeLabels
 import com.betterrail.data.routes.endsAlternativeGroup
 import com.betterrail.data.routes.initialScrollIndex
 import com.betterrail.data.routes.isRouteInThePast
@@ -363,6 +364,10 @@ private fun RouteList(
                         // Composed from the first long press on, so its dismiss animation still plays
                         var menu by remember { mutableStateOf<Boolean?>(null) }
                         val press = remember { PressPosition() }
+                        // Each of another station's trains names the station it really uses, on the side that changed
+                        val labels = alternative?.let {
+                            alternativeLabels(viewModel.key.originId, viewModel.key.destinationId, it) { id -> stations[id]?.name(language) }
+                        }
                         val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, colors.primary, last = endsAlternativeGroup(data, index))
                         Box(Modifier.animateItem().then(placement).trackPress(press)) {
                             RouteCard(
@@ -378,6 +383,8 @@ private fun RouteList(
                                 onLongClick = { menu = true },
                                 isActiveRide = isOnRideTrains(rideRoute, route),
                                 voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },
+                                departureStation = labels?.departure,
+                                arrivalStation = labels?.arrival,
                             )
                             if (menu != null) {
                                 RouteActionPillMenu(

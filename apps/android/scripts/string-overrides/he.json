@@ -5,7 +5,9 @@
     "alternativeNoTrainsTo": "אין רכבות ל%{station} בשעות אלה",
     "alternativeTrainsFrom": "רכבות מ%{station}",
     "alternativeTrainsFromTo": "רכבות מ%{origin} ל%{destination}",
-    "alternativeTrainsTo": "רכבות ל%{station}"
+    "alternativeTrainsTo": "רכבות ל%{station}",
+    "arrivalAtStation": "הגעה ·",
+    "departureFromStation": "יציאה ·"
   },
   "voucher": {
     "orderMayHaveGoneThrough": "ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת."

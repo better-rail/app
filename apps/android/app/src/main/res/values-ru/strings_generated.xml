@@ -447,6 +447,8 @@
     <string name="routes_alternativeTrainsFrom">Поезда от станции %1$s</string>
     <string name="routes_alternativeTrainsFromTo">Поезда от станции %1$s до станции %2$s</string>
     <string name="routes_alternativeTrainsTo">Поезда до станции %1$s</string>
+    <string name="routes_arrivalAtStation" formatted="false">Прибытие ·</string>
+    <string name="routes_departureFromStation" formatted="false">Отправление ·</string>
     <string name="routes_noTrainsFound" formatted="false">Поездов по этому маршруту в ближайшие дни не найдено</string>
     <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
