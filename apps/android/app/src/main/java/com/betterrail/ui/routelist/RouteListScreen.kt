@@ -1,5 +1,9 @@
 package com.betterrail.ui.routelist
 
+import com.betterrail.ui.status.delayGuardDraftOf
+import com.betterrail.ui.status.DelayGuardSheet
+import com.betterrail.data.status.DelayGuardDraft
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.AnimatedVisibility
@@ -142,6 +146,7 @@ fun RouteListScreen(
     val destination = stations[key.destinationId]
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
+    var delayGuard by remember { mutableStateOf<DelayGuardDraft?>(null) }
     var showTrainInfoPrompt by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
@@ -227,9 +232,14 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, rideRoute, stations, onOpenRoute, onShare = { route ->
-                    shareLink = RouteShareLink.make(route, key.originId, key.destinationId, language, stations::get)
-                })
+                ui.data.isNotEmpty() -> RouteList(
+                    ui, viewModel, language, rideRoute, stations, onOpenRoute,
+                    onShare = { route -> shareLink = RouteShareLink.make(route, key.originId, key.destinationId, language, stations::get) },
+                    onDelayGuard = { route ->
+                        haptics.perform(HapticFeedbackType.ContextClick)
+                        delayGuard = delayGuardDraftOf(route, "route_list")
+                    },
+                )
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
                 ui.status == LoadStatus.NotFound -> Message(R.string.routes_noTrainsFound)
@@ -242,6 +252,7 @@ fun RouteListScreen(
     }
 
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
+    delayGuard?.let { draft -> DelayGuardSheet(draft) { delayGuard = null } }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showTrainInfoPrompt) {
         TrainInfoPromptSheet(
@@ -270,6 +281,7 @@ private fun RouteList(
     stations: StationsRepository,
     onOpenRoute: (RouteItem) -> Unit,
     onShare: (RouteItem) -> Unit,
+    onDelayGuard: (RouteItem) -> Unit,
     vouchersViewModel: VouchersViewModel = hiltViewModel(),
 ) {
     val colors = BetterRailTheme.colors
@@ -359,6 +371,10 @@ private fun RouteList(
                                         menu = false
                                         onShare(route)
                                     },
+                                    onDelayGuard = {
+                                        menu = false
+                                        onDelayGuard(route)
+                                    },
                                 )
                             }
                         }
@@ -404,6 +420,7 @@ private fun RouteActionPillMenu(
     onDismiss: () -> Unit,
     onAddToCalendar: () -> Unit,
     onShare: () -> Unit,
+    onDelayGuard: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
     val containerColor = if (colors.isDark) {
@@ -434,6 +451,8 @@ private fun RouteActionPillMenu(
             PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), iconTint, onAddToCalendar)
             VerticalDivider(Modifier.height(22.dp), color = colors.separator)
             PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), iconTint, onShare)
+            VerticalDivider(Modifier.height(22.dp), color = colors.separator)
+            PillMenuAction(Icons.Filled.Notifications, stringResource(R.string.delayGuard_title), iconTint, onDelayGuard)
         }
     }
 }
