@@ -47,6 +47,7 @@ import com.betterrail.data.ride.LocalRideBackend
 import com.betterrail.data.ride.ServerRideBackend
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.status.ServiceStatusService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +103,7 @@ object AppModule {
     @Provides
     @Singleton
     fun busesService(client: OkHttpClient): BusesService = retrofit(client).create(BusesService::class.java)
+    fun serviceStatusService(client: OkHttpClient): ServiceStatusService = retrofit(client).create(ServiceStatusService::class.java)
 
     @Provides
     @Singleton
