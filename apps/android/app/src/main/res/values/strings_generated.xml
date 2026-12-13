@@ -680,4 +680,174 @@
     <string name="routes_alternativeTrainsFromTo">Trains from %1$s to %2$s</string>
     <string name="routes_alternativeTrainsTo">Trains to %1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
+    <string name="routes_aboutOrigin" formatted="false">About origin station</string>
+    <string name="routes_aboutDestination" formatted="false">About destination station</string>
+    <string name="settings_serviceStatus" formatted="false">Service Status</string>
+    <string name="serviceStatus_title" formatted="false">Service Status</string>
+    <string name="serviceStatus_subtitle" formatted="false">Line status</string>
+    <string name="serviceStatus_dayType_weekday" formatted="false">Sun–Thu</string>
+    <string name="serviceStatus_dayType_weekend" formatted="false">Fri–Sat</string>
+    <string name="serviceStatus_dayType_night" formatted="false">Night</string>
+    <string name="serviceStatus_live" formatted="false">Live</string>
+    <string name="serviceStatus_liveUnavailable" formatted="false">Live data is currently unavailable</string>
+    <string name="serviceStatus_otherLines" formatted="false">Other lines</string>
+    <string name="serviceStatus_allLines" formatted="false">All lines</string>
+    <string name="serviceStatus_yourLines" formatted="false">Your lines</string>
+    <string name="serviceStatus_restGood" formatted="false">Good service on the other lines</string>
+    <string name="serviceStatus_cities_telAviv" formatted="false">Tel Aviv</string>
+    <string name="serviceStatus_cities_haifa" formatted="false">Haifa</string>
+    <string name="serviceStatus_cities_jerusalem" formatted="false">Jerusalem</string>
+    <string name="serviceStatus_cities_beerSheva" formatted="false">Be\'er Sheva</string>
+    <string name="serviceStatus_lineDetails" formatted="false">Line details</string>
+    <string name="serviceStatus_allLinesGood" formatted="false">Good service on all lines</string>
+    <string name="serviceStatus_disruptedLine" formatted="false">Disruption on 1 line</string>
+    <string name="serviceStatus_disruptedLines">Disruptions on %1$s lines</string>
+    <string name="serviceStatus_moreDisruptions">+%1$s more on your lines</string>
+    <string name="serviceStatus_lineStations" formatted="false">Stations</string>
+    <string name="serviceStatus_someTrainsSkip" formatted="false">Some trains don\'t stop here</string>
+    <string name="serviceStatus_noServiceNow" formatted="false">No trains are scheduled right now</string>
+    <string name="serviceStatus_levels_goodService" formatted="false">Good service</string>
+    <string name="serviceStatus_levels_minorDelays" formatted="false">Minor delays</string>
+    <string name="serviceStatus_levels_severeDelays" formatted="false">Severe delays</string>
+    <string name="serviceStatus_levels_partSuspended" formatted="false">Part suspended</string>
+    <string name="serviceStatus_levels_suspended" formatted="false">Suspended</string>
+    <string name="serviceStatus_levels_noService" formatted="false">No service</string>
+    <string name="serviceStatus_levels_unknown" formatted="false">No live data</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Trains are running to schedule</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Some trains are running a few minutes late</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Trains are running significantly late or some are cancelled</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">Part of the line is not being served</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">No trains are running on this line</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">No trains are scheduled on this line right now</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Live train data is not available at the moment</string>
+    <string name="serviceStatus_disruptions_delays" formatted="false">Delayed trains</string>
+    <string name="serviceStatus_disruptions_cancellations" formatted="false">Cancelled trains</string>
+    <string name="serviceStatus_disruptions_skippedStops" formatted="false">Trains not stopping</string>
+    <string name="serviceStatus_disruptions_curtailment" formatted="false">Trains terminating early</string>
+    <string name="serviceStatus_disruptions_suspension" formatted="false">No service</string>
+    <string name="serviceStatus_disruptions_extraTrains" formatted="false">Extra trains</string>
+    <string name="serviceStatus_noServiceBetween">No service between %1$s and %2$s</string>
+    <string name="serviceStatus_notStoppingAt">Trains are not calling at %1$s</string>
+    <string name="serviceStatus_affectedStretch">Affected: %1$s – %2$s</string>
+    <string name="serviceStatus_trainNumber">Train %1$s</string>
+    <string name="serviceStatus_departsAt">Departs %1$s</string>
+    <string name="serviceStatus_minutesLate">%1$s min late</string>
+    <string name="serviceStatus_cancelled" formatted="false">Cancelled</string>
+    <string name="serviceStatus_terminatesAt">Terminates at %1$s</string>
+    <string name="serviceStatus_skipsStations">Skips %1$s</string>
+    <string name="serviceStatus_nextStation">Next: %1$s</string>
+    <string name="serviceStatus_trainsActive">%1$s trains active</string>
+    <string name="serviceStatus_trainsDelayed">%1$s delayed</string>
+    <string name="serviceStatus_trainsCancelled">%1$s cancelled</string>
+    <string name="serviceStatus_thresholds">Delays of %1$s+ minutes count as minor, %2$s+ minutes as severe.</string>
+    <string name="serviceStatus_announced" formatted="false">Announced by Israel Railways</string>
+    <string name="serviceStatus_fromTimetable" formatted="false">Per the Israel Railways timetable</string>
+    <string name="serviceStatus_addedTrain">Departs %1$s</string>
+    <string name="serviceStatus_alternatives" formatted="false">Alternative transport</string>
+    <string name="serviceStatus_affectedTrain" formatted="false">1 affected train</string>
+    <string name="serviceStatus_affectedTrains">%1$s affected trains</string>
+    <string name="serviceStatus_free" formatted="false">free of charge</string>
+    <string name="serviceStatus_until">Until %1$s</string>
+    <string name="serviceStatus_moreInfo" formatted="false">More on the Israel Railways site</string>
+    <string name="serviceStatus_modes_shuttle" formatted="false">Shuttle buses</string>
+    <string name="serviceStatus_modes_bus" formatted="false">Bus lines</string>
+    <string name="serviceStatus_modes_train" formatted="false">Alternative train route</string>
+    <string name="serviceStatus_modes_lightRail" formatted="false">Light rail</string>
+    <string name="serviceStatus_modes_other" formatted="false">Other</string>
+    <string name="serviceStatus_error" formatted="false">Couldn\'t load the service status</string>
+    <string name="serviceStatus_errorDescription" formatted="false">Check your connection and try again.</string>
+    <string name="serviceStatus_station_status" formatted="false">Status</string>
+    <string name="serviceStatus_station_details" formatted="false">Station details</string>
+    <string name="serviceStatus_station_openNow" formatted="false">Open now</string>
+    <string name="serviceStatus_station_open" formatted="false">Open</string>
+    <string name="serviceStatus_station_closedNow" formatted="false">Closed</string>
+    <string name="serviceStatus_station_closingSoon" formatted="false">Closing soon</string>
+    <string name="serviceStatus_station_until">until %1$s</string>
+    <string name="serviceStatus_station_opensAt">opens %1$s</string>
+    <string name="serviceStatus_station_opensOn">opens %1$s %2$s</string>
+    <string name="serviceStatus_station_linesHere" formatted="false">Lines</string>
+    <string name="serviceStatus_station_noLinesToday" formatted="false">No line calls here on this timetable</string>
+    <string name="serviceStatus_station_disruptions" formatted="false">Disruptions here</string>
+    <string name="serviceStatus_station_notices" formatted="false">Notices</string>
+    <string name="serviceStatus_station_entrances" formatted="false">Entrances</string>
+    <string name="serviceStatus_station_entranceHours" formatted="false">Entrance</string>
+    <string name="serviceStatus_station_ticketOffice" formatted="false">Ticket office</string>
+    <string name="serviceStatus_station_customerService" formatted="false">Customer service</string>
+    <string name="serviceStatus_station_allDay" formatted="false">24 hours</string>
+    <string name="serviceStatus_station_closed" formatted="false">Closed</string>
+    <string name="serviceStatus_station_facilities" formatted="false">Facilities</string>
+    <string name="serviceStatus_station_information" formatted="false">Information</string>
+    <string name="serviceStatus_station_parking" formatted="false">Car parking</string>
+    <string name="serviceStatus_station_parkingCost" formatted="false">Parking cost</string>
+    <string name="serviceStatus_station_bikeParking" formatted="false">Bicycle parking</string>
+    <string name="serviceStatus_station_bikeParkingCost" formatted="false">Bicycle parking cost</string>
+    <string name="serviceStatus_station_elevatorsOut" formatted="false">Elevators out of service</string>
+    <string name="serviceStatus_station_openInMaps" formatted="false">Open in Maps</string>
+    <string name="serviceStatus_station_stationClosed" formatted="false">Station closed</string>
+    <string name="serviceStatus_station_stationClosedUntil">Closed until %1$s</string>
+    <string name="serviceStatus_station_moreInfo" formatted="false">Station page on the Israel Railways site</string>
+    <string name="serviceStatus_station_infoUnavailable" formatted="false">Station details are not available right now</string>
+    <string name="serviceStatus_station_kinds_good" formatted="false">Good service</string>
+    <string name="serviceStatus_station_kinds_delays" formatted="false">Delays</string>
+    <string name="serviceStatus_station_kinds_cancellations" formatted="false">Cancellations</string>
+    <string name="serviceStatus_station_kinds_planned" formatted="false">Planned works</string>
+    <string name="serviceStatus_station_kinds_noService" formatted="false">No service</string>
+    <string name="serviceStatus_station_kinds_closed" formatted="false">Closed</string>
+    <string name="serviceStatus_station_kinds_unknown" formatted="false">No live data</string>
+    <string name="serviceStatus_station_towards">Towards %1$s</string>
+    <string name="serviceStatus_station_minutesList">%1$s min</string>
+    <string name="serviceStatus_station_platform">Platform %1$s</string>
+    <string name="serviceStatus_station_noDepartures" formatted="false">No trains in the next few hours</string>
+    <string name="serviceStatus_station_nextTrains" formatted="false">Next trains</string>
+    <string name="serviceStatus_station_live" formatted="false">Live</string>
+    <string name="serviceStatus_station_scheduled" formatted="false">Scheduled</string>
+    <string name="serviceStatus_station_location" formatted="false">Location</string>
+    <string name="stationAlerts_settingsTitle" formatted="false">Station Notifications</string>
+    <string name="stationAlerts_cardTitle" formatted="false">Notifications</string>
+    <string name="stationAlerts_toggle" formatted="false">Notify me</string>
+    <string name="stationAlerts_cardDescription" formatted="false">Delays, cancellations and works at this station</string>
+    <string name="stationAlerts_linesHint" formatted="false">Lines</string>
+    <string name="stationAlerts_allLines" formatted="false">All lines</string>
+    <string name="stationAlerts_oneLine" formatted="false">1 line</string>
+    <string name="stationAlerts_someLines">%1$s lines</string>
+    <string name="stationAlerts_permissionDenied" formatted="false">Notifications are turned off for Better Rail. Turn them on in your device settings to get station alerts.</string>
+    <string name="stationAlerts_openSettings" formatted="false">Open Settings</string>
+    <string name="stationAlerts_enableNotifications" formatted="false">Enable Notifications</string>
+    <string name="stationAlerts_requestPermission" formatted="false">Allow Better Rail to notify you about disruptions at the stations you choose.</string>
+    <string name="stationAlerts_setupContent" formatted="false">Better Rail will notify you when trains at your stations are delayed or cancelled, and about planned works.</string>
+    <string name="stationAlerts_stations" formatted="false">Your stations</string>
+    <string name="stationAlerts_noStations" formatted="false">No stations yet. Choose stations to be notified about disruptions there.</string>
+    <string name="stationAlerts_tapToChooseLines" formatted="false">Tap a station to choose which of its lines to hear about.</string>
+    <string name="stationAlerts_selectStations" formatted="false">Choose Stations</string>
+    <string name="stationAlerts_fromFavorites" formatted="false">From your favorite routes</string>
+    <string name="stationAlerts_remove" formatted="false">Remove</string>
+    <string name="stationAlerts_edit" formatted="false">Edit</string>
+    <string name="stationAlerts_chooseLines" formatted="false">Choose lines</string>
+    <string name="stationAlerts_openStationCard" formatted="false">Station details</string>
+    <string name="stationAlerts_note" formatted="false">Alerts follow live train data and Israel Railways announcements. It\'s always worth checking the official sources too.</string>
+    <string name="stationAlerts_daysHint" formatted="false">When</string>
+    <string name="stationAlerts_always" formatted="false">Always</string>
+    <string name="stationAlerts_nightHint" formatted="false">Night: the night trains, from midnight to 04:30 on Sun–Thu.</string>
+    <string name="stationAlerts_offWarning" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations and trains below.</string>
+    <string name="stationAlerts_channelMuted" formatted="false">Station alerts are muted in your device settings, so you won\'t get them.</string>
+    <string name="stationAlerts_syncFailed" formatted="false">This device couldn\'t be registered for notifications yet. Better Rail will keep trying.</string>
+    <string name="stationAlerts_syncOffline" formatted="false">You\'re offline. Your notification choices will be sent once you\'re back online.</string>
+    <string name="delayGuard_title" formatted="false">Delay Notifications</string>
+    <string name="delayGuard_intro" formatted="false">Get notified when this train runs late, so you can still catch it if you\'re running behind.</string>
+    <string name="delayGuard_train">Train %1$s · %2$s</string>
+    <string name="delayGuard_fromTo">%1$s → %2$s</string>
+    <string name="delayGuard_notifyFrom" formatted="false">Notify me from</string>
+    <string name="delayGuard_changeThreshold" formatted="false">Change delay threshold</string>
+    <string name="delayGuard_minutes">%1$s min</string>
+    <string name="delayGuard_minutesLate">%1$s min late</string>
+    <string name="delayGuard_reminder" formatted="false">Keep in mind: trains can make up time, so a delay can shrink before you arrive.</string>
+    <string name="delayGuard_save" formatted="false">Turn on Delay Notifications</string>
+    <string name="delayGuard_update" formatted="false">Save</string>
+    <string name="delayGuard_remove" formatted="false">Turn off</string>
+    <string name="delayGuard_on" formatted="false">Delay Notifications are on for this train</string>
+    <string name="delayGuard_settingsTitle" formatted="false">Delay Notifications</string>
+    <string name="delayGuard_noGuards" formatted="false">No trains yet. Open a train\'s menu on the route list to get notified about it.</string>
+    <string name="delayGuard_permissionDenied" formatted="false">Notifications are turned off for Better Rail. Turn them on in your device settings to use Delay Notifications.</string>
+    <string name="delayGuard_channelMuted" formatted="false">Delay Notifications are muted in your device settings, so you won\'t get them.</string>
+    <string name="delayGuard_onButOff" formatted="false">Saved for this train, but notifications are turned off, so you won\'t be notified.</string>
 </resources>
