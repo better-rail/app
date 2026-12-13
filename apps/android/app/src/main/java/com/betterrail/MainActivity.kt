@@ -390,7 +390,6 @@ class MainActivity : AppCompatActivity() {
                 Analytics.track("delay_guard_opened", mapOf("trainNumber" to target.trainNumber))
                 userData.setRoute(origin, destination)
                 val now = IsraelTime.now()
-                userData.planTime.value = now to DateType.Departure
                 pendingNavigation.value = PendingNavigation.RouteList(RouteListKey(origin, destination, now.toString(), DateType.Departure.value))
             }
         }

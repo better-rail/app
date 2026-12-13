@@ -30,13 +30,14 @@ object Channels {
             },
         )
         // Named in the app language: this runs again when it changes
+        val words = com.betterrail.data.ride.AppLanguages.localized(context)
         manager.createNotificationChannel(
-            NotificationChannel(STATION_ALERTS, context.getString(R.string.stationAlerts_settingsTitle), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(STATION_ALERTS, words.getString(R.string.stationAlerts_settingsTitle), NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(DELAY_GUARD, context.getString(R.string.delayGuard_title), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(DELAY_GUARD, words.getString(R.string.delayGuard_title), NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
             },
         )

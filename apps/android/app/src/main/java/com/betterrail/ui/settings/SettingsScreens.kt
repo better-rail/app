@@ -155,6 +155,8 @@ fun SettingsScreen(
     onAppearance: () -> Unit,
     onLive: () -> Unit,
     onAbout: () -> Unit,
+    onServiceStatus: () -> Unit,
+    onNotifications: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val colors = BetterRailTheme.colors
@@ -171,6 +173,14 @@ fun SettingsScreen(
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_live), icon = "🚆", chevron = true, onClick = onLive)
+            SettingRow(stringResource(R.string.settings_serviceStatus), icon = "🚦", chevron = true, onClick = {
+                Analytics.track("service_status_icon_pressed", mapOf("source" to "settings"))
+                onServiceStatus()
+            })
+            SettingRow(stringResource(R.string.stationAlerts_settingsTitle), icon = "🔔", chevron = true, onClick = {
+                Analytics.track("station_alerts_settings_pressed")
+                onNotifications()
+            })
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_supportBetterRail), icon = "💖", externalLink = true, onClick = {

@@ -86,7 +86,7 @@ private const val LATE_TRAINS_FOR_DELAYS = 2
 private fun Disruption.isAboutTrains() = section == null && source != DisruptionSource.Announcement
 
 /** A naive wall-clock ISO string ("2026-09-13T15:42:00"), or null when it doesn't read as one. */
-internal fun parseNaive(time: String): LocalDateTime? = runCatching { LocalDateTime.parse(time.take(19)) }.getOrNull()
+fun parseNaiveTime(time: String): LocalDateTime? = runCatching { LocalDateTime.parse(time.take(19)) }.getOrNull()
 
 /**
  * How the trains about to call at the station are running, the way the board on its card shows them: a cancelled
@@ -96,7 +96,7 @@ internal fun parseNaive(time: String): LocalDateTime? = runCatching { LocalDateT
 fun nextTrainsLevel(departures: StationDepartures, now: LocalDateTime): ServiceStatusLevel? {
     val horizon = now.plusMinutes(NEXT_TRAINS_HORIZON_MINUTES)
     val soon = departures.lines.flatMap { line -> line.directions.flatMap { it.trains } }
-        .filter { train -> parseNaive(train.time)?.let { !it.isAfter(horizon) } ?: false }
+        .filter { train -> parseNaiveTime(train.time)?.let { !it.isAfter(horizon) } ?: false }
     val cancelled = soon.filter { it.cancelled }
     val late = soon.filter { !it.cancelled && it.delayMinutes >= MINOR_DELAY_MINUTES }
     if (cancelled.size >= 2) return ServiceStatusLevel.PartSuspended
