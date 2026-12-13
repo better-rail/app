@@ -69,8 +69,9 @@ extension QueryOptions {
     var observerRetry: RetryPolicy { retry ?? .count(3) }
     var fetchRetry: RetryPolicy { retry ?? .never }
 
-    /// `station-hours-screen.tsx`: react-query's defaults
-    public static let stationInfo = QueryOptions()
+    /// `use-station-info.ts`: a station's page changes rarely, so an hour before it's asked for again and a day in the
+    /// cache
+    public static let stationInfo = QueryOptions(staleTime: 60 * 60, cacheTime: 24 * 60 * 60, retry: .count(1))
     /// `fares-screen.tsx`, for the route fare and the profiles: the tariff moves about once a year
     public static let fares = QueryOptions(staleTime: 60 * 60, retry: .count(1))
 }
