@@ -443,5 +443,175 @@
     <string name="ride_trainArriving" formatted="false">Поезд прибывает в пункт назначения</string>
     <string name="routes_noTrainsFound" formatted="false">Поездов по этому маршруту в ближайшие дни не найдено</string>
     <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
+    <string name="routes_aboutOrigin" formatted="false">О станции отправления</string>
+    <string name="routes_aboutDestination" formatted="false">О станции назначения</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
+    <string name="settings_serviceStatus" formatted="false">Состояние движения</string>
+    <string name="serviceStatus_title" formatted="false">Состояние движения</string>
+    <string name="serviceStatus_subtitle" formatted="false">Статус линий</string>
+    <string name="serviceStatus_dayType_weekday" formatted="false">Вс–Чт</string>
+    <string name="serviceStatus_dayType_weekend" formatted="false">Пт–Сб</string>
+    <string name="serviceStatus_dayType_night" formatted="false">Ночь</string>
+    <string name="serviceStatus_live" formatted="false">В реальном времени</string>
+    <string name="serviceStatus_liveUnavailable" formatted="false">Данные в реальном времени сейчас недоступны</string>
+    <string name="serviceStatus_otherLines" formatted="false">Остальные линии</string>
+    <string name="serviceStatus_allLines" formatted="false">Все линии</string>
+    <string name="serviceStatus_yourLines" formatted="false">Ваши линии</string>
+    <string name="serviceStatus_restGood" formatted="false">Остальные линии работают в штатном режиме</string>
+    <string name="serviceStatus_cities_telAviv" formatted="false">Тель-Авив</string>
+    <string name="serviceStatus_cities_haifa" formatted="false">Хайфа</string>
+    <string name="serviceStatus_cities_jerusalem" formatted="false">Иерусалим</string>
+    <string name="serviceStatus_cities_beerSheva" formatted="false">Беэр-Шева</string>
+    <string name="serviceStatus_lineDetails" formatted="false">Сведения о линии</string>
+    <string name="serviceStatus_allLinesGood" formatted="false">Все линии работают в штатном режиме</string>
+    <string name="serviceStatus_disruptedLine" formatted="false">Сбой на 1 линии</string>
+    <string name="serviceStatus_disruptedLines">Сбои на %1$s линиях</string>
+    <string name="serviceStatus_moreDisruptions">и ещё %1$s на ваших линиях</string>
+    <string name="serviceStatus_lineStations" formatted="false">Станции</string>
+    <string name="serviceStatus_someTrainsSkip" formatted="false">Некоторые поезда здесь не останавливаются</string>
+    <string name="serviceStatus_noServiceNow" formatted="false">Сейчас поезда не запланированы</string>
+    <string name="serviceStatus_levels_goodService" formatted="false">Движение в норме</string>
+    <string name="serviceStatus_levels_minorDelays" formatted="false">Небольшие задержки</string>
+    <string name="serviceStatus_levels_severeDelays" formatted="false">Серьёзные задержки</string>
+    <string name="serviceStatus_levels_partSuspended" formatted="false">Частично приостановлено</string>
+    <string name="serviceStatus_levels_suspended" formatted="false">Приостановлено</string>
+    <string name="serviceStatus_levels_noService" formatted="false">Нет движения</string>
+    <string name="serviceStatus_levels_unknown" formatted="false">Нет данных</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Поезда ходят по расписанию</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Некоторые поезда опаздывают на несколько минут</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Поезда значительно опаздывают или частично отменены</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">На части линии движение не осуществляется</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Поезда по этой линии не ходят</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">Сейчас на этой линии нет поездов по расписанию</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Данные о поездах в реальном времени сейчас недоступны</string>
+    <string name="serviceStatus_disruptions_delays" formatted="false">Опаздывающие поезда</string>
+    <string name="serviceStatus_disruptions_cancellations" formatted="false">Отменённые поезда</string>
+    <string name="serviceStatus_disruptions_skippedStops" formatted="false">Поезда без остановки</string>
+    <string name="serviceStatus_disruptions_curtailment" formatted="false">Поезда с сокращённым маршрутом</string>
+    <string name="serviceStatus_disruptions_suspension" formatted="false">Нет движения</string>
+    <string name="serviceStatus_disruptions_extraTrains" formatted="false">Дополнительные поезда</string>
+    <string name="serviceStatus_noServiceBetween">Нет движения между %1$s и %2$s</string>
+    <string name="serviceStatus_notStoppingAt">Поезда не останавливаются: %1$s</string>
+    <string name="serviceStatus_affectedStretch">Затронутый участок: %1$s – %2$s</string>
+    <string name="serviceStatus_trainNumber">Поезд %1$s</string>
+    <string name="serviceStatus_departsAt">Отправление %1$s</string>
+    <string name="serviceStatus_minutesLate">опоздание %1$s мин</string>
+    <string name="serviceStatus_cancelled" formatted="false">Отменён</string>
+    <string name="serviceStatus_terminatesAt">Следует до %1$s</string>
+    <string name="serviceStatus_skipsStations">Пропускает %1$s</string>
+    <string name="serviceStatus_nextStation">Следующая: %1$s</string>
+    <string name="serviceStatus_trainsActive">Поездов в движении: %1$s</string>
+    <string name="serviceStatus_trainsDelayed">опаздывают: %1$s</string>
+    <string name="serviceStatus_trainsCancelled">отменены: %1$s</string>
+    <string name="serviceStatus_thresholds">Опоздание от %1$s минут считается небольшим, от %2$s минут — серьёзным.</string>
+    <string name="serviceStatus_announced" formatted="false">По сообщению Израильских железных дорог</string>
+    <string name="serviceStatus_fromTimetable" formatted="false">По расписанию Израильских железных дорог</string>
+    <string name="serviceStatus_addedTrain">Отправление %1$s</string>
+    <string name="serviceStatus_alternatives" formatted="false">Альтернативный транспорт</string>
+    <string name="serviceStatus_affectedTrain" formatted="false">Затронут 1 поезд</string>
+    <string name="serviceStatus_affectedTrains">Затронуто поездов: %1$s</string>
+    <string name="serviceStatus_free" formatted="false">бесплатно</string>
+    <string name="serviceStatus_until">До %1$s</string>
+    <string name="serviceStatus_moreInfo" formatted="false">Подробнее на сайте Израильских железных дорог</string>
+    <string name="serviceStatus_modes_shuttle" formatted="false">Автобусы-шаттлы</string>
+    <string name="serviceStatus_modes_bus" formatted="false">Автобусные маршруты</string>
+    <string name="serviceStatus_modes_train" formatted="false">Альтернативный маршрут поезда</string>
+    <string name="serviceStatus_modes_lightRail" formatted="false">Лёгкое метро</string>
+    <string name="serviceStatus_modes_other" formatted="false">Другое</string>
+    <string name="serviceStatus_error" formatted="false">Не удалось загрузить состояние движения</string>
+    <string name="serviceStatus_errorDescription" formatted="false">Проверьте подключение и попробуйте снова.</string>
+    <string name="serviceStatus_station_status" formatted="false">Статус</string>
+    <string name="serviceStatus_station_details" formatted="false">О станции</string>
+    <string name="serviceStatus_station_openNow" formatted="false">Открыто сейчас</string>
+    <string name="serviceStatus_station_open" formatted="false">Открыто</string>
+    <string name="serviceStatus_station_closedNow" formatted="false">Закрыто</string>
+    <string name="serviceStatus_station_closingSoon" formatted="false">Скоро закрывается</string>
+    <string name="serviceStatus_station_until">до %1$s</string>
+    <string name="serviceStatus_station_opensAt">откроется в %1$s</string>
+    <string name="serviceStatus_station_opensOn">откроется %1$s в %2$s</string>
+    <string name="serviceStatus_station_linesHere" formatted="false">Линии</string>
+    <string name="serviceStatus_station_noLinesToday" formatted="false">По этому расписанию здесь не останавливается ни одна линия</string>
+    <string name="serviceStatus_station_disruptions" formatted="false">Сбои на станции</string>
+    <string name="serviceStatus_station_notices" formatted="false">Уведомления</string>
+    <string name="serviceStatus_station_entrances" formatted="false">Входы</string>
+    <string name="serviceStatus_station_entranceHours" formatted="false">Вход</string>
+    <string name="serviceStatus_station_ticketOffice" formatted="false">Кассы</string>
+    <string name="serviceStatus_station_customerService" formatted="false">Обслуживание клиентов</string>
+    <string name="serviceStatus_station_allDay" formatted="false">Круглосуточно</string>
+    <string name="serviceStatus_station_closed" formatted="false">Закрыто</string>
+    <string name="serviceStatus_station_facilities" formatted="false">Услуги</string>
+    <string name="serviceStatus_station_information" formatted="false">Информация</string>
+    <string name="serviceStatus_station_parking" formatted="false">Парковка</string>
+    <string name="serviceStatus_station_parkingCost" formatted="false">Стоимость парковки</string>
+    <string name="serviceStatus_station_bikeParking" formatted="false">Велопарковка</string>
+    <string name="serviceStatus_station_bikeParkingCost" formatted="false">Стоимость велопарковки</string>
+    <string name="serviceStatus_station_elevatorsOut" formatted="false">Неработающие лифты</string>
+    <string name="serviceStatus_station_openInMaps" formatted="false">Открыть в Картах</string>
+    <string name="serviceStatus_station_stationClosed" formatted="false">Станция закрыта</string>
+    <string name="serviceStatus_station_stationClosedUntil">Закрыта до %1$s</string>
+    <string name="serviceStatus_station_moreInfo" formatted="false">Страница станции на сайте Израильских железных дорог</string>
+    <string name="serviceStatus_station_infoUnavailable" formatted="false">Сведения о станции сейчас недоступны</string>
+    <string name="serviceStatus_station_kinds_good" formatted="false">Всё в порядке</string>
+    <string name="serviceStatus_station_kinds_delays" formatted="false">Задержки</string>
+    <string name="serviceStatus_station_kinds_cancellations" formatted="false">Отмены</string>
+    <string name="serviceStatus_station_kinds_planned" formatted="false">Плановые работы</string>
+    <string name="serviceStatus_station_kinds_noService" formatted="false">Нет движения</string>
+    <string name="serviceStatus_station_kinds_closed" formatted="false">Закрыта</string>
+    <string name="serviceStatus_station_kinds_unknown" formatted="false">Нет данных</string>
+    <string name="serviceStatus_station_towards">В сторону %1$s</string>
+    <string name="serviceStatus_station_minutesList">%1$s мин</string>
+    <string name="serviceStatus_station_platform">Платформа %1$s</string>
+    <string name="serviceStatus_station_noDepartures" formatted="false">В ближайшие часы поездов нет</string>
+    <string name="serviceStatus_station_nextTrains" formatted="false">Ближайшие поезда</string>
+    <string name="serviceStatus_station_live" formatted="false">В реальном времени</string>
+    <string name="serviceStatus_station_scheduled" formatted="false">По расписанию</string>
+    <string name="serviceStatus_station_location" formatted="false">Расположение</string>
+    <string name="stationAlerts_settingsTitle" formatted="false">Уведомления о станциях</string>
+    <string name="stationAlerts_cardTitle" formatted="false">Уведомления</string>
+    <string name="stationAlerts_toggle" formatted="false">Уведомлять меня</string>
+    <string name="stationAlerts_cardDescription" formatted="false">Задержки, отмены и работы на станции</string>
+    <string name="stationAlerts_linesHint" formatted="false">Линии</string>
+    <string name="stationAlerts_allLines" formatted="false">Все линии</string>
+    <string name="stationAlerts_oneLine" formatted="false">1 линия</string>
+    <string name="stationAlerts_someLines">Линий: %1$s</string>
+    <string name="stationAlerts_permissionDenied" formatted="false">Уведомления Better Rail отключены. Включите их в настройках устройства, чтобы получать оповещения о станциях.</string>
+    <string name="stationAlerts_openSettings" formatted="false">Открыть настройки</string>
+    <string name="stationAlerts_enableNotifications" formatted="false">Включить уведомления</string>
+    <string name="stationAlerts_requestPermission" formatted="false">Разрешите Better Rail сообщать вам о нарушениях движения на выбранных станциях.</string>
+    <string name="stationAlerts_setupContent" formatted="false">Better Rail сообщит вам, когда поезда на ваших станциях задерживаются или отменяются, а также о плановых работах.</string>
+    <string name="stationAlerts_stations" formatted="false">Ваши станции</string>
+    <string name="stationAlerts_noStations" formatted="false">Станций пока нет. Выберите станции, чтобы получать оповещения о нарушениях движения на них.</string>
+    <string name="stationAlerts_tapToChooseLines" formatted="false">Нажмите на станцию, чтобы выбрать, о каких её линиях сообщать.</string>
+    <string name="stationAlerts_selectStations" formatted="false">Выбрать станции</string>
+    <string name="stationAlerts_fromFavorites" formatted="false">Из ваших избранных маршрутов</string>
+    <string name="stationAlerts_remove" formatted="false">Удалить</string>
+    <string name="stationAlerts_edit" formatted="false">Изменить</string>
+    <string name="stationAlerts_chooseLines" formatted="false">Выбрать линии</string>
+    <string name="stationAlerts_openStationCard" formatted="false">Подробности о станции</string>
+    <string name="stationAlerts_note" formatted="false">Оповещения основаны на данных в реальном времени и объявлениях Израильских железных дорог. Всегда стоит сверяться и с официальными источниками.</string>
+    <string name="stationAlerts_daysHint" formatted="false">Когда</string>
+    <string name="stationAlerts_always" formatted="false">Всегда</string>
+    <string name="stationAlerts_nightHint" formatted="false">Ночь: ночные поезда, с полуночи до 04:30 в вс–чт.</string>
+    <string name="stationAlerts_offWarning" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях и поездах ниже.</string>
+    <string name="stationAlerts_channelMuted" formatted="false">Оповещения о станциях отключены в настройках устройства, поэтому вы их не получите.</string>
+    <string name="stationAlerts_syncFailed" formatted="false">Пока не удалось зарегистрировать устройство для уведомлений. Better Rail продолжит попытки.</string>
+    <string name="stationAlerts_syncOffline" formatted="false">Нет подключения к интернету. Ваш выбор будет отправлен, когда связь восстановится.</string>
+    <string name="delayGuard_title" formatted="false">Уведомления о задержках</string>
+    <string name="delayGuard_intro" formatted="false">Получайте уведомление, когда этот поезд опаздывает, чтобы успеть на него, даже если вы задерживаетесь.</string>
+    <string name="delayGuard_train">Поезд %1$s · %2$s</string>
+    <string name="delayGuard_fromTo">%1$s → %2$s</string>
+    <string name="delayGuard_notifyFrom" formatted="false">Уведомлять при задержке от</string>
+    <string name="delayGuard_changeThreshold" formatted="false">Изменить порог задержки</string>
+    <string name="delayGuard_minutes">%1$s мин</string>
+    <string name="delayGuard_minutesLate">задержка %1$s мин</string>
+    <string name="delayGuard_reminder" formatted="false">Имейте в виду: поезда могут нагнать время, и задержка может сократиться до вашего прихода.</string>
+    <string name="delayGuard_save" formatted="false">Включить уведомления о задержках</string>
+    <string name="delayGuard_update" formatted="false">Сохранить</string>
+    <string name="delayGuard_remove" formatted="false">Выключить</string>
+    <string name="delayGuard_on" formatted="false">Уведомления о задержках включены для этого поезда</string>
+    <string name="delayGuard_settingsTitle" formatted="false">Уведомления о задержках</string>
+    <string name="delayGuard_noGuards" formatted="false">Поездов пока нет. Откройте меню поезда в списке маршрутов, чтобы добавить его.</string>
+    <string name="delayGuard_permissionDenied" formatted="false">Уведомления Better Rail отключены. Включите их в настройках устройства, чтобы использовать уведомления о задержках.</string>
+    <string name="delayGuard_channelMuted" formatted="false">Уведомления о задержках отключены в настройках устройства, поэтому вы их не получите.</string>
+    <string name="delayGuard_onButOff" formatted="false">Сохранено для этого поезда, но уведомления выключены, поэтому оповещений не будет.</string>
 </resources>

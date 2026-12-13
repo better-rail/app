@@ -476,4 +476,174 @@
     <string name="alarmSound_names_cancan" formatted="false">פסנתר</string>
     <string name="alarmSound_names_squeaky" formatted="false">פלוצים</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
+    <string name="routes_aboutOrigin" formatted="false">מידע על תחנת המוצא</string>
+    <string name="routes_aboutDestination" formatted="false">מידע על תחנת היעד</string>
+    <string name="settings_serviceStatus" formatted="false">מצב השירות</string>
+    <string name="serviceStatus_title" formatted="false">מצב השירות</string>
+    <string name="serviceStatus_subtitle" formatted="false">מצב הקווים</string>
+    <string name="serviceStatus_dayType_weekday" formatted="false">א׳–ה׳</string>
+    <string name="serviceStatus_dayType_weekend" formatted="false">ו׳–ש׳</string>
+    <string name="serviceStatus_dayType_night" formatted="false">לילה</string>
+    <string name="serviceStatus_live" formatted="false">בזמן אמת</string>
+    <string name="serviceStatus_liveUnavailable" formatted="false">נתוני זמן אמת אינם זמינים כרגע</string>
+    <string name="serviceStatus_otherLines" formatted="false">שאר הקווים</string>
+    <string name="serviceStatus_allLines" formatted="false">כל הקווים</string>
+    <string name="serviceStatus_yourLines" formatted="false">הקווים שלך</string>
+    <string name="serviceStatus_restGood" formatted="false">בשאר הקווים יש שירות תקין</string>
+    <string name="serviceStatus_cities_telAviv" formatted="false">תל אביב</string>
+    <string name="serviceStatus_cities_haifa" formatted="false">חיפה</string>
+    <string name="serviceStatus_cities_jerusalem" formatted="false">ירושלים</string>
+    <string name="serviceStatus_cities_beerSheva" formatted="false">באר שבע</string>
+    <string name="serviceStatus_lineDetails" formatted="false">פרטי הקו</string>
+    <string name="serviceStatus_allLinesGood" formatted="false">שירות תקין בכל הקווים</string>
+    <string name="serviceStatus_disruptedLine" formatted="false">שיבוש בקו אחד</string>
+    <string name="serviceStatus_disruptedLines">שיבושים ב־%1$s קווים</string>
+    <string name="serviceStatus_moreDisruptions">ועוד %1$s בקווים שלך</string>
+    <string name="serviceStatus_lineStations" formatted="false">תחנות</string>
+    <string name="serviceStatus_someTrainsSkip" formatted="false">חלק מהרכבות אינן עוצרות כאן</string>
+    <string name="serviceStatus_noServiceNow" formatted="false">אין רכבות מתוכננות כרגע</string>
+    <string name="serviceStatus_levels_goodService" formatted="false">שירות תקין</string>
+    <string name="serviceStatus_levels_minorDelays" formatted="false">עיכובים קלים</string>
+    <string name="serviceStatus_levels_severeDelays" formatted="false">עיכובים משמעותיים</string>
+    <string name="serviceStatus_levels_partSuspended" formatted="false">מושבת חלקית</string>
+    <string name="serviceStatus_levels_suspended" formatted="false">מושבת</string>
+    <string name="serviceStatus_levels_noService" formatted="false">אין שירות</string>
+    <string name="serviceStatus_levels_unknown" formatted="false">אין נתוני זמן אמת</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">הרכבות פועלות לפי לוח הזמנים</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">חלק מהרכבות מאחרות בכמה דקות</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">רכבות מאחרות באופן משמעותי או שחלקן בוטלו</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">חלק מהקו אינו מקבל שירות</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">לא פועלות רכבות בקו זה</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">אין רכבות מתוכננות בקו זה כרגע</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">נתוני זמן אמת על הרכבות אינם זמינים כרגע</string>
+    <string name="serviceStatus_disruptions_delays" formatted="false">רכבות מאחרות</string>
+    <string name="serviceStatus_disruptions_cancellations" formatted="false">רכבות שבוטלו</string>
+    <string name="serviceStatus_disruptions_skippedStops" formatted="false">רכבות שאינן עוצרות</string>
+    <string name="serviceStatus_disruptions_curtailment" formatted="false">רכבות שמסתיימות מוקדם</string>
+    <string name="serviceStatus_disruptions_suspension" formatted="false">אין שירות</string>
+    <string name="serviceStatus_disruptions_extraTrains" formatted="false">רכבות נוספות</string>
+    <string name="serviceStatus_noServiceBetween">אין שירות בין %1$s ל%2$s</string>
+    <string name="serviceStatus_notStoppingAt">הרכבות אינן עוצרות ב%1$s</string>
+    <string name="serviceStatus_affectedStretch">קטע מושפע: %1$s – %2$s</string>
+    <string name="serviceStatus_trainNumber">רכבת %1$s</string>
+    <string name="serviceStatus_departsAt">יוצאת ב־%1$s</string>
+    <string name="serviceStatus_minutesLate">איחור של %1$s דק׳</string>
+    <string name="serviceStatus_cancelled" formatted="false">בוטלה</string>
+    <string name="serviceStatus_terminatesAt">מסתיימת ב%1$s</string>
+    <string name="serviceStatus_skipsStations">מדלגת על %1$s</string>
+    <string name="serviceStatus_nextStation">הבאה: %1$s</string>
+    <string name="serviceStatus_trainsActive">%1$s רכבות פעילות</string>
+    <string name="serviceStatus_trainsDelayed">%1$s מאחרות</string>
+    <string name="serviceStatus_trainsCancelled">%1$s בוטלו</string>
+    <string name="serviceStatus_thresholds">איחור של %1$s+ דקות נחשב קל, %2$s+ דקות נחשב משמעותי.</string>
+    <string name="serviceStatus_announced" formatted="false">לפי הודעת רכבת ישראל</string>
+    <string name="serviceStatus_fromTimetable" formatted="false">לפי לוח הזמנים של רכבת ישראל</string>
+    <string name="serviceStatus_addedTrain">יוצאת ב־%1$s</string>
+    <string name="serviceStatus_alternatives" formatted="false">חלופות נסיעה</string>
+    <string name="serviceStatus_affectedTrain" formatted="false">רכבת אחת מושפעת</string>
+    <string name="serviceStatus_affectedTrains">%1$s רכבות מושפעות</string>
+    <string name="serviceStatus_free" formatted="false">ללא עלות</string>
+    <string name="serviceStatus_until">עד %1$s</string>
+    <string name="serviceStatus_moreInfo" formatted="false">עוד באתר רכבת ישראל</string>
+    <string name="serviceStatus_modes_shuttle" formatted="false">היסעים</string>
+    <string name="serviceStatus_modes_bus" formatted="false">קווי אוטובוס</string>
+    <string name="serviceStatus_modes_train" formatted="false">מסלול רכבת חלופי</string>
+    <string name="serviceStatus_modes_lightRail" formatted="false">רכבת קלה</string>
+    <string name="serviceStatus_modes_other" formatted="false">אחר</string>
+    <string name="serviceStatus_error" formatted="false">לא ניתן לטעון את מצב השירות</string>
+    <string name="serviceStatus_errorDescription" formatted="false">בדקו את החיבור לאינטרנט ונסו שוב.</string>
+    <string name="serviceStatus_station_status" formatted="false">מצב</string>
+    <string name="serviceStatus_station_details" formatted="false">פרטי התחנה</string>
+    <string name="serviceStatus_station_openNow" formatted="false">פתוח עכשיו</string>
+    <string name="serviceStatus_station_open" formatted="false">פתוח</string>
+    <string name="serviceStatus_station_closedNow" formatted="false">סגור</string>
+    <string name="serviceStatus_station_closingSoon" formatted="false">נסגר בקרוב</string>
+    <string name="serviceStatus_station_until">עד %1$s</string>
+    <string name="serviceStatus_station_opensAt">נפתח ב־%1$s</string>
+    <string name="serviceStatus_station_opensOn">נפתח ב%1$s ב־%2$s</string>
+    <string name="serviceStatus_station_linesHere" formatted="false">קווים</string>
+    <string name="serviceStatus_station_noLinesToday" formatted="false">אף קו לא עוצר כאן בלוח הזמנים הזה</string>
+    <string name="serviceStatus_station_disruptions" formatted="false">שיבושים בתחנה</string>
+    <string name="serviceStatus_station_notices" formatted="false">הודעות</string>
+    <string name="serviceStatus_station_entrances" formatted="false">כניסות</string>
+    <string name="serviceStatus_station_entranceHours" formatted="false">כניסה</string>
+    <string name="serviceStatus_station_ticketOffice" formatted="false">קופות</string>
+    <string name="serviceStatus_station_customerService" formatted="false">שירות לקוחות</string>
+    <string name="serviceStatus_station_allDay" formatted="false">24 שעות</string>
+    <string name="serviceStatus_station_closed" formatted="false">סגור</string>
+    <string name="serviceStatus_station_facilities" formatted="false">מתקנים ושירותים</string>
+    <string name="serviceStatus_station_information" formatted="false">מידע</string>
+    <string name="serviceStatus_station_parking" formatted="false">חניה</string>
+    <string name="serviceStatus_station_parkingCost" formatted="false">עלות חניה</string>
+    <string name="serviceStatus_station_bikeParking" formatted="false">חניית אופניים</string>
+    <string name="serviceStatus_station_bikeParkingCost" formatted="false">עלות חניית אופניים</string>
+    <string name="serviceStatus_station_elevatorsOut" formatted="false">מעליות מושבתות</string>
+    <string name="serviceStatus_station_openInMaps" formatted="false">פתיחה במפות</string>
+    <string name="serviceStatus_station_stationClosed" formatted="false">התחנה סגורה</string>
+    <string name="serviceStatus_station_stationClosedUntil">סגורה עד %1$s</string>
+    <string name="serviceStatus_station_moreInfo" formatted="false">עמוד התחנה באתר רכבת ישראל</string>
+    <string name="serviceStatus_station_infoUnavailable" formatted="false">פרטי התחנה אינם זמינים כרגע</string>
+    <string name="serviceStatus_station_kinds_good" formatted="false">שירות תקין</string>
+    <string name="serviceStatus_station_kinds_delays" formatted="false">עיכובים</string>
+    <string name="serviceStatus_station_kinds_cancellations" formatted="false">ביטולים</string>
+    <string name="serviceStatus_station_kinds_planned" formatted="false">שיבוש מתוכנן</string>
+    <string name="serviceStatus_station_kinds_noService" formatted="false">אין שירות</string>
+    <string name="serviceStatus_station_kinds_closed" formatted="false">סגורה</string>
+    <string name="serviceStatus_station_kinds_unknown" formatted="false">אין נתונים</string>
+    <string name="serviceStatus_station_towards">לכיוון %1$s</string>
+    <string name="serviceStatus_station_minutesList">%1$s דק׳</string>
+    <string name="serviceStatus_station_platform">רציף %1$s</string>
+    <string name="serviceStatus_station_noDepartures" formatted="false">אין רכבות בשעות הקרובות</string>
+    <string name="serviceStatus_station_nextTrains" formatted="false">הרכבות הבאות</string>
+    <string name="serviceStatus_station_live" formatted="false">בזמן אמת</string>
+    <string name="serviceStatus_station_scheduled" formatted="false">לפי לוח הזמנים</string>
+    <string name="serviceStatus_station_location" formatted="false">מיקום</string>
+    <string name="stationAlerts_settingsTitle" formatted="false">התראות על תחנות</string>
+    <string name="stationAlerts_cardTitle" formatted="false">התראות</string>
+    <string name="stationAlerts_toggle" formatted="false">קבלת התראות</string>
+    <string name="stationAlerts_cardDescription" formatted="false">עיכובים, ביטולים ועבודות בתחנה</string>
+    <string name="stationAlerts_linesHint" formatted="false">קווים</string>
+    <string name="stationAlerts_allLines" formatted="false">כל הקווים</string>
+    <string name="stationAlerts_oneLine" formatted="false">קו אחד</string>
+    <string name="stationAlerts_someLines">%1$s קווים</string>
+    <string name="stationAlerts_permissionDenied" formatted="false">ההתראות של בטר רייל כבויות. הפעילו אותן בהגדרות המכשיר כדי לקבל התראות על תחנות.</string>
+    <string name="stationAlerts_openSettings" formatted="false">פתיחת ההגדרות</string>
+    <string name="stationAlerts_enableNotifications" formatted="false">הפעלת התראות</string>
+    <string name="stationAlerts_requestPermission" formatted="false">אפשרו לבטר רייל לשלוח לכם התראות על שיבושים בתחנות שתבחרו.</string>
+    <string name="stationAlerts_setupContent" formatted="false">בטר רייל תעדכן אתכם כשרכבות בתחנות שלכם מתעכבות או מבוטלות, ועל עבודות מתוכננות.</string>
+    <string name="stationAlerts_stations" formatted="false">התחנות שלכם</string>
+    <string name="stationAlerts_noStations" formatted="false">עדיין אין תחנות. בחרו תחנות כדי לקבל התראות על שיבושים בהן.</string>
+    <string name="stationAlerts_tapToChooseLines" formatted="false">לחצו על תחנה כדי לבחור על אילו מהקווים שלה לקבל התראות.</string>
+    <string name="stationAlerts_selectStations" formatted="false">בחירת תחנות</string>
+    <string name="stationAlerts_fromFavorites" formatted="false">מהמסלולים המועדפים שלכם</string>
+    <string name="stationAlerts_remove" formatted="false">הסרה</string>
+    <string name="stationAlerts_edit" formatted="false">עריכה</string>
+    <string name="stationAlerts_chooseLines" formatted="false">בחירת קווים</string>
+    <string name="stationAlerts_openStationCard" formatted="false">לפרטי התחנה</string>
+    <string name="stationAlerts_note" formatted="false">ההתראות מבוססות על נתוני זמן אמת ועל הודעות רכבת ישראל. תמיד כדאי לבדוק גם במקורות הרשמיים.</string>
+    <string name="stationAlerts_daysHint" formatted="false">מתי</string>
+    <string name="stationAlerts_always" formatted="false">תמיד</string>
+    <string name="stationAlerts_nightHint" formatted="false">לילה: רכבות הלילה, מחצות עד 04:30 בימים א\'–ה\'.</string>
+    <string name="stationAlerts_offWarning" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות והרכבות שלמטה.</string>
+    <string name="stationAlerts_channelMuted" formatted="false">התראות התחנות מושתקות בהגדרות המכשיר, ולכן לא תקבלו אותן.</string>
+    <string name="stationAlerts_syncFailed" formatted="false">עדיין לא הצלחנו לרשום את המכשיר לקבלת התראות. בטר רייל תמשיך לנסות.</string>
+    <string name="stationAlerts_syncOffline" formatted="false">אין חיבור לאינטרנט. הבחירות שלכם יישלחו כשהחיבור יחזור.</string>
+    <string name="delayGuard_title" formatted="false">התראות עיכובים</string>
+    <string name="delayGuard_intro" formatted="false">קבלו התראה כשהרכבת הזו מאחרת, כדי שתוכלו להספיק אותה גם אם אתם בעיכוב.</string>
+    <string name="delayGuard_train">רכבת %1$s · %2$s</string>
+    <string name="delayGuard_fromTo">%1$s ← %2$s</string>
+    <string name="delayGuard_notifyFrom" formatted="false">לקבל התראה מעיכוב של</string>
+    <string name="delayGuard_changeThreshold" formatted="false">שינוי סף העיכוב</string>
+    <string name="delayGuard_minutes">%1$s דק\'</string>
+    <string name="delayGuard_minutesLate">עיכוב של %1$s דק\'</string>
+    <string name="delayGuard_reminder" formatted="false">שימו לב: רכבות יכולות לצמצם עיכוב, כך שהוא עלול להתקצר לפני שתגיעו.</string>
+    <string name="delayGuard_save" formatted="false">הפעלת התראות עיכובים</string>
+    <string name="delayGuard_update" formatted="false">שמירה</string>
+    <string name="delayGuard_remove" formatted="false">כיבוי</string>
+    <string name="delayGuard_on" formatted="false">התראות עיכובים פעילות לרכבת הזו</string>
+    <string name="delayGuard_settingsTitle" formatted="false">התראות עיכובים</string>
+    <string name="delayGuard_noGuards" formatted="false">עדיין אין רכבות. פתחו את התפריט של רכבת ברשימת המסלולים כדי לקבל עליה התראות.</string>
+    <string name="delayGuard_permissionDenied" formatted="false">ההתראות של בטר רייל כבויות. הפעילו אותן בהגדרות המכשיר כדי להשתמש בהתראות העיכובים.</string>
+    <string name="delayGuard_channelMuted" formatted="false">התראות העיכובים מושתקות בהגדרות המכשיר, ולכן לא תקבלו אותן.</string>
+    <string name="delayGuard_onButOff" formatted="false">נשמר עבור הרכבת הזו, אבל ההתראות כבויות ולכן לא תקבלו עדכון.</string>
 </resources>
