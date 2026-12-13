@@ -214,8 +214,9 @@ struct RouteMapPane: View {
             guard let result = state.data else { continue }
             let data = RouteList.organize([result])
             let start = RouteList.initialScrollIndex(data, time: key.time, dateType: key.dateType) ?? 0
+            // The map draws the picked stations' line, so an open station's night train is passed over
             plannedRoute = data.dropFirst(start).lazy.compactMap { item -> RouteItem? in
-                if case .route(let route) = item { route } else { nil }
+                if case .route(let route) = item, route.alternative == nil { route } else { nil }
             }.first
         }
         observation.cancel()
