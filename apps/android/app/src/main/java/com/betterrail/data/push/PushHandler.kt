@@ -60,7 +60,8 @@ class PushDeduplicator(private val windowMs: Long = 5_000, private val now: () -
 }
 
 /**
- * Handles the server's data messages (RN notification-helpers.ts `handleFcmData`). The messaging service and the
+ * Handles the server's data messages (RN notification-helpers.ts `handleFcmData`): live ride updates, arrival alarm
+ * moves, recurring ride reminders and starts, station alerts and Delay Notifications. The messaging service and the
  * debug push receiver both come through here.
  */
 @Singleton
@@ -82,6 +83,8 @@ class PushHandler @Inject constructor(
             "arrival-alarm" -> moveArrivalAlarm(data, sentAt)
             RecurringRideReminder.TYPE -> postReminder(data)
             "auto-start-ride" -> AutoStartWorker.enqueue(context, data)
+            // Station alerts and Delay Notifications; not after "delete all data" forgot the stations and trains
+            AlertTarget.STATION_ALERT, AlertTarget.DELAY_GUARD -> if (!ResetMarkers.isInProgress(context)) AlertNotifications.post(context, data)
         }
     }
 

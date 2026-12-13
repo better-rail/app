@@ -52,5 +52,22 @@ fun List<DelayGuard>.withoutDelayGuard(key: String): List<DelayGuard> = filterNo
 fun List<DelayGuard>.guardFor(trainNumber: Int, originStationId: String): DelayGuard? =
     firstOrNull { it.trainNumber == trainNumber && it.originStationId == originStationId }
 
+/** What the Delay Notifications sheet is about: a train from a route, or a guard already kept. */
+@kotlinx.serialization.Serializable
+data class DelayGuardDraft(
+    val trainNumber: Int,
+    val originStationId: String,
+    val destinationStationId: String,
+    /** Scheduled departure from the origin, "HH:mm" */
+    val departureTime: String,
+    val thresholdMinutes: Int? = null,
+) {
+    val key: String get() = "$trainNumber@$originStationId"
+
+    fun guard(thresholdMinutes: Int) = DelayGuard(trainNumber, originStationId, destinationStationId, departureTime, thresholdMinutes)
+}
+
+fun DelayGuard.toDraft() = DelayGuardDraft(trainNumber, originStationId, destinationStationId, departureTime, thresholdMinutes)
+
 /** A threshold the picker offers, else the default. */
 fun normalizedThreshold(minutes: Int?): Int = minutes?.takeIf { it in GUARD_MINUTES_OPTIONS } ?: DEFAULT_GUARD_MINUTES
