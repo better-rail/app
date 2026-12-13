@@ -28,6 +28,16 @@ jobs:
       - run: bun test
         working-directory: packages/stations
 
+  test-rail-lines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # Includes the check that rail-lines.json is up to date with scripts/export.ts
+      - run: bun test && bun run compile
+        working-directory: packages/rail-lines
+
   test-api:
     runs-on: ubuntu-latest
     steps:
