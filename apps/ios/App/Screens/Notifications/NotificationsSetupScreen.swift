@@ -141,6 +141,7 @@ struct NotificationsSetupScreen: View {
             .padding(.bottom, Spacing[5])
         }
         .scrollIndicators(.hidden)
+        .legacyOpaqueNavigationBar(title: Localized.string("stationAlerts.settingsTitle"))
         .haptic(.impactLight, trigger: taps)
         .notificationsDeniedAlert(
             isPresented: $showsDenied, title: "stationAlerts.settingsTitle", message: "stationAlerts.permissionDenied")
@@ -367,6 +368,7 @@ struct NotificationsSelectStationsScreen: View {
         }
         .listStyle(.plain)
         .scrollDismissesKeyboard(.immediately)
+        .legacyOpaqueNavigationBar(title: Localized.string("stationAlerts.selectStations"))
         .searchable(text: $searchTerm, placement: .navigationBarDrawer(displayMode: .always))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -436,7 +438,7 @@ struct StationAlertEditScreen: View {
                 .padding(Spacing[4])
             }
             .scrollIndicators(.hidden)
-            .navigationTitle(station.name(in: language))
+            .legacyOpaqueNavigationBar(title: station.name(in: language))
             .haptic(.impactLight, trigger: taps)
             .accessibilityIdentifier("station-alert-edit")
         }

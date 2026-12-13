@@ -114,13 +114,26 @@ struct DelayGuardScreen: View {
                 .padding(.bottom, Spacing[5])
             }
             .scrollIndicators(.hidden)
-            .navigationTitle(variant == .page ? Localized.string("delayGuard.title") : "")
+            .modifier(DelayGuardHeader(variant: variant))
             .haptic(.selection, trigger: selections)
             .haptic(.success, trigger: saved)
             .haptic(.impactLight, trigger: taps)
             .notificationsDeniedAlert(
                 isPresented: $showsDenied, title: "delayGuard.title", message: "delayGuard.permissionDenied")
             .accessibilityIdentifier("delay-guard-screen")
+        }
+    }
+
+    /// In the settings, the stack's header names it; as a sheet, the screen's own title does
+    private struct DelayGuardHeader: ViewModifier {
+        let variant: Variant
+
+        func body(content: Content) -> some View {
+            if variant == .page {
+                content.legacyOpaqueNavigationBar(title: Localized.string("delayGuard.settingsTitle"))
+            } else {
+                content
+            }
         }
     }
 
