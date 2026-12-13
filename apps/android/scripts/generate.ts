@@ -46,6 +46,16 @@ function generateStations() {
 }
 
 // ---------------------------------------------------------------------------
+// Rail lines and the Service Status map: JSON asset
+// ---------------------------------------------------------------------------
+// A verbatim copy of packages/rail-lines/rail-lines.json (`bun run generate` there writes it): the line catalogue,
+// service patterns and the map model per day type
+function copyRailLines() {
+  cpSync(join(root, "packages/rail-lines/rail-lines.json"), join(app, "assets/rail-lines.json"))
+  console.log("rail-lines.json copied")
+}
+
+// ---------------------------------------------------------------------------
 // i18n: i18n-js JSON → Android string resources
 // ---------------------------------------------------------------------------
 type Tree = { [key: string]: string | Tree }
@@ -410,6 +420,7 @@ function numberFormats(text: string): string {
 }
 
 generateStations()
+copyRailLines()
 generateStrings()
 generateThemes()
 generateIslandPlatforms()

@@ -45,6 +45,17 @@ function generateStations() {
 }
 
 // ---------------------------------------------------------------------------
+// Rail lines and the Service Status map → BetterRailKit resource
+// ---------------------------------------------------------------------------
+// A verbatim copy of packages/rail-lines/rail-lines.json (`bun run generate` there writes it): the line catalogue,
+// service patterns and the map model per day type
+function copyRailLines() {
+  const target = join(kit, "BetterRailKit/Resources/rail-lines.json")
+  copyFileSync(join(root, "packages/rail-lines/rail-lines.json"), target)
+  console.log(`wrote ${relative(root, target)}`)
+}
+
+// ---------------------------------------------------------------------------
 // Railway tracks (OpenStreetMap, ODbL) → BetterRailTracks resource
 // ---------------------------------------------------------------------------
 // A verbatim copy of packages/railways/network.json, in its own target so only the app bundles it
@@ -574,6 +585,7 @@ function copySharedFixtures() {
 }
 
 generateStations()
+copyRailLines()
 copyRailwayNetwork()
 generateImages()
 copyThemeArt()

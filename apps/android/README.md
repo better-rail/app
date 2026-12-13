@@ -73,11 +73,12 @@ AAB/APK on disk.
 
 ## Generated sources
 
-`scripts/generate.ts` reads the RN sources and writes the output below. Text output (strings, Kotlin, `stations.json`) is checked in; the binary copies (station photos, fonts, art, icons) are gitignored, so run the generator once after cloning:
+`scripts/generate.ts` reads the RN sources and writes the output below. Text output (strings, Kotlin, `stations.json`, `rail-lines.json`) is checked in; the binary copies (station photos, fonts, art, icons) are gitignored, so run the generator once after cloning:
 
 | Source | Output |
 | --- | --- |
 | `packages/stations` (+ photos) | `app/src/main/assets/stations.json`, `assets/stations/*` |
+| `packages/rail-lines/rail-lines.json` (`bun run generate` in `packages/rail-lines`) | `app/src/main/assets/rail-lines.json` (verbatim: the line catalogue, service patterns and the Service Status map per day type; see `packages/rail-lines/README.md`) |
 | `apps/mobile/src/i18n/{en,he,ar,ru}.json` | `res/values{,-iw,-ar,-ru}/strings_generated.xml` (`plan.leaveAt` → `R.string.plan_leaveAt`, `%{x}` → positional args in English order, `one`/`other` → plurals) |
 | `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `java/com/betterrail/generated/AccentThemes.kt` |
 | `apps/mobile/src/data/island-platforms.ts` | `java/com/betterrail/generated/IslandPlatforms.kt` |
