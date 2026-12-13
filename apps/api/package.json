@@ -1,7 +1,7 @@
 {
   "name": "@better-rail/api",
   "version": "2.0.0",
-  "description": "Better Rail API — Cloudflare Worker (timetable, live rides, fares, SIRI realtime)",
+  "description": "Better Rail API — Cloudflare Worker (timetable, live rides, fares, SIRI realtime, service status, push alerts)",
   "license": "AGPL-3.0",
   "private": true,
   "type": "module",
@@ -21,6 +21,7 @@
     "d1:schema:local": "wrangler d1 execute better-rail --local --file=./src/db/schema.sql"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "0.128.0",
     "@sentry/cloudflare": "11.8.0",
     "csv-parse": "^7.0.2",
     "date-fns": "^2.29.3",
