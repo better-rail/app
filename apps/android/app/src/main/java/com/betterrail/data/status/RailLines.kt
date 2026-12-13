@@ -78,8 +78,12 @@ private data class RailLinesFile(
     val servicePatterns: Map<String, ServicePattern> = emptyMap(),
 )
 
-/** The line catalogue and the timetable's service patterns, from `packages/rail-lines` (generated into assets). */
-class RailLines(val lines: List<RailLine>, private val patterns: Map<String, ServicePattern>) {
+/**
+ * The line catalogue and the timetable's service patterns, from `packages/rail-lines` (generated into assets), and
+ * the network map from the same file, read the first time it's asked for (off the main thread by the status screen's
+ * warm-up).
+ */
+class RailLines(val lines: List<RailLine>, private val patterns: Map<String, ServicePattern>, private val source: String? = null) {
     private val byId = lines.associateBy { it.id }
 
     val ids: List<String> get() = lines.map { it.id }
@@ -88,6 +92,19 @@ class RailLines(val lines: List<RailLine>, private val patterns: Map<String, Ser
 
     fun pattern(dayType: DayType): ServicePattern = patterns[dayType.key] ?: ServicePattern()
 
+    /** The map's model per day type; null without the asset or when it has no map. */
+    val map: RailMapData? by lazy {
+        source?.let {
+            try {
+                RailMapData.parse(it)
+            } catch (e: IllegalArgumentException) {
+                null
+            } catch (e: NoSuchElementException) {
+                null
+            }
+        }
+    }
+
     companion object {
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
@@ -95,7 +112,7 @@ class RailLines(val lines: List<RailLine>, private val patterns: Map<String, Ser
 
         fun parse(text: String): RailLines {
             val file = json.decodeFromString(RailLinesFile.serializer(), text)
-            return RailLines(file.lines, file.servicePatterns)
+            return RailLines(file.lines, file.servicePatterns, text)
         }
     }
 }

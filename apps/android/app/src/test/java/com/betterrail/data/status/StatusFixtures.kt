@@ -3,12 +3,9 @@ package com.betterrail.data.status
 import java.io.File
 import java.time.LocalDateTime
 
-/**
- * The catalogue the tests run against. TODO(rail-lines.json): read `src/main/assets/rail-lines.json` once the
- * generator ships it; until then a copy of the RN catalogue in the file's shape.
- */
+/** The catalogue the tests run against: the app's own, as packages/rail-lines generates it. */
 object TestRailLines {
-    val catalog: RailLines by lazy { RailLines.parse(File("src/test/resources/rail-lines.json").readText()) }
+    val catalog: RailLines by lazy { RailLines.parse(File("src/main/assets/rail-lines.json").readText()) }
 
     fun line(id: String): RailLine = catalog.line(id) ?: error("no line $id")
 }
