@@ -1,0 +1,25 @@
+{
+  "name": "@better-rail/rail-lines",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Israel Railways line catalogue, Service Status map model and status helpers shared by the Better Rail apps",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./status": "./src/status/index.ts",
+    "./rail-lines.json": "./rail-lines.json"
+  },
+  "files": ["src", "rail-lines.json"],
+  "scripts": {
+    "generate": "bun scripts/export.ts",
+    "test": "bun test",
+    "compile": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-rail/stations": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

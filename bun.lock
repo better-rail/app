@@ -182,6 +182,17 @@
         "wrangler": "4.128.0",
       },
     },
+    "packages/rail-lines": {
+      "name": "@better-rail/rail-lines",
+      "version": "0.0.1",
+      "dependencies": {
+        "@better-rail/stations": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.0",
+        "typescript": "^5.9.3",
+      },
+    },
     "packages/stations": {
       "name": "@better-rail/stations",
       "version": "0.0.1",
@@ -468,6 +479,8 @@
     "@better-rail/egress-proxy": ["@better-rail/egress-proxy@workspace:apps/egress-proxy"],
 
     "@better-rail/mobile": ["@better-rail/mobile@workspace:apps/mobile"],
+
+    "@better-rail/rail-lines": ["@better-rail/rail-lines@workspace:packages/rail-lines"],
 
     "@better-rail/stations": ["@better-rail/stations@workspace:packages/stations"],
 

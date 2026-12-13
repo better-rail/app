@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022"],
+    "types": ["bun"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true
+  },
+  "include": ["src", "scripts"],
+  // Reads the server's GTFS ingest and needs the Workers types: type-checked with apps/api's code, not here.
+  "exclude": ["scripts/service-patterns/service-patterns.ts"]
+}
