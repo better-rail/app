@@ -2,36 +2,72 @@ import BetterRailKit
 import SwiftUI
 
 struct FavoriteRouteView: View {
-  @StateObject var route: RouteViewModel
+  @State private var route: RouteViewModel
   var label: String?
 
-  @StateObject var minuteTimer = MinuteTimer()
+  init(origin: Station, destination: Station, label: String?) {
+    // Only the first instance is kept; the rest are never fetched
+    _route = State(initialValue: RouteViewModel(origin: origin, destination: destination))
+    self.label = label
+  }
+
+  var body: some View {
+    TabView {
+      // Re-rendered at the start of every minute, which also rolls over to the next train
+      TimelineView(.everyMinute) { context in
+        // The schedule's date is the minute's start; the clock is later on the first render
+        NextTrainPage(route: route, label: label, now: max(context.date, .now))
+      }
+
+      NavigationStack {
+        RoutesView(route: route)
+          .navigationTitle(String(localized: "UPCOMING").capitalized)
+          .background {
+            LinearGradient(colors: [.blue, .clear], startPoint: .bottom, endPoint: .top)
+              .opacity(0.15)
+              .edgesIgnoringSafeArea(.all)
+          }
+      }
+    }
+    .refreshesRoute(route)
+  }
+}
+
+/// The next train's countdown at `now`.
+private struct NextTrainPage: View {
+  let route: RouteViewModel
+  var label: String?
+  let now: Date
 
   let deviceWidth = WKInterfaceDevice.current().screenBounds.width
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  var upcoming: RouteItem? {
+    route.nextTrain(at: now)
+  }
+
   var trainNumber: Int {
-    route.nextTrain?.trains.first?.trainNumber ?? 0
+    upcoming?.trains.first?.trainNumber ?? 0
   }
 
   var platform: Int {
-    route.nextTrain?.trains.first?.originPlatform ?? 0
+    upcoming?.trains.first?.originPlatform ?? 0
   }
 
   var delay: Int {
-    route.nextTrain?.trains.first?.delay ?? 0
+    upcoming?.trains.first?.delay ?? 0
   }
 
   var departureDate: Date {
-    guard let train = route.nextTrain?.trains.first else {
-      return Date.now
+    guard let train = upcoming?.trains.first else {
+      return now
     }
 
     return train.departureTime.addingTimeInterval(TimeInterval(train.delay) * 60)
   }
 
   var minutesLeft: Int {
-    let timeInterval = departureDate.timeIntervalSinceNow
+    let timeInterval = departureDate.timeIntervalSince(now)
     let minutes = Int(ceil(timeInterval / 60))
     return minutes < 0 ? 0 : minutes
   }
@@ -49,74 +85,56 @@ struct FavoriteRouteView: View {
   }
 
   var isTomorrowText: Bool {
-    return minutesLeft > 60 && route.nextTrain?.isTomorrow ?? false
+    return minutesLeft > 60 && upcoming?.isTomorrow ?? false
   }
 
   var body: some View {
-    TabView {
-      VStack(alignment: .leading) {
-        routeName
-          .padding(.top, -8)
-        CriticalAlertsButton()
+    VStack(alignment: .leading) {
+      routeName
+        .padding(.top, -8)
+      CriticalAlertsButton()
 
-        Spacer()
-        if !route.loading && route.nextTrain == nil {
-          HStack {
-            Spacer()
-            if let errorMessage = route.errorMessage {
-              InfoMessage(imageName: "wifi.exclamationmark", message: errorMessage) {
-                route.shouldRefetchRoutes()
-              }
-            } else {
-              InfoMessage(imageName: "tram", message: String(localized: "no-trains-found"))
+      Spacer()
+      if !route.loading && upcoming == nil {
+        HStack {
+          Spacer()
+          if let errorMessage = route.errorMessage {
+            InfoMessage(imageName: "wifi.exclamationmark", message: errorMessage) {
+              route.shouldRefetchRoutes()
             }
-            Spacer()
+          } else {
+            InfoMessage(imageName: "tram", message: String(localized: "no-trains-found"))
           }
-        } else {
-          nextTrain
-          HStack {
-            Spacer()
-            Text(platform != 0
-                 ? String(localized: "platform \(String(platform)) train no. \(String(trainNumber))")
-                 : String(localized: "train no. \(String(trainNumber))"))
-              .bold()
-              .skeletonable()
-            Spacer()
-          }
-          .font(Font.custom("Heebo", size: deviceWidth < 170 ? 9 : 10))
-          .padding(.bottom, 4)
+          Spacer()
         }
-      }
-      .padding(8)
-      .edgesIgnoringSafeArea(.bottom)
-      .background {
-        ZStack {
-          StationImageBackground(route.origin.id, isFullScreen: true)
-          LinearGradient(colors: [.blue, .clear], startPoint: .bottom, endPoint: .top)
-            .opacity(0.25)
+      } else {
+        nextTrain
+        HStack {
+          Spacer()
+          Text(platform != 0
+               ? String(localized: "platform \(String(platform)) train no. \(String(trainNumber))")
+               : String(localized: "train no. \(String(trainNumber))"))
+            .bold()
+            .skeletonable()
+          Spacer()
         }
-        .edgesIgnoringSafeArea(.all)
-      }
-      .contentShape(Rectangle())
-      .setSkeleton(.constant(route.trains.isEmpty), animationType: .gradient(Color.gray.makeGradient().map { $0.opacity(0.2) }))
-      .skeletonCornerRadius(6)
-
-      NavigationStack {
-        RoutesView(route: route)
-          .navigationTitle(String(localized: "UPCOMING").capitalized)
-          .background {
-            LinearGradient(colors: [.blue, .clear], startPoint: .bottom, endPoint: .top)
-              .opacity(0.15)
-              .edgesIgnoringSafeArea(.all)
-          }
+        .font(Font.custom("Heebo", size: deviceWidth < 170 ? 9 : 10))
+        .padding(.bottom, 4)
       }
     }
-    .onAppear {
-      route.refreshNextTrainState()
+    .padding(8)
+    .edgesIgnoringSafeArea(.bottom)
+    .background {
+      ZStack {
+        StationImageBackground(route.origin.id, isFullScreen: true)
+        LinearGradient(colors: [.blue, .clear], startPoint: .bottom, endPoint: .top)
+          .opacity(0.25)
+      }
+      .edgesIgnoringSafeArea(.all)
     }
-    .onReceive(minuteTimer.$currentTime) { _ in
-      route.refreshNextTrainState()
-    }
+    .contentShape(Rectangle())
+    .setSkeleton(.constant(upcoming == nil), animationType: .gradient(Color.gray.makeGradient().map { $0.opacity(0.2) }))
+    .skeletonCornerRadius(6)
   }
 
   var routeName: some View {
@@ -171,6 +189,6 @@ struct FavoriteRouteView: View {
 
 #Preview {
   let stations = WatchLocale.stations.all
-  FavoriteRouteView(route: RouteViewModel(origin: stations[0], destination: stations[2]), label: nil)
+  FavoriteRouteView(origin: stations[0], destination: stations[2], label: nil)
     .environment(\.criticalAlertsModel, CriticalAlertsViewModel())
 }
