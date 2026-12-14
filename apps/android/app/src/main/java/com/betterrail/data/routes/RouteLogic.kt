@@ -93,8 +93,9 @@ private const val NANOS_PER_MILLI = 1_000_000L
 /**
  * Drops a route when another leaves at the same time and gets there sooner with no more changes (or as soon with
  * fewer). The timetable can offer one departure with a choice of where to change, e.g. Be'er Sheva's 12:12 changing at
- * Rishon LeTsiyon - Moshe Dayan for 13:48 or at Ashdod for 14:03; the slower choice is never worth taking, and the
- * change-station picker still reaches it. A cancelled route never hides another.
+ * Rishon LeTsiyon - Moshe Dayan for 13:48 or at Ashdod for 14:03; the slower choice is never worth listing, and the
+ * change-station picker still reaches it. A cancelled route never hides another. Only what's displayed is thinned: the
+ * day's timetable keeps every route, so a ride, the server's auto-start or a live patch still finds its own.
  */
 fun withoutSlowerAlternatives(routes: List<RouteItem>): List<RouteItem> {
     val byDeparture = routes.groupBy { it.departureTime }
@@ -211,7 +212,7 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
     val byId = LinkedHashMap<String, RouteItem>()
     results.flatMap { it.routes }.forEach { byId[it.id] = it }
     // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-    val routes = withDurationFlags(byId.values.toList()).sortedBy { it.departureTime }
+    val routes = withDurationFlags(withoutSlowerAlternatives(byId.values.toList())).sortedBy { it.departureTime }
     val data = ArrayList<RouteListItem>()
     var previous: LocalDate? = null
     for (route in routes) {

@@ -66,6 +66,22 @@ class RouteLogicTest {
     }
 
     @Test
+    fun theListHidesTheSlowerChoiceButTheTimetableKeepsIt() {
+        val noon = LocalDateTime.of(2026, 12, 14, 12, 12)
+        val viaRishon = trip(noon, 96, 646, 320)
+        val viaAshdod = trip(noon, 111, 646, 648)
+        // A ride or the server's auto-start on the Ashdod change still finds it in the day
+        val day = listOf(viaRishon, viaAshdod)
+        assertEquals(viaAshdod.id, findSelectedRoute(day, noon, listOf(646, 648))?.id)
+        fun listed(routes: List<RouteItem>) =
+            organizeRouteResults(listOf(result(noon, routes))).filterIsInstance<RouteListItem.Route>().map { it.route.trainNumbers }
+        assertEquals(listOf(listOf(646, 320)), listed(day))
+        // A live patch that cancels the faster change brings the other back
+        val patched = patchRoutes(day, listOf(viaRishon.copy(isCancelled = true)))
+        assertEquals(listOf(listOf(646, 320), listOf(646, 648)), listed(patched))
+    }
+
+    @Test
     fun keepsAlternativesThatAreNotSlower() {
         val noon = LocalDateTime.of(2026, 12, 14, 12, 12)
         val direct = trip(noon, 100, 1)

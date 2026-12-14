@@ -10,7 +10,8 @@ struct EntriesGenerator {
     func getTrains(
         originId: String, destinationId: String, label: String?, todayRoutes: [RouteItem], tomorrowRoutes: [RouteItem]
     ) -> [Entry] {
-        let todayRoutes = cleanPastTrains(todayRoutes)
+        let todayRoutes = cleanPastTrains(RouteList.withoutSlowerAlternatives(todayRoutes))
+        let tomorrowRoutes = RouteList.withoutSlowerAlternatives(tomorrowRoutes)
         let daysDiff = getDaysDiff(tomorrowRoutes)
         let tomorrowRoutesForUpcomingTrains = daysDiff < 2 ? tomorrowRoutes : []
 

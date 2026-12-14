@@ -170,6 +170,21 @@ struct RouteListTests {
         )
     }
 
+    @Test func theListHidesTheSlowerChoiceButTheTimetableKeepsIt() throws {
+        let fast = try route("2026-12-14T12:12", trains: [646, 320])
+        var slow = try route("2026-12-14T12:12", trains: [646, 648])
+        slow.arrivalTime = slow.arrivalTime.addingTimeInterval(15 * 60)
+        let day = [fast, slow]
+        let search = RouteSearchResult(routes: day, requestedTime: fast.departureTime, resolvedTime: fast.departureTime, resultType: .normal)
+        #expect(RouteList.organize([search]).compactMap(\.route).map(\.trainNumbers) == [[646, 320]])
+        // A live patch that cancels the faster change brings the other back
+        var cancelled = fast
+        cancelled.isCancelled = true
+        var patched = search
+        patched.routes = RouteList.patch(day, with: [cancelled])
+        #expect(RouteList.organize([patched]).compactMap(\.route).map(\.trainNumbers) == [[646, 320], [646, 648]])
+    }
+
     @Test func oneCrowdedCardDropsTheDashedLinesOfTheWholeList() throws {
         func rows(_ routes: [RouteItem]) -> [RouteListItem] { routes.map { .route($0) } }
         var direct = try route("2026-10-07T10:00", trains: [1])
