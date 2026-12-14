@@ -8,6 +8,7 @@ struct FavoriteRouteView: View {
   @StateObject var minuteTimer = MinuteTimer()
 
   let deviceWidth = WKInterfaceDevice.current().screenBounds.width
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var trainNumber: Int {
     route.nextTrain?.trains.first?.trainNumber ?? 0
@@ -147,15 +148,19 @@ struct FavoriteRouteView: View {
         .foregroundStyle(isTomorrowText ? Color("purply") : Color("pinky"))
         .padding(.bottom, -12)
       HStack(alignment: .firstTextBaseline) {
-        Text(fallbackText ?? String(minutesLeft))
-          .font(.system(size: 48, design: .rounded))
-          .bold()
-        if fallbackText == nil {
+        if let fallbackText {
+          Text(fallbackText)
+        } else {
+          let minutes = minutesLeft
+          Text(String(minutes))
+            .contentTransition(.numericText(countsDown: true))
+            .animation(reduceMotion ? nil : .snappy, value: minutes)
           Text("min")
             .font(.system(size: 24, design: .rounded))
-            .bold()
         }
       }
+      .font(.system(size: 48, design: .rounded))
+      .bold()
       .foregroundStyle(delay > 2 ? .red : .white)
       .skeletonable()
       .skeletonFrame(width: 100, height: 45)
