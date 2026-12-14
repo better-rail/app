@@ -170,6 +170,29 @@ struct RouteListTests {
         )
     }
 
+    @Test func oneCrowdedCardDropsTheDashedLinesOfTheWholeList() throws {
+        func rows(_ routes: [RouteItem]) -> [RouteListItem] { routes.map { .route($0) } }
+        var direct = try route("2026-10-07T10:00", trains: [1])
+        direct.isMuchShorter = false
+        var change = try route("2026-10-07T10:30", trains: [2, 3])
+        change.isMuchShorter = false
+        #expect(RouteList.showsDashedLines(rows([direct, change]), hideSlowTrains: false))
+        // A change and a delay crowd a card, and so do a change and a better-to-wait badge
+        var delayed = change
+        delayed.delay = 4
+        #expect(!RouteList.showsDashedLines(rows([direct, delayed]), hideSlowTrains: false))
+        var overtaken = change
+        overtaken.overtakenBy = OvertakingRoute(departureTime: change.departureTime, arrivalTime: change.arrivalTime, trainNumbers: [1])
+        #expect(!RouteList.showsDashedLines(rows([direct, overtaken]), hideSlowTrains: false))
+        // The short-route badge only shows with the slow-trains filter off; a cancelled card shows only that it is
+        var short = change
+        short.isMuchShorter = true
+        #expect(!RouteList.showsDashedLines(rows([short]), hideSlowTrains: false))
+        #expect(RouteList.showsDashedLines(rows([short]), hideSlowTrains: true))
+        delayed.isCancelled = true
+        #expect(RouteList.showsDashedLines(rows([delayed]), hideSlowTrains: false))
+    }
+
     @Test func patchUpdatesMatchingRoutesKeepingListRelativeFlags() throws {
         let tuesday = try route("2026-10-07T10:00", trains: [160], delay: 4)
         let wednesday = try route("2026-10-08T10:00", trains: [110], delay: 4)

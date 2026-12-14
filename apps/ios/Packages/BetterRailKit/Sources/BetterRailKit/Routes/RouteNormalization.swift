@@ -1,7 +1,8 @@
 import Foundation
 
 /// Shapes a timetable response for the UI, as `route-api.ts` does. Unlike RN, a travel without trains or with an
-/// unreadable time is skipped rather than failing the whole day (as on Android).
+/// unreadable time is skipped rather than failing the whole day (as on Android), and so is a slower alternative to
+/// another travel's departure (`withoutSlowerAlternatives`).
 public enum RouteNormalization {
     /// - Parameter requestDay: the start of the searched service day in Israel (`IsraelTime.day(fromAPI:)`)
     public static func routes(from travels: [RailAPI.Travel], requestDay: Date, stations: Stations) -> [RouteItem] {
@@ -11,7 +12,25 @@ public enum RouteNormalization {
             else { return nil }
             return route(from: travel, stations: stations)
         }
-        return RouteDurationFlags.apply(to: routes)
+        return RouteDurationFlags.apply(to: withoutSlowerAlternatives(routes))
+    }
+
+    /// Drops a route when another leaves at the same time and gets there sooner with no more changes (or as soon with
+    /// fewer). The timetable can offer one departure with a choice of where to change, e.g. Be'er Sheva's 12:12
+    /// changing at Rishon LeTsiyon - Moshe Dayan for 13:48 or at Ashdod for 14:03; the slower choice is never worth
+    /// taking, and the change-station picker still reaches it. A cancelled route never hides another.
+    public static func withoutSlowerAlternatives(_ routes: [RouteItem]) -> [RouteItem] {
+        let byDeparture = Dictionary(grouping: routes.indices, by: { routes[$0].departureTime })
+        return routes.indices.filter { index in
+            let route = routes[index]
+            return !(byDeparture[route.departureTime] ?? []).contains { otherIndex in
+                let other = routes[otherIndex]
+                return otherIndex != index && !other.isCancelled && other.trains.count <= route.trains.count
+                    && other.arrivalTime <= route.arrivalTime
+                    && (other.arrivalTime < route.arrivalTime || other.trains.count < route.trains.count)
+            }
+        }
+        .map { routes[$0] }
     }
 
     /// The API can return the next day's departures: keep only those between midnight and 02:00.

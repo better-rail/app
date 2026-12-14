@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betterrail.R
 import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.routes.isCrowded
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.uppercaseInApp
@@ -69,6 +73,8 @@ fun RouteCard(
     /** The rider holds a Jerusalem voucher for this route: a gold card with a ticket by the departure */
     voucherLabel: String? = null,
     twelveHour: Boolean = use12HourClock(),
+    /** False when another card on the list has no room for them ([com.betterrail.data.routes.showsDashedLines]) */
+    showDashedLines: Boolean = true,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -82,9 +88,8 @@ fun RouteCard(
         else -> null
     }
     val badgeWithChanges = !route.isCancelled && badge != null && stops > 0
-    val crowded = !route.isCancelled && listOf(badge != null, route.delay > 0, stops > 0).count { it } > 1
     // "12:08 PM" needs the room the dashed lines take at the default font size
-    val showDashedLine = !crowded && !twelveHour
+    val showDashedLine = showDashedLines && !isCrowded(route, hideSlowTrains) && !twelveHour
 
     val shape = RoundedCornerShape(8.dp)
     val holdRipple = remember { MutableInteractionSource() }
@@ -117,14 +122,16 @@ fun RouteCard(
             )
             DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
                 Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        DateFormatting.duration(route.durationMinutes, language),
-                        style = skin.label(16f),
-                        color = colors.text,
-                        maxLines = 1,
-                        autoSize = if (badgeWithChanges) TextAutoSize.StepBased(12.sp, 16.sp) else null,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    DefaultFontScaleAtMost {
+                        Text(
+                            DateFormatting.duration(route.durationMinutes, language),
+                            style = skin.label(16f),
+                            color = colors.text,
+                            maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(12.sp, 16.sp),
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     RouteIndicators(route, stops, badge, isActiveRide)
                 }
             }
@@ -137,6 +144,18 @@ fun RouteCard(
 }
 
 private enum class RouteBadge { Short, Wait }
+
+/**
+ * The duration and changes keep to the default font size at most, then shrink to 75% before they cut off: on a narrow
+ * phone or with a larger font, "1 hour 36 minutes" otherwise ends at "minut…" (iOS caps them at Dynamic Type's
+ * `.large` with a 0.75 minimum scale).
+ */
+@Composable
+private fun DefaultFontScaleAtMost(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    if (density.fontScale <= 1f) return content()
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), content = content)
+}
 
 @Composable
 private fun TimeColumn(
@@ -252,11 +271,13 @@ private fun RouteIndicators(
     val delay = route.delay
     val compact = stops > 0 && (delay > 0 || skin.labelFont != null)
     val changes = @Composable {
-        Text(
-            changesText(stops), style = skin.label(size), color = colors.text, maxLines = 1,
-            autoSize = if (badgeWithChanges) TextAutoSize.StepBased(10.sp, size.sp) else null,
-            overflow = TextOverflow.Ellipsis,
-        )
+        DefaultFontScaleAtMost {
+            Text(
+                changesText(stops), style = skin.label(size), color = colors.text, maxLines = 1,
+                autoSize = TextAutoSize.StepBased(if (badgeWithChanges) 10.sp else (size * 0.75f).sp, size.sp),
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
     when {
         route.isCancelled -> DelayBadge(text = stringResource(R.string.routes_cancelled))

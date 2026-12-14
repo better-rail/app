@@ -54,6 +54,58 @@ class RouteLogicTest {
     }
 
     @Test
+    fun dropsTheSlowerChoiceOfChangeForOneDeparture() {
+        val noon = LocalDateTime.of(2026, 12, 14, 12, 12)
+        // Be'er Sheva → Bat Yam: the 12:12 changes at Rishon LeTsiyon - Moshe Dayan for 13:48, or at Ashdod for 14:03
+        val viaRishon = trip(noon, 96, 646, 320)
+        val viaAshdod = trip(noon, 111, 646, 648)
+        val next = trip(noon.plusMinutes(28), 107, 36, 645)
+        assertEquals(listOf(viaRishon, next), withoutSlowerAlternatives(listOf(viaRishon, viaAshdod, next)))
+        // Nothing to wait for once it's gone: the 12:12 doesn't overtake itself
+        assertTrue(withDurationFlags(withoutSlowerAlternatives(listOf(viaAshdod, viaRishon))).all { it.overtakenBy == null })
+    }
+
+    @Test
+    fun keepsAlternativesThatAreNotSlower() {
+        val noon = LocalDateTime.of(2026, 12, 14, 12, 12)
+        val direct = trip(noon, 100, 1)
+        // Fewer changes at the same arrival wins; more changes to arrive sooner is a real choice
+        assertEquals(listOf(direct), withoutSlowerAlternatives(listOf(direct, trip(noon, 100, 1, 2))))
+        val faster = trip(noon, 90, 1, 2)
+        assertEquals(listOf(direct, faster), withoutSlowerAlternatives(listOf(direct, faster)))
+        // Twins with the same arrival and changes both stay
+        val twin = trip(noon, 100, 1, 3)
+        val other = trip(noon, 100, 1, 4)
+        assertEquals(listOf(twin, other), withoutSlowerAlternatives(listOf(twin, other)))
+    }
+
+    @Test
+    fun aCancelledAlternativeHidesNothing() {
+        val noon = LocalDateTime.of(2026, 12, 14, 12, 12)
+        val viaRishon = trip(noon, 96, 646, 320).copy(isCancelled = true)
+        val viaAshdod = trip(noon, 111, 646, 648)
+        assertEquals(listOf(viaRishon, viaAshdod), withoutSlowerAlternatives(listOf(viaRishon, viaAshdod)))
+    }
+
+    @Test
+    fun oneCrowdedCardDropsTheDashedLinesOfTheWholeList() {
+        val noon = LocalDateTime.of(2026, 12, 14, 12, 0)
+        val direct = trip(noon, 60, 1)
+        val change = trip(noon.plusMinutes(30), 90, 2, 3)
+        val rows = { routes: List<RouteItem> -> routes.map<RouteItem, RouteListItem> { RouteListItem.Route(it) } }
+        assertTrue(showsDashedLines(rows(listOf(direct, change)), hideSlowTrains = false))
+        // A change and a delay crowd a card, and so do a change and a better-to-wait badge
+        assertFalse(showsDashedLines(rows(listOf(direct, change.copy(delay = 4))), hideSlowTrains = false))
+        val overtaken = change.copy(overtakenBy = OvertakingRoute(noon, noon, listOf(1)))
+        assertFalse(showsDashedLines(rows(listOf(direct, overtaken)), hideSlowTrains = false))
+        // The short-route badge only shows with the slow-trains filter off; a cancelled card shows only that it is
+        val short = change.copy(isMuchShorter = true)
+        assertFalse(showsDashedLines(rows(listOf(short)), hideSlowTrains = false))
+        assertTrue(showsDashedLines(rows(listOf(short)), hideSlowTrains = true))
+        assertTrue(showsDashedLines(rows(listOf(change.copy(delay = 4, isCancelled = true))), hideSlowTrains = false))
+    }
+
+    @Test
     fun filterDropsRoutesOverTheChangeLimitAndOrphanedHeaders() {
         val mon = LocalDateTime.of(2026, 1, 5, 8, 0)
         val direct = trip(mon, 30, 1)

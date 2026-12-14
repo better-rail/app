@@ -43,16 +43,19 @@ class RouteApi @Inject constructor(
     companion object {
         /**
          * Maps a timetable response; `isKnownStation` drops "ghost" last stops the station list doesn't have. A travel
-         * without trains or with unreadable times is skipped, not the whole day.
+         * without trains or with unreadable times is skipped, not the whole day, and so is a slower alternative to
+         * another travel's departure ([withoutSlowerAlternatives]).
          */
         fun mapTravels(travels: List<ApiTravel>, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): List<RouteItem> =
             withDurationFlags(
-                travels.mapNotNull { travel ->
-                    runCatching {
-                        travel.takeIf { it.trains.isNotEmpty() && isOnServiceDay(LocalDateTime.parse(it.departureTime), requestDate) }
-                            ?.let { mapTravel(it, isKnownStation) }
-                    }.getOrNull()
-                },
+                withoutSlowerAlternatives(
+                    travels.mapNotNull { travel ->
+                        runCatching {
+                            travel.takeIf { it.trains.isNotEmpty() && isOnServiceDay(LocalDateTime.parse(it.departureTime), requestDate) }
+                                ?.let { mapTravel(it, isKnownStation) }
+                        }.getOrNull()
+                    },
+                ),
             )
 
         // The API can return the next day's departures: keep only those between midnight and 02:00

@@ -31,9 +31,7 @@ struct RouteCard: View {
     private var changes: Int { route.trains.count - 1 }
     private var routeBadge: RouteBadge? { RouteBadge(route, hideSlowTrains: hideSlowTrains) }
     // More than one of the route badge, delay and changes crowds the row
-    private var isCrowded: Bool {
-        !route.isCancelled && [routeBadge != nil, route.delay > 0, changes > 0].filter { $0 }.count > 1
-    }
+    private var isCrowded: Bool { RouteList.isCrowded(route, hideSlowTrains: hideSlowTrains) }
     private var showTrainInfoHeader: Bool { showTrainInfo && route.trains.first != nil }
 
     var body: some View {
