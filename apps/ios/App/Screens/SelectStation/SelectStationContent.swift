@@ -14,7 +14,6 @@ struct SelectStationContent: View {
     var showsFavorites = false
     /// The "Background Pattern" setting
     var showsThemeBackground = false
-    var autoFocus = false
     var showsTrainStartInfo = false
     var replacingStationId: String?
     var badges: (Station) -> [StationCard.Badge] = { _ in [] }
@@ -61,7 +60,7 @@ struct SelectStationContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(
             StationSearchField(
-                searchTerm: $searchTerm, isEnabled: !isChangeStation, autoFocus: autoFocus, onCancel: onCancel))
+                searchTerm: $searchTerm, isEnabled: !isChangeStation, onCancel: onCancel))
         .toolbar {
             if showsTrainStartInfo {
                 ToolbarItem(placement: .primaryAction) {
@@ -108,7 +107,6 @@ struct SelectStationContent: View {
 private struct StationSearchField: ViewModifier {
     @Binding var searchTerm: String
     let isEnabled: Bool
-    let autoFocus: Bool
     let onCancel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -122,7 +120,7 @@ private struct StationSearchField: ViewModifier {
                 .onAppear {
                     // A plain field takes focus during the cover's slide, so the keyboard rises with it;
                     // `.searchable` only activates after the slide ends, then pauses before the keyboard
-                    if autoFocus { isFocused = true }
+                    isFocused = true
                 }
         } else {
             content
