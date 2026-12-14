@@ -96,7 +96,7 @@ class DurationFlagsEquivalenceTest {
             // organizeRouteResults with the reference flags, built the same way
             val byId = LinkedHashMap<String, RouteItem>()
             pages.flatMap { it.routes }.forEach { byId[it.id] = it }
-            val expected = referenceFlags(byId.values.toList()).sortedBy { it.departureTime }
+            val expected = referenceFlags(withoutSlowerAlternatives(byId.values.toList())).sortedBy { it.departureTime }
             val actual = organizeRouteResults(pages).filterIsInstance<RouteListItem.Route>().map { it.route }
             assertEquals(expected, actual)
         }

@@ -39,7 +39,7 @@ final class RouteViewModel: ObservableObject {
         errorMessage = nil
         lastRequest = Date()
         var seen = Set<String>()
-        trains = (today + tomorrow).filter { seen.insert($0.id).inserted }
+        trains = RouteList.withoutSlowerAlternatives((today + tomorrow).filter { seen.insert($0.id).inserted })
       case (.failure(let error), _), (_, .failure(let error)):
         if overrideIfError { errorMessage = Self.message(for: error) }
       }

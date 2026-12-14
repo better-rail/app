@@ -90,6 +90,26 @@ fun withDurationFlags(routes: List<RouteItem>): List<RouteItem> {
 private const val NANOS_PER_SECOND = 1_000_000_000L
 private const val NANOS_PER_MILLI = 1_000_000L
 
+/**
+ * Drops a route when another leaves at the same time and gets there sooner with no more changes (or as soon with
+ * fewer). The timetable can offer one departure with a choice of where to change, e.g. Be'er Sheva's 12:12 changing at
+ * Rishon LeTsiyon - Moshe Dayan for 13:48 or at Ashdod for 14:03; the slower choice is never worth listing, and the
+ * change-station picker still reaches it. A cancelled route never hides another. Only what's displayed is thinned: the
+ * day's timetable keeps every route, so a ride, the server's auto-start or a live patch still finds its own.
+ */
+fun withoutSlowerAlternatives(routes: List<RouteItem>): List<RouteItem> {
+    val byDeparture = routes.groupBy { it.departureTime }
+    return routes.filter { route ->
+        byDeparture.getValue(route.departureTime).none { other ->
+            other !== route &&
+                !other.isCancelled &&
+                other.trains.size <= route.trains.size &&
+                other.arrivalTime <= route.arrivalTime &&
+                (other.arrivalTime < route.arrivalTime || other.trains.size < route.trains.size)
+        }
+    }
+}
+
 /** A later train that gets there sooner, with no more changes: waiting for it beats taking this one. */
 fun findOvertakingRoute(route: RouteItem, others: List<RouteItem>): OvertakingRoute? {
     var best: RouteItem? = null
@@ -192,7 +212,7 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
     val byId = LinkedHashMap<String, RouteItem>()
     results.flatMap { it.routes }.forEach { byId[it.id] = it }
     // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-    val routes = withDurationFlags(byId.values.toList()).sortedBy { it.departureTime }
+    val routes = withDurationFlags(withoutSlowerAlternatives(byId.values.toList())).sortedBy { it.departureTime }
     val data = ArrayList<RouteListItem>()
     var previous: LocalDate? = null
     for (route in routes) {
@@ -270,6 +290,17 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
     }
     return result
 }
+
+/** More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines. */
+fun isCrowded(route: RouteItem, hideSlowTrains: Boolean): Boolean {
+    if (route.isCancelled) return false
+    val badge = route.overtakenBy != null || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
+    return listOf(badge, route.delay > 0, route.trains.size > 1).count { it } > 1
+}
+
+/** The list's cards draw their dashed lines only when all of them can, so a card without them doesn't stand out. */
+fun showsDashedLines(data: List<RouteListItem>, hideSlowTrains: Boolean): Boolean =
+    data.none { it is RouteListItem.Route && isCrowded(it.route, hideSlowTrains) }
 
 /** The row to open the list on: the train closest to the requested time, or its date header when it's the day's first. */
 fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {

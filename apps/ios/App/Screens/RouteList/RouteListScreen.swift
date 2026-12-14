@@ -284,7 +284,10 @@ private struct RouteListResults: View {
         return RouteListView(
             data: display, time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
             hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges,
-            hourIndexEnabled: settings.showHourIndex, showsDashedLines: showsDashedLines,
+            hourIndexEnabled: settings.showHourIndex,
+            // One card without room for them takes them off every card
+            showsDashedLines: showsDashedLines
+                && RouteList.showsDashedLines(display, hideSlowTrains: settings.hideSlowTrains),
             loadingDay: model.loadingDay,
             footer: RouteListFooter(
                 day: model.nextDay, isLoading: model.isNextDayLoading, isDisabled: model.isFetching,
