@@ -1,13 +1,15 @@
 import BetterRailKit
 import Foundation
+import Observation
 import WatchConnectivity
 
 /// The favorites the phone sends as the WatchConnectivity application context, kept in the App Group for the
 /// complications. A reorder on the watch goes back to the phone as user info.
 @MainActor
-final class FavoritesViewModel: NSObject, ObservableObject {
-  @Published private(set) var routes: [WatchRoute]
-  private let session: WCSession
+@Observable
+final class FavoritesViewModel: NSObject {
+  private(set) var routes: [WatchRoute]
+  @ObservationIgnored private let session: WCSession
 
   init(session: WCSession = .default) {
     self.session = session

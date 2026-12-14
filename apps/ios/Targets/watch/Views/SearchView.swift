@@ -36,7 +36,7 @@ struct SearchView: View {
   @ViewBuilder
   func getRoutesView() -> some View {
     if let origin, let destination {
-      RoutesView(route: RouteViewModel(origin: origin, destination: destination))
+      ScheduleView(origin: origin, destination: destination)
         .navigationTitle("Schedule")
     } else {
       EmptyView()
