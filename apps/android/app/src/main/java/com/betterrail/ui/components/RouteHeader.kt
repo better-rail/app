@@ -268,9 +268,11 @@ private fun RouteTitleContent(origin: Station?, destination: Station?, language:
             StackedRouteTitle(full, cities)
             return@BoxWithConstraints
         }
-        val (from, to) = if (fullFits || cities.first == cities.second) full else cities
-        // Names that fit take what they need, so the shorter one doesn't leave half the row empty while the other is cut
-        val fits = fullFits || citiesFit
+        val showsFull = fullFits || cities.first == cities.second
+        val (from, to) = if (showsFull) full else cities
+        // Names that fit take what they need, so the shorter one doesn't leave half the row empty while the other is cut;
+        // names that don't (one city's full names) keep half each, so neither disappears
+        val fits = if (showsFull) fullFits else citiesFit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(from, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(
