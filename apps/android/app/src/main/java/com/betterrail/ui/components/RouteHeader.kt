@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -60,6 +61,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.zIndex
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import coil3.compose.AsyncImage
@@ -230,10 +238,21 @@ fun RouteHeader(
 
 /**
  * "Origin → Destination" in the collapsed bar; the arrow follows the layout direction. Names too long for the bar
- * give way to their cities, unless both stations are in the same one.
+ * give way to their cities, unless both stations are in the same one. When even the cities don't fit (a narrow phone
+ * or a large font), each station gets a line of its own.
  */
 @Composable
 private fun RouteTitle(origin: Station?, destination: Station?, language: AppLanguage, modifier: Modifier) {
+    // The default font size at most, as the bar's height and the icons beside it are fixed: a larger font would only
+    // trade whole names for cut ones, and the title would change size from one route to the next
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = minOf(density.fontScale, 1f))) {
+        RouteTitleContent(origin, destination, language, modifier)
+    }
+}
+
+@Composable
+private fun RouteTitleContent(origin: Station?, destination: Station?, language: AppLanguage, modifier: Modifier) {
     val style = BetterRailTheme.skin.subheading(17f, FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -241,11 +260,17 @@ private fun RouteTitle(origin: Station?, destination: Station?, language: AppLan
         val full = origin?.name(language).orEmpty() to destination?.name(language).orEmpty()
         val cities = origin?.cityName(language).orEmpty() to destination?.cityName(language).orEmpty()
         val available = constraints.maxWidth - with(density) { (ARROW_SIZE + 2 * ARROW_PADDING).dp.roundToPx() }
-        val fits = remember(full, style, available) {
+        val (fullFits, citiesFit) = remember(full, cities, style, available) {
             val width = { text: String -> measurer.measure(text, style, maxLines = 1, softWrap = false).size.width }
-            width(full.first) + width(full.second) <= available
+            (width(full.first) + width(full.second) <= available) to (width(cities.first) + width(cities.second) <= available)
         }
-        val (from, to) = if (fits || cities.first == cities.second) full else cities
+        if (!fullFits && !citiesFit && cities.first != cities.second) {
+            StackedRouteTitle(full, cities)
+            return@BoxWithConstraints
+        }
+        val (from, to) = if (fullFits || cities.first == cities.second) full else cities
+        // Names that fit take what they need, so the shorter one doesn't leave half the row empty while the other is cut
+        val fits = fullFits || citiesFit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(from, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(
@@ -254,7 +279,56 @@ private fun RouteTitle(origin: Station?, destination: Station?, language: AppLan
                 tint = Color.White,
                 modifier = Modifier.padding(horizontal = ARROW_PADDING.dp).size(ARROW_SIZE.dp),
             )
-            Text(to, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(to, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (fits) Modifier else Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+/**
+ * Origin over destination, as the app draws a route: a ring, a line, then a dot. A name too long even for a line of its
+ * own gives way to its city, and a shadow keeps the text clear over any photo. The two lines fit the bar's height
+ * without growing it or pulling the eye from the list.
+ */
+@Composable
+private fun StackedRouteTitle(full: Pair<String, String>, cities: Pair<String, String>) {
+    val shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), blurRadius = 6f)
+    val style = BetterRailTheme.skin.subheading(14f, FontWeight.SemiBold).copy(lineHeight = 18.sp, shadow = shadow)
+    val marker = 8.dp
+    val connector = Color.White.copy(alpha = 0.6f)
+    @Composable
+    fun line(name: String, city: String, dot: Modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(marker).then(dot))
+            Spacer(Modifier.width(8.dp))
+            var fits by remember(name) { mutableStateOf(true) }
+            Text(
+                if (fits) name else city, style = style, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (fits && it.hasVisualOverflow) fits = false },
+            )
+        }
+    }
+    // Read as one title: "Be'er Sheva - Center, Bat Yam - Yoseftal"
+    Layout(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        content = {
+            line(full.first, cities.first, Modifier.border(1.5.dp, Color.White, CircleShape))
+            line(full.second, cities.second, Modifier.background(Color.White, CircleShape))
+            Box(Modifier.background(connector))
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val top = measurables[0].measure(loose)
+        val bottom = measurables[1].measure(loose)
+        val markerPx = marker.roundToPx()
+        // From the ring's bottom edge to the dot's top edge, a pixel into each so no seam shows
+        val from = (top.height + markerPx) / 2 - 1
+        val to = top.height + (bottom.height - markerPx) / 2 + 1
+        val lineWidth = 1.5.dp.roundToPx().coerceAtLeast(1)
+        val line = measurables[2].measure(Constraints.fixed(lineWidth, (to - from).coerceAtLeast(0)))
+        layout(maxOf(top.width, bottom.width), top.height + bottom.height) {
+            top.placeRelative(0, 0)
+            bottom.placeRelative(0, top.height)
+            line.placeRelative((markerPx - lineWidth) / 2, from)
         }
     }
 }
