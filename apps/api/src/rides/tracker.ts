@@ -39,6 +39,9 @@ const TEST_TICK_MS = 15_000
 const MAX_MINUTES_AHEAD = 75
 // The last notification goes out at the arrival, so a ride still tracked this long after it is stuck.
 const OVERDUE_MINUTES = 30
+// Tries for a push worth resending (see `shouldResend`): the first send and up to two resends, a tick apart. Bounds how
+// long one failing push can hold the ride up; an alert's moment is usually gone by then anyway.
+const MAX_SEND_ATTEMPTS = 3
 
 /**
  * Whether the train leaves too long from now to track the ride yet. Its delay doesn't count: a late train keeps a rider
@@ -55,7 +58,11 @@ export type TrackerState = {
   route: RouteItem
   lastSentNotification?: StoredNotification
   delayUpdatesStopped: boolean
+  /** The queued notification whose push failed, and how many times it was tried. */
+  failedSend?: FailedSend
 }
+
+type FailedSend = { id: number; attempts: number }
 
 const store = (notification: NotificationPayload): StoredNotification => ({
   ...notification,
@@ -71,6 +78,7 @@ export class RideTracker {
   private notificationsToSend: NotificationPayload[]
   // Mirrors the delay updater cancelling itself once nothing is left to send.
   private delayUpdatesStopped: boolean
+  private failedSend?: FailedSend
 
   private constructor(ride: Ride, route: RouteItem, logger: Logger, previous?: TrackerState) {
     this.ride = ride
@@ -78,6 +86,7 @@ export class RideTracker {
     this.logger = logger
     this.lastSentNotification = previous?.lastSentNotification && restore(previous.lastSentNotification)
     this.delayUpdatesStopped = previous?.delayUpdatesStopped ?? false
+    this.failedSend = previous?.failedSend
     this.notificationsToSend = this.buildRideNotifications(previous === undefined)
   }
 
@@ -126,6 +135,7 @@ export class RideTracker {
       route: this.route,
       lastSentNotification: this.lastSentNotification && store(this.lastSentNotification),
       delayUpdatesStopped: this.delayUpdatesStopped,
+      failedSend: this.failedSend,
     }
   }
 
@@ -307,13 +317,29 @@ export class RideTracker {
 
   /**
    * - Checks if the notification wasn't sent yet
+   * - Sends it, and leaves it queued for the next tick when the push failed and is worth resending
    * - Removes it from `this.notificationsToSend`
    * - Updates last sent notification
    * - Ends the ride if the ride has ended
    */
   private async sendNotification(notification: NotificationPayload): Promise<{ ended: boolean }> {
     if (!this.lastSentNotification || notification.id >= this.lastSentNotification.id) {
-      await sendNotification(notification, this.route, this.logger)
+      const result = await sendNotification(notification, this.route, this.logger)
+
+      if (result === "transient" && this.shouldResend(notification)) {
+        const attempts = (this.failedSend?.id === notification.id ? this.failedSend.attempts : 0) + 1
+        if (attempts < MAX_SEND_ATTEMPTS) {
+          // Left queued, and the last sent notification stays put, so the next tick rebuilds it and sends it again,
+          // alert and all. That only happens while it's still timely: a tick sends the latest notification that's
+          // due, so once the next one comes due (the train left, the next station is near), this one is skipped
+          // and dropped along with the rest that came before it.
+          this.failedSend = { id: notification.id, attempts }
+          this.logger.warn(logNames.notifications.resend.scheduled, { notificationId: notification.id, attempts })
+          return { ended: false }
+        }
+        this.logger.warn(logNames.notifications.resend.gaveUp, { notificationId: notification.id, attempts })
+      }
+      this.failedSend = undefined
 
       this.notificationsToSend = this.notificationsToSend.filter((notificationToSend) => notificationToSend.id > notification.id)
       if (isEmpty(this.notificationsToSend)) {
@@ -322,6 +348,21 @@ export class RideTracker {
       this.updateLastNotification(notification)
     }
     return { ended: false }
+  }
+
+  /**
+   * Whether a failed push should be sent again on the next tick: a queued notification with an alert, which no later
+   * push repeats (a state update without one is superseded by the next tick's fresh state anyway), or the last one,
+   * which ends the Live Activity and after which no tick runs.
+   *
+   * A resend can show an iOS alert twice when the "failed" push did reach the phone (a network error after APNs took
+   * it). That takes a failure after delivery, so it's rare; Android's alert has a stable id and replaces itself.
+   */
+  private shouldResend(notification: NotificationPayload) {
+    const queued = this.notificationsToSend.some((queuedNotification) => queuedNotification.id === notification.id)
+    if (!queued) return false
+    const isLast = notification.id === this.notificationsToSend[this.notificationsToSend.length - 1].id
+    return Boolean(notification.alert) || isLast
   }
 
   /** Updates `this.lastSentNotification` and the ride's last notification id, which keeps the ride alive across evictions */
