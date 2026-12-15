@@ -94,6 +94,10 @@ export const logNames = {
       success: "Sent arrival alarm update",
       failed: "Failed to send arrival alarm update",
     },
+    resend: {
+      scheduled: "Ride notification push failed, resending it on the next tick",
+      gaveUp: "Ride notification push kept failing, dropped it",
+    },
   },
   routeApi: {
     getRoutes: {

@@ -21,6 +21,7 @@ export type FcmMessage = {
 export type FcmErrorCode =
   | "messaging/registration-token-not-registered"
   | "messaging/invalid-argument"
+  | "messaging/mismatched-credential"
   | "messaging/authentication-error"
   | "messaging/internal-error"
   | "messaging/server-unavailable"
@@ -159,6 +160,9 @@ const toFcmError = async (response: Response) => {
     code = "messaging/registration-token-not-registered"
   } else if (serverCode === "INVALID_ARGUMENT" || response.status === 400) {
     code = "messaging/invalid-argument"
+  } else if (serverCode === "SENDER_ID_MISMATCH" || response.status === 403) {
+    // The token belongs to another Firebase project, or the service account may not send to this one.
+    code = "messaging/mismatched-credential"
   } else if (serverCode === "UNAVAILABLE" || response.status === 503) {
     code = "messaging/server-unavailable"
   } else if (serverCode === "INTERNAL" || response.status === 500) {
