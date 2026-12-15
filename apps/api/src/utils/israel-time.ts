@@ -36,14 +36,24 @@ const offsetAt = (realMs: number): number => israelWallClockMs(realMs) - realMs
 const NAIVE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?$/
 
 /**
+ * A naive (zoneless) string's clock reading anchored at UTC, read from its parts so
+ * a missing time, minutes-only time or fractional seconds all parse; null when the
+ * string isn't naive.
+ */
+const naiveWallClockMs = (value: string): number | null => {
+  const m = NAIVE.exec(value.trim())
+  if (!m) return null
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0))
+}
+
+/**
  * Parse a timetable string into a real epoch (ms): a naive "YYYY-MM-DDTHH:mm:ss"
  * is read as Israel wall-clock time; a string with a zone (Z or an offset) is
  * taken as the instant it names. NaN when unparsable, like `Date.parse`.
  */
 export const israelEpoch = (value: string): number => {
-  const m = NAIVE.exec(value.trim())
-  if (!m) return Date.parse(value)
-  const naive = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0))
+  const naive = naiveWallClockMs(value)
+  if (naive === null) return Date.parse(value)
   // The offset in force at that wall-clock time: guess with the offset at the naive
   // instant, then re-read it at the guessed instant (settles a DST transition).
   let real = naive - offsetAt(naive)
@@ -59,9 +69,7 @@ const pad = (n: number) => String(n).padStart(2, "0")
  * under TZ=Asia/Jerusalem).
  */
 export const israelDateAndHour = (value: string): { date: string; hour: string } => {
-  const wall = NAIVE.test(value.trim())
-    ? Date.parse(`${value.trim().slice(0, 19).padEnd(19, "0")}Z`)
-    : israelWallClockMs(Date.parse(value))
+  const wall = naiveWallClockMs(value) ?? israelWallClockMs(Date.parse(value))
   const d = new Date(wall)
   return {
     date: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
