@@ -3,6 +3,7 @@ package com.betterrail.ui.routedetails
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.prefs.RecurringRide
+import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.routes.RouteItem
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 data class RouteDetailsState(val route: RouteItem? = null, val failed: Boolean = false)
@@ -28,6 +30,7 @@ class RouteDetailsViewModel @AssistedInject constructor(
     private val routes: RouteRepository,
     private val rides: RideRepository,
     recurring: RecurringRidesRepository,
+    private val userData: UserDataRepository,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -52,6 +55,24 @@ class RouteDetailsViewModel @AssistedInject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RouteDetailsState(initial))
 
     val recurringRides: StateFlow<List<RecurringRide>> = recurring.rides.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** From the second open with a change station to pick. False until the settings load, so there's no flash of it */
+    val showChangeStationTip: StateFlow<Boolean> =
+        userData.settings.map { !it.seenChangeStationTip && it.changeStationRouteOpens >= 2 }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    // Once per screen: coming back from the picker isn't another open
+    private var countedChangeStationOpen = false
+
+    fun countChangeStationOpen() {
+        if (countedChangeStationOpen) return
+        countedChangeStationOpen = true
+        viewModelScope.launch { userData.updateSettings { it.copy(changeStationRouteOpens = minOf(it.changeStationRouteOpens + 1, 2)) } }
+    }
+
+    fun markChangeStationTipSeen() = viewModelScope.launch {
+        if (userData.lastSettings?.seenChangeStationTip != true) userData.updateSettings { it.copy(seenChangeStationTip = true) }
+    }
 
     /** The key for the faster train the screen recommends; the screen replaces itself with it. */
     fun overtakingRouteKey(): RouteDetailsKey? {

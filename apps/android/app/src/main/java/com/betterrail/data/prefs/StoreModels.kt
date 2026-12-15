@@ -21,6 +21,10 @@ data class AppSettings(
     val maxChanges: Int? = null,
     val trainSearchCount: Int = 0,
     val seenTrainInfoPrompt: Boolean = false,
+    /** Route details' tooltip on the change-station button (iOS: `ChangeStationTip`): closed, or the button used */
+    val seenChangeStationTip: Boolean = false,
+    /** Route details opens with a change station to pick, capped at 2: the tooltip waits for the second */
+    val changeStationRouteOpens: Int = 0,
     val arrivalAlarmSound: String = "default",
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)

@@ -1,4 +1,5 @@
 import BetterRailKit
+import TipKit
 import UIKit
 import UserNotifications
 
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Before launch returns, so a tap that launched the app is delivered
         UNUserNotificationCenter.current().delegate = self
         environment.launch()
+        try? Tips.configure()
         return true
     }
 
