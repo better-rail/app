@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -28,7 +31,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -123,6 +129,26 @@ import com.betterrail.ui.navigation.VoucherTicketKey
 import com.betterrail.ui.traininfo.TrainInfoButton
 import com.betterrail.ui.voucher.VoucherButton
 import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 
 @Composable
 fun RouteDetailsScreen(
@@ -142,6 +168,7 @@ fun RouteDetailsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ride by rideViewModel.ride.collectAsStateWithLifecycle()
     val recurringRides by viewModel.recurringRides.collectAsStateWithLifecycle()
+    val showChangeStationTip by viewModel.showChangeStationTip.collectAsStateWithLifecycle()
     val colors = BetterRailTheme.colors
     val language = currentLanguage()
     val twelveHour = use12HourClock()
@@ -297,11 +324,20 @@ fun RouteDetailsScreen(
                         )
                     }
                 }
+                // The first change with other stations to pick points out its button; none during the ride, which blocks it
+                val tipTarget = if (isRideOnThisRoute) null
+                else route.trains.indices.toList().dropLast(1).firstOrNull { alternativeChangeStations(route.trains[it], route.trains[it + 1]).isNotEmpty() }
+                LaunchedEffect(tipTarget != null) { if (tipTarget != null) viewModel.countChangeStationOpen() }
+                val tipIndex = tipTarget.takeIf { showChangeStationTip }
                 route.trains.forEachIndexed { index, train ->
                     TrainLeg(train, showEntireRoute, twelveHour, name, lineStates)
                     val next = route.trains.getOrNull(index + 1)
                     if (next != null) {
-                        ExchangeDetails(train, next, name(train.destinationStationId), language, epochToIsrael(now)) { ids, trainStart, same, across ->
+                        ExchangeDetails(
+                            train, next, name(train.destinationStationId), language, epochToIsrael(now),
+                            showTip = index == tipIndex,
+                            onTipSeen = viewModel::markChangeStationTipSeen,
+                        ) { ids, trainStart, same, across ->
                             // The server ride and the alarm follow the change the ride started with (RN parity)
                             if (isRideOnThisRoute) {
                                 scope.launch {
@@ -543,6 +579,7 @@ private fun RouteChangeWarnings(train: Train, name: (Int) -> String) {
 private const val SAFE_DURATION_MINUTES = 3
 
 /** The change between two trains: platforms, waiting time and whether it's safe (route-exchange-details.tsx). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExchangeDetails(
     first: Train,
@@ -550,6 +587,8 @@ private fun ExchangeDetails(
     stationName: String,
     language: AppLanguage,
     now: java.time.LocalDateTime,
+    showTip: Boolean,
+    onTipSeen: () -> Unit,
     onChangeStation: (ids: List<String>, trainStart: String?, same: List<String>, across: List<String>) -> Unit,
 ) {
     val colors = BetterRailTheme.colors
@@ -570,23 +609,113 @@ private fun ExchangeDetails(
     val waitText = if (language == AppLanguage.Hebrew && formatted.firstOrNull()?.isDigit() == true) "-$formatted" else formatted
 
     Row(Modifier.fillMaxWidth().background(colors.secondaryLighter).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChangeDirectionButton(
-            onClick = if (alternatives.isEmpty()) null else {
-                {
-                    haptics.perform(HapticFeedbackType.ContextClick)
-                    Analytics.track("change_station_btn_press")
-                    val runOrder = first.routeStations.map { it.stationId.toString() }
-                    val ids = (listOf(first.destinationStationId.toString()) + alternatives).sortedBy { runOrder.indexOf(it) }
-                    val platformAt = { train: Train, id: String -> train.routeStations.firstOrNull { it.stationId.toString() == id }?.platform }
-                    val same = ids.filter { val off = platformAt(first, it); val on = platformAt(second, it); off != null && off > 0 && off == on }
-                    val crossing = ids.filter { val off = platformAt(first, it); val on = platformAt(second, it); off != null && on != null && off > 0 && on > 0 && off != on && acrossTheIsland(it, off, on) }
-                    val trainStart = if (second.isCancelled) null else second.routeStations.firstOrNull { !it.cancelled }?.stationId?.toString()
-                    onChangeStation(ids, trainStart, same, crossing)
+        // Many riders never find the button: a one-time tooltip points it out (iOS: ChangeStationTip)
+        val tipState = rememberTooltipState(isPersistent = true)
+        // Only while the whole button is in view, clear of the floating ride buttons at the bottom
+        var inView by remember { mutableStateOf(false) }
+        var trackedShown by remember { mutableStateOf(false) }
+        // A tap outside hides it until the next open, as iOS's popover; Close retires it for good
+        var hiddenUntilNextOpen by remember { mutableStateOf(false) }
+        val density = LocalDensity.current
+        val bottomReserve = with(density) { 96.dp.toPx() } + WindowInsets.navigationBars.getBottom(density)
+        LaunchedEffect(showTip, inView, hiddenUntilNextOpen) {
+            if (showTip && inView && !hiddenUntilNextOpen) {
+                // After the screen's enter transition or the scroll settles, so the tooltip anchors where the button rests
+                delay(500)
+                if (!trackedShown) {
+                    trackedShown = true
+                    Analytics.track("change_station_tip_shown")
+                }
+                tipState.show()
+            }
+        }
+        // The bubble is a fixed width, so its position and the caret under the button's centre are known up front
+        var buttonCenterX by remember { mutableStateOf(0f) }
+        val windowWidth = LocalWindowInfo.current.containerSize.width
+        val tipMargin = with(density) { 12.dp.toPx() }
+        val tipWidth = minOf(with(density) { 360.dp.toPx() }, windowWidth - 2 * tipMargin)
+        val tipX = (buttonCenterX - tipWidth / 2).coerceIn(tipMargin, maxOf(tipMargin, windowWidth - tipWidth - tipMargin))
+        val tipSpacing = with(density) { 4.dp.roundToPx() }
+        val tipPosition = remember(tipX, tipSpacing) {
+            object : PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: IntRect,
+                    windowSize: IntSize,
+                    layoutDirection: LayoutDirection,
+                    popupContentSize: IntSize,
+                ) = IntOffset(tipX.roundToInt(), anchorBounds.top - popupContentSize.height - tipSpacing)
+            }
+        }
+        val tipColor = if (colors.isDark) colors.inputBackground else colors.secondaryBackground
+        TooltipBox(
+            positionProvider = tipPosition,
+            tooltip = {
+                // Styled after iOS's TipKit popover: title, hint and a close button, its caret under the button
+                Surface(
+                    shape = remember(buttonCenterX, tipX) { TipBubbleShape(caretCenterX = buttonCenterX - tipX) },
+                    color = tipColor,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.width(with(density) { tipWidth.toDp() }),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp + TipBubbleShape.CaretHeight),
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                            Text(stringResource(R.string.routeDetails_changeStation), style = skin.subheading(16f), color = colors.text)
+                            Text(
+                                stringResource(R.string.routeDetails_changeStationHint),
+                                style = skin.label(14f),
+                                color = colors.label,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                Analytics.track("change_station_tip_dismissed")
+                                tipState.dismiss()
+                                onTipSeen()
+                            },
+                            modifier = Modifier.size(32.dp).offset(y = (-4).dp),
+                        ) {
+                            Icon(Icons.Default.Close, stringResource(R.string.common_close), tint = colors.label, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             },
-            contentDescription = stringResource(R.string.routeDetails_changeStation),
-            modifier = Modifier.padding(end = 8.dp).rotate(90f).scale(0.95f),
-        )
+            state = tipState,
+            onDismissRequest = {
+                tipState.dismiss()
+                hiddenUntilNextOpen = true
+            },
+            hasAction = true,
+            enableUserInput = false,
+            modifier = Modifier.padding(end = 8.dp).onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                val windowHeight = coordinates.findRootCoordinates().size.height
+                buttonCenterX = coordinates.positionInWindow().x + coordinates.size.width / 2f
+                inView = showTip && bounds.height >= coordinates.size.height - 1 && bounds.bottom <= windowHeight - bottomReserve
+            },
+        ) {
+            ChangeDirectionButton(
+                onClick = if (alternatives.isEmpty()) null else {
+                    {
+                        if (showTip) onTipSeen()
+                        haptics.perform(HapticFeedbackType.ContextClick)
+                        Analytics.track("change_station_btn_press", mapOf("tip_shown" to trackedShown))
+                        val runOrder = first.routeStations.map { it.stationId.toString() }
+                        val ids = (listOf(first.destinationStationId.toString()) + alternatives).sortedBy { runOrder.indexOf(it) }
+                        val platformAt = { train: Train, id: String -> train.routeStations.firstOrNull { it.stationId.toString() == id }?.platform }
+                        val same = ids.filter { val off = platformAt(first, it); val on = platformAt(second, it); off != null && off > 0 && off == on }
+                        val crossing = ids.filter { val off = platformAt(first, it); val on = platformAt(second, it); off != null && on != null && off > 0 && on > 0 && off != on && acrossTheIsland(it, off, on) }
+                        val trainStart = if (second.isCancelled) null else second.routeStations.firstOrNull { !it.cancelled }?.stationId?.toString()
+                        onChangeStation(ids, trainStart, same, crossing)
+                    }
+                },
+                contentDescription = stringResource(R.string.routeDetails_changeStation),
+                modifier = Modifier.rotate(90f).scale(0.95f),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text("${stringResource(R.string.routeDetails_changeAt)}$stationName", style = skin.subheading(18f), color = colors.text, modifier = Modifier.padding(bottom = 4.dp))
             InfoRow(
@@ -620,3 +749,26 @@ private fun InfoRow(icon: Painter, text: String, tint: Color? = null, bold: Bool
     }
 }
 
+/** A rounded card with a caret at its bottom edge, under [caretCenterX] (px from the card's left edge). */
+private class TipBubbleShape(private val caretCenterX: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radius = with(density) { 16.dp.toPx() }
+        val caretWidth = with(density) { 18.dp.toPx() }
+        val caretHeight = with(density) { CaretHeight.toPx() }
+        val bodyHeight = size.height - caretHeight
+        val center = caretCenterX.coerceIn(radius + caretWidth / 2, size.width - radius - caretWidth / 2)
+        val path = Path().apply {
+            addRoundRect(RoundRect(0f, 0f, size.width, bodyHeight, CornerRadius(radius)))
+            // Overlaps the card by a pixel, so no seam shows where they meet
+            moveTo(center - caretWidth / 2, bodyHeight - 1f)
+            lineTo(center, size.height)
+            lineTo(center + caretWidth / 2, bodyHeight - 1f)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+
+    companion object {
+        val CaretHeight = 8.dp
+    }
+}

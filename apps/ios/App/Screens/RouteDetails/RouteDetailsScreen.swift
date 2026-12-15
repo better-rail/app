@@ -3,6 +3,7 @@ import BetterRailKit
 import BetterRailUI
 import StoreKit
 import SwiftUI
+import TipKit
 
 /// `route-details-screen.tsx`: route details (`(main)/route-details`), or the live ride (`active-ride`). Route details
 /// shows the route in `NavigationParams` and refreshes it every minute; the active ride shows the ride's route, which
@@ -108,7 +109,7 @@ struct RouteDetailsScreen: View {
             showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
-            onChangeStation: { changeStation(route, after: $0, params: params, isRide: isRide) }
+            onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
@@ -434,7 +435,7 @@ struct RouteDetailsScreen: View {
     }
 
     /// `RouteExchangeDetails`' button: blocked during the ride, otherwise the picker of the other change stations
-    private func changeStation(_ route: RouteItem, after index: Int, params: Params, isRide: Bool) {
+    private func changeStation(_ route: RouteItem, after index: Int, tipShown: Bool, params: Params, isRide: Bool) {
         guard index + 1 < route.trains.count else { return }
         if isRide {
             alert = ScreenAlert(
@@ -456,7 +457,8 @@ struct RouteDetailsScreen: View {
             stationIds.filter { changes[$0] == change }.joined(separator: ",")
         }
         haptics.impactLight += 1
-        environment.telemetry.track("change_station_btn_press")
+        environment.telemetry.track("change_station_btn_press", ["tip_shown": tipShown])
+        ChangeStationTip().invalidate(reason: .actionPerformed)
         // Warms the picker, so picking a station doesn't wait on the multi-leg search
         Task {
             await environment.routes.prefetchChangeStations(

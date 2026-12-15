@@ -1,6 +1,7 @@
 import BetterRailKit
 import BetterRailUI
 import SwiftUI
+import TipKit
 
 /// `route-exchange-details.tsx`: the change between two trains: where, which platform, how long the wait is and whether
 /// the delays or the live positions put the connection at risk; the button picks another change station.
@@ -8,8 +9,10 @@ struct RouteExchangeDetails: View {
     let first: Train
     let second: Train
     let now: Date
-    /// Nil when no other station works: the button shows, inert
-    let onChangeStation: (() -> Void)?
+    /// Nil when no other station works: the button shows, inert. Gets whether `ChangeStationTip` showed on this screen.
+    let onChangeStation: ((_ tipShown: Bool) -> Void)?
+    /// Points out the button with `ChangeStationTip`
+    var showsTip = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -20,7 +23,7 @@ struct RouteExchangeDetails: View {
         let exchange = Exchange(first: first, second: second, now: now)
         let roomy = Typography.fontScale(dynamicTypeSize) > 1
         HStack(spacing: 0) {
-            ChangeDirectionButton(action: onChangeStation)
+            ChangeDirectionButton(action: onChangeStation, tip: showsTip ? ChangeStationTip() : nil)
                 .padding(.trailing, Spacing[2])
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: Localized.string("routeDetails.changeAt") + Stations.app.name(first.destinationStationId, language))
@@ -124,9 +127,16 @@ struct RouteExchangeDetails: View {
 /// `change-direction-button.tsx`, turned on its side: a tinted glass circle with the up-down arrows. Without an action
 /// it shows but does nothing, and VoiceOver skips it.
 struct ChangeDirectionButton: View {
-    let action: (() -> Void)?
+    /// Gets whether the tip showed on this screen
+    let action: ((_ tipShown: Bool) -> Void)?
+    var tip: ChangeStationTip?
 
     @Environment(\.appTheme) private var theme
+    // Optional, so previews without the app's environment still render
+    @Environment(AppEnvironment.self) private var environment: AppEnvironment?
+    @State private var isInView = false
+    @State private var showsTip = false
+    @State private var trackedShown = false
 
     var body: some View {
         // RN sizes it by the screen's height
@@ -134,7 +144,7 @@ struct ChangeDirectionButton: View {
             (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.height ?? 874
         let (size, iconSize): (CGFloat, CGFloat) = screenHeight > 900 ? (75, 37) : screenHeight > 730 ? (70, 35) : (62.5, 32.5)
         Button {
-            action?()
+            action?(trackedShown)
         } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .resizable()
@@ -152,5 +162,28 @@ struct ChangeDirectionButton: View {
         .accessibilityLabel(Localized.string("routeDetails.changeStation"))
         .accessibilityHint(Localized.string("routeDetails.changeStationHint"))
         .accessibilityIdentifier("change-station-button")
+        // Only once the whole button is in view, off the bottom bar, and the screen's push has settled
+        .onScrollVisibilityChange(threshold: 1) { isInView = $0 }
+        .task(id: isInView) {
+            if isInView { try? await Task.sleep(for: .milliseconds(500)) }
+            if !Task.isCancelled { showsTip = isInView }
+        }
+        .popoverTip(showsTip ? tip : nil)
+        .onChange(of: isTipVisible, initial: true) { _, visible in
+            guard visible, !trackedShown else { return }
+            trackedShown = true
+            environment?.telemetry.track("change_station_tip_shown")
+        }
+        .task(id: tip != nil) {
+            guard let tip else { return }
+            for await status in tip.statusUpdates {
+                // The close button; using the button invalidates it as an action, tracked with the press
+                if case .invalidated(let reason) = status, reason == .tipClosed, trackedShown {
+                    environment?.telemetry.track("change_station_tip_dismissed")
+                }
+            }
+        }
     }
+
+    private var isTipVisible: Bool { showsTip && tip?.shouldDisplay == true }
 }
