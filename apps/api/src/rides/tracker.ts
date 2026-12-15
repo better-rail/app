@@ -12,7 +12,7 @@
  * persists after every change.
  */
 import dayjs, { Dayjs } from "dayjs"
-import { head, isEmpty, max, omit } from "lodash"
+import { head, isEmpty, isNumber, max, omit } from "lodash"
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore"
 
 dayjs.extend(isSameOrBefore)
@@ -39,9 +39,14 @@ const TEST_TICK_MS = 15_000
 const MAX_MINUTES_AHEAD = 75
 // The last notification goes out at the arrival, so a ride still tracked this long after it is stuck.
 const OVERDUE_MINUTES = 30
-// Tries for a push worth resending (see `shouldResend`): the first send and up to two resends, a tick apart. Bounds how
-// long one failing push can hold the ride up; an alert's moment is usually gone by then anyway.
+// Tries for a push worth resending (see `shouldResend`): the first send and up to two resends. Bounds how long one
+// failing push can hold the ride up.
 const MAX_SEND_ATTEMPTS = 3
+// A resend doesn't wait for the next minute: an alert's moment is short (a get-on alert is due a minute before departure).
+const RESEND_TICK_MS = 15_000
+// An alert is resent until a minute after it was due. For a get-on alert that's the departure; the other alerts are
+// followed by a notification a minute or two later, which a tick sends instead (it sends the latest due one) anyway.
+const RESEND_WINDOW_MINUTES = 1
 
 /**
  * Whether the train leaves too long from now to track the ride yet. Its delay doesn't count: a late train keeps a rider
@@ -142,6 +147,7 @@ export class RideTracker {
   /** The tick cadence, and when the next one is due. */
   nextTickAt(now: number): number {
     if (config.env !== "production") return now + TEST_TICK_MS
+    if (this.isResendPending(now)) return now + RESEND_TICK_MS
     // Once a minute at this ride's own second (rideUpdateSecond), so the route
     // refreshes of all rides are spread across the minute.
     const second = rideUpdateSecond(this.ride.rideId)
@@ -154,8 +160,18 @@ export class RideTracker {
   async startup() {
     if (config.env !== "production") return
     this.logger.info(logNames.scheduler.updateDelay.register, { second: rideUpdateSecond(this.ride.rideId) })
-    if (this.lastSentNotification && this.lastSentNotification.id > 0) {
-      return this.sendNotification({ ...this.lastSentNotification, shouldSendImmediately: true })
+    const notification = this.lastSentNotification
+    if (!notification || notification.id <= 0) return
+
+    // A ride started right after a notification came due counts it as already sent, so this push is that
+    // notification's only one. When it fails while still timely, it's put back in the queue for the ticks to resend.
+    const result = await sendNotification({ ...notification, shouldSendImmediately: true }, this.route, this.logger)
+    if (result === "transient" && notification.alert && this.isTimely(notification, new Date())) {
+      this.lastSentNotification = getUpdatedLastNotification(this.route, this.ride, notification.id - 1)
+      this.ride.lastNotificationId = this.lastSentNotification?.id ?? 0
+      this.notificationsToSend = this.buildRideNotifications()
+      this.failedSend = { id: notification.id, attempts: 1 }
+      this.logger.warn(logNames.notifications.resend.scheduled, { notificationId: notification.id, attempts: 1 })
     }
   }
 
@@ -183,7 +199,9 @@ export class RideTracker {
     // If there's a new notification to send, send it now
     const notificationToSendNow = getNotificationToSend(this.notificationsToSend, fireDate)
     if (notificationToSendNow) {
-      return this.sendNotification(notificationToSendNow)
+      // A resend past its moment still moves the Live Activity on, without the alert.
+      const isLateResend = this.failedSend?.id === notificationToSendNow.id && !this.isTimely(notificationToSendNow, fireDate)
+      return this.sendNotification(isLateResend ? omit(notificationToSendNow, ["alert"]) : notificationToSendNow)
     }
 
     // If there isn't new notification to send, update the delay of the current state
@@ -272,9 +290,14 @@ export class RideTracker {
 
       return notifications
     } else {
-      // Test ride, build notifications with 15 seconds gap
+      // Test ride, build notifications with 15 seconds gap. Unfiltered by `buildNotifications`, so the ones already
+      // sent are dropped here: a rebuild (a restore, a new token) otherwise restarts the queue at a notification
+      // the send guard refuses, and the ride stalls.
       let lastDate = dayjs()
-      return notifications.map((notification) => {
+      const unsent = isNumber(lastNotificationId)
+        ? notifications.filter((notification) => notification.id > lastNotificationId)
+        : notifications
+      return unsent.map((notification) => {
         lastDate = lastDate.add(15, "seconds")
 
         return {
@@ -329,17 +352,18 @@ export class RideTracker {
       if (result === "transient" && this.shouldResend(notification)) {
         const attempts = (this.failedSend?.id === notification.id ? this.failedSend.attempts : 0) + 1
         if (attempts < MAX_SEND_ATTEMPTS) {
-          // Left queued, and the last sent notification stays put, so the next tick rebuilds it and sends it again,
-          // alert and all. That only happens while it's still timely: a tick sends the latest notification that's
-          // due, so once the next one comes due (the train left, the next station is near), this one is skipped
-          // and dropped along with the rest that came before it.
+          // Left queued, and the last sent notification stays put, so the next tick (in RESEND_TICK_MS) rebuilds it and
+          // sends it again, alert and all, while it's timely (`isTimely`). Once a later notification comes due, a tick
+          // sends that one instead and this one is dropped with the rest before it.
           this.failedSend = { id: notification.id, attempts }
           this.logger.warn(logNames.notifications.resend.scheduled, { notificationId: notification.id, attempts })
           return { ended: false }
         }
         this.logger.warn(logNames.notifications.resend.gaveUp, { notificationId: notification.id, attempts })
       }
-      this.failedSend = undefined
+      // A refresh of the current state (an older id) in between leaves the count, so a forecast that moves the failed
+      // notification's time back and forth can't buy it more tries.
+      if (this.failedSend && notification.id >= this.failedSend.id) this.failedSend = undefined
 
       this.notificationsToSend = this.notificationsToSend.filter((notificationToSend) => notificationToSend.id > notification.id)
       if (isEmpty(this.notificationsToSend)) {
@@ -363,6 +387,20 @@ export class RideTracker {
     if (!queued) return false
     const isLast = notification.id === this.notificationsToSend[this.notificationsToSend.length - 1].id
     return Boolean(notification.alert) || isLast
+  }
+
+  /** Whether an alert is still worth resending at `now`: up to RESEND_WINDOW_MINUTES after it was due. */
+  private isTimely(notification: NotificationPayload, now: Date) {
+    return !dayjs(now).isAfter(notificationDueAt(notification).add(RESEND_WINDOW_MINUTES, "minutes"))
+  }
+
+  /** Whether the failed notification is due and a resend of it would still go out with what it failed to deliver. */
+  private isResendPending(now: number) {
+    const failedSend = this.failedSend
+    const notification = failedSend && this.notificationsToSend.find((queued) => queued.id === failedSend.id)
+    if (!notification || notificationDueAt(notification).isAfter(now)) return false
+    // The last notification has no alert to go stale: it's resent until the cap ends the ride.
+    return !notification.alert || this.isTimely(notification, new Date(now))
   }
 
   /** Updates `this.lastSentNotification` and the ride's last notification id, which keeps the ride alive across evictions */

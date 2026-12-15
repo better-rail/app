@@ -195,6 +195,13 @@ describe("sendFcmNotification", () => {
       errorResponse(400, { error: { status: "INVALID_ARGUMENT", message: "bad token" } }),
       errorResponse(401, { error: { status: "UNAUTHENTICATED", message: "nope" } }),
       new Response("<html>teapot</html>", { status: 418 }),
+      errorResponse(403, {
+        error: {
+          status: "PERMISSION_DENIED",
+          message: "SenderId mismatch",
+          details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "SENDER_ID_MISMATCH" }],
+        },
+      }),
     )
 
     await expect(sendFcmNotification({ token: DEVICE_TOKEN })).rejects.toMatchObject({ code: "messaging/invalid-argument" })
@@ -205,6 +212,10 @@ describe("sendFcmNotification", () => {
     await expect(sendFcmNotification({ token: DEVICE_TOKEN })).rejects.toMatchObject({
       code: "messaging/unknown-error",
       status: 418,
+    })
+    await expect(sendFcmNotification({ token: DEVICE_TOKEN })).rejects.toMatchObject({
+      code: "messaging/mismatched-credential",
+      status: 403,
     })
   })
 
