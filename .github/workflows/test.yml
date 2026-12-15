@@ -68,5 +68,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # Restores the gitignored binary assets (photos, fonts, art) the build needs
       - run: bun apps/android/scripts/generate.ts
-      - run: ./gradlew :app:testDebugUnitTest
+      # Read-only configuration cache: an ephemeral runner would only spend time writing an entry nothing reuses
+      - run: ./gradlew :app:testDebugUnitTest -Dorg.gradle.configuration-cache.read-only=true
         working-directory: apps/android
