@@ -345,6 +345,8 @@ fun RouteDetailsScreen(
                                 }
                                 return@ExchangeDetails
                             }
+                            // Any change station picked retires the tip, shown or not (iOS invalidates it the same way)
+                            viewModel.markChangeStationTipSeen()
                             onChangeStation(
                                 SelectStationKey(
                                     selection = SelectionType.Via,
@@ -700,7 +702,6 @@ private fun ExchangeDetails(
             ChangeDirectionButton(
                 onClick = if (alternatives.isEmpty()) null else {
                     {
-                        if (showTip) onTipSeen()
                         haptics.perform(HapticFeedbackType.ContextClick)
                         Analytics.track("change_station_btn_press", mapOf("tip_shown" to trackedShown))
                         val runOrder = first.routeStations.map { it.stationId.toString() }

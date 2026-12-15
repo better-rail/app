@@ -70,7 +70,9 @@ class RouteDetailsViewModel @AssistedInject constructor(
         viewModelScope.launch { userData.updateSettings { it.copy(changeStationRouteOpens = minOf(it.changeStationRouteOpens + 1, 2)) } }
     }
 
-    fun markChangeStationTipSeen() = viewModelScope.launch { userData.updateSettings { it.copy(seenChangeStationTip = true) } }
+    fun markChangeStationTipSeen() = viewModelScope.launch {
+        if (userData.lastSettings?.seenChangeStationTip != true) userData.updateSettings { it.copy(seenChangeStationTip = true) }
+    }
 
     /** The key for the faster train the screen recommends; the screen replaces itself with it. */
     fun overtakingRouteKey(): RouteDetailsKey? {
