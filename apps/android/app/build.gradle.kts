@@ -41,7 +41,7 @@ if (hasFirebaseConfig) {
 // In-place upgrade test (-PbetterRail.upgradeTest=true): the debug build as com.betterrail, signed with the key of the RN
 // build it replaces. Keystore: -PbetterRail.upgradeKeystore=<absolute path> or the gitignored upgrade-test.properties.
 val upgradeTest = findProperty("betterRail.upgradeTest") == "true"
-val upgradeTestFile = rootProject.file("upgrade-test.properties")
+val upgradeTestFile = rootDir.resolve("upgrade-test.properties")
 val upgradeTestProps = Properties().apply { if (upgradeTestFile.exists()) upgradeTestFile.inputStream().use { load(it) } }
 fun upgradeValue(name: String, default: String? = null): String? = (findProperty(name) as String?) ?: upgradeTestProps.getProperty(name) ?: default
 
@@ -51,14 +51,14 @@ val releaseLike = findProperty("betterRail.releaseLike") == "true"
 
 // PostHog key and Sentry DSN: Gradle properties (-P or ~/.gradle/gradle.properties) or the gitignored telemetry.properties.
 // Debug builds never get them, so nothing is sent from a development build.
-val telemetryFile = rootProject.file("telemetry.properties")
+val telemetryFile = rootDir.resolve("telemetry.properties")
 val telemetry = Properties().apply { if (telemetryFile.exists()) telemetryFile.inputStream().use { load(it) } }
 fun telemetryValue(name: String): String = (findProperty(name) as String?) ?: telemetry.getProperty(name) ?: ""
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 // Play upload key (the one EAS signs com.betterrail with): -PbetterRail.release<Name>, BETTER_RAIL_RELEASE_<NAME> or the
 // gitignored release-signing/release-signing.properties. A relative storeFile resolves against release-signing/.
-val releaseSigningDir = rootProject.file("release-signing")
+val releaseSigningDir = rootDir.resolve("release-signing")
 val releaseSigningFile = releaseSigningDir.resolve("release-signing.properties")
 val releaseSigningProps = Properties().apply { if (releaseSigningFile.exists()) releaseSigningFile.inputStream().use { load(it) } }
 val releaseSigning = mapOf(
@@ -84,29 +84,43 @@ val releaseSigningProblem = when {
 val skipSentryUpload = findProperty("betterRail.skipSentryUpload") == "true"
 val sentryUploadDryRun = findProperty("betterRail.sentryUploadDryRun") == "true"
 fun sentrySetting(name: String, default: String) = (findProperty("betterRail.$name") as String?)?.takeIf { it.isNotBlank() } ?: default
-val sentryToken: String? by lazy {
-    (findProperty("betterRail.sentryAuthToken") as String?)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: providers.environmentVariable("SENTRY_AUTH_TOKEN").orNull?.trim()?.takeIf { it.isNotEmpty() }
-        ?: sentryCliToken()
+// A ValueSource, so it's looked up when a task reads it rather than while configuring, and isn't stored in the
+// configuration cache
+val sentryToken = providers.of(SentryToken::class) {
+    parameters.property.set(providers.gradleProperty("betterRail.sentryAuthToken"))
+    parameters.cli.set(providers.gradleProperty("betterRail.sentryCli"))
 }
 
-/** `sentry auth token` of the first `sentry` CLI found that's logged in (-PbetterRail.sentryCli=<path>|none); never logged. */
-fun sentryCliToken(): String? {
-    val home = System.getProperty("user.home")
-    val configured = findProperty("betterRail.sentryCli") as String?
-    if (configured == "none") return null
-    val candidates = configured?.let { listOf(it) } ?: listOf("sentry", "$home/.local/bin/sentry", "/opt/homebrew/bin/sentry", "/usr/local/bin/sentry")
-    for (cli in candidates) {
-        try {
-            val process = ProcessBuilder(cli, "auth", "token").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            val out = process.inputStream.bufferedReader().readText().trim()
-            if (!process.waitFor(60, TimeUnit.SECONDS)) process.destroyForcibly()
-            else if (process.exitValue() == 0 && out.isNotEmpty() && out.none { it.isWhitespace() }) return out
-        } catch (_: java.io.IOException) {
-            // Not installed at this path
-        }
+/**
+ * -PbetterRail.sentryAuthToken, SENTRY_AUTH_TOKEN, or `sentry auth token` of the first `sentry` CLI found that's logged
+ * in (-PbetterRail.sentryCli=<path>|none); never logged.
+ */
+abstract class SentryToken : ValueSource<String, SentryToken.Params> {
+    interface Params : ValueSourceParameters {
+        val property: Property<String>
+        val cli: Property<String>
     }
-    return null
+
+    override fun obtain(): String? {
+        fun String?.usable() = this?.trim()?.takeIf { it.isNotEmpty() }
+        parameters.property.orNull.usable()?.let { return it }
+        System.getenv("SENTRY_AUTH_TOKEN").usable()?.let { return it }
+        val configured = parameters.cli.orNull
+        if (configured == "none") return null
+        val home = System.getProperty("user.home")
+        val candidates = configured?.let { listOf(it) } ?: listOf("sentry", "$home/.local/bin/sentry", "/opt/homebrew/bin/sentry", "/usr/local/bin/sentry")
+        for (cli in candidates) {
+            try {
+                val process = ProcessBuilder(cli, "auth", "token").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                val out = process.inputStream.bufferedReader().readText().trim()
+                if (!process.waitFor(60, TimeUnit.SECONDS)) process.destroyForcibly()
+                else if (process.exitValue() == 0 && out.isNotEmpty() && out.none { it.isWhitespace() }) return out
+            } catch (_: java.io.IOException) {
+                // Not installed at this path
+            }
+        }
+        return null
+    }
 }
 
 android {
@@ -381,7 +395,7 @@ androidComponents {
             org.set(sentrySetting("sentryOrg", "better-rail"))
             sentryProject.set(sentrySetting("sentryProject", "android"))
             dryRun.set(sentryUploadDryRun)
-            token.set(provider { sentryToken })
+            token.set(sentryToken)
             bundle.set(variant.artifacts.get(SingleArtifact.BUNDLE))
             apkDir.set(variant.artifacts.get(SingleArtifact.APK))
             mustRunAfter(bundleTask, assembleTask)
@@ -403,9 +417,11 @@ androidComponents {
         } else {
             tasks.matching { it.name == bundleTask || it.name == assembleTask }.configureEach { finalizedBy(upload) }
             // Fails before R8 runs rather than after a build whose crashes couldn't be read
+            val token = sentryToken
+            val dryRun = sentryUploadDryRun
             tasks.matching { it.name == "pre${capitalized}Build" }.configureEach {
                 doFirst {
-                    if (sentryToken == null && !sentryUploadDryRun) throw GradleException(
+                    if (!dryRun && !token.isPresent) throw GradleException(
                         "No Sentry token to upload the R8 mapping with: set SENTRY_AUTH_TOKEN (or -PbetterRail.sentryAuthToken), " +
                             "run `sentry auth login`, or pass -PbetterRail.skipSentryUpload=true for a build that won't ship.",
                     )
@@ -530,15 +546,17 @@ abstract class UploadSentryMapping : DefaultTask() {
 }
 
 // Station photos, fonts and art are copied from the RN app by the generator and aren't in git; the app's profiles are
+// checked in. The files are resolved up front as locals, so the action holds no script reference (configuration cache).
 tasks.named("preBuild") {
+    val requiredProfiles = listOf("baseline-prof.txt", "startup-prof.txt").map { file("src/main/generated/baselineProfiles/$it") }
+    val generatedDirs = listOf(file("src/main/assets/stations"), file("src/main/res/font"))
     doFirst {
-        for (name in listOf("baseline-prof.txt", "startup-prof.txt")) {
-            val profile = file("src/main/generated/baselineProfiles/$name")
+        for (profile in requiredProfiles) {
             if (!profile.isFile || profile.length() == 0L) {
                 throw GradleException("$profile is missing or empty. Run macrobenchmark/perf/generate-profile.sh, or restore it from git.")
             }
         }
-        if (!file("src/main/assets/stations").isDirectory || !file("src/main/res/font").isDirectory) {
+        if (generatedDirs.any { !it.isDirectory }) {
             throw GradleException("Generated assets are missing. Run `bun apps/android/scripts/generate.ts` from the repo root.")
         }
     }
