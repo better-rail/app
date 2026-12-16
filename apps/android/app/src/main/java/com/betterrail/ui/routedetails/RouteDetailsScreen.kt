@@ -60,6 +60,7 @@ import com.betterrail.R
 import com.betterrail.data.routes.ConnectionStatus
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.acrossTheIsland
+import com.betterrail.data.routes.AlternativeStations
 import com.betterrail.data.routes.alternativeChangeStations
 import com.betterrail.data.routes.connectionStatus
 import com.betterrail.data.routes.displayedStationDelay
@@ -77,6 +78,7 @@ import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.navigation.RouteDetailsKey
+import com.betterrail.ui.routelist.AlternativeBanner
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.routeshare.RouteShareSheet
@@ -304,6 +306,18 @@ fun RouteDetailsScreen(
             val lineStates = progress?.stations
             Column(Modifier.weight(1f).verticalScroll(contentScroll).padding(top = 16.dp)) {
                 if (!activeRide) {
+                    // Another station's train: the list's banner over its run, edge to edge as the other warnings
+                    if (key.askedOriginId != null && key.askedDestinationId != null) {
+                        AlternativeBanner(
+                            AlternativeStations(key.originId, key.destinationId),
+                            key.askedOriginId,
+                            key.askedDestinationId,
+                            stations,
+                            language,
+                            Modifier.padding(bottom = 16.dp),
+                            showsWarningSign = true,
+                        )
+                    }
                     when {
                         route.overtakenBy != null -> RouteWarning(
                             emoji = "⚠️",

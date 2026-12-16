@@ -80,10 +80,9 @@ private struct RowMetrics {
         switch data[index] {
         case .dateHeader: dateHeader
         case .alternativeHeader:
-            Spacing[3] * 2 + (24 + 19) * min(fontScale, 1.3) + AlternativeRunStyle.cardSpacing
+            Spacing[3] * 2 + (24 + 19) * min(fontScale, 1.3)
         case .route(let route) where route.alternative != nil:
-            card(route) + AlternativeRunStyle.cardSpacing
-                + (RouteList.endsAlternativeGroup(data, index: index) ? Spacing[3] : 0)
+            card(route) + (RouteList.endsAlternativeGroup(data, index: index) ? Spacing[3] : 0)
         case .route(let route): self.route(route)
         }
     }
@@ -205,8 +204,15 @@ private struct RouteListScroller: View {
                             switch row.item {
                             case .route(let route):
                                 if route.alternative != nil {
+                                    let isFirst: Bool =
+                                        if row.index > 0, case .alternativeHeader = list.data[row.index - 1] {
+                                            true
+                                        } else {
+                                            false
+                                        }
                                     routeRow(route)
                                         .alternativeRunTrain(
+                                            isFirst: isFirst,
                                             isLast: RouteList.endsAlternativeGroup(list.data, index: row.index)
                                         )
                                         .id(row.id)
@@ -361,11 +367,7 @@ private struct RouteListScroller: View {
                     arrivalTime: last?.arrivalTime ?? route.arrivalTime, delayMinutes: route.delay, now: now),
                 isSelected: state.isSelected, voucherLabel: state.voucherLabel,
                 showsDashedLines: list.showsDashedLines,
-                stationLabels: route.alternative == nil
-                    ? nil
-                    : AlternativeStationLabels(
-                        route, originId: list.originId, destinationId: list.destinationId, stations: list.stations,
-                        language: language))
+                isGrouped: route.alternative != nil)
         }
         .buttonStyle(.unstyled)
         .contextMenu {

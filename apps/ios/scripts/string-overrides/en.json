@@ -5,8 +5,6 @@
     "alternativeNoTrainsBetween": "No trains between your stations at these hours",
     "alternativeNoTrainsFrom": "No trains from %{station} at these hours",
     "alternativeNoTrainsTo": "No trains to %{station} at these hours",
-    "alternativeToTitle": "Trains to %{station}",
-    "arrivalAtStation": "To",
-    "departureFromStation": "From"
+    "alternativeToTitle": "Trains to %{station}"
   }
 }

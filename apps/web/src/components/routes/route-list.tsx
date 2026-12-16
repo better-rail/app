@@ -4,7 +4,7 @@ import { Flag } from "lucide-react"
 import { useLocale, useT } from "@/i18n"
 import type { AlternativeStations, RouteItem } from "@/lib/api/types"
 import { isRouteInThePast } from "@/lib/api/route-format"
-import { alternativeHeader, alternativeStationLabels, groupRouteList } from "@/lib/api/alternative-routes"
+import { alternativeHeader, groupRouteList } from "@/lib/api/alternative-routes"
 import type { NaiveTime } from "@/lib/time"
 import { useLocaleParam } from "../locale-link"
 import { RouteCard } from "./route-card"
@@ -44,7 +44,6 @@ export function RouteList({
 }) {
   const router = useRouter()
   const locale = useLocaleParam()
-  const language = useLocale()
   const navigate = useNavigate({ from: ROUTES_PATH })
 
   // Each card links to this page with itself as the trip. Built here, once per list rather than per card per
@@ -73,7 +72,7 @@ export function RouteList({
 
   const entries = useMemo(() => groupRouteList(routes), [routes])
 
-  const renderRoute = (route: RouteItem, alternative?: { headerId: string; departure?: string; arrival?: string }) => (
+  const renderRoute = (route: RouteItem, alternative?: { headerId: string }) => (
     <Fragment key={route.id}>
       <ViewTransition default="route-card">
         <li>
@@ -84,8 +83,7 @@ export function RouteList({
             isPast={isRouteInThePast(route, now)}
             onSelect={onSelect}
             describedBy={alternative?.headerId}
-            departureStation={alternative?.departure}
-            arrivalStation={alternative?.arrival}
+            grouped={alternative !== undefined}
           />
         </li>
       </ViewTransition>
@@ -100,12 +98,11 @@ export function RouteList({
       {entries.map((entry) => {
         if (entry.kind === "route") return renderRoute(entry.route)
         const asked = { originId: from, destinationId: to }
-        const labels = alternativeStationLabels(language, asked, entry.stations)
         return (
           <ViewTransition key={`alternative-${entry.routes[0].id}`} default="route-card">
             <li>
               <AlternativeGroup stations={entry.stations} asked={asked}>
-                {(headerId) => entry.routes.map((route) => renderRoute(route, { headerId, ...labels }))}
+                {(headerId) => entry.routes.map((route) => renderRoute(route, { headerId }))}
               </AlternativeGroup>
             </li>
           </ViewTransition>
@@ -134,23 +131,24 @@ function AlternativeGroup({
   const headerId = `${id}-header`
   const { title, subtitle } = alternativeHeader(locale, asked, stations)
 
-  // A solid banner in the app's warning orange, so the station it names is the first thing seen in the box: as a line
-  // of text it went unnoticed. The frame in the same orange makes banner and cards one unit; its 2px plus 4px of
-  // padding keeps the cards within 6px of the regular ones' edges, so the times still line up, and the banner's 21px
-  // lines its text up with theirs. Dark brown text passes AA on the orange in both modes.
+  // A solid banner in the app's warning orange over one continuous warm-tinted card with thin inset dividers, so the
+  // banner owns every row beneath it without repeating the station name on each train. Dark brown text passes AA on
+  // the orange in both modes.
   return (
     <section
       data-alternative-group
       aria-labelledby={titleId}
-      className="flex flex-col rounded-[16px] border-2 border-warning bg-warning-soft"
+      className="flex flex-col overflow-hidden rounded-[16px] border-2 border-warning bg-warning-tint shadow-card"
     >
-      <div id={headerId} className="rounded-t-[14px] bg-warning px-[21px] py-3 text-[#4d3400]">
+      <div id={headerId} className="bg-warning px-4 py-3 text-[#4d3400]">
         <h3 id={titleId} className="text-[18px] font-bold leading-6">
           {title}
         </h3>
         <p className="mt-0.5 text-[14px] leading-[19px]">{subtitle}</p>
       </div>
-      <ul className="flex flex-col gap-2 px-1 py-2">{children(headerId)}</ul>
+      <ul className="flex flex-col [&>li+li]:relative [&>li+li]:before:pointer-events-none [&>li+li]:before:absolute [&>li+li]:before:inset-x-4 [&>li+li]:before:top-0 [&>li+li]:before:h-px [&>li+li]:before:bg-warning-line">
+        {children(headerId)}
+      </ul>
     </section>
   )
 }

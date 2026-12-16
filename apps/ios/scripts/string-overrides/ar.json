@@ -5,8 +5,6 @@
     "alternativeNoTrainsBetween": "لا توجد قطارات بين المحطتين اللتين اخترتهما في هذه الساعات",
     "alternativeNoTrainsFrom": "لا توجد قطارات من %{station} في هذه الساعات",
     "alternativeNoTrainsTo": "لا توجد قطارات إلى %{station} في هذه الساعات",
-    "alternativeToTitle": "قطارات إلى %{station}",
-    "arrivalAtStation": "وصول ·",
-    "departureFromStation": "انطلاق ·"
+    "alternativeToTitle": "قطارات إلى %{station}"
   }
 }

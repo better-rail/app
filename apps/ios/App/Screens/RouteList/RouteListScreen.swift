@@ -316,9 +316,11 @@ private struct RouteListResults: View {
 
     private func open(_ route: RouteItem) {
         // Another station's night train opens between its own stations, which its details then show
+        let isAlternative = route.alternative != nil
         environment.navigationParams.routeDetails = RouteDetailsParams(
             route: route, originId: route.alternative?.originId ?? originId,
-            destinationId: route.alternative?.destinationId ?? destinationId)
+            destinationId: route.alternative?.destinationId ?? destinationId,
+            askedOriginId: isAlternative ? originId : nil, askedDestinationId: isAlternative ? destinationId : nil)
         router.open(.routeDetails)
     }
 

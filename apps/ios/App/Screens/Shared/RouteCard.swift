@@ -22,8 +22,8 @@ struct RouteCard: View {
     var showsDashedLines = true
     /// Replaces the default surface (the appearance settings' preview sits on the page color)
     var cardBackground: DynamicColor?
-    /// Another station's night train: the open station it really leaves from / arrives at, named in that side's label
-    var stationLabels: AlternativeStationLabels?
+    /// Rendered as a flush row inside an `AlternativeRunCard` rather than a standalone shadowed card
+    var isGrouped = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -46,43 +46,53 @@ struct RouteCard: View {
             if showTrainInfoHeader, let train = route.trains.first { TrainInfoHeader(train: train) }
             mainRow.frame(maxHeight: .infinity)
         }
+        .opacity(isGrouped && isPast ? 0.4 : 1)
         .padding(.vertical, Spacing[2])
-        .padding(.horizontal, Spacing[4])
+        .padding(.horizontal, isGrouped ? AlternativeRunStyle.rowInset : Spacing[4])
         .frame(height: height)
-        .background(background, in: shape)
-        .overlay { if voucherLabel != nil { shape.strokeBorder(theme.colors.voucherBorder, lineWidth: 1) } }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(theme.colors.accentText, lineWidth: 2)
-                    .padding(-3)
+        .background {
+            if isGrouped {
+                Rectangle().fill(background)
+            } else {
+                shape.fill(background)
             }
         }
-        .shadow(color: Palette.black.color.opacity(isActiveRide ? 0.15 : 0.05), radius: 3)
-        .opacity(isPast ? 0.4 : 1)
+        .overlay {
+            if voucherLabel != nil, !isGrouped { shape.strokeBorder(theme.colors.voucherBorder, lineWidth: 1) }
+        }
+        .overlay {
+            if isSelected {
+                if isGrouped {
+                    Rectangle().strokeBorder(theme.colors.accentText, lineWidth: 2)
+                } else {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(theme.colors.accentText, lineWidth: 2)
+                        .padding(-3)
+                }
+            }
+        }
+        .shadow(color: isGrouped ? .clear : Palette.black.color.opacity(isActiveRide ? 0.15 : 0.05), radius: 3)
+        .opacity(!isGrouped && isPast ? 0.4 : 1)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
-        .contentShape(shape)
-        .contentShape(.contextMenuPreview, shape)
+        .contentShape(isGrouped ? AnyShape(.rect) : AnyShape(shape))
+        .contentShape(.contextMenuPreview, isGrouped ? AnyShape(.rect) : AnyShape(shape))
     }
 
     private var background: DynamicColor {
         if isActiveRide { return theme.colors.greenBackground }
         if voucherLabel != nil { return theme.colors.voucherBackground }
+        if isGrouped { return AlternativeRunStyle.rowBackground(theme.colors) }
         return cardBackground ?? theme.colors.inputBackground
     }
 
     private var mainRow: some View {
-        let departureStation = stationLabels?.departure
-        let arrivalStation = stationLabels?.arrival
-        // A station's name in a label needs the dashes' room
-        let dashes =
-            showsDashedLines && !isCrowded && !uses12HourClock && departureStation == nil && arrivalStation == nil
+        let dashes = showsDashedLines && !isCrowded && !uses12HourClock
         let timeSpacing = !route.isCancelled && routeBadge != nil && changes > 0 ? Spacing[1] : Spacing[3]
         // space-between: equal room between the columns and the dashes
         return HStack(spacing: 0) {
             timeColumn(
-                label("routes.departure", stationKey: "routes.departureFromStation", station: departureStation),
-                truncates: departureStation != nil, route.departureTime, alignment: .leading, voucher: voucherLabel
+                Localized.string("routes.departure"),
+                route.departureTime, alignment: .leading, voucher: voucherLabel
             )
             .padding(.trailing, timeSpacing)
             Spacer(minLength: 0)
@@ -92,7 +102,7 @@ struct RouteCard: View {
             }
             middleColumn
                 .padding(.horizontal, Spacing[1])
-                // The dashes give way first, then a label's station name, before the duration or the changes shrink
+                // The dashes give way first before the duration or the changes shrink
                 .layoutPriority(2)
             Spacer(minLength: 0)
             if dashes {
@@ -100,34 +110,22 @@ struct RouteCard: View {
                 Spacer(minLength: 0)
             }
             timeColumn(
-                label("routes.arrival", stationKey: "routes.arrivalAtStation", station: arrivalStation),
-                truncates: arrivalStation != nil, route.arrivalTime, alignment: .trailing, voucher: nil
+                Localized.string("routes.arrival"),
+                route.arrivalTime, alignment: .trailing, voucher: nil
             )
             .padding(.leading, timeSpacing)
         }
     }
 
-    /// "Departure", or "From <station>" with the station in the warning orange
-    private func label(_ key: String, stationKey: String, station: String?) -> AttributedString {
-        guard let station else { return AttributedString(Localized.string(key)) }
-        var name = AttributedString(station)
-        name[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = theme.colors.voucherText.color
-        return AttributedString(Localized.string(stationKey) + " ") + name
-    }
-
-    /// - Parameter truncates: the label names a station, which gives way (an ellipsis) before the duration does; the
-    ///   column stays at least as wide as its time
-    @ViewBuilder
     private func timeColumn(
-        _ label: AttributedString, truncates: Bool, _ time: Date, alignment: HorizontalAlignment, voucher: String?
+        _ label: String, _ time: Date, alignment: HorizontalAlignment, voucher: String?
     ) -> some View {
-        let column = VStack(alignment: alignment, spacing: -2) {
+        VStack(alignment: alignment, spacing: -2) {
             HStack(spacing: Spacing[1]) {
                 Text(label)
                     .font(theme.labelFont(size: 14, weight: .medium))
                     .foregroundStyle(theme.colors.dim)
                     .lineLimit(1)
-                    .truncationMode(.tail)
                 if let voucher {
                     Image(systemName: "ticket")
                         .resizable()
@@ -147,11 +145,7 @@ struct RouteCard: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        if truncates {
-            column.fixedSize(horizontal: false, vertical: true).layoutPriority(1)
-        } else {
-            column.fixedSize()
-        }
+        .fixedSize()
     }
 
     private var middleColumn: some View {
@@ -164,24 +158,6 @@ struct RouteCard: View {
                 .dynamicTypeSize(...DynamicTypeSize.large)
             RouteIndicators(
                 route: route, changes: changes, badge: routeBadge, isActiveRide: isActiveRide, language: language)
-        }
-    }
-}
-
-/// The station another station's night train really uses (`RouteItem.alternative`), in its departure / arrival label; nil on the side that didn't change
-struct AlternativeStationLabels {
-    var departure: String?
-    var arrival: String?
-
-    init(_ route: RouteItem, originId: String, destinationId: String, stations: Stations, language: AppLanguage) {
-        guard let alternative = route.alternative else { return }
-        let replaced = alternative.replaced(originId: originId, destinationId: destinationId)
-        if replaced != .destination {
-            departure = stations.alternativeLabelName(of: alternative.originId, replacing: originId, in: language)
-        }
-        if replaced != .origin {
-            arrival = stations.alternativeLabelName(
-                of: alternative.destinationId, replacing: destinationId, in: language)
         }
     }
 }

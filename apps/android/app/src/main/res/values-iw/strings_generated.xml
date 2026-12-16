@@ -481,7 +481,5 @@
     <string name="routes_alternativeTrainsFrom">רכבות מ%1$s</string>
     <string name="routes_alternativeTrainsFromTo">רכבות מ%1$s ל%2$s</string>
     <string name="routes_alternativeTrainsTo">רכבות ל%1$s</string>
-    <string name="routes_arrivalAtStation" formatted="false">הגעה ·</string>
-    <string name="routes_departureFromStation" formatted="false">יציאה ·</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
 </resources>

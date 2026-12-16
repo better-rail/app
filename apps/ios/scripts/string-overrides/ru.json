@@ -5,8 +5,6 @@
     "alternativeNoTrainsBetween": "В эти часы нет поездов между выбранными станциями",
     "alternativeNoTrainsFrom": "В эти часы нет поездов от станции %{station}",
     "alternativeNoTrainsTo": "В эти часы нет поездов до станции %{station}",
-    "alternativeToTitle": "Поезда до станции %{station}",
-    "arrivalAtStation": "Прибытие ·",
-    "departureFromStation": "Отправление ·"
+    "alternativeToTitle": "Поезда до станции %{station}"
   }
 }

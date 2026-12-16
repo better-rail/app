@@ -7802,35 +7802,6 @@
         }
       }
     },
-    "routes.arrivalAtStation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "وصول ·"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "הגעה ·"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Прибытие ·"
-          }
-        }
-      }
-    },
     "routes.arrivesAt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8175,35 +8146,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отправление"
-          }
-        }
-      }
-    },
-    "routes.departureFromStation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انطلاق ·"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "יציאה ·"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отправление ·"
           }
         }
       }

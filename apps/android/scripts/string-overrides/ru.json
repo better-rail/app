@@ -13,8 +13,6 @@
     "alternativeTrainsFrom": "Поезда от станции %{station}",
     "alternativeTrainsFromTo": "Поезда от станции %{origin} до станции %{destination}",
     "alternativeTrainsTo": "Поезда до станции %{station}",
-    "arrivalAtStation": "Прибытие ·",
-    "departureFromStation": "Отправление ·",
     "noTrainsFound": "Поездов по этому маршруту в ближайшие дни не найдено",
     "sameStationsMessage": "Выберите разные станции отправления и назначения"
   },

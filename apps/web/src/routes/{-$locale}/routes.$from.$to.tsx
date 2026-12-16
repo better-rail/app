@@ -774,6 +774,7 @@ function RoutesPage() {
                     // The open station's trip at night runs between its own stations, not the page's
                     originId={selected.alternative?.originId ?? origin.id}
                     destinationId={selected.alternative?.destinationId ?? destination.id}
+                    asked={selected.alternative && { originId: origin.id, destinationId: destination.id }}
                     shareUrl={shareUrl}
                   />
                 </>

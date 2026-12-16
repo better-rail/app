@@ -55,8 +55,6 @@ export const he = {
   "routes.title": "{from} ← {to}",
   "routes.departure": "יציאה",
   "routes.arrival": "הגעה",
-  "routes.departureFromStation": "יציאה ·",
-  "routes.arrivalAtStation": "הגעה ·",
   "routes.duration": "משך",
   "routes.noChange": "ללא החלפות",
   "routes.oneChange": "החלפה אחת",

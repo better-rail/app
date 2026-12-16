@@ -25,4 +25,7 @@ struct RouteDetailsParams: Hashable, Sendable {
     var route: RouteItem
     var originId: String
     var destinationId: String
+    /// Another station's train: the stations the rider searched, which have no trains at its hours
+    var askedOriginId: String?
+    var askedDestinationId: String?
 }

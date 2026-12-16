@@ -279,6 +279,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                         route.departureTime.toString(),
                                         route.trainNumbers,
                                         route.viaStationId,
+                                        askedOriginId = key.originId.takeIf { alternative != null },
+                                        askedDestinationId = key.destinationId.takeIf { alternative != null },
                                     )
                                     // Beside the list, another route replaces the one shown instead of stacking on it
                                     if (twoPane && detailsBeside()) backStack[backStack.lastIndex] = details else push(details)
