@@ -35,7 +35,9 @@ struct RootView: View {
 }
 
 /// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet on the leading edge, which
-/// presents the router's modals
+/// presents the router's modals. The sheet is dragged between three heights, its foot staying where it is: the whole
+/// of the screen's height, about half of it, and a strip that shows the top of the screen it holds and leaves the map
+/// the rest.
 @available(iOS 27, *)
 private struct MapRoot<Content: View>: View {
     let isUpright: Bool
@@ -48,15 +50,19 @@ private struct MapRoot<Content: View>: View {
     /// On its side, the Duo's status bar strip runs down the right edge whatever the language, so in right-to-left
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
-    @State private var uprightDetent = Self.uprightHeight
+    @State private var detent = PresentationDetent.large
 
+    /// The top of the screen the card holds: its title, or the stations of a list of trains
+    private static var strip: PresentationDetent { .fraction(0.3) }
+    private static var half: PresentationDetent { .fraction(0.55) }
     /// Upright, a shorter card at the bottom leaves the map most of the screen
     private static var uprightHeight: PresentationDetent { .fraction(0.7) }
-    private static var uprightHeightTwin: PresentationDetent { .fraction(0.701) }
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
-        NavigationStack { RouteMapPane(leadingInset: sheetWidth, sheetEdge: sheetEdge) }
+        NavigationStack {
+            RouteMapPane(leadingInset: sheetWidth, isSheetLowered: detent == Self.strip, sheetEdge: sheetEdge)
+        }
             .environment(\.sideStrip, sideStrip)
             .sheet(isPresented: .constant(true)) {
                 content
@@ -66,16 +72,16 @@ private struct MapRoot<Content: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
                     .presentationPlacement(sheetEdge == .leading ? .leading : .trailing)
                     .presentationSizing(CardSizing(isUpright: isUpright))
-                    // Two detents: UIKit keeps a single-detent floating sheet as far from the bottom as the status bar is from the
-                    // top, while a resizable one sits down by the home indicator. A point apart, so it can't really resize.
                     .presentationDetents(
-                        isUpright ? [Self.uprightHeight, Self.uprightHeightTwin] : [.large],
-                        selection: isUpright ? $uprightDetent : .constant(.large))
+                        isUpright ? [Self.strip, Self.uprightHeight, .large] : [Self.strip, Self.half, .large],
+                        selection: $detent)
                     .presentationDragIndicator(.hidden)
                     // Up through the largest detent there is: naming one the sheet doesn't have turns the map's touches off
-                    .presentationBackgroundInteraction(.enabled(upThrough: isUpright ? Self.uprightHeightTwin : .large))
+                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
                     .interactiveDismissDisabled()
             }
+            // Turned, the card opens at that way's own height
+            .onChange(of: isUpright, initial: true) { detent = isUpright ? Self.uprightHeight : .large }
     }
 }
 
@@ -139,6 +145,9 @@ private struct ModalHost: View {
     @ViewBuilder private var content: some View {
         if modal.root.presentation == .formSheet {
             RouteDestination(route: modal.root).formSheet()
+        } else if modal.root.presentation == .stationSheet {
+            // The card sets its own detents and draws its own close button
+            RouteDestination(route: modal.root)
         } else if modal.root == .settings(nil) {
             SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }
         } else {

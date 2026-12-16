@@ -29,6 +29,47 @@ struct LegacyParserTests {
         #expect(current.maxChanges == nil)
     }
 
+    /// `normalizeStationAlerts` and `normalizeRegisteredToken` (`models/settings/settings.test.ts`)
+    @Test func importsTheStationAlertsAndTheTokenTheServerHoldsThemUnder() throws {
+        let current = try #require(
+            parse(
+                root: #"""
+                    {"settings": {"stationAlertsToken": "device-token-1234567890", "stationsNotifications": ["4600"],
+                      "stationAlerts": [{"stationId": "3700", "lineIds": ["1"], "dayTypes": ["weekday"]},
+                        {"stationId": "3500", "lineIds": null, "dayTypes": null}, {"stationId": "3700"}]}}
+                    """#
+            ).settings.value)
+        #expect(
+            current.stationAlerts == [
+                StationAlert(stationId: "3700", lineIds: ["1"], dayTypes: [.weekday]), StationAlert(stationId: "3500"),
+            ])
+        #expect(current.stationAlertsToken == "device-token-1234567890")
+        #expect(AppSettings(current).stationAlerts == current.stationAlerts)
+        #expect(AppSettings(current).stationAlertsToken == "device-token-1234567890")
+
+        // An older build kept only whether it was registered: the token is unknown ("")
+        let registered = try #require(parse(root: #"{"settings": {"stationAlertsRegistered": true}}"#).settings.value)
+        #expect(registered.stationAlertsToken == "")
+        #expect(registered.stationAlerts.isEmpty)
+        let never = try #require(parse(root: #"{"settings": {"stationAlertsRegistered": false}}"#).settings.value)
+        #expect(never.stationAlertsToken == nil)
+
+        // The old per-station list migrates to every line, always
+        let old = try #require(
+            parse(root: #"{"settings": {"stationsNotifications": ["3700", "3500", "3700"]}}"#).settings.value)
+        #expect(old.stationAlerts == [StationAlert(stationId: "3700"), StationAlert(stationId: "3500")])
+
+        // Anything malformed is dropped, and an empty set means every one
+        let messy = try #require(
+            parse(
+                root: #"""
+                    {"settings": {"stationAlerts": [{"stationId": "3700", "lineIds": [], "dayTypes": ["night", "sometime"]},
+                      {"lineIds": null}, "junk"]}}
+                    """#
+            ).settings.value)
+        #expect(messy.stationAlerts == [StationAlert(stationId: "3700", dayTypes: [.night])])
+    }
+
     @Test func mergesFavoritesByRouteId() throws {
         let favorites = try #require(try Container("current").snapshot().favorites.value)
         #expect(favorites.map(\.id) == ["37004600", "46003700"])

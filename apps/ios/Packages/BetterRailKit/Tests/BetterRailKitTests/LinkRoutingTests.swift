@@ -88,6 +88,58 @@ struct LinkRoutingTests {
         #expect(route("betterrail://widget-onboarding/step-2")?.path == "widget-onboarding/step-2")
     }
 
+    @Test func serviceStatusLinksKeepTheListBeneathThem() {
+        func route(_ url: String) -> Route? {
+            guard case .open(let route) = AppLink.parse(url)?.resolve(stations: stations).navigation else { return nil }
+            return route
+        }
+        #expect(route("betterrail://service-status") == .serviceStatus)
+        #expect(route("betterrail://service-status")?.presentation == .sheet)
+        #expect(route("betterrail://service-status")?.initialRoute == nil)
+
+        // A line pushes inside the service status modal, with the list beneath a link straight to it
+        let line = route("betterrail://service-status/line?lineId=1")
+        #expect(line == .serviceLine(lineId: "1"))
+        #expect(line?.flow == .serviceStatus)
+        #expect(line?.initialRoute == .serviceStatus)
+        #expect(line?.path == "service-status/line")
+        // `line-screen.tsx` redirects to the list without a line it knows
+        #expect(route("betterrail://service-status/line") == .serviceStatus)
+        #expect(route("betterrail://service-status/line?lineId=nope") == .serviceStatus)
+
+        // A station is a card over the list, not a page of its stack
+        let station = route("betterrail://service-status/station?stationId=1")
+        #expect(station == .serviceStation(stationId: "1"))
+        #expect(station?.presentation == .stationSheet)
+        #expect(station?.flow == nil)
+        #expect(station?.initialRoute == .serviceStatus)
+        #expect(route("betterrail://service-status/station") == .serviceStatus)
+        // The main stack's card has no list beneath it
+        #expect(route("betterrail://station?stationId=1") == .station(stationId: "1"))
+        #expect(route("betterrail://station?stationId=1")?.initialRoute == nil)
+        #expect(AppLink.parse("betterrail://station") == nil)
+
+        // The settings pages for followed stations push inside the settings modal
+        #expect(route("betterrail://settings/notifications") == .settings(.notifications))
+        #expect(route("betterrail://settings/notifications-stations") == .settings(.notificationsStations))
+        let alert = route("betterrail://settings/notifications-station?stationId=1")
+        #expect(alert == .stationAlertSettings(stationId: "1"))
+        #expect(alert?.flow == .settings)
+        #expect(alert?.presentation == .sheet)
+        #expect(route("betterrail://settings/notifications-station") == .settings(.notifications))
+    }
+
+    @Test func aTappedStationAlertOpensTheStationsCard() {
+        let known = AppLink.stationAlert(stationId: "1").resolve(stations: stations)
+        #expect(known.navigation == .open(.serviceStation(stationId: "1")))
+        #expect(known.event == LinkEvent("station_alert_opened", ["stationId": "1"]))
+        #expect(known.planner == nil)
+        // `openStationAlert` does nothing for a station the app doesn't know
+        let unknown = AppLink.stationAlert(stationId: "99").resolve(stations: stations)
+        #expect(unknown.navigation == .none)
+        #expect(unknown.event == nil)
+    }
+
     @Test func coldLaunchLinksWaitAndOnlyTheLatestOpensOnce() {
         var queue = PendingLinkQueue()
         #expect(queue.receive(.home) == nil)

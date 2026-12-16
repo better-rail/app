@@ -41,6 +41,8 @@ final class AppEnvironment {
     @ObservationIgnored let tipJar: TipJar
     @ObservationIgnored let telemetry: Telemetry
     @ObservationIgnored let pushTokens: PushTokens
+    /// Keeps the server's station alerts subscription in step with the followed stations; observable for its status
+    let stationAlerts: StationAlertsSyncer
     @ObservationIgnored let router = Router()
     @ObservationIgnored let watch = WatchSync()
 
@@ -54,6 +56,8 @@ final class AppEnvironment {
     /// The RN ride is resolved and a push-started ride had its chance to be adopted
     @ObservationIgnored private var rideReady = false
     @ObservationIgnored private var deviceSyncStarted = false
+    @ObservationIgnored private var stationAlertsStarted = false
+    @ObservationIgnored private let networkMonitor = NetworkMonitor()
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
@@ -142,6 +146,11 @@ final class AppEnvironment {
                 return fresh
             })
         self.ride = ride
+        let stationAlerts = StationAlertsSyncer(
+            settings: settings, backend: StationAlertsAPI(client: api),
+            notificationsAllowed: { await NotificationPermission.current() == .granted },
+            pushToken: { try await pushTokens.value() })
+        self.stationAlerts = stationAlerts
         // RN's `resetRideStore`: the alarm (and the server's copy) goes before the ride, which then ends
         dataReset = DataReset(
             stores: [favorites, recentSearches, recurringRides, vouchers, liveRide], settings: settings,
@@ -152,6 +161,8 @@ final class AppEnvironment {
                 await arrivalAlarms.disable()
                 if let rideId = liveRide.ride.id { await ride.stop(rideId: rideId) }
                 vouchers.discardUnsaved()
+                // Before the list and the token the subscription is held under are erased
+                await stationAlerts.removeFromServer()
             })
 
         deviceSync = DeviceSync(
@@ -195,7 +206,11 @@ final class AppEnvironment {
         guard !launched else { return }
         launched = true
 
-        pushTokens.onChange = { [weak self] _ in self?.syncDeviceIfStarted() }
+        pushTokens.onChange = { [weak self] _ in
+            self?.syncDeviceIfStarted()
+            // The subscription is held under the token
+            if self?.stationAlertsStarted == true { self?.stationAlerts.syncIfWanted() }
+        }
         pushTokens.register()
 
         let gates = importer.gates
@@ -209,6 +224,9 @@ final class AppEnvironment {
         Task { await startQuickActions(after: gates.favorites) }
         Task { await startDeviceSync(after: gates.deviceSync) }
         Task { await startRide(after: gates.ride) }
+        // The settings' gate: RN's followed stations, and the token its subscription is held under, are in
+        Task { await followStationAlerts(after: gates.tips) }
+        Task { await followNetwork() }
         Task { await followLanguage() }
 
         let center = NotificationCenter.default
@@ -300,6 +318,9 @@ final class AppEnvironment {
         Task { [queryClient] in
             if active { await queryClient.appDidBecomeActive() } else { await queryClient.appDidResignActive() }
         }
+        guard stationAlertsStarted else { return }
+        // A failed sync is retried in the foreground only, and a permission changed in the device settings is told
+        if active { Task { await stationAlerts.appDidBecomeActive() } } else { stationAlerts.appDidResignActive() }
     }
 
     // MARK: Gated consumers
@@ -310,6 +331,28 @@ final class AppEnvironment {
         // The first value syncs now; every change to the rides syncs again
         for await _ in Observations({ self.recurringRides.rides }) {
             await deviceSync.sync()
+        }
+    }
+
+    /// `watchStationAlerts`: the list as it stands reaches the server at launch when there is something to tell it,
+    /// then every change to it does, once the taps settle
+    private func followStationAlerts(after gate: ImportGate) async {
+        guard (try? await gate.wait()) != nil else { return }
+        stationAlertsStarted = true
+        stationAlerts.syncIfWanted()
+        var known = settings.settings.stationAlerts
+        for await alerts in Observations({ self.settings.settings.stationAlerts }) where alerts != known {
+            known = alerts
+            stationAlerts.alertsChanged()
+        }
+    }
+
+    /// Back online: a sync that failed for want of a network goes through now
+    private func followNetwork() async {
+        var wasReachable = networkMonitor.isReachable
+        for await reachable in Observations({ self.networkMonitor.isReachable }) {
+            if reachable, !wasReachable, stationAlertsStarted { stationAlerts.networkBecameReachable() }
+            wasReachable = reachable
         }
     }
 
@@ -353,6 +396,8 @@ final class AppEnvironment {
             guard let language, language != self.language || Localized.language != language else { continue }
             Localized.language = language
             self.language = language
+            // The alerts are written in the subscription's language
+            if stationAlertsStarted { stationAlerts.syncIfWanted() }
             // RN restarts into the planner; presented modals wouldn't rebuild in the new language
             router.goHome()
         }

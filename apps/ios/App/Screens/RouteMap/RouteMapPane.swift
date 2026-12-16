@@ -4,11 +4,15 @@ import BetterRailUI
 import MapKit
 import SwiftUI
 
-/// The unfolded iPhone Duo's backdrop: Israel on Apple Maps, with the route whose details are open drawn on it, or
-/// otherwise the planned trip's next train
+/// The unfolded iPhone Duo's backdrop: Israel on Apple Maps with the railway's lines along their tracks, and over them
+/// the route whose details are open, the train the open list of trains starts on, or otherwise the ride under way.
+/// The lines are live: a tap opens a station or a line, a station dragged onto another plans the trip between them,
+/// and disruptions show where they are.
 struct RouteMapPane: View {
     /// The width the app's sheet covers on the leading edge, kept clear when framing a route
     var leadingInset: CGFloat = 0
+    /// The sheet is drawn down to a strip at the foot of the map, out of the way of most of it
+    var isSheetLowered = false
     /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
     /// the Duo's side strip
     var sheetEdge: HorizontalEdge = .leading
@@ -29,13 +33,41 @@ struct RouteMapPane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.sideStrip) private var sideStrip
     @State private var position = MapCameraPosition.region(Self.israel)
-    @State private var plannedRoute: RouteItem?
+    /// The train the open route list starts on
+    @State private var listedRoute: RouteItem?
     @State private var cachedJourney: RouteMapJourney?
     @State private var showsSatellite = false
+    @State private var serviceMap = ServiceMapModel()
+    /// A finger is on the map; back to false when it lifts or the system takes the touch away
+    @GestureState private var isTouching = false
+    @Environment(\.colorScheme) private var colorScheme
+    /// Where the map and the card over it are on screen
+    @State private var mapFrame = CGRect.zero
+    @State private var camera = CameraBox()
+    /// The map was moved over for the lowered sheet and nothing has framed it since
+    @State private var isSlid = false
+    @State private var cardFrame: CGRect?
+    /// The map's size when the card's subject was last placed
+    @State private var settledSize = CGSize.zero
+    /// What the map keeps clear of the card
+    @State private var subject: Subject?
+
+    private enum Subject {
+        /// Framed in the room the card leaves: a line, a station's surroundings, the route
+        case area(MKMapRect)
+        /// Where a tap opened the card, moved out from under it when the card covers it
+        case tapped(CLLocationCoordinate2D, at: CGPoint)
+    }
     /// Why Start Ride is off, in a tooltip over it after a tap
     @State private var blockedRide: StartRideBlock?
     /// What the tooltip says, kept while it shrinks away
     @State private var tooltipBlock = StartRideBlock.future
+
+    /// Well past the country every way: what the grey over the map covers
+    private static let veil = [
+        CLLocationCoordinate2D(latitude: 50, longitude: 10), CLLocationCoordinate2D(latitude: 50, longitude: 60),
+        CLLocationCoordinate2D(latitude: 10, longitude: 60), CLLocationCoordinate2D(latitude: 10, longitude: 10),
+    ]
 
     /// The rail network, Nahariya to Dimona
     private static let israel = MKCoordinateRegion(
@@ -43,16 +75,35 @@ struct RouteMapPane: View {
         span: MKCoordinateSpan(latitudeDelta: 2.3, longitudeDelta: 1.2))
 
     var body: some View {
+        // The route being read, else the one the list of trains opens on, else the one being ridden. The planner
+        // alone draws nothing.
         let route =
-            router.path.contains(.routeDetails) ? environment.navigationParams.routeDetails?.route : plannedRoute
+            router.path.contains(.routeDetails)
+            ? environment.navigationParams.routeDetails?.route : listKey != nil ? listedRoute : environment.ride.route
         let key = route.map { RouteMapJourney.Key($0, language: language) }
         let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
 
-        Map(position: $position) {
+        MapReader { proxy in
+        // A station being carried holds the map still under it
+        Map(position: $position, interactionModes: serviceMap.drag == nil ? .all : []) {
+            if !showsSatellite {
+                // Greyer still than the muted map, for the lines' colours to stand out. Drawn once, so it stays
+                // under everything that comes after.
+                MapPolygon(coordinates: Self.veil)
+                    .foregroundStyle(colorScheme == .dark ? Color(white: 0.13).opacity(0.62) : Color(white: 0.9).opacity(0.62))
+                    // Under the map's own names, which stay as sharp as they were
+                    .mapOverlayLevel(level: .aboveRoads)
+            }
+            let isDark = colorScheme == .dark && !showsSatellite
+            ServiceLinesLayer(model: serviceMap, recedes: journey != nil, isDark: isDark)
+            StationMarksLayer(
+                model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), recedes: journey != nil,
+                isDark: isDark)
             if let journey {
-                ForEach(journey.legs.indices, id: \.self) { index in
-                    MapPolyline(coordinates: journey.legs[index])
+                // Drawn again with the lines, to stay over them: the map puts what's new on top
+                ForEach(journey.legs.indices.map { [serviceMap.generation, serviceMap.overlayStep, $0] }, id: \.self) { key in
+                    MapPolyline(coordinates: journey.legs[key[2]])
                         .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
                 ForEach(journey.stops) { stop in
@@ -68,33 +119,119 @@ struct RouteMapPane: View {
                     }
                 }
             }
+            StationPinsLayer(
+                model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), highlighted: highlightedStations,
+                tint: color, name: { environment.stations.name(of: $0, in: language) ?? "" })
+            DisruptionBadgesLayer(model: serviceMap)
+            if let drag = serviceMap.drag { StationDragLayer(drag: drag, tint: color) }
         }
         .mapStyle(
             showsSatellite
                 ? .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
-                : .standard(pointsOfInterest: .excludingAll))
+                // Muted, for the lines' colours to stand out
+                : .standard(emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         // The station picker's keyboard would otherwise shrink the map and shift Israel out of frame
         .ignoresSafeArea(.keyboard)
         .safeAreaPadding(sheetEdgeSet, leadingInset)
-        .task(id: planKey) { await loadPlannedRoute(planKey) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
+        .onMapCameraChange(frequency: .continuous) {
+            serviceMap.cameraChanged(proxy, visible: $0.rect)
+            camera.latest = $0.camera
+        }
+        .onChange(of: isSheetLowered) { slide() }
+        // Beside the map's own gestures: a tap picks what's under it, and a station held for a moment is carried
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($isTouching) { _, touching, _ in touching = true }
+                .onChanged { value in
+                    // A pan takes over from where the map was put for the card
+                    if serviceMap.drag == nil, hypot(value.translation.width, value.translation.height) > 10 {
+                        subject = nil
+                    }
+                    serviceMap.touchChanged(value, proxy: proxy)
+                }
+                .onEnded { value in
+                    switch serviceMap.touchEnded(value, proxy: proxy) {
+                    case .trip(let originId, let destinationId):
+                        planTrip(from: originId, to: destinationId)
+                    case .opened(let place):
+                        subject = .tapped(place, at: value.location)
+                        settle()
+                    case nil:
+                        break
+                    }
+                }
+        )
+        }
+        // Once the card has grown into place (its frame follows it there), and when the Duo is turned
+        .task(id: [cardFrame ?? .zero, mapFrame]) {
+            try? await Task.sleep(for: .milliseconds(80))
+            if !Task.isCancelled { settle() }
+        }
+        .onChange(of: serviceMap.card == nil) {
+            guard serviceMap.card == nil else { return }
+            cardFrame = nil
+            subject = nil
+        }
+        // The first camera change can come before the map can place a point. Not through the proxy here: one kept
+        // past the render that made it traps when read.
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            serviceMap.drawIfNeeded()
+        }
+        .onChange(of: isTouching) {
+            // A touch the system took away never ends; after the turn in which one that did end was handled
+            if !isTouching { Task { serviceMap.endTouch() } }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: serviceMap.drag?.originId) { _, picked in picked != nil }
+        .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
+        .task { await serviceMap.followStatus(environment) }
+        .task(id: listKey) { await loadListedRoute(listKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
         .task(id: key) {
             guard let key, cachedJourney?.key != key else { return }
             let built = await RouteMapJourney.build(key, stations: environment.stations)
             guard !Task.isCancelled else { return }
             cachedJourney = built
-            frame(hasRoute: true)
+            frame(built)
         }
         .onChange(of: route?.id, initial: true) {
             // Different departures can share the same line.
-            if route == nil || journey != nil { frame(hasRoute: journey != nil) }
+            if route == nil || journey != nil { frame(journey) }
         }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
         // Above Apple's logo and legal link, where a map's credits go
         .overlay(alignment: sheetEdge == .leading ? .bottomLeading : .bottomTrailing) {
-            if journey != nil { osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30) }
+            osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30)
+        }
+        // Across from the app's card: what was tapped, the station being carried, or how the network is running
+        .overlay(alignment: sheetEdge == .leading ? .topTrailing : .topLeading) {
+            Group {
+                if let drag = serviceMap.drag {
+                    StationDragLabel(drag: drag).transition(.opacity)
+                } else if let card = serviceMap.card {
+                    ServiceMapCardView(card: card, model: serviceMap, show: show)
+                        // The card itself, not the room it is given below, which is taller than a short card
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
+                        // Never the whole map's height: what the card is about shows beside or under it
+                        .frame(maxHeight: max(mapFrame.height * 0.7, 240), alignment: .top)
+                        // Clear of Start Ride in the corner below
+                        .padding(.bottom, sideStrip?.startRide == nil ? 0 : 96)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .top).combined(with: .opacity))
+                } else if let status = serviceMap.status {
+                    LineStatusChip(status: status) {
+                        serviceMap.card = .lineStatus
+                        // The whole network, for the lines in trouble to show on
+                        subject = .area(Self.israelRect)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .padding(12)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: serviceMap.card)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: serviceMap.drag?.originId)
         }
         .overlay {
             if let startRide = sideStrip?.startRide {
@@ -182,39 +319,210 @@ struct RouteMapPane: View {
         return closing ? Self.tooltipOut : Self.tooltipIn
     }
 
-    /// `.automatic` frames everything drawn: the route, or back to Israel when none is picked
-    private func frame(hasRoute: Bool) {
-        let next: MapCameraPosition = hasRoute ? .automatic : .region(Self.israel)
+    /// The route, or back to Israel when none is picked. Not `.automatic`, which would frame every line drawn.
+    private func frame(_ journey: RouteMapJourney?) {
+        guard let route = journey.flatMap({ Self.rect(around: $0.legs.flatMap { $0 }) }) else {
+            return move(to: .region(Self.israel))
+        }
+        show(route)
+    }
+
+    /// Moves the map to what a card's row stands for: a line end to end, or a station and its surroundings
+    private func show(_ places: [CLLocationCoordinate2D]) {
+        if places.count == 1 {
+            let reach = 4500 * MKMapPointsPerMeterAtLatitude(places[0].latitude)
+            show(MKMapRect(origin: MKMapPoint(places[0]), size: MKMapSize()).insetBy(dx: -reach, dy: -reach))
+        } else if let rect = Self.rect(around: places) {
+            show(rect)
+        }
+    }
+
+    /// In the room a card leaves when one is up, and otherwise in all of the map the sheet leaves
+    private func show(_ area: MKMapRect) {
+        guard serviceMap.card != nil else { return move(to: .rect(area)) }
+        subject = .area(area)
+        settle()
+    }
+
+    private func move(to next: MapCameraPosition) {
+        isSlid = false
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { position = next }
     }
 
-    private struct PlanKey: Equatable {
-        var originId: String?
-        var destinationId: String?
+    /// Glides the map part of the way into the room the sheet leaves as it is drawn down, and back as it rises: far
+    /// enough to sit in the middle of what shows, not so far that the strip left of the sheet covers the south. The
+    /// camera moves and the map's own room doesn't, which the map redraws for with blank tiles and a jump.
+    private func slide() {
+        // Framed anew since it slid: it's where it belongs beside the risen sheet already
+        guard isSheetLowered != isSlid, let from = camera.latest, leadingInset > 0 else { return }
+        // Upright, the strip is most of the screen's width, and the map would only slide in behind it
+        guard isSlid || mapFrame.width > mapFrame.height else { return }
+        // On screen the sheet is on the left, except in a right-to-left language held upright
+        let side: Double = (sheetEdge == .leading) == (layoutDirection == .leftToRight) ? 1 : -1
+        let meters = leadingInset * 0.35 * serviceMap.metersPerPoint * side * (isSheetLowered ? 1 : -1)
+        // Along the screen, whichever way the map is turned
+        let heading = from.heading * .pi / 180
+        var center = from.centerCoordinate
+        center.latitude -= meters * sin(heading) / 111_320
+        center.longitude += meters * cos(heading) / (111_320 * cos(center.latitude * .pi / 180))
+        guard CLLocationCoordinate2DIsValid(center) else { return }
+        move(
+            to: .camera(
+                MapCamera(centerCoordinate: center, distance: from.distance, heading: from.heading, pitch: from.pitch)))
+        isSlid = isSheetLowered
+    }
+
+    /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
+    private final class CameraBox {
+        var latest: MapCamera?
+    }
+
+    /// Puts what the card is about where the card doesn't cover it. Runs again when the card changes size.
+    private func settle() {
+        guard let subject, let cardFrame, !mapFrame.isEmpty else { return }
+        // Turned or unfolded since: wherever the tap was, it's somewhere else now
+        let turned = settledSize != mapFrame.size
+        settledSize = mapFrame.size
+        let whole = framedArea
+        let slots = Self.slots(around: cardFrame, in: whole)
+        switch subject {
+        case .area(let area):
+            guard let slot = slots.min(by: { Self.scale(of: area, in: $0) < Self.scale(of: area, in: $1) }) else { return }
+            move(to: .rect(Self.rect(showing: area, in: slot, of: whole, scale: Self.scale(of: area, in: slot))))
+        case .tapped(let place, let point):
+            guard turned || cardFrame.insetBy(dx: -16, dy: -16).contains(point),
+                let slot = slots.max(by: { min($0.width, $0.height) < min($1.width, $1.height) })
+            else { return }
+            // At the zoom the map is at
+            let scale = serviceMap.metersPerPoint * MKMapPointsPerMeterAtLatitude(place.latitude)
+            let spot = MKMapRect(origin: MKMapPoint(place), size: MKMapSize())
+            move(to: .rect(Self.rect(showing: spot, in: slot, of: whole, scale: scale)))
+            self.subject = .tapped(place, at: CGPoint(x: slot.midX, y: slot.midY))
+        }
+    }
+
+    /// The part of the map a framed rect is fitted in: all of it but the sheet's side
+    private var framedArea: CGRect {
+        var area = mapFrame
+        area.size.width -= leadingInset
+        // On screen the sheet is on the left, except in a right-to-left language held upright
+        if (sheetEdge == .leading) == (layoutDirection == .leftToRight) { area.origin.x += leadingInset }
+        return area
+    }
+
+    /// The room the card leaves in the map's framed area: under it and beside it, where there's enough of either
+    private static func slots(around card: CGRect, in whole: CGRect) -> [CGRect] {
+        let gap: CGFloat = 12
+        var under = whole
+        under.origin.y = card.maxY + gap
+        under.size.height = whole.maxY - under.minY
+        var beside = whole
+        if card.midX > whole.midX {
+            beside.size.width = card.minX - gap - whole.minX
+        } else {
+            beside.origin.x = card.maxX + gap
+            beside.size.width = whole.maxX - beside.minX
+        }
+        let roomy = [under, beside].filter { $0.width >= 100 && $0.height >= 100 }
+        return roomy.isEmpty ? [whole] : roomy
+    }
+
+    /// Map points to a screen point when the area just fits the slot
+    private static func scale(of area: MKMapRect, in slot: CGRect) -> Double {
+        max(area.width / slot.width, area.height / slot.height)
+    }
+
+    /// The rect to ask the map for, which it fits in `whole`, so that `area` comes out in `slot` at this scale
+    private static func rect(showing area: MKMapRect, in slot: CGRect, of whole: CGRect, scale: Double) -> MKMapRect {
+        MKMapRect(
+            x: area.midX - (slot.midX - whole.minX) * scale, y: area.midY - (slot.midY - whole.minY) * scale,
+            width: whole.width * scale, height: whole.height * scale)
+    }
+
+    /// The network's extent as a rect
+    private static var israelRect: MKMapRect {
+        let (center, span) = (israel.center, israel.span)
+        let corner = MKMapPoint(
+            CLLocationCoordinate2D(
+                latitude: center.latitude + span.latitudeDelta / 2, longitude: center.longitude - span.longitudeDelta / 2))
+        let opposite = MKMapPoint(
+            CLLocationCoordinate2D(
+                latitude: center.latitude - span.latitudeDelta / 2, longitude: center.longitude + span.longitudeDelta / 2))
+        return MKMapRect(x: corner.x, y: corner.y, width: opposite.x - corner.x, height: opposite.y - corner.y)
+    }
+
+    /// The places with some room around them
+    private static func rect(around places: [CLLocationCoordinate2D]) -> MKMapRect? {
+        guard let first = places.first else { return nil }
+        let bounds = places.dropFirst().reduce(MKMapRect(origin: MKMapPoint(first), size: MKMapSize())) {
+            $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize()))
+        }
+        // A trip between neighbouring stations still shows a few kilometers
+        let room = max(bounds.width, bounds.height, 4000 * MKMapPointsPerMeterAtLatitude(first.latitude)) * 0.2
+        return bounds.insetBy(dx: -room, dy: -room)
+    }
+
+    /// The card's station and the two ends of a drag
+    private var highlightedStations: Set<Int> {
+        var stations = Set<Int>()
+        if case .station(let id) = serviceMap.card { stations.insert(id) }
+        if let drag = serviceMap.drag {
+            stations.insert(drag.originId)
+            if let target = drag.targetId { stations.insert(target) }
+        }
+        return stations
+    }
+
+    /// A station dropped on another: they become the planner's pair, and the card opens the trains between them
+    private func planTrip(from originId: Int, to destinationId: Int) {
+        let (origin, destination) = (String(originId), String(destinationId))
+        try? environment.settings.setRoutePlan(RoutePlan(originId: origin, destinationId: destination))
+        environment.telemetry.track("map_station_drag_route")
+        router.goHome()
+        router.open(
+            .routeList(RouteListParams(originId: origin, destinationId: destination, time: environment.planner.date)))
+    }
+
+    /// What the open route list searches, and how it leaves trains out
+    private struct ListKey: Hashable {
+        var originId: String
+        var destinationId: String
         var time: Date
         var dateType: DateType
+        var hideSlowTrains: Bool
+        var maxChanges: Int?
     }
 
-    private var planKey: PlanKey {
+    private var listKey: ListKey? {
         let plan = environment.settings.routePlan
-        return PlanKey(
-            originId: plan.originId, destinationId: plan.destinationId, time: environment.planner.date,
-            dateType: environment.planner.dateType)
+        let settings = environment.settings.settings
+        // The list shows the planner's stations, whatever it was opened with
+        guard
+            let params = router.path.lazy.reversed().compactMap({ destination -> RouteListParams? in
+                if case .routeList(let params) = destination { params } else { nil }
+            }).first, let originId = plan.originId, let destinationId = plan.destinationId, originId != destinationId
+        else { return nil }
+        return ListKey(
+            originId: originId, destinationId: destinationId, time: params.time,
+            dateType: environment.planner.dateType, hideSlowTrains: settings.hideSlowTrains,
+            maxChanges: settings.maxChanges)
     }
 
-    /// The planner's search, shared with its prefetch: the train the route list would open on
-    private func loadPlannedRoute(_ key: PlanKey) async {
-        guard let originId = key.originId, let destinationId = key.destinationId, originId != destinationId else {
-            plannedRoute = nil
+    /// The list's own search, watched alongside it: the train the list opens on
+    private func loadListedRoute(_ key: ListKey?) async {
+        // The train of the search before stays up until this one's is known, for the map not to swing out and back
+        guard let key else {
+            listedRoute = nil
             return
         }
         let observation = await environment.routes.prefetchSearch(
-            originId: originId, destinationId: destinationId, time: key.time)
+            originId: key.originId, destinationId: key.destinationId, time: key.time)
         for await state in observation {
             guard let result = state.data else { continue }
-            let data = RouteList.organize([result])
+            let data = RouteList.filter(
+                RouteList.organize([result]), hideSlowTrains: key.hideSlowTrains, maxChanges: key.maxChanges)
             let start = RouteList.initialScrollIndex(data, time: key.time, dateType: key.dateType) ?? 0
-            plannedRoute = data.dropFirst(start).lazy.compactMap { item -> RouteItem? in
+            listedRoute = data.dropFirst(start).lazy.compactMap { item -> RouteItem? in
                 if case .route(let route) = item { route } else { nil }
             }.first
         }

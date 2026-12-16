@@ -4,6 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, relative } from "node:path"
 import { plugin } from "bun"
 import { stations } from "../../../packages/stations/src/index"
+import { RAIL_LINES } from "../../mobile/src/data/rail-lines"
+import { DAY_TYPES, SERVICE_PATTERNS } from "../../mobile/src/data/rail-service-patterns"
 import { accentThemeIds, getThemeDefinition } from "../../mobile/src/theme/accent-themes"
 
 const root = join(dirname(import.meta.path), "../../..")
@@ -47,12 +49,18 @@ function generateStations() {
 // ---------------------------------------------------------------------------
 // Railway tracks (OpenStreetMap, ODbL) → BetterRailTracks resource
 // ---------------------------------------------------------------------------
-// A verbatim copy of packages/railways/network.json, in its own target so only the app bundles it
+// Verbatim copies of packages/railways' network.json and lines.json (the service lines' paths over that network: the
+// two go together), in their own target so only the app bundles them
 function copyRailwayNetwork() {
-  const target = join(kit, "BetterRailTracks/Resources/railway-network.json")
-  mkdirSync(dirname(target), { recursive: true })
-  copyFileSync(join(root, "packages/railways/network.json"), target)
-  console.log(`wrote ${relative(root, target)}`)
+  for (const [source, name] of [
+    ["network.json", "railway-network.json"],
+    ["lines.json", "service-lines.json"],
+  ]) {
+    const target = join(kit, "BetterRailTracks/Resources", name)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(join(root, "packages/railways", source), target)
+    console.log(`wrote ${relative(root, target)}`)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -558,6 +566,93 @@ function generateIslandPlatforms() {
 }
 
 // ---------------------------------------------------------------------------
+// Line catalogue and service patterns → Swift
+// ---------------------------------------------------------------------------
+/** A Swift array literal of strings, wrapped to the line width at `indent`. */
+function swiftStrings(values: string[], indent: string): string {
+  const oneLine = `[${values.map((v) => JSON.stringify(v)).join(", ")}]`
+  if (indent.length + oneLine.length <= 112) return oneLine
+  const inner = `${indent}    `
+  const rows: string[] = []
+  let row = inner
+  for (const value of values) {
+    const item = `${JSON.stringify(value)},`
+    if (row.length > inner.length && row.length + 1 + item.length > 120) {
+      rows.push(row)
+      row = inner
+    }
+    row += row.length > inner.length ? ` ${item}` : item
+  }
+  rows.push(row)
+  return `[\n${rows.join("\n")}\n${indent}]`
+}
+
+// The lines' names, colours and corridors (rail-lines.ts). Their badge numbers are internal, never shown to riders, so
+// the native catalogue doesn't carry them.
+function generateRailLines() {
+  const lines = [
+    header,
+    "",
+    "extension RailLines {",
+    "    /// The line catalogue, in its order (`rail-lines.ts`).",
+    "    public static let all: [RailLine] = [",
+  ]
+  for (const line of RAIL_LINES) {
+    for (const hex of [line.color, line.textColor]) {
+      if (!/^#[0-9A-F]{6}$/i.test(hex)) throw new Error(`rail-lines.ts: line ${line.id} has the colour ${hex}`)
+    }
+    const { he, en, ru, ar } = line.name
+    lines.push(
+      "        RailLine(",
+      `            id: ${JSON.stringify(line.id)}, color: ${JSON.stringify(line.color)}, textColor: ${JSON.stringify(line.textColor)},`,
+      "            name: StatusText(",
+      `                he: ${JSON.stringify(he)}, en: ${JSON.stringify(en)},`,
+      `                ru: ${JSON.stringify(ru)}, ar: ${JSON.stringify(ar)}),`,
+      `            stationIds: ${swiftStrings(line.stationIds, "            ")}),`,
+    )
+  }
+  lines.push("    ]", "}", "")
+  write(join(kit, "BetterRailKit/Generated/RailLines.swift"), lines.join("\n"))
+}
+
+// Which lines run, call, run through or end short per day type (rail-service-patterns.ts)
+function generateServicePatterns() {
+  const dayTypes = ["weekday", "weekend", "night"]
+  if (DAY_TYPES.join() !== dayTypes.join()) throw new Error(`rail-service-patterns.ts: the day types are now ${DAY_TYPES}`)
+  const known = new Set<string>(RAIL_LINES.map((line) => line.id))
+  const pairs = (name: string, list: { lineId: string; stationId: string }[]) => {
+    if (!list.length) return [`        ${name}: []`]
+    return [
+      `        ${name}: [`,
+      ...list.map((s) => `            LineStation(lineId: ${JSON.stringify(s.lineId)}, stationId: ${JSON.stringify(s.stationId)}),`),
+      "        ]",
+    ]
+  }
+  const lines = [header, "", "extension ServicePatterns {"]
+  for (const dayType of DAY_TYPES) {
+    const pattern = SERVICE_PATTERNS[dayType]
+    const unknown = pattern.lines.filter((id) => !known.has(id))
+    if (unknown.length) throw new Error(`rail-service-patterns.ts: ${dayType} runs lines the catalogue lacks: ${unknown}`)
+    const irregular = pairs("irregular", pattern.irregular)
+    const terminals = pairs("terminals", pattern.terminals)
+    irregular[irregular.length - 1] += ","
+    terminals[terminals.length - 1] += ","
+    lines.push(
+      `    static let ${dayType} = ServicePattern(`,
+      `        lines: ${swiftStrings(pattern.lines, "        ")},`,
+      ...irregular,
+      ...terminals,
+      ...pairs("skipped", pattern.skipped),
+      "    )",
+      "",
+    )
+  }
+  lines[lines.length - 1] = "}"
+  lines.push("")
+  write(join(kit, "BetterRailKit/Generated/ServicePatterns.swift"), lines.join("\n"))
+}
+
+// ---------------------------------------------------------------------------
 // Shared test fixtures → BetterRailKitTests
 // ---------------------------------------------------------------------------
 // Verbatim copies, so the bun and Swift tests read the same vectors; SharedFixturesTests fails when they're stale
@@ -582,4 +677,6 @@ generateThemes()
 await generateTokens()
 copyFonts()
 generateIslandPlatforms()
+generateRailLines()
+generateServicePatterns()
 copySharedFixtures()

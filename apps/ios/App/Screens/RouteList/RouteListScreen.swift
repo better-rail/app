@@ -185,6 +185,10 @@ private struct RouteListResults: View {
     /// Goes up on reconnect, to search a website trip again
     @State private var tripAttempt = 0
     @State private var width: CGFloat = 0
+    /// The network's status, for a disruption on this route's lines; nil until it is known, and for good where the
+    /// server has none
+    @State private var serviceStatus: ServiceStatusSnapshot?
+    @State private var disruptionTaps = 0
 
     init(
         originId: String, destinationId: String, params: RouteListParams, dateType: DateType, routes: RouteRepository,
@@ -206,6 +210,8 @@ private struct RouteListResults: View {
         let display = RouteList.filter(data, hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges)
         let allHiddenByFilter = data.contains { $0.route != nil } && display.isEmpty
         let warning = RouteList.warning(for: model.results)
+        let disruptions = UserLines.disruptions(
+            in: serviceStatus, routes: [UserRoute(originId: originId, destinationId: destinationId)])
 
         ZStack(alignment: .top) {
             if !display.isEmpty {
@@ -235,12 +241,23 @@ private struct RouteListResults: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaBar(edge: .bottom) {
-            if let warning {
-                let texts = warning.texts(language: language)
-                RouteListWarningBar(title: texts.title, message: texts.message)
-                    .id(warning)
+            VStack(spacing: Spacing[2]) {
+                if !disruptions.isEmpty {
+                    RouteListDisruptionCard(disruptions: disruptions, action: openDisruption)
+                }
+                if let warning {
+                    let texts = warning.texts(language: language)
+                    RouteListWarningBar(title: texts.title, message: texts.message)
+                        .id(warning)
+                }
             }
         }
+        .task {
+            for await state in await environment.observeServiceStatus(.serviceStatusGlance) {
+                serviceStatus = state.data
+            }
+        }
+        .haptic(.impactLight, trigger: disruptionTaps)
         .onAppear { model.start() }
         .onDisappear { model.pause() }
         .task(id: isTrainInfoPromptDue(settings)) { await presentTrainInfoPrompt(due: isTrainInfoPromptDue(settings)) }
@@ -308,6 +325,14 @@ private struct RouteListResults: View {
     }
 
     // MARK: Actions
+
+    /// The disruption card: the line's page
+    private func openDisruption(_ found: UserDisruption) {
+        disruptionTaps += 1
+        environment.telemetry.track(
+            "service_status_banner_pressed", ["lineId": found.status.lineId, "disruptionId": found.disruption.id])
+        router.open(.serviceLine(lineId: found.status.lineId))
+    }
 
     private func open(_ route: RouteItem) {
         environment.navigationParams.routeDetails = RouteDetailsParams(

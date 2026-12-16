@@ -20,6 +20,9 @@ struct PlannerScreen: View {
     @State private var now = Date.now
     @State private var resets = 0
     @State private var voucherTaps = 0
+    /// The network's status, glanced at for the header's icon; nil until it is known, and for good where the server
+    /// has none
+    @State private var serviceStatus: ServiceStatusSnapshot?
 
     var body: some View {
         @Bindable var planner = environment.planner
@@ -66,8 +69,10 @@ struct PlannerScreen: View {
                                 voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
                         ) { openVoucher(voucher) }
                     }
-                    // The map layout has it in the side strip
+                    // The map layout has them in the side strip
                     if sideStrip == nil {
+                        PlannerStatusButton(level: serviceStatus?.network?.level, action: openServiceStatus)
+                            .padding(.leading, Spacing[1])
                         PlannerSettingsButton(action: openSettings)
                             .padding(.leading, Spacing[1])
                     }
@@ -86,14 +91,25 @@ struct PlannerScreen: View {
         }
         .onAppear {
             sideStrip?.actions = [
+                BarAction(
+                    id: "service-status", title: Localized.string("serviceStatus.title"),
+                    systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill"
+                ) {
+                    openServiceStatus()
+                },
                 BarAction(id: "settings", title: Localized.string("settings.title"), systemImage: "gearshape") {
                     openSettings()
-                }
+                },
             ]
         }
         .onDisappear { sideStrip?.actions = [] }
         .haptic(.impactLight, trigger: resets)
         .haptic(.impactLight, trigger: voucherTaps)
+        .task {
+            for await state in await environment.observeServiceStatus(.serviceStatusGlance) {
+                serviceStatus = state.data
+            }
+        }
         .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)
         .task(id: prefetchKey) { await prefetch(prefetchKey) }
         .task(id: voucher?.arrivalTime) { await refreshAfterVoucher(voucher) }
@@ -163,6 +179,11 @@ struct PlannerScreen: View {
     private func openSettings() {
         router.open(.settings(nil))
         environment.telemetry.track("settings_icon_pressed")
+    }
+
+    private func openServiceStatus() {
+        router.open(.serviceStatus)
+        environment.telemetry.track("service_status_icon_pressed")
     }
 
     // MARK: Effects

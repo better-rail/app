@@ -766,8 +766,8 @@ export const stations: Station[] = [
     english: "Hadera - East",
     russian: "Хадера – Восток",
     arabic: "حديرا - شرق",
-    lat: 32.450496,
-    lon: 35.020744,
+    lat: 32.44383,
+    lon: 34.951318,
     image: "hadera-east",
   },
   {
@@ -776,8 +776,8 @@ export const stations: Station[] = [
     english: "Shomron – Tayyiba",
     russian: "Шомрон – Тайбе",
     arabic: "هشومرون – الطيبة",
-    lat: 32.277165,
-    lon: 35.005913,
+    lat: 32.276337,
+    lon: 34.996602,
     image: "shomron-taybe",
   },
   {
@@ -786,8 +786,8 @@ export const stations: Station[] = [
     english: "Tira - Kokhav Ya'ir",
     russian: "Тира – Кохав-Яир",
     arabic: "الطيرة - كوخاڤ يَئير",
-    lat: 32.234875,
-    lon: 34.957647,
+    lat: 32.229662,
+    lon: 34.977014,
     image: "tira-kokhav-yair",
   },
 ]

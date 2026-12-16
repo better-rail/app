@@ -143,7 +143,33 @@ public enum LegacyParser {
         settings.seenTrainInfoPrompt = LegacyJSON.bool(node["seenTrainInfoPrompt"]) ?? false
         settings.arrivalAlarmSound =
             LegacyJSON.string(node["arrivalAlarmSound"]).flatMap { ArrivalAlarmSound(rawValue: $0) } ?? .default
+        settings.stationAlerts = stationAlerts(node)
+        // `normalizeRegisteredToken`: an older build's `stationAlertsRegistered: true` kept no token
+        settings.stationAlertsToken =
+            LegacyJSON.string(node["stationAlertsToken"])
+            ?? (LegacyJSON.bool(node["stationAlertsRegistered"]) == true ? "" : nil)
         return settings
+    }
+
+    /// `normalizeStationAlerts`: the alerts as persisted, dropping anything malformed and a station's second entry.
+    /// The old per-station list (`stationsNotifications`) migrates to every line, always.
+    static func stationAlerts(_ node: [String: Any]) -> [StationAlert] {
+        let alerts: [StationAlert]
+        if let stored = node["stationAlerts"] as? [Any] {
+            alerts = stored.compactMap { item -> StationAlert? in
+                guard let item = LegacyJSON.object(item), let stationId = LegacyJSON.string(item["stationId"])
+                else { return nil }
+                return StationAlert(
+                    stationId: stationId,
+                    lineIds: (item["lineIds"] as? [Any])?.compactMap(LegacyJSON.string),
+                    dayTypes: (item["dayTypes"] as? [Any])?.compactMap { LegacyJSON.string($0).flatMap(DayType.init) })
+            }
+        } else if let stations = node["stationsNotifications"] as? [Any] {
+            alerts = stations.compactMap { LegacyJSON.string($0).map { StationAlert(stationId: $0) } }
+        } else {
+            alerts = []
+        }
+        return alerts.normalized()
     }
 
     static func ride(_ node: [String: Any], deviceTimeZone: TimeZone) throws(LegacyJSON.Failure) -> LegacyRide {

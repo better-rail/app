@@ -1,0 +1,55 @@
+import Foundation
+import Testing
+
+@testable import BetterRailKit
+
+/// `lineStops` in `line-stations.tsx`, and the push a station alert arrives in (`open-station-alert.ts`)
+struct LineStopsTests {
+    private let line = RailLines.line("1")
+
+    @Test func aLineStopsWhereItCallsOnTheDaysTimetable() throws {
+        let line = try #require(line)
+        let weekday = line.stops(status: nil, on: .weekday)
+        // Weekday trains of the line run through these without calling
+        #expect(!weekday.contains { ["2820", "3100", "3300", "3400", "3500"].contains($0.stationId) })
+        #expect(weekday.map(\.stationId) == line.stationIds.filter { id in weekday.contains { $0.stationId == id } })
+        #expect(weekday.first { $0.stationId == "2500" }?.irregular == true)
+        #expect(weekday.allSatisfy { $0.level == nil })
+        // At the weekend they do call, though not every train
+        let weekend = line.stops(status: nil, on: .weekend)
+        #expect(weekend.first { $0.stationId == "2820" }?.irregular == true)
+    }
+
+    @Test func aStationTakesTheWorstDisruptionNamingIt() throws {
+        let line = try #require(line)
+        let ids = line.stops(status: nil, on: .weekday).map(\.stationId)
+        let first = try #require(ids.first)
+        let second = try #require(ids.dropFirst().first)
+        let status = StatusFixture.lineStatus(
+            "1", .partSuspended,
+            [
+                StatusFixture.disruption("a", .minorDelays, [first, second], kind: .delays),
+                StatusFixture.disruption("b", .partSuspended, [second]),
+                // Extra trains are good news, and a disruption without a stretch names no station
+                StatusFixture.disruption("c", .goodService, [first], kind: .delays),
+                StatusFixture.disruption("d", .suspended, nil),
+            ])
+        let stops = line.stops(status: status, on: .weekday)
+        #expect(stops.first { $0.stationId == first }?.level == .minorDelays)
+        #expect(stops.first { $0.stationId == second }?.level == .partSuspended)
+        #expect(stops.dropFirst(2).allSatisfy { $0.level == nil })
+    }
+
+    @Test func onlyAStationAlertPushIsOne() {
+        let push = StationAlertPush(userInfo: ["aps": ["alert": "x"], "type": "station-alert", "stationId": "3700"])
+        #expect(push == StationAlertPush(stationId: "3700"))
+        #expect(StationAlertPush(userInfo: ["type": "station-alert"]) == nil)
+        #expect(StationAlertPush(userInfo: ["type": "station-alert", "stationId": ""]) == nil)
+        #expect(StationAlertPush(userInfo: ["type": "delay-guard", "stationId": "3700"]) == nil)
+        #expect(StationAlertPush.shouldPresent(payload: ["type": "station-alert", "stationId": "3700"]))
+        #expect(!StationAlertPush.shouldPresent(payload: ["type": "recurring-ride"]))
+        #expect(
+            AppLink.notification(userInfo: ["type": "station-alert", "stationId": "3700"])
+                == .stationAlert(stationId: "3700"))
+    }
+}

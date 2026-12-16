@@ -1,0 +1,109 @@
+import Foundation
+
+/// A route the rider travels, by its two stations
+public struct UserRoute: Sendable, Hashable {
+    public var originId: String
+    public var destinationId: String
+
+    public init(originId: String, destinationId: String) {
+        self.originId = originId
+        self.destinationId = destinationId
+    }
+}
+
+/// A disruption in the rider's way: the line's status it came with, and the route it's on
+public struct UserDisruption: Sendable, Hashable {
+    public var status: LineStatus
+    public var disruption: Disruption
+    public var route: UserRoute
+}
+
+/// The lines a rider travels, from the route they are planning and the ones they keep as favourites: the status list
+/// brings those lines up first, and the home screen warns of a disruption in their way (`user-lines.ts`).
+public enum UserLines {
+    /// The routes the rider travels: the one planned now, then the favourites, each pair once whichever way round
+    /// (`userRoutes`)
+    public static func routes(plan: RoutePlan, favorites: [FavoriteRoute]) -> [UserRoute] {
+        var routes: [UserRoute] = []
+        var seen = Set<[String]>()
+        func add(_ originId: String?, _ destinationId: String?) {
+            guard let originId, let destinationId, !originId.isEmpty, !destinationId.isEmpty, originId != destinationId,
+                seen.insert([originId, destinationId].sorted()).inserted
+            else { return }
+            routes.append(UserRoute(originId: originId, destinationId: destinationId))
+        }
+        add(plan.originId, plan.destinationId)
+        for favorite in favorites { add(favorite.originId, favorite.destinationId) }
+        return routes
+    }
+
+    /// The lines calling at both ends of the route: the ones a train from the one to the other runs on
+    /// (`linesServing`)
+    public static func linesServing(_ route: UserRoute) -> [RailLine] {
+        RailLines.all.filter { $0.calls(at: route.originId) && $0.calls(at: route.destinationId) }
+    }
+
+    /// The rider's lines, in the order of their routes, each once (`userLineIds`)
+    public static func lineIds(for routes: [UserRoute]) -> [String] {
+        var ids: [String] = []
+        for route in routes {
+            for line in linesServing(route) where !ids.contains(line.id) { ids.append(line.id) }
+        }
+        return ids
+    }
+
+    /// The rider's lines straight from the stores: the planned route's first, then the favourites'
+    public static func lineIds(plan: RoutePlan, favorites: [FavoriteRoute]) -> [String] {
+        lineIds(for: routes(plan: plan, favorites: favorites))
+    }
+
+    /// The disruptions in the rider's way, worst first, each once (`userDisruptions`)
+    public static func disruptions(in snapshot: ServiceStatusSnapshot?, routes: [UserRoute]) -> [UserDisruption] {
+        guard let snapshot else { return [] }
+        var found: [UserDisruption] = []
+        var seen = Set<String>()
+        for route in routes {
+            for line in linesServing(route) {
+                guard let status = snapshot.line(line.id) else { continue }
+                for disruption in status.disruptions
+                where line.isConcerned(by: disruption, on: route) && seen.insert("\(line.id):\(disruption.id)").inserted {
+                    found.append(UserDisruption(status: status, disruption: disruption, route: route))
+                }
+            }
+        }
+        return found.worstFirst(\.disruption.level)
+    }
+}
+
+extension RailLine {
+    /// The line's stations from one end of the route to the other, inclusive, in the line's order; empty when the
+    /// line doesn't call at both (`routeStretch`)
+    public func stretch(of route: UserRoute) -> [String] {
+        guard let a = stationIds.firstIndex(of: route.originId), let b = stationIds.firstIndex(of: route.destinationId)
+        else { return [] }
+        return Array(stationIds[min(a, b)...max(a, b)])
+    }
+
+    /// Whether the disruption is in the rider's way on the route: it names a stretch that overlaps the rider's, or it
+    /// concerns the whole line and is worse than a few minutes' delay (a few late trains somewhere along the line
+    /// aren't worth a warning on the home screen) (`concernsRoute`).
+    public func isConcerned(by disruption: Disruption, on route: UserRoute) -> Bool {
+        guard disruption.level.isDisrupted else { return false }
+        guard let section = disruption.section else { return disruption.level != .minorDelays }
+        let stretch = stretch(of: route)
+        return section.stationIds.contains(where: stretch.contains)
+    }
+}
+
+extension ServiceStatusLevel {
+    /// The level as a traffic light: `goodService` while all is well, `minorDelays` for minor delays, `severeDelays`
+    /// for anything worse; nil when nothing runs or nothing is known, so the icon keeps its usual colour
+    /// (`trafficLight`).
+    public var trafficLight: ServiceStatusLevel? {
+        switch self {
+        case .goodService, .minorDelays: self
+        case .severeDelays, .partSuspended, .suspended: .severeDelays
+        case .noService, .unknown: nil
+        }
+    }
+}
