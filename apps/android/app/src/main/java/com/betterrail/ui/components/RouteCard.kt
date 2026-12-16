@@ -185,11 +185,13 @@ private fun TimeColumn(
 
 /**
  * The duration column between two dashed lines. The dashes give up their room first, so the
- * duration and "no changes" text never wrap (RN: the dashes' flexShrink of 100).
+ * duration and "no changes" text never wrap (RN: the dashes' flexShrink of 100). They shrink down to three dashes
+ * (all of the compact ones' two), then go: a single dash squeezed next to a long duration looks like a stray hyphen.
  */
 @Composable
 private fun DashedMiddle(showDashes: Boolean, modifier: Modifier, middle: @Composable () -> Unit) {
     val dashWidth = if (BetterRailTheme.skin.timeFont?.compact == true) 20.dp else 35.dp
+    val minDashWidth = minOf(25.dp, dashWidth)
     Layout(
         modifier = modifier,
         content = {
@@ -203,7 +205,8 @@ private fun DashedMiddle(showDashes: Boolean, modifier: Modifier, middle: @Compo
         val loose = constraints.copy(minWidth = 0)
         val center = measurables[0].measure(loose)
         val spare = (constraints.maxWidth - center.width).coerceAtLeast(0)
-        val each = if (showDashes) minOf(dashWidth.roundToPx(), spare / 2) else 0
+        val fits = minOf(dashWidth.roundToPx(), spare / 2)
+        val each = if (showDashes && fits >= minDashWidth.roundToPx()) fits else 0
         val dashes = measurables.drop(1).map { it.measure(Constraints.fixed(each, 5.dp.roundToPx())) }
         val width = constraints.maxWidth
         layout(width, center.height) {
