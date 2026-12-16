@@ -105,7 +105,8 @@ export const gapFillingTravels = (
             .map((askedTravel) => epochMs(askedTravel.departureTime))
             .sort((a, b) => a - b)
     const previous = Math.max(dayStart, ...own.filter((time) => time < departure))
-    const next = own.find((time) => time > departure) ?? Infinity
+    // An own train leaving at the same time closes the gap too
+    const next = own.find((time) => time >= departure) ?? Infinity
     return next - previous >= MIN_GAP_MS && next - departure > OWN_TRAIN_SOON_MS
   })
 }

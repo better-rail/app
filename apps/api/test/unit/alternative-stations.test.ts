@@ -153,6 +153,15 @@ describe("gapFillingTravels", () => {
     expect(gapFillingTravels(DATE, friday, [later])).toEqual([later])
   })
 
+  test("counts an own train leaving at the alternative's time as service", () => {
+    const asked = [
+      travel(train(201, HADERA_WEST, HASHALOM, "08:00", "08:37")),
+      travel(train(203, HADERA_WEST, HASHALOM, "09:00", "09:37")),
+      travel(train(205, HADERA_WEST, HASHALOM, "10:00", "10:37")),
+    ]
+    expect(gapFillingTravels(DATE, asked, [travel(train(301, HADERA_WEST, SAVIDOR, "09:00", "09:31"))])).toEqual([])
+  })
+
   test("leaves out the trains of other days", () => {
     const asked = [travel(train(201, HASHALOM, HADERA_WEST, "05:30", "06:08"))]
     const nextDay = { ...travel(train(2, SAVIDOR, HADERA_WEST, "01:21", "01:53")), departureTime: "2026-12-10T01:21:00" }
