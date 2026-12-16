@@ -225,6 +225,16 @@ describe("withAlternativeTravels", () => {
     expect(alternativeOf(reply)).toBeUndefined()
   })
 
+  test("answers as asked when the alternative answer is malformed", async () => {
+    const reply = await withAlternativeTravels(
+      { fromStation: HADERA_WEST, toStation: HASHALOM, date: DATE },
+      ok(toHaShalom),
+      async () => ({ result: { travels: [{ departureTime: `${DATE}T02:01:00`, arrivalTime: `${DATE}T02:32:00` }] } }) as never,
+    )
+    expect(reply.status).toBe(200)
+    expect(alternativeOf(reply)).toBeUndefined()
+  })
+
   test("doesn't wait long for a slow alternative search", async () => {
     let aborted = false
     const startedAt = Date.now()

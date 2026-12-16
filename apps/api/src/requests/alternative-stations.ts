@@ -157,7 +157,15 @@ export const withAlternativeTravels = async (
       resolve([])
     }, ALTERNATIVE_GRACE_MS)
   })
-  const travels = gapFillingTravels(date, asked, await Promise.race([alternative, late]).finally(() => clearTimeout(timer)))
+  const alternativeTravels = await Promise.race([alternative, late]).finally(() => clearTimeout(timer))
+  let travels: RailApiRouteItem[]
+  try {
+    travels = gapFillingTravels(date, asked, alternativeTravels)
+  } catch (error) {
+    // A malformed alternative answer must not fail the asked search
+    logger.warn(logNames.railApi.alternativeFailed, { error, fromStation, toStation })
+    return reply
+  }
   if (travels.length === 0) return reply
 
   return { ...reply, body: { ...body, result: { ...body.result, alternative: { ...stations, travels } } } }
