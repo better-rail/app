@@ -12,7 +12,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -28,6 +27,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.betterrail.R
+import com.betterrail.liveride.SemanticColorCompat
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -76,7 +76,8 @@ class ArrivalAlarmService : Service() {
         handler.postDelayed(stopRunnable, RING_DURATION_MS)
 
         acquireWakeLock()
-        playSound()
+        ArrivalAlarmSoundPreview.stop()
+        playSound(state.sound)
         vibrate()
         return START_NOT_STICKY
     }
@@ -149,7 +150,7 @@ class ArrivalAlarmService : Service() {
         }
     }
 
-    private fun playSound() {
+    private fun playSound(sound: ArrivalAlarmSound) {
         player?.release()
         player = null
 
@@ -164,26 +165,22 @@ class ArrivalAlarmService : Service() {
             audio.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         }
 
-        // The rider's alarm sound, falling back to other system sounds when it's unset or unreadable.
-        val candidates = listOfNotNull(
-            RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-        )
-        for (uri in candidates) {
-            player = tryPlay(uri) ?: continue
+        // The chosen ringtone, falling back to the system's alarm sounds when it's unset or unreadable.
+        // Only the app's ringtones may play once; a system sound always loops, as the alarm did before.
+        val ringtone = sound.ringtoneUri(this)
+        for (uri in sound.uris(this)) {
+            player = tryPlay(uri, looping = uri != ringtone || sound.loops) ?: continue
             return
         }
         Log.w(TAG, "No playable alarm sound")
     }
 
-    private fun tryPlay(uri: Uri): MediaPlayer? {
+    private fun tryPlay(uri: Uri, looping: Boolean): MediaPlayer? {
         val mediaPlayer = MediaPlayer()
         return try {
             mediaPlayer.setAudioAttributes(ALARM_AUDIO)
             mediaPlayer.setDataSource(this, uri)
-            mediaPlayer.isLooping = true
+            mediaPlayer.isLooping = looping
             mediaPlayer.prepare()
             mediaPlayer.start()
             mediaPlayer
@@ -265,10 +262,10 @@ class ArrivalAlarmService : Service() {
         private const val NOTIFICATION_ID = 7301
         private const val RING_DURATION_MS = 2 * 60 * 1000L
         // The app's primary blue, matching the full-screen alarm.
-        private const val BRAND_COLOR = 0xFF0C83FF.toInt()
+        private const val BRAND_COLOR = SemanticColorCompat.BRAND_COLOR
         private val VIBRATION_PATTERN = longArrayOf(0, 800, 600)
 
-        private val ALARM_AUDIO: AudioAttributes = AudioAttributes.Builder()
+        val ALARM_AUDIO: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()

@@ -1,6 +1,8 @@
 export type RailApiGetRoutesResult = {
   result: {
     travels: RailApiRouteItem[]
+    /** The travel the asked hour falls on: the one before the first leaving (or arriving, by arrival) at or after it. */
+    startFromIndex?: number
   }
 }
 
@@ -25,6 +27,8 @@ export interface Train {
   handicap: number
   crowded: number
   trainPosition: any
+  /** The live delay (minutes) at some stations of the run; where the rail API now sends delays (requests/rail-delays.ts). */
+  etaDiffTimes?: { stationId: number; difMin: number }[]
   routeStations: RouteStation[]
   // Realtime (SIRI) additions — optional so the shape stays a superset of the
   // legacy API's; absent on schedule-only responses and ignored by old clients.

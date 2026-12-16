@@ -18,7 +18,6 @@
  */
 import * as Notifications from "expo-notifications"
 import * as Network from "expo-network"
-import notifee from "@notifee/react-native"
 import * as Sentry from "@sentry/react-native"
 import { isAxiosError } from "axios"
 import { AppState, Platform } from "react-native"
@@ -41,7 +40,8 @@ export const getPushPermission = async (channelId?: string): Promise<AlertsPermi
   const permission = toPermission(await Notifications.getPermissionsAsync())
   if (permission !== "granted" || !channelId || Platform.OS !== "android") return permission
   try {
-    return (await notifee.isChannelBlocked(channelId)) ? "denied" : "granted"
+    const channel = await Notifications.getNotificationChannelAsync(channelId)
+    return channel?.importance === Notifications.AndroidImportance.NONE ? "denied" : "granted"
   } catch {
     return permission
   }

@@ -15,7 +15,7 @@ export default function SettingsLayout() {
   return (
     <Stack
       screenOptions={{
-        headerTintColor: appTheme.colors.primary as unknown as string,
+        headerTintColor: appTheme.colors.accentText as unknown as string,
         headerBackButtonDisplayMode: "minimal",
       }}
     >
@@ -58,6 +58,8 @@ export default function SettingsLayout() {
         name="notifications-train"
         options={{ title: translate("delayGuard.settingsTitle") ?? "", headerTitleStyle: titleStyle }}
       />
+      <Stack.Screen name="live" options={{ title: translate("settings.live") ?? "", headerTitleStyle: titleStyle }} />
+      <Stack.Screen name="alarm-sound" options={{ title: translate("alarmSound.title") ?? "", headerTitleStyle: titleStyle }} />
     </Stack>
   )
 }

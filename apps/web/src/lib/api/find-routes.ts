@@ -2,10 +2,11 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequestHeader } from "@tanstack/react-start/server"
 import { getStationById } from "@/data/stations"
 import { isValidClock, isValidDateKey, naiveFromParts, addDays, dateKey } from "@/lib/time"
+import { resolveApiBase } from "./api-base"
+import { TimetableApiError } from "./errors"
 import { formatTravels } from "./route-format"
 import type { ApiSearchResult, ResultType, RoutesResult, RoutesSearch } from "./types"
 
-const API_BASE = process.env.RAIL_API_BASE ?? "https://api.better-rail.co.il/api/v1/rail-api"
 const SEARCH_PATH = "/rjpa/api/v1/timetable/searchTrainForMobile"
 const REQUEST_TIMEOUT_MS = 20_000
 /**
@@ -33,6 +34,7 @@ function validateSearch(input: unknown): RoutesSearch {
 }
 
 async function searchDay(
+  apiBase: string,
   search: RoutesSearch,
   date: string,
   hour: string,
@@ -42,8 +44,8 @@ async function searchDay(
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
-  try {
-    const response = await fetch(`${API_BASE}${SEARCH_PATH}`, {
+  const request = () =>
+    fetch(`${apiBase}${SEARCH_PATH}`, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -65,7 +67,12 @@ async function searchDay(
       }),
     })
 
-    if (!response.ok) throw new Error(`Timetable API responded with ${response.status}`)
+  try {
+    let response = await request()
+    // The API fails now and then on its side and answers the very same request a moment later.
+    if (response.status >= 500) response = await request()
+
+    if (!response.ok) throw new TimetableApiError(response.status)
     const payload = (await response.json()) as ApiSearchResult
     if (!payload.result) throw new Error(payload.message ?? "Timetable API returned no result")
     return formatTravels(payload.result.travels, date)
@@ -89,17 +96,20 @@ export const clientIpFrom = (header: (name: string) => string | null | undefined
  *
  * Whether those journeys are anywhere near the requested hour is for the caller to judge (`isDifferentHour`): the
  * hour here is the cache-normalised one (`apiHourFor`), not the rider's.
+ *
+ * `host` is the one the request arrived on: a branch preview searches its own branch's API (`resolveApiBase`).
  */
-export async function searchRoutes(data: RoutesSearch, clientIp?: string): Promise<RoutesResult> {
+export async function searchRoutes(data: RoutesSearch, clientIp?: string, host?: string | null): Promise<RoutesResult> {
   const requestedTime = naiveFromParts(data.date, data.hour)
   const deadline = Date.now() + SEARCH_BUDGET_MS
+  const apiBase = await resolveApiBase(host)
 
   for (let dayOffset = 0; dayOffset <= LOOKAHEAD_DAYS; dayOffset++) {
     const date = dateKey(addDays(requestedTime, dayOffset))
     const hour = dayOffset === 0 ? apiHourFor(data.hour) : "04:00"
     const remaining = deadline - Date.now()
     if (remaining <= 0) throw new Error("Timetable search timed out")
-    const routes = await searchDay(data, date, hour, clientIp, Math.min(REQUEST_TIMEOUT_MS, remaining))
+    const routes = await searchDay(apiBase, data, date, hour, clientIp, Math.min(REQUEST_TIMEOUT_MS, remaining))
 
     if (routes.length === 0) continue
 
@@ -112,4 +122,4 @@ export async function searchRoutes(data: RoutesSearch, clientIp?: string): Promi
 
 export const findRoutes = createServerFn({ method: "POST" })
   .validator(validateSearch)
-  .handler(({ data }) => searchRoutes(data, clientIpFrom(getRequestHeader)))
+  .handler(({ data }) => searchRoutes(data, clientIpFrom(getRequestHeader), getRequestHeader("host")))

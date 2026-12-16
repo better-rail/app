@@ -35,8 +35,9 @@ bun run web:build     # production build (Cloudflare Workers adapter)
 Worker: edge caching and the `_headers` rules are active there but not in `dev`.
 
 Timetable data comes from the Better Rail server (`https://api.better-rail.co.il`) through a server function
-(`src/lib/api/find-routes.ts`), so the browser never talks to the API directly. Override the base URL with
-`RAIL_API_BASE` when pointing at a staging server. Locally the Worker runs in workerd, which does not see the shell's
+(`src/lib/api/find-routes.ts`), so the browser never talks to the API directly. A branch preview calls the API preview
+of the same branch when there is one (`src/lib/api/api-base.ts`). Override the base URL with `RAIL_API_BASE` when
+pointing at a staging server. Locally the Worker runs in workerd, which does not see the shell's
 environment: put the variable in `apps/web/.dev.vars` (gitignored), or run with `CLOUDFLARE_INCLUDE_PROCESS_ENV=true`.
 
 ### Station data & photos
@@ -73,13 +74,21 @@ Builds run on [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/b
 | Root directory                       | `apps/web`                                                                   |
 | Build command                        | `bun run build`                                                              |
 | Deploy command                       | `bunx wrangler deploy`                                                       |
-| Non-production branch deploy command | `bunx wrangler versions upload`                                              |
+| Non-production branch deploy command | `npx wrangler preview`                                                       |
 | Build variable                       | `BUN_VERSION` = `1.3.9` (the image's default Bun is older than our lockfile) |
 | Build watch paths (include)          | `apps/web/*` (pushes that don't touch this folder skip the build)            |
 
-Pushes to the production branch (`web-app` until it merges, then `main`) deploy production. With **Builds for
-non-production branches** enabled (Settings → Build → Branch control), every other branch gets a preview version at
-`https://<branch>-web.<account>.workers.dev`, and Cloudflare comments the URL on the pull request. The Cache API is inert on `workers.dev` hosts, so previews always render
-fresh.
+Pushes to the production branch (`main`) deploy production. With **Builds for Preview branches** enabled (Settings →
+Builds → Previews Base), every other branch gets a preview at `https://<branch>-web.<account>.workers.dev`, and
+Cloudflare comments the URL on the pull request. The Cache API is inert on `workers.dev` hosts, so previews always
+render fresh.
+
+A preview searches the API preview of its own branch (`https://<branch>-api.<account>.workers.dev`) when that exists,
+and production otherwise: the API is only built for branches that touch `apps/api`, and its build finishes a few minutes
+after the web one, so a fresh preview may call production for its first minute or two. The same holds on the URL of a
+single deployment (`https://<deployment id>-web.<account>.workers.dev`): the build stamps the branch it was made from,
+and the API preview is looked up by that name. Builds of a branch other than `main` add the
+`global_fetch_strictly_public` compatibility flag (`vite.config.ts`), without which a Worker cannot fetch another Worker
+of the account on `workers.dev`.
 
 Manual deploy from a machine that has run `bunx wrangler login`: `bun run deploy`.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Name, sizes and config activity as the RN widget's, so placed widgets keep their size after the upgrade -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_4x3_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minWidth="260dp"
+    android:minHeight="200dp"
+    android:minResizeWidth="130dp"
+    android:minResizeHeight="130dp"
+    android:previewImage="@drawable/widget_preview_4x3"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:configure="com.betterrail.widget.CompactWidget4x3ConfigActivity"
+    android:widgetFeatures="reconfigurable" />

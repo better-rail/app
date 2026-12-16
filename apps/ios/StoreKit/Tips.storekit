@@ -1,0 +1,77 @@
+{
+  "identifier": "5B3E0C2A",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "9.9",
+      "familyShareable": false,
+      "internalID": "6400000001",
+      "localizations": [
+        {
+          "description": "Generous Tip",
+          "displayName": "Generous Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "better_rail_tip_1",
+      "referenceName": "Generous Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "19.9",
+      "familyShareable": false,
+      "internalID": "6400000002",
+      "localizations": [
+        {
+          "description": "Amazing Tip",
+          "displayName": "Amazing Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "better_rail_tip_2",
+      "referenceName": "Amazing Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "34.9",
+      "familyShareable": false,
+      "internalID": "6400000003",
+      "localizations": [
+        {
+          "description": "Massive Tip",
+          "displayName": "Massive Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "better_rail_tip_3",
+      "referenceName": "Massive Tip",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "69.9",
+      "familyShareable": false,
+      "internalID": "6400000004",
+      "localizations": [
+        {
+          "description": "Huge Tip",
+          "displayName": "Huge Tip",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "better_rail_tip_4",
+      "referenceName": "Huge Tip",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storeKitErrors": [],
+    "_storefront": "ISR"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

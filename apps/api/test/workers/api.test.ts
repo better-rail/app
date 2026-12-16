@@ -6,11 +6,12 @@
  * guarded operator / debug routes.
  */
 import { SELF, env, runDurableObjectAlarm } from "cloudflare:test"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { applySchema } from "../../src/db"
 import { encodePayload } from "../../src/ingest/payload"
 import { FARES_KEY } from "../../src/fares/store"
+import { internalUrl, normalizeBaseUrl } from "../../ingest/target"
 import { AUTH, israelServiceClock, makeFeed, naiveIso, seedFeed } from "./helpers"
 
 const api = "https://api.test/api/v1"
@@ -36,9 +37,24 @@ beforeEach(() => {
 })
 afterEach(() => {
   globalThis.fetch = realFetch
+  vi.useRealTimers()
 })
 
 describe("timetable", () => {
+  it("serves the ingest job's URLs: its target is the bare origin, as the container gets it in API_BASE_URL", async () => {
+    // The job 404'd in production for weeks by calling /internal/... without the /api/v1 prefix.
+    await applySchema(env.DB)
+    for (const configured of ["https://api.test", "https://api.test/", "https://api.test/api/v1"]) {
+      const res = await SELF.fetch(internalUrl(normalizeBaseUrl(configured), "ingest/active"), { headers: AUTH })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toBeNull()
+    }
+    expect((await SELF.fetch("https://api.test/internal/ingest/active", { headers: AUTH })).status).toBe(404)
+    // Reaches the loader (an empty body is a bad payload), not the router's 404
+    const post = await SELF.fetch(internalUrl("https://api.test", "ingest"), { method: "POST", headers: AUTH, body: "" })
+    expect(post.status).not.toBe(404)
+  })
+
   it("loads a feed through /internal/ingest and answers searchTrainForMobile in the legacy shape", async () => {
     const feed = makeFeed({ departureOffsetSec: 8 * 3600, checksum: "feed-a" })
     const serviceDate = feed.calendarDates[0].serviceDate
@@ -178,7 +194,7 @@ describe("rides", () => {
     expect(headers.get("apns-priority")).toBe("5")
     expect(headers.get("authorization")).toMatch(/^bearer /)
     expect(push.body.aps.event).toBe("update")
-    expect(push.body.aps["content-state"]).toEqual({ delay: 0, status: "waitForTrain", nextStationId: 3700 })
+    expect(push.body.aps["content-state"]).toEqual({ delay: 0, status: "waitForTrain", nextStationId: 3700, platform: 3 })
 
     // Arrival alarm: rings leadMinutes before the (delayed) arrival of train 0.
     const alarm = await SELF.fetch(
@@ -203,6 +219,88 @@ describe("rides", () => {
     expect(await ended.json()).toEqual({ success: true })
 
     // Nothing is scheduled any more.
+    expect(await runDurableObjectAlarm(stub)).toBe(false)
+  })
+
+  /** Moves the clock the Worker and its Durable Objects read; the alarm itself is run by hand. */
+  const setClock = (ms: number) => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(ms)
+  }
+
+  it("tells a rider who started right before departure to board, and ends the ride at arrival", async () => {
+    // The train leaves in 90 seconds: too late for the "wait for your train" state, too early to board.
+    const startedAt = Date.now()
+    departureOffsetSec = israelServiceClock(startedAt).offsetSec + 90
+    await seedFeed(makeFeed({ departureOffsetSec, serviceDate }))
+    const { body } = await startRide()
+    expect(body.success).toBe(true)
+    const stub = env.RIDES.getByName(body.rideId!)
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(outbound).toHaveLength(0)
+
+    // 45 seconds before departure the "hop on board" alert is due (it goes out a minute before the train).
+    setClock(startedAt + 45_000)
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(outbound).toHaveLength(1)
+    expect(outbound[0].body.aps.alert.title).toBe("Hop on board!")
+    expect(outbound[0].body.aps["content-state"].status).toBe("waitForTrain")
+
+    // A minute after the 20-minute ride arrived: the Live Activity is ended and nothing ticks any more.
+    setClock(startedAt + (90 + 21 * 60) * 1000)
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(outbound).toHaveLength(2)
+    expect(outbound[1].body.aps.event).toBe("end")
+    expect(outbound[1].body.aps["content-state"].status).toBe("arrived")
+    expect(await runDurableObjectAlarm(stub)).toBe(false)
+  })
+
+  it("survives the ride being ended while its last tick's push is still in flight", async () => {
+    const { body } = await startRide()
+    const rideId = body.rideId!
+    const stub = env.RIDES.getByName(rideId)
+
+    // Hold the arrival push open, the way the rider's app ends the ride the moment it gets it.
+    // Flags polled on each side's own timers, not shared promises: a promise resolved from the Durable
+    // Object would resume the test inside the object's I/O context (and the other way around).
+    const recordPush = globalThis.fetch
+    const waitFor = async (done: () => boolean) => {
+      while (!done()) await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    let pushStarted = false
+    let pushReleased = false
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      pushStarted = true
+      await waitFor(() => pushReleased)
+      return recordPush(input, init)
+    }) as typeof fetch
+
+    // The fixture departs in 10 minutes and arrives 20 minutes later.
+    setClock(Date.now() + 31 * 60_000)
+    const tick = runDurableObjectAlarm(stub)
+    try {
+      await waitFor(() => pushStarted)
+      const ended = await SELF.fetch(`${api}/ride`, jsonInit("DELETE", { rideId }))
+      expect(await ended.json()).toEqual({ success: true })
+    } finally {
+      pushReleased = true
+      await tick
+    }
+    expect(outbound[0].body.aps.event).toBe("end")
+    expect(await runDurableObjectAlarm(stub)).toBe(false)
+  })
+
+  it("drops a ride still tracked long after its train arrived, without pushing anything", async () => {
+    const startedAt = Date.now()
+    const { body } = await startRide()
+    expect(body.success).toBe(true)
+    const stub = env.RIDES.getByName(body.rideId!)
+
+    // Departure in 10 minutes and a 20-minute ride: two hours on, the rider left the station long ago.
+    setClock(startedAt + 2 * 3600 * 1000)
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(outbound).toHaveLength(0)
     expect(await runDurableObjectAlarm(stub)).toBe(false)
   })
 
@@ -239,6 +337,25 @@ describe("rides", () => {
     )
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ success: false, reason: "ride_in_future" })
+  })
+
+  it("takes a ride a little over an hour away, as a recurring ride started an hour ahead is", async () => {
+    // An hour's lead to a train that left the timetable 5 minutes later than the saved time.
+    const offsetSec = departureOffsetSec - 10 * 60 + 65 * 60
+    await seedFeed(makeFeed({ departureOffsetSec: offsetSec, serviceDate }))
+    const res = await SELF.fetch(
+      `${api}/ride`,
+      jsonInit("POST", {
+        token: "t",
+        provider: "ios",
+        locale: "en",
+        departureDate: naiveIso(serviceDate, offsetSec),
+        originId: 3700,
+        destinationId: 3500,
+        trains: [100],
+      }),
+    )
+    expect(await res.json()).toMatchObject({ success: true })
   })
 
   it("answers the token and alarm routes for an unknown ride like before", async () => {
@@ -317,6 +434,42 @@ describe("guarded routes", () => {
     expect(res.status).toBe(200)
     expect(res.headers.get("content-type")).toContain("application/json")
     expect(await res.text()).toBe("null")
+  })
+
+  it("keeps the ingest job's report and answers how the last run went", async () => {
+    expect((await SELF.fetch(`${api}/internal/ingest/status`)).status).toBe(404)
+    const empty = await SELF.fetch(`${api}/internal/ingest/status`, { headers: AUTH })
+    expect(await empty.json()).toEqual({ running: false, run: null, lastReport: null })
+
+    const bad = await SELF.fetch(`${api}/internal/ingest/report`, { method: "POST", headers: AUTH, body: "{}" })
+    expect(bad.status).toBe(400)
+    const reported = await SELF.fetch(`${api}/internal/ingest/report`, {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ ok: false, stage: "downloading the feed", error: "Download failed: HTTP 403" }),
+    })
+    expect(await reported.json()).toEqual({ recorded: true })
+    // The job sends application/json; both forms reach the same record
+    const asJson = await SELF.fetch(`${api}/internal/ingest/report`, {
+      method: "POST",
+      headers: { ...AUTH, "content-type": "application/json" },
+      body: JSON.stringify({ ok: false, stage: "downloading the feed", error: "Download failed: HTTP 403" }),
+    })
+    expect(await asJson.json()).toEqual({ recorded: true })
+
+    const status = (await (await SELF.fetch(`${api}/internal/ingest/status`, { headers: AUTH })).json()) as {
+      running: boolean
+      run: unknown
+      lastReport: { at: number; ok: boolean; stage: string; error: string }
+    }
+    expect(status.running).toBe(false)
+    expect(status.run).toBeNull()
+    expect(status.lastReport).toMatchObject({ ok: false, stage: "downloading the feed", error: "Download failed: HTTP 403" })
+    expect(status.lastReport.at).toBeGreaterThan(Date.now() - 60_000)
+
+    // No container in tests: starting one says so, and leaves no run behind
+    const run = await SELF.fetch(`${api}/internal/ingest/run`, { method: "POST", headers: AUTH })
+    expect(await run.json()).toMatchObject({ started: false })
   })
 
   it("hides the SIRI debug routes without the token and answers with the poller state with it", async () => {

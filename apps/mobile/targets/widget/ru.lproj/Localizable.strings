@@ -59,3 +59,5 @@
 "DURATION" = "В пути";
 "%@h %@m" = "%@ ч %@ мин";
 "%@ min" = "%@ мин";
+"alarm set for %@" = "Будильник прибытия на %@";
+"Edit the widget to choose your stations." = "Измените виджет, чтобы выбрать станции.";

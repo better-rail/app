@@ -11,7 +11,9 @@ import HapticFeedback from "react-native-haptic-feedback"
 import { trackEvent } from "@/services/analytics"
 import { alternativeChangeStations, easyPlatformChanges, trainStartStation } from "./alternative-change-stations"
 import { acrossTheIsland } from "@/data/island-platforms"
-import { subheadingFontStyle } from "@/theme/theme-fonts"
+import { connectionStatus } from "./connection-status"
+import { stationDelay } from "@/utils/helpers/station-delay"
+import { labelFontStyle, subheadingFontStyle } from "@/theme/theme-fonts"
 
 const importantIcon = require("../../../../assets/important.png")
 const clockIcon = require("../../../../assets/clock.png")
@@ -76,16 +78,14 @@ export const RouteExchangeDetails = (props: RouteExchangeProps) => {
   // Both platforms share one island, so there's no bridge or underpass to cross
   const isAcrossTheIsland = acrossTheIsland(String(firstTrain.destinationStationId), arrivalPlatform, departurePlatform)
 
-  const exchangeDuration = (() => {
-    const arrivalTime = addMinutes(firstTrain.arrivalTime, firstTrain.delay)
-    const departureTime = addMinutes(secondTrain.departureTime, secondTrain.delay)
+  const expectedArrival = addMinutes(firstTrain.arrivalTime, stationDelay(firstTrain, firstTrain.destinationStationId))
+  const expectedDeparture = addMinutes(secondTrain.departureTime, stationDelay(secondTrain, secondTrain.originStationId))
+  // The delays put the connecting train's departure at or before our arrival
+  const isExchangeMissed = expectedArrival >= expectedDeparture
 
-    if (arrivalTime >= departureTime) {
-      return intervalToDuration({ start: 0, end: 1000 * 60 })
-    }
-
-    return intervalToDuration({ start: arrivalTime, end: departureTime })
-  })()
+  const exchangeDuration = isExchangeMissed
+    ? intervalToDuration({ start: 0, end: 0 })
+    : intervalToDuration({ start: expectedArrival, end: expectedDeparture })
 
   const formattedDuration = formatDuration(exchangeDuration, {
     locale: dateFnsLocalization,
@@ -97,6 +97,9 @@ export const RouteExchangeDetails = (props: RouteExchangeProps) => {
     const exchangeMs = milliseconds(exchangeDuration)
     return millisecondsToMinutes(exchangeMs) >= SAFE_DURATION_MINS
   })()
+
+  // The live positions replace the delay-based guess when they say more. Re-renders with each route refetch.
+  const liveStatus = isExchangeSafe ? "unknown" : connectionStatus(firstTrain, secondTrain, Date.now())
 
   return (
     <View style={[styles.wrapper, style]}>
@@ -138,24 +141,40 @@ export const RouteExchangeDetails = (props: RouteExchangeProps) => {
               </Text>
             </View>
           )}
-          <View
-            style={[
-              styles.infoDetailWrapper,
-              {
-                marginBottom: isExchangeSafe ? (fontScale > 1 ? spacing[3] : 0) : spacing[1],
-              },
-            ]}
-          >
-            <Image style={styles.infoIcon} source={clockIcon} />
-            <Text style={styles.infoText} maxFontSizeMultiplier={1.2}>
-              {translate("routeDetails.waitingTime", { duration: exchangeDurationText })}
-            </Text>
-          </View>
-          {!isExchangeSafe && (
+          {!isExchangeMissed && liveStatus === "unknown" && (
+            <View
+              style={[
+                styles.infoDetailWrapper,
+                {
+                  marginBottom: isExchangeSafe ? (fontScale > 1 ? spacing[3] : 0) : spacing[1],
+                },
+              ]}
+            >
+              <Image style={styles.infoIcon} source={clockIcon} />
+              <Text style={styles.infoText} maxFontSizeMultiplier={1.2}>
+                {translate("routeDetails.waitingTime", { duration: exchangeDurationText })}
+              </Text>
+            </View>
+          )}
+          {liveStatus === "stillAtStation" && (
+            <View style={[styles.infoDetailWrapper, { marginBottom: fontScale > 1 ? spacing[3] : 0 }]}>
+              <Image style={[styles.infoIcon, styles.liveIcon]} source={infoIcon} />
+              <Text style={[styles.infoText, styles.liveText]} maxFontSizeMultiplier={1.2}>
+                {translate("routeDetails.connectionStillAtStation")}
+              </Text>
+            </View>
+          )}
+          {!isExchangeSafe && liveStatus !== "stillAtStation" && (
             <View style={[styles.infoDetailWrapper, { marginBottom: fontScale > 1 ? spacing[3] : 0 }]}>
               <Image style={[styles.infoIcon, { tintColor: color.error }]} source={infoIcon} />
-              <Text style={[styles.infoText, { color: color.error }]} preset="bold" maxFontSizeMultiplier={1.2}>
-                {translate("routeDetails.unsafeChange")}
+              <Text style={[styles.infoText, styles.warningText]} maxFontSizeMultiplier={1.2}>
+                {translate(
+                  liveStatus === "left"
+                    ? "routeDetails.connectionLeft"
+                    : isExchangeMissed
+                      ? "routeDetails.missedChange"
+                      : "routeDetails.unsafeChange",
+                )}
               </Text>
             </View>
           )}
@@ -165,7 +184,10 @@ export const RouteExchangeDetails = (props: RouteExchangeProps) => {
   )
 }
 
-const styles = StyleSheet.create((theme) => ({
+// Amber for "not settled yet": dark enough to read on the light card, bright on the dark one
+const warningColor = (themeName?: string) => (themeName === "dark" ? "#FFD60A" : "#9A5800")
+
+const styles = StyleSheet.create((theme, rt) => ({
   wrapper: {
     width: "100%",
     flexDirection: "row",
@@ -198,8 +220,20 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
   },
   infoText: {
-    fontSize: 16,
+    ...labelFontStyle(theme, 16),
     flexShrink: 1,
+  },
+  // Its own style, since the bold preset would lose to the theme font's weight
+  warningText: {
+    ...labelFontStyle(theme, 16, "bold"),
+    color: theme.colors.error,
+  },
+  liveText: {
+    ...labelFontStyle(theme, 16, "bold"),
+    color: warningColor(rt.themeName),
+  },
+  liveIcon: {
+    tintColor: warningColor(rt.themeName),
   },
   infoIcon: {
     width: 25,

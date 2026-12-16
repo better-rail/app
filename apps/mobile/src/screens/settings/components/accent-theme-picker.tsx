@@ -5,11 +5,14 @@ import { Text } from "@/components"
 import { translate, type TxKeyPath } from "@/i18n"
 import { getAccentPalette, type AccentThemeId } from "@/theme/accent-themes"
 import { darkTheme, lightTheme } from "@/theme/themes"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 // Illustrated swatches; themes without one fall back to their two accent colors
 const swatchImages: Partial<Record<AccentThemeId, number>> = {
   default: require("../../../../assets/theme-swatches/classic.webp"),
   telAviv: require("../../../../assets/theme-swatches/tel-aviv.webp"),
+  jerusalem: require("../../../../assets/theme-swatches/jerusalem.webp"),
+  haifa: require("../../../../assets/theme-swatches/haifa.webp"),
 }
 
 const labels: Record<AccentThemeId, TxKeyPath> = {
@@ -25,7 +28,7 @@ const labels: Record<AccentThemeId, TxKeyPath> = {
 }
 
 // Other themes are hidden for now
-const visibleThemeIds: AccentThemeId[] = ["default", "telAviv"]
+const visibleThemeIds: AccentThemeId[] = ["default", "telAviv", "jerusalem", "haifa"]
 
 interface AccentThemePickerProps {
   value: AccentThemeId
@@ -116,11 +119,11 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: theme.colors.separator,
   },
   label: {
-    fontSize: 13,
+    ...labelFontStyle(theme, 13),
     color: theme.colors.label,
   },
   selectedLabel: {
     color: theme.colors.text,
-    fontWeight: "600",
+    ...labelFontStyle(theme, 13, "600"),
   },
 }))

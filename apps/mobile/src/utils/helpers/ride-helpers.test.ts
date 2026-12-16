@@ -5,6 +5,7 @@ import {
   findClosestStationInRoute,
   getCurrentTrainIndex,
   getPreviousTrainFromStationId,
+  getRideOnTrains,
   getRideStatus,
   getTrainFromStationId,
   isOnRideTrains,
@@ -87,6 +88,15 @@ test("waits for the train at the exchange station once the second leg is the cur
   expect(getRideStatus(route, route.trains[1], 2)).toBe("inExchange")
 })
 
+test("is in transit, not arrived, while the change station stays next after the onward train departs", () => {
+  // 40:30 in: the second leg left at minute 40, but the station stays next for a minute of grace
+  const route = buildRoute(-40.5 * MINUTE)
+  const nextStationId = findClosestStationInRoute(route)
+
+  expect(nextStationId).toBe(2)
+  expect(getRideStatus(route, getTrainFromStationId(route, nextStationId), nextStationId)).toBe("inTransit")
+})
+
 test("has arrived once the final leg reached its destination", () => {
   // 70 minutes in, and the route ends at minute 60
   const route = buildRoute(-70 * MINUTE)
@@ -138,4 +148,12 @@ test("matches routes riding the ride's trains from another station", () => {
   expect(isOnRideTrains(ride, laterBoarding)).toBe(true)
   expect(isOnRideTrains(ride, { trains: [first] } as RouteItem)).toBe(false)
   expect(isOnRideTrains(ride, nextDay)).toBe(false)
+})
+
+test("keeps the rider's chosen transfer station on the ride's route", () => {
+  const route = buildRoute(10 * MINUTE)
+
+  expect(getRideOnTrains([route], [100, 200], 2)?.viaStationId).toBe("2")
+  expect(getRideOnTrains([route], [100, 200])).toBe(route)
+  expect(getRideOnTrains([route], [100, 300], 2)).toBeUndefined()
 })

@@ -18,6 +18,7 @@ import { WidgetPreviewModal } from "./components/widget-preview-modal"
 import { SocialLinks } from "./components/social-links"
 import { scheduleTestArrivalAlarm } from "@/models/ride/arrival-alarm"
 import { isArrivalAlarmSupported } from "@/utils/arrival-alarm-native"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 export function SettingsScreen() {
   const router = useRouter()
@@ -81,6 +82,18 @@ export function SettingsScreen() {
             trackEvent("station_alerts_settings_pressed")
             router.push("/settings/notifications")
           }}
+        />
+      </View>
+
+      <View style={settingsStyles.group}>
+        <SettingBox
+          testID="settings-live"
+          first
+          last
+          title={translate("settings.live") ?? ""}
+          icon="🚆"
+          chevron
+          onPress={() => router.push("/settings/live")}
         />
       </View>
 
@@ -176,6 +189,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
   },
   versionText: {
+    ...labelFontStyle(theme, 16),
     textAlign: "center",
     color: theme.colors.dim,
   },

@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAlarmKitUsageDescription" : {
+      "comment" : "RN's ALARMKIT_USAGE_DESCRIPTIONS (apps/mobile/app.config.ts)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Better Rail rings a few minutes before your train reaches your destination. If the train is delayed, the alarm will ring later to match."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בטר רייל תצלצל כמה דקות לפני הגעת הרכבת ליעד. אם הרכבת מתעכבת, הצלצול יידחה בהתאם."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يرنّ Better Rail قبل بضع دقائق من وصول القطار إلى وجهتك. إذا تأخّر القطار، يتأجّل التنبيه وفقًا لذلك."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Better Rail подаст сигнал за несколько минут до прибытия поезда в пункт назначения. Если поезд задерживается, сигнал сдвинется на более позднее время."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

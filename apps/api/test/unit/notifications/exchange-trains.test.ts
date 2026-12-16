@@ -3,7 +3,7 @@ import dayjs from "dayjs"
 import { minutesInMs } from "../helpers/utils"
 import { Status } from "../../../src/types/notification"
 import { exchangeTrainPrompt } from "../../../src/utils/ride-utils"
-import { exchangeRoute, now, exchangeDuration, ride, getOffInExchangeTime, unsafeChangeTrains } from "./mocks"
+import { exchangeRoute, now, exchangeDuration, ride, getOffInExchangeTime, unsafeChangeTrains, missedChangeTrains } from "./mocks"
 import {
   buildGetOnTrainNotifications,
   buildNextStationNotifications,
@@ -134,11 +134,13 @@ test("build get off notifications for exchange train", () => {
     },
     {
       token: ride.token,
+      // Arriving at the change, the device counts down to the next train's departure (its delay, 4)
       state: {
-        delay: 2,
+        delay: 4,
         nextStationId: 30,
         status: Status.inExchange,
       },
+      scheduleDelay: 2,
       provider: ride.provider,
       shouldSendImmediately: true,
       time: dayjs(now + getOffInExchangeTime),
@@ -198,8 +200,30 @@ test("build get off notifications for exchange train", () => {
   ])
 })
 
+test("sends the platform of the train the rider waits for", () => {
+  // The Live Activity's route is fixed at ride start, so a platform changed since only reaches it through these states.
+  expect(buildGetOnTrainNotifications(exchangeRoute, ride).map((n) => n.state.platform)).toEqual([6, 4])
+  expect(buildGetOffTrainNotifications(exchangeRoute, ride).map((n) => n.state.platform)).toEqual([
+    undefined,
+    undefined,
+    4,
+    4,
+    undefined,
+    undefined,
+    undefined,
+  ])
+})
+
 test("build exchange notification for unsafe change", () => {
   const exchangeTrainText = exchangeTrainPrompt(unsafeChangeTrains, 0, ride.locale)
 
   expect(exchangeTrainText).toBe("This change isn't guaranteed. Change to Platform 4. Wait 1 minute for your next train.")
+})
+
+test("build exchange notification for a change the delays make impossible", () => {
+  const exchangeTrainText = exchangeTrainPrompt(missedChangeTrains, 0, ride.locale)
+
+  expect(exchangeTrainText).toBe(
+    "With current delays, you may miss the next train. It sometimes waits for a late train. Stay on Platform 3.",
+  )
 })

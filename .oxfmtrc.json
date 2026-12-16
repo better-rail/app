@@ -20,6 +20,7 @@
     "**/*.xcassets",
     "apps/mobile/assets/icons/AppIcon.icon",
     "apps/mobile/google-services.development.json",
+    "apps/ios/Packages/BetterRailKit/Sources/BetterRailKit/Resources/stations.json",
     "**/dist",
     ".claude"
   ]

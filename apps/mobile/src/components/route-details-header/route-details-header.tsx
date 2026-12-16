@@ -2,8 +2,9 @@ import { useRef, useEffect } from "react"
 import { Image, ImageBackground, Platform, View, Animated as RNAnimated, Pressable } from "react-native"
 import { openDelayGuardSheet } from "@/utils/helpers/delay-guard-helpers"
 import type { ViewStyle } from "react-native"
+import Animated, { SharedTransitionBoundary } from "react-native-reanimated"
 import { StyleSheet } from "react-native-unistyles"
-import { useRouter, useNavigation, Stack } from "expo-router"
+import { useRouter, useNavigation, useIsFocused, Stack } from "expo-router"
 import { trackEvent } from "@/services/analytics"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import LinearGradient from "react-native-linear-gradient"
@@ -24,6 +25,8 @@ import { GlassView } from "expo-glass-effect"
 import { isLiquidGlassSupported, useGlassTint } from "@/utils/liquid-glass"
 import { HeaderBackButton } from "@/components/header-back-button"
 import { RouteStationNameButton } from "./route-station-name-button"
+import { format } from "date-fns"
+import { findRecurringRide, useRecurringRidesStore } from "@/models/recurring-rides/recurring-rides"
 
 const arrowIcon = require("../../../assets/arrow-left.png")
 const ellipsisIcon = require("../../../assets/ellipsis.regular.png")
@@ -72,6 +75,7 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
   const isFilterActive = filterCount > 0
   const router = useRouter()
   const navigation = useNavigation()
+  const isFocused = useIsFocused()
   const insets = useSafeAreaInsets()
   const routeEditDisabled = screenName !== "routeList"
 
@@ -87,6 +91,13 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
   const isFavorite = favoriteRoutesData.some((fav) => fav.id === routeId)
   // A native header lets UIKit place the buttons, e.g. in the iPhone Duo's sidebar when unfolded.
   const useNativeToolbar = (screenName === "routeList" || screenName === "routeDetails") && Platform.OS === "ios"
+  // The route list and route details share these tags, so the header holds still while the screens slide.
+  // On iOS only the stations are shared: Reanimated draws a moving view above the native header, so a shared photo
+  // would hide the header buttons. Android draws its buttons itself, so they are shared along with the photo.
+  const sharedTagPrefix =
+    screenName === "routeList" || screenName === "routeDetails" ? `route-header-${originId}-${destinationId}` : undefined
+  const sharesWholeHeader = sharedTagPrefix && Platform.OS === "android"
+  const sharedTag = (part: string, shared = sharesWholeHeader) => (shared ? `${sharedTagPrefix}-${part}` : undefined)
 
   const scaleStationCards = () => {
     RNAnimated.sequence([
@@ -128,6 +139,36 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
       // Error handling is already done in the helper
       console.error("Failed to add to calendar:", error)
     }
+  }
+
+  const viaStationId = routeItem?.viaStationId ? Number(routeItem.viaStationId) : undefined
+  const hasRecurringRide = useRecurringRidesStore(
+    (state) =>
+      !!routeItem &&
+      !!findRecurringRide(
+        state.rides,
+        {
+          originId: Number(originId),
+          destinationId: Number(destinationId),
+          viaStationId,
+          departureTime: format(routeItem.departureTime, "HH:mm"),
+        },
+        format(routeItem.departureTime, "yyyy-MM-dd"),
+      ),
+  )
+
+  const openRecurringRideSheet = () => {
+    if (!routeItem) return
+    trackEvent("recurring_ride_sheet_opened")
+    router.push({
+      pathname: "/recurring-ride",
+      params: {
+        originId,
+        destinationId,
+        ...(viaStationId && { viaStationId: String(viaStationId) }),
+        departureAt: String(routeItem.departureTime),
+      },
+    })
   }
 
   const openFaresSheet = () => {
@@ -218,6 +259,11 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
       onPress: openFaresSheet,
     },
     {
+      title: translate(hasRecurringRide ? "recurringRides.menuEdit" : "recurringRides.menuAction"),
+      systemIcon: "repeat" as const,
+      onPress: openRecurringRideSheet,
+    },
+    {
       title: translate("delayGuard.title"),
       systemIcon: "bell.badge" as const,
       onPress: () => routeItem && openDelayGuardSheet(routeItem, "route_details"),
@@ -228,9 +274,11 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
   const renderHeaderRight = () => {
     if (screenName === "routeDetails") {
       return (
-        <ContextMenu mode="tap" actions={routeDetailsActions}>
-          <HeaderMenuIcon />
-        </ContextMenu>
+        <Animated.View sharedTransitionTag={sharedTag("menu")}>
+          <ContextMenu mode="tap" actions={routeDetailsActions}>
+            <HeaderMenuIcon />
+          </ContextMenu>
+        </Animated.View>
       )
     }
 
@@ -253,15 +301,19 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
     return (
       <>
         <StarIcon style={{ marginEnd: -spacing[3] }} filled={isFavorite} onPress={handleFavoritePress} />
-        <ContextMenu mode="tap" style={{ marginLeft: spacing[3] }} actions={routeListActions}>
-          <HeaderMenuIcon active={isFilterActive} />
-        </ContextMenu>
+        {/* Only the menu is on both screens, so the star isn't shared. */}
+        <Animated.View sharedTransitionTag={sharedTag("menu")} style={{ marginLeft: spacing[3] }}>
+          <ContextMenu mode="tap" actions={routeListActions}>
+            <HeaderMenuIcon active={isFilterActive} />
+          </ContextMenu>
+        </Animated.View>
       </>
     )
   }
 
   return (
-    <>
+    // Reanimated pairs shared views only between the screens' active boundaries.
+    <SharedTransitionBoundary isActive={isFocused}>
       {useNativeToolbar && (
         <Stack.Screen
           options={{
@@ -354,15 +406,18 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
         />
       )}
 
-      <ImageBackground
-        source={originStation?.image}
-        style={{
-          width: "100%",
-          height: screenName !== "activeRide" ? 200 : 155,
-          zIndex: 0,
-        }}
-      >
-        <LinearGradient style={styles.gradient} colors={["rgba(0, 0, 0, 0.75)", "rgba(0, 0, 0, 0.05)"]} />
+      <View style={{ zIndex: 0 }}>
+        <Animated.View sharedTransitionTag={sharedTag("photo")}>
+          <ImageBackground
+            source={originStation?.image}
+            style={{
+              width: "100%",
+              height: screenName !== "activeRide" ? 200 : 155,
+            }}
+          >
+            <LinearGradient style={styles.gradient} colors={["rgba(0, 0, 0, 0.75)", "rgba(0, 0, 0, 0.05)"]} />
+          </ImageBackground>
+        </Animated.View>
 
         {screenName !== "activeRide" && !useNativeToolbar && (
           <View
@@ -381,7 +436,7 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
             accessibilityLabel={screenName === "routeDetails" ? translate("routes.routeDetails") : translate("plan.title")}
           >
             {/* Back Button */}
-            <HeaderBackButton />
+            <HeaderBackButton sharedTransitionTag={sharedTag("back")} />
 
             {/* Right Icons */}
             {/* TODO: Check this on iOS 18 & Android */}
@@ -390,9 +445,12 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
             </View>
           </View>
         )}
-      </ImageBackground>
+      </View>
 
-      <View style={{ top: -20, marginBottom: -30, zIndex: 5 }}>
+      <Animated.View
+        sharedTransitionTag={sharedTag("stations", !!sharedTagPrefix)}
+        style={{ top: -20, marginBottom: -30, zIndex: 5 }}
+      >
         <View style={[styles.routeDetailsWrapper, style]}>
           <RouteStationNameButton
             disabled={routeEditDisabled}
@@ -434,8 +492,8 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
             accessibilityHint={translate("plan.selectStation")}
           />
         </View>
-      </View>
-    </>
+      </Animated.View>
+    </SharedTransitionBoundary>
   )
 }
 

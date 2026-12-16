@@ -3,7 +3,7 @@ import { View, ViewStyle, Image, Pressable } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { Text } from "@/components"
 import { translate } from "@/i18n"
-import { subheadingFontStyle } from "@/theme/theme-fonts"
+import { labelFontStyle, subheadingFontStyle } from "@/theme/theme-fonts"
 
 const railwayStationIcon = require("../../../../assets/railway-station.png")
 
@@ -13,11 +13,6 @@ type RouteStopCardProps = {
   platform?: number
   trainNumber?: number
   lastStop?: string
-
-  /**
-   * The delay time in full minutes, e.g. 5, 8, 10
-   */
-  delay?: number
 
   /**
    * The stop time, updated with the delay minutes
@@ -48,7 +43,6 @@ export const RouteStationCard = (props: RouteStopCardProps) => {
     stopTime,
     platform,
     trainNumber,
-    delay,
     delayedTime,
     lastStop,
     platformChanged,
@@ -90,16 +84,9 @@ export const RouteStationCard = (props: RouteStopCardProps) => {
             </Text>
           </>
         ) : (
-          <>
-            <Text style={styles.routeStationTime} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>
-              {stopTime}
-            </Text>
-            {delay > 0 && (
-              <Text style={styles.routeDelayTime} maxFontSizeMultiplier={1.1}>
-                + {delay} {translate("routeDetails.minutes")}
-              </Text>
-            )}
-          </>
+          <Text style={styles.routeStationTime} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>
+            {stopTime}
+          </Text>
         )}
       </View>
 
@@ -176,12 +163,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     textAlign: "right",
     opacity: 0.6,
   },
-  routeDelayTime: {
-    width: 70 * rt.fontScale,
-    marginEnd: rt.rtl ? 0 : theme.spacing[3] * rt.fontScale,
-    color: theme.colors.destroy,
-    fontWeight: "bold",
-  },
   // Wide theme fonts have short caps, so they get more size and room to head the details
   routeStationName: {
     marginBottom: theme.skin.subheadingFont ? 3 : -1,
@@ -189,13 +170,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     ...subheadingFontStyle(theme, theme.skin.subheadingFont ? 19 : 17),
   },
   routeStationDetailsText: {
-    fontSize: theme.skin.subheadingFont ? 13 : 14,
-    fontWeight: "400",
+    ...labelFontStyle(theme, theme.skin.subheadingFont ? 13 : 14, "400"),
   },
   // One tone for the whole line; nested Text resets to the default size, so it's repeated here
   lastDestinationText: {
-    fontSize: theme.skin.subheadingFont ? 13 : 14,
-    fontWeight: "400",
+    ...labelFontStyle(theme, theme.skin.subheadingFont ? 13 : 14, "400"),
     color: theme.colors.label,
   },
   realtimeChangeText: {
@@ -206,6 +185,6 @@ const styles = StyleSheet.create((theme, rt) => ({
     width: 42.5,
     height: 42.5,
     // The icon's own grey for the system look; themes with their own colors tint it
-    tintColor: typeof theme.colors.primary === "string" ? theme.colors.primary : "#555555",
+    tintColor: theme.hasOwnColors ? theme.colors.primary : "#555555",
   },
 }))

@@ -1,5 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
+import { isEqual } from "lodash"
 import { Platform, View } from "react-native"
 import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { ScrollView } from "react-native-gesture-handler"
@@ -13,9 +14,11 @@ import { useRideStore } from "@/models"
 import { useRideProgress } from "@/hooks/use-ride-progress"
 import { spacing } from "@/theme"
 import { RouteDetailsHeader, Screen, WebsiteHandoff } from "@/components"
+import { ThemeBackground } from "@/components/theme-background/theme-background"
 import {
   LiveRideSheet,
   LongRouteWarning,
+  OvertakenWarning,
   RouteChangeWarnings,
   RouteExchangeDetails,
   RouteLine,
@@ -32,6 +35,7 @@ import { RouteApi } from "@/services/api/route-api"
 import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
 import { useStations } from "@/data/stations"
 import { calculateDelayedTime, formatClockTime, formatDateForAPI, formatTime } from "@/utils/helpers/date-helpers"
+import { displayedStationDelay } from "@/utils/helpers/station-delay"
 import { getSelectedRide, isSameRoute } from "@/utils/helpers/ride-helpers"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { publishFreshRoutes } from "@/screens/route-list/route-list-query"
@@ -56,11 +60,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
     useShallow((s) => ({ routeItem: s.routeItem, originId: s.originId, destinationId: s.destinationId })),
   )
   const viaStationId = paramsRouteItem.viaStationId
-  const {
-    rideRoute,
-    id: rideId,
-    stopRide,
-  } = useRideStore(useShallow((s) => ({ rideRoute: s.route, id: s.id, stopRide: s.stopRide })))
+  const rideRoute = useRideStore((s) => s.route)
   const canRunLiveActivities = useRideStore((s) => s.canRunLiveActivities)
   const allStations = useStations()
 
@@ -68,6 +68,9 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
   const isRideOnThisRoute = isSameRoute(rideRoute, paramsRouteItem)
 
   const trainNumbers = paramsRouteItem.trains.map((t) => t.trainNumber)
+
+  // The day the refresh below fetched: the train a warning points to is in it, so it opens without another request
+  const dayRoutes = useRef<RouteItem[]>([])
 
   // Periodically refetch route data to catch platform changes and delays.
   // Skip when ride is active — the ride polling already handles updates.
@@ -78,6 +81,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
       const fromId = paramsRouteItem.trains[0].originStationId.toString()
       const toId = paramsRouteItem.trains[paramsRouteItem.trains.length - 1].destinationStationId.toString()
       const routes = await routeApi.getRoutes(fromId, toId, date, time, { viaStation: viaStationId })
+      dayRoutes.current = routes
       // A change-station search isn't what the list shows
       if (!viaStationId && originId && destinationId) publishFreshRoutes(originId, destinationId, routes)
       const fresh = getSelectedRide(routes, trainNumbers)
@@ -97,6 +101,35 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
     return freshRouteItem ?? paramsRouteItem
   })()
 
+  // Shows the later, faster train in this screen: the store swap is what openActiveRide does too
+  const openOvertakingRoute = async () => {
+    const target = routeItem?.overtakenBy
+    if (!target || !originId || !destinationId) return
+    const findTarget = (routes: RouteItem[]) =>
+      routes.find(
+        (route) =>
+          route.departureTime === target.departureTime &&
+          isEqual(
+            route.trains.map((train) => train.trainNumber),
+            target.trainNumbers,
+          ),
+      )
+    try {
+      let next = findTarget(dayRoutes.current)
+      if (!next) {
+        const [date, time] = formatDateForAPI(target.departureTime)
+        const fromId = routeItem.trains[0].originStationId.toString()
+        const toId = routeItem.trains[routeItem.trains.length - 1].destinationStationId.toString()
+        next = findTarget(await routeApi.getRoutes(fromId, toId, date, time, { viaStation: viaStationId }))
+      }
+      if (next) {
+        useNavigationParamsStore.getState().setRouteDetails({ routeItem: { ...next, viaStationId }, originId, destinationId })
+      }
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
   const progress = useRideProgress({ route: routeItem, enabled: isRideOnThisRoute })
   const { stations } = progress
 
@@ -113,12 +146,6 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
     // allow button fade only after the view mounts; disable the animation when the view appears initally.
     setShouldFadeRideButton(true)
   }, [])
-
-  useEffect(() => {
-    if (rideId && progress.status === "arrived") {
-      stopRide(rideId)
-    }
-  }, [progress.status, rideId])
 
   // A station on the route opens its card: how it is doing, its next trains, its entrances and hours.
   // Not from the live ride modal, where the card's sheet has no stack of its own to open on.
@@ -153,6 +180,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
         />
       )}
       <View style={{ flex: 1 }}>
+        <ThemeBackground fade="uniform" />
         <RouteDetailsHeader
           routeItem={routeItem}
           originId={originId}
@@ -168,7 +196,16 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
             contentContainerStyle={{ paddingTop: spacing[4], paddingBottom: 80 + insets.bottom + liveActionsRowHeight }}
             showsVerticalScrollIndicator={false}
           >
-            {routeItem.isMuchLonger && screenName === "routeDetails" && <LongRouteWarning />}
+            {screenName === "routeDetails" &&
+              (routeItem?.overtakenBy ? (
+                <OvertakenWarning
+                  departureTime={routeItem.overtakenBy.departureTime}
+                  arrivalTime={routeItem.overtakenBy.arrivalTime}
+                  onPress={openOvertakingRoute}
+                />
+              ) : (
+                routeItem?.isMuchLonger && <LongRouteWarning />
+              ))}
             {routeItem.trains.map((train, index) => {
               // When showing the entire route, we need to organize all stations in order
               if (showEntireRoute && train.routeStations && train.routeStations.length > 0) {
@@ -181,7 +218,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                 const betweenStations = allRouteStations.slice(originIndex + 1, destinationIndex)
 
                 return (
-                  <View key={train.trainNumber} style={styles.stationContainer}>
+                  <View key={train.trainNumber}>
                     <RouteChangeWarnings train={train} />
 
                     {/* Stations before origin */}
@@ -192,7 +229,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx, opacity: 0.7 }}
                             topLineState={isFirstStation ? "hidden" : "idle"}
                             bottomLineState="idle"
@@ -213,7 +253,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                       trainNumber={train.trainNumber}
                       lastStop={train.lastStop}
                       lastStopChanged={train.isLastStopChanged}
-                      delay={train.delay}
+                      delayedTime={calculateDelayedTime(train.departureTime, displayedStationDelay(train, train.originStationId))}
                       onPress={stationPress(train.originStationId)}
                     />
 
@@ -224,7 +264,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx }}
                             topLineState={isRideOnThisRoute ? stations[station.stationId]?.top || "idle" : "idle"}
                             bottomLineState={isRideOnThisRoute ? stations[station.stationId]?.bottom || "idle" : "idle"}
@@ -244,7 +287,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                     <RouteStationCard
                       stationName={train.destinationStationName}
                       stopTime={formatTime(train.arrivalTime)}
-                      delayedTime={calculateDelayedTime(train.arrivalTime, train.delay)}
+                      delayedTime={calculateDelayedTime(
+                        train.arrivalTime,
+                        displayedStationDelay(train, train.destinationStationId),
+                      )}
                       platform={train.destinationPlatform}
                       platformChanged={train.destinationPlatformChanged}
                       onPress={stationPress(train.destinationStationId)}
@@ -258,7 +304,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={allStations.find((c) => c.id === station.stationId.toString())?.name ?? ""}
                             stopTime={formatClockTime(station.arrivalTime)}
-                            delayedTime={calculateDelayedTime(station.arrivalTime, train.delay)}
+                            delayedTime={calculateDelayedTime(
+                              station.arrivalTime,
+                              displayedStationDelay(train, station.stationId),
+                            )}
                             style={{ zIndex: 20 - idx, opacity: 0.7 }}
                             topLineState="idle"
                             bottomLineState={isLastStation ? "hidden" : "idle"}
@@ -286,7 +335,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
 
               // Original display logic when not showing entire route
               return (
-                <View key={train.trainNumber} style={styles.stationContainer}>
+                <View key={train.trainNumber}>
                   <RouteChangeWarnings train={train} />
 
                   <RouteStationCard
@@ -297,7 +346,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                     trainNumber={train.trainNumber}
                     lastStop={train.lastStop}
                     lastStopChanged={train.isLastStopChanged}
-                    delay={train.delay}
+                    delayedTime={calculateDelayedTime(train.departureTime, displayedStationDelay(train, train.originStationId))}
                     onPress={stationPress(train.originStationId)}
                   />
 
@@ -307,7 +356,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                           <RouteStopCard
                             stationName={stop.stationName}
                             stopTime={formatTime(stop.departureTime)}
-                            delayedTime={calculateDelayedTime(stop.departureTime, train.delay)}
+                            delayedTime={calculateDelayedTime(stop.departureTime, displayedStationDelay(train, stop.stationId))}
                             style={{ zIndex: 20 - idx }}
                             topLineState={isRideOnThisRoute ? stations[stop.stationId]?.top || "idle" : "idle"}
                             bottomLineState={isRideOnThisRoute ? stations[stop.stationId]?.bottom || "idle" : "idle"}
@@ -328,7 +377,10 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
                   <RouteStationCard
                     stationName={train.destinationStationName}
                     stopTime={formatTime(train.arrivalTime)}
-                    delayedTime={calculateDelayedTime(train.arrivalTime, train.delay)}
+                    delayedTime={calculateDelayedTime(
+                      train.arrivalTime,
+                      displayedStationDelay(train, train.destinationStationId),
+                    )}
                     platform={train.destinationPlatform}
                     platformChanged={train.destinationPlatformChanged}
                     onPress={stationPress(train.destinationStationId)}
@@ -367,7 +419,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
           </Animated.View>
         )}
 
-        {!isRideOnThisRoute && (Platform.OS === "android" || canRunLiveActivities || voucherTrain) && (
+        {!isRideOnThisRoute && (canRunLiveActivities || voucherTrain) && (
           <Animated.View
             entering={shouldFadeRideButton && FadeInDown.delay(100)}
             exiting={FadeOutDown}
@@ -389,7 +441,7 @@ export function RouteDetailsScreen({ screenName = "routeDetails" }: { screenName
               <TrainInfoButton route={routeItem} style={styles.infoButton} />
             )}
 
-            {(Platform.OS === "android" || canRunLiveActivities) && <StartRideButton route={routeItem} screenName={screenName} />}
+            {canRunLiveActivities && <StartRideButton route={routeItem} screenName={screenName} />}
           </Animated.View>
         )}
       </View>
@@ -405,9 +457,6 @@ const styles = StyleSheet.create((theme, rt) => ({
   headerContainer: {
     paddingHorizontal: theme.spacing[3],
     marginBottom: theme.spacing[3],
-  },
-  stationContainer: {
-    backgroundColor: theme.colors.background,
   },
   infoButton: {
     width: floatingButtonSize(rt.fontScale),

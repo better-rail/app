@@ -1,0 +1,88 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "start",
+    "input-push-token": 1,
+    "content-state": {
+      "delay": 3,
+      "nextStationId": 2300,
+      "status": "waitForTrain"
+    },
+    "attributes-type": "BetterRailActivityAttributes",
+    "attributes": {
+      "activityStartDate": 816413700,
+      "route": {
+        "departureTime": "2026-11-15T07:45:00",
+        "arrivalTime": "2026-11-15T09:31:00",
+        "trains": [
+          {
+            "trainNumber": 131,
+            "orignStation": 2300,
+            "destinationStation": 3700,
+            "arrivalTime": "2026-11-15T08:41:00",
+            "departureTime": "2026-11-15T07:45:00",
+            "stopStations": [
+              {
+                "stationId": 2800,
+                "platform": 1,
+                "arrivalTime": "2026-11-15T08:05:00",
+                "departureTime": "2026-11-15T08:06:00"
+              },
+              {
+                "stationId": 3100,
+                "platform": 2,
+                "arrivalTime": "2026-11-15T08:20:00",
+                "departureTime": "2026-11-15T08:21:00"
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 4600,
+                "arrivalTime": "08:55",
+                "platform": 1
+              }
+            ],
+            "originPlatform": 2,
+            "destPlatform": 3,
+            "trainPosition": {
+              "calcDiffMinutes": 3
+            }
+          },
+          {
+            "trainNumber": 7031,
+            "orignStation": 3700,
+            "destinationStation": 680,
+            "arrivalTime": "2026-11-15T09:31:00",
+            "departureTime": "2026-11-15T08:52:00",
+            "stopStations": [
+              {
+                "stationId": 8600,
+                "platform": 1,
+                "arrivalTime": "2026-11-15T09:05:00",
+                "departureTime": "2026-11-15T09:06:00"
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 680,
+                "arrivalTime": "09:31",
+                "platform": 1
+              }
+            ],
+            "originPlatform": 5,
+            "destPlatform": 1,
+            "trainPosition": null
+          }
+        ],
+        "viaStationId": "3700"
+      },
+      "frequentPushesEnabled": true,
+      "scheduleId": "0b8d6c3e-1f2a-4b5c-9d8e-7f6a5b4c3d2e"
+    },
+    "alert": {
+      "title": "Your ride started",
+      "body": "Platform 2"
+    },
+    "stale-date": 1794731700
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "description": "A two-leg route with an exchange at station 2. Times are minutes after the route departs.",
+  "trains": [
+    {
+      "trainNumber": 100,
+      "originStationId": 1,
+      "destinationStationId": 2,
+      "departureMinute": 0,
+      "arrivalMinute": 30,
+      "stopStations": [
+        { "stationId": 10, "departureMinute": 10 },
+        { "stationId": 11, "departureMinute": 20 }
+      ],
+      "delay": 0
+    },
+    {
+      "trainNumber": 200,
+      "originStationId": 2,
+      "destinationStationId": 3,
+      "destinationStationName": "Tel Aviv - Savidor Center",
+      "departureMinute": 40,
+      "arrivalMinute": 60,
+      "stopStations": [{ "stationId": 20, "departureMinute": 50 }],
+      "delay": 0
+    }
+  ]
+}

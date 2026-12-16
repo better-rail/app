@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from "bun:test"
 import type { RouteItem, Train } from "@/services/api"
-import type { RouteSearchResult } from "@/models/train-routes/search-routes"
+import routeListFixture from "../../../test/fixtures/route-list.json"
+import { fixtureDateHeader, fixtureRoute, fixtureTime } from "../../../test/route-fixtures"
 import {
   getScrollTarget,
   organizeRouteResults,
@@ -78,29 +79,44 @@ describe("getScrollTarget", () => {
   })
 })
 
+// Shared with the native iOS tests (RouteListTests.swift)
 describe("organizeRouteResults", () => {
-  const MINUTE = 60_000
-  const trip = (departureTime: number, minutes: number, trainNumber: number) =>
-    ({
-      departureTime,
-      arrivalTime: departureTime + minutes * MINUTE,
-      isExchange: false,
-      isMuchLonger: false,
-      isMuchShorter: false,
-      trains: [{ trainNumber, departureTime } as unknown as Train],
-    }) as RouteItem
-  const result = (requestedTime: number, routes: RouteItem[]) =>
-    ({ routes, requestedTime, resolvedTime: requestedTime, resultType: "normal" }) as RouteSearchResult
+  type Row =
+    | string
+    | { trains: number[]; delay?: number; isMuchLonger: boolean; isMuchShorter: boolean; overtakenBy: OvertakenBy | null }
+  type OvertakenBy = { departureTime: string; arrivalTime: string; trainNumbers: number[] }
 
-  test("judges after-midnight trains against the evening before, whichever day's copy is kept", () => {
-    const evening = new Date(2026, 9, 21, 23, 40).getTime()
-    const fast = trip(evening, 15, 1)
-    // The next day's search can't see the 23:40, so it doesn't flag its own copy of the 00:30
-    const slow = trip(evening + 50 * MINUTE, 52, 2)
+  for (const { name, results, expected } of routeListFixture.organize) {
+    test(name, () => {
+      const data = organizeRouteResults(
+        results.map(({ requestedTime, routes }) => {
+          const time = fixtureTime(requestedTime)
+          return { routes: routes.map(fixtureRoute), requestedTime: time, resolvedTime: time, resultType: "normal" as const }
+        }),
+      )
 
-    const data = organizeRouteResults([result(evening, [fast, slow]), result(evening + 60 * MINUTE, [slow])])
-
-    const kept = data.find((item): item is RouteItem => typeof item !== "string" && item.trains[0].trainNumber === 2)
-    expect(kept?.isMuchLonger).toBe(true)
-  })
+      const rows = data.map((item) => {
+        if (typeof item === "string") return item
+        const { delay, isMuchLonger, isMuchShorter, overtakenBy } = item
+        return { trains: item.trains.map((train) => train.trainNumber), delay, isMuchLonger, isMuchShorter, overtakenBy }
+      })
+      expect(rows).toEqual(
+        (expected as Row[]).map((row) => {
+          if (typeof row === "string") return fixtureDateHeader(row)
+          const { overtakenBy, delay, ...flags } = row
+          return {
+            ...flags,
+            delay: delay ?? 0,
+            overtakenBy: overtakenBy
+              ? {
+                  ...overtakenBy,
+                  departureTime: fixtureTime(overtakenBy.departureTime),
+                  arrivalTime: fixtureTime(overtakenBy.arrivalTime),
+                }
+              : undefined,
+          }
+        }),
+      )
+    })
+  }
 })

@@ -6,12 +6,18 @@ import { extractURLParams } from "@/utils/helpers/url"
 import { donateRouteIntent, reloadAllTimelines } from "@/utils/ios-helpers"
 import { useRoutePlanStore } from "@/models/route-plan/route-plan"
 import { openActiveRide } from "@/utils/helpers/open-active-ride"
+import { useRideStore } from "@/models/ride/ride"
+import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
+import { isSameRoute } from "@/utils/helpers/ride-helpers"
 import { trackEvent } from "@/services/analytics"
 import { getWidgetFamilyFromURL } from "@/utils/widget-helpers"
 import { getStationById } from "@/data/stations"
 import { isWebsiteURL, parseWebsiteRouteURL } from "@/utils/helpers/web-links"
 import { getInitialWebsiteHandoffURL } from "@/utils/website-handoff"
 import Shortcuts, { ShortcutItem } from "react-native-quick-actions-shortcuts"
+import * as Notifications from "expo-notifications"
+import { findRecurringRideReminder } from "@/utils/recurring-ride-notifications"
+import { timezoneCorrection } from "@/utils/helpers/date-helpers"
 
 const ShortcutsEmitter = new NativeEventEmitter(Shortcuts)
 
@@ -76,9 +82,24 @@ export function useDeepLinking(storeReady: boolean) {
     donateRouteIntent(originId, destinationId)
   }
 
+  /** Whether the focused screen is the route details of the ride in progress, which already shows it live. */
+  function isViewingRideRoute() {
+    let state = navigationRef.isReady() ? (navigationRef.getRootState() as NavigationState | undefined) : undefined
+    let focused: NavigationState["routes"][number] | undefined
+    while (state) {
+      focused = state.routes[state.index ?? state.routes.length - 1]
+      state = focused?.state as NavigationState | undefined
+    }
+    if (focused?.name !== "route-details") return false
+    // The route details screen shows the route in the params store.
+    const { routeItem } = useNavigationParamsStore.getState()
+    return !!routeItem && isSameRoute(useRideStore.getState().route, routeItem)
+  }
+
   function deepLinkLiveActivity() {
     if (!storeReady) return
     trackEvent("deep_link_live_activity")
+    if (isViewingRideRoute()) return
     openActiveRide()
   }
 
@@ -135,6 +156,36 @@ export function useDeepLinking(storeReady: boolean) {
     }
   }
 
+  /** A tapped recurring ride reminder: the route list at the ride's departure. */
+  function openRecurringRideReminder(response: Notifications.NotificationResponse | null) {
+    const reminder = findRecurringRideReminder(response?.notification.request)
+    if (!reminder) return
+    const origin = getStationById(String(reminder.originId))
+    const destination = getStationById(String(reminder.destinationId))
+    if (!origin || !destination) return
+    trackEvent("recurring_ride_reminder_opened")
+    // The reminder carries the real instant; the app reads schedule times as Israel's wall clock in the device's zone.
+    const time = timezoneCorrection(new Date(reminder.departureAt)).getTime()
+
+    const routePlan = useRoutePlanStore.getState()
+    routePlan.setOrigin(origin)
+    routePlan.setDestination(destination)
+    routePlan.setDate(new Date(time))
+    routePlan.setDateType("departure")
+
+    dismissDeepLinkedScreens()
+    router.push({
+      pathname: "/route-list",
+      params: {
+        originId: origin.id,
+        destinationId: destination.id,
+        time: String(time),
+        enableQuery: "true",
+        deepLink: "true",
+      },
+    })
+  }
+
   function openHomeScreenShortcut(item: ShortcutItem | null) {
     if (!item) return
     const origin = getStationById(item.data.originId)
@@ -180,15 +231,29 @@ export function useDeepLinking(storeReady: boolean) {
       handleDeepLinkURL(url)
     })
 
+    let notificationListener: Notifications.Subscription | undefined
     if (storeReady) {
       Shortcuts.getInitialShortcut().then(openHomeScreenShortcut)
       shortcutsListener = ShortcutsEmitter.addListener("onShortcutItemPressed", openHomeScreenShortcut)
+
+      // A reminder tapped while the app was closed, then any tapped later. Cleared once handled, so a later
+      // render doesn't open it again.
+      Notifications.getLastNotificationResponseAsync().then((response) => {
+        if (!active || !findRecurringRideReminder(response?.notification.request)) return
+        Notifications.clearLastNotificationResponseAsync()
+        openRecurringRideReminder(response)
+      })
+      notificationListener = Notifications.addNotificationResponseReceivedListener((response) => {
+        Notifications.clearLastNotificationResponseAsync()
+        openRecurringRideReminder(response)
+      })
     }
 
     return () => {
       active = false
       linkingListener?.remove()
       shortcutsListener?.remove()
+      notificationListener?.remove()
     }
   }, [storeReady])
 }

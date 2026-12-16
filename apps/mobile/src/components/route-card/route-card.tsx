@@ -1,15 +1,16 @@
 /* eslint-disable react-native/no-inline-styles */
-import React from "react"
+import React, { useRef } from "react"
 import { View, ViewStyle, Platform, TouchableOpacity, Pressable, Image } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import TouchableScale, { TouchableScaleProps } from "react-native-touchable-scale"
+import HapticFeedback from "react-native-haptic-feedback"
 import { Svg, Line } from "react-native-svg"
 import { color, spacing, fontScale } from "@/theme"
 import { Text } from "@/components/text/text"
 import { formatTime } from "@/utils/helpers/date-helpers"
 import { translate, use12HourClock } from "@/i18n"
 import { RouteIndicators } from "./route-indicators"
-import { ContextMenu, ContextMenuAction } from "@/components/context-menu/context-menu"
+import { ContextMenu, ContextMenuAction, type ContextMenuRef } from "@/components/context-menu/context-menu"
 import { createContextMenuActions } from "./route-context-menu-actions"
 import type { RouteItem } from "@/services/api"
 import { useShallow } from "zustand/react/shallow"
@@ -32,6 +33,8 @@ export interface RouteCardProps extends TouchableScaleProps {
   duration: string
   isMuchShorter: boolean
   isMuchLonger: boolean
+  /** A later train arrives sooner, so the card says it's better to wait */
+  isOvertaken?: boolean
   stops: number
   delay: number
   /** Applied to the wrapper around the card, e.g. margins. */
@@ -41,7 +44,6 @@ export interface RouteCardProps extends TouchableScaleProps {
   isActiveRide: boolean
   shouldShowDashedLine?: boolean
   isRouteInThePast: boolean
-  onLongPress?: () => void
   contextMenuActions?: ContextMenuAction[]
   routeItem?: RouteItem
   originId?: string
@@ -64,8 +66,8 @@ export function RouteCard(props: RouteCardProps) {
     delay,
     isMuchShorter,
     isMuchLonger,
+    isOvertaken = false,
     onPress = null,
-    onLongPress = null,
     style,
     shouldShowDashedLine = true,
     contextMenuActions,
@@ -96,8 +98,8 @@ export function RouteCard(props: RouteCardProps) {
 
   // More than one of short route badge, delay and changes crowds the row; cancelled cards show only their badge
   const isCancelled = routeItem?.isCancelled ?? false
-  const showShortRouteBadge = isMuchShorter && !isMuchLonger && !hideSlowTrains
-  const isBloatedIndicators = !isCancelled && [showShortRouteBadge, delay > 0, stops > 0].filter(Boolean).length > 1
+  const showRouteBadge = isOvertaken || (isMuchShorter && !isMuchLonger && !hideSlowTrains)
+  const isBloatedIndicators = !isCancelled && [showRouteBadge, delay > 0, stops > 0].filter(Boolean).length > 1
   // "12:08 PM" needs the room the dashed lines take at the default font size
   const showDashedLine = shouldShowDashedLine && !isBloatedIndicators && !use12HourClock
 
@@ -110,6 +112,14 @@ export function RouteCard(props: RouteCardProps) {
   })()
 
   const TouchableComponent = generatedContextMenuActions && Platform.OS === "ios" ? Pressable : TouchableScale
+
+  // iOS opens the menu natively on long press
+  const menuRef = useRef<ContextMenuRef>(null)
+  const showAndroidMenu = () => {
+    if (!menuRef.current) return
+    HapticFeedback.trigger("impactMedium")
+    menuRef.current.show()
+  }
 
   // Get the main train (first train for departure info)
   const mainTrain = routeItem?.trains?.[0]
@@ -157,7 +167,7 @@ export function RouteCard(props: RouteCardProps) {
     <TouchableComponent
       testID={props.testID}
       onPress={onPress}
-      onLongPress={Platform.OS === "android" ? onLongPress : undefined}
+      onLongPress={Platform.OS === "android" ? showAndroidMenu : undefined}
       activeScale={0.97}
       friction={generatedContextMenuActions && Platform.OS === "ios" ? undefined : 9}
       style={[
@@ -177,29 +187,29 @@ export function RouteCard(props: RouteCardProps) {
               style={[styles.headerText, mainTrain.originPlatformChanged && styles.platformChangedText]}
               tx="routeDetails.platform"
             />
+            {/* Platform 0 is one the railway hasn't assigned (yet, or at all at some stations) */}
             <Text
               style={[
                 styles.trainNumberText,
                 { marginLeft: spacing[1] },
                 mainTrain.originPlatformChanged && styles.platformChangedText,
+                mainTrain.originPlatform > 0 ? undefined : styles.unknownPlatformText,
               ]}
             >
-              {mainTrain.originPlatform}
+              {mainTrain.originPlatform > 0 ? mainTrain.originPlatform : "—"}
             </Text>
           </View>
 
-          {mainTrain.originPlatform > 0 && (
-            <View style={styles.platformBadge}>
-              <Text style={styles.headerText} tx="routeDetails.trainNo" />
-              <Text style={[styles.platformText, { marginLeft: spacing[1] }]}>{mainTrain.trainNumber}</Text>
-            </View>
-          )}
+          <View style={styles.platformBadge}>
+            <Text style={styles.headerText} tx="routeDetails.trainNo" />
+            <Text style={[styles.platformText, { marginLeft: spacing[1] }]}>{mainTrain.trainNumber}</Text>
+          </View>
         </View>
       )}
 
       {/* Main route content */}
       <View style={styles.routeContent}>
-        <View style={{ marginEnd: spacing[3] }}>
+        <View style={styles.departureColumn}>
           <View style={styles.departureLabel}>
             <Text style={styles.timeTypeText} tx="routes.departure" />
             {hasVoucher && (
@@ -215,15 +225,22 @@ export function RouteCard(props: RouteCardProps) {
 
         {showDashedLine && <DashedLine />}
 
-        <View style={{ marginHorizontal: spacing[1] }}>
+        <View style={styles.middleColumn}>
           <View style={{ alignItems: "center", gap: spacing[0] }}>
-            <Text style={styles.durationText} maxFontSizeMultiplier={1}>
+            <Text
+              style={styles.durationText}
+              maxFontSizeMultiplier={1}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
               {duration}
             </Text>
 
             <RouteIndicators
               isMuchShorter={isMuchShorter}
               isMuchLonger={isMuchLonger}
+              isOvertaken={isOvertaken}
               delay={delay}
               stopsText={stopsText}
               isRideActive={props.isActiveRide}
@@ -236,7 +253,7 @@ export function RouteCard(props: RouteCardProps) {
 
         {showDashedLine && <DashedLine />}
 
-        <View style={{ alignItems: "flex-end", marginStart: spacing[3] }}>
+        <View style={styles.arrivalColumn}>
           <Text style={styles.timeTypeText} tx="routes.arrival" />
           <Text style={arrivalTimeStyle}>{formattedArrivalTime}</Text>
         </View>
@@ -246,7 +263,14 @@ export function RouteCard(props: RouteCardProps) {
 
   return (
     // The native menu host drops the card's own margins
-    <ContextMenu actions={generatedContextMenuActions} previewBorderRadius={12} style={style} fillWidth disabled={IS_E2E}>
+    <ContextMenu
+      ref={menuRef}
+      actions={generatedContextMenuActions}
+      previewBorderRadius={12}
+      style={style}
+      fillWidth
+      disabled={IS_E2E}
+    >
       {cardContent}
     </ContextMenu>
   )
@@ -313,33 +337,46 @@ const styles = StyleSheet.create((theme, rt) => ({
     // Without it the row grows to its content width and overflows the card
     flexShrink: 1,
   },
+  // The times keep their width; the middle column gives way when wide label fonts crowd it
+  departureColumn: {
+    marginEnd: theme.spacing[3],
+    flexShrink: 0,
+  },
+  middleColumn: {
+    marginHorizontal: theme.spacing[1],
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  arrivalColumn: {
+    alignItems: "flex-end",
+    marginStart: theme.spacing[3],
+    flexShrink: 0,
+  },
   // In the stylesheet so it switches with the theme fonts, not a render later
   dashedLine: {
     width: theme.skin.timeFont?.compact ? 20 : 35,
-    flexShrink: 1,
+    // Far above the middle column's 1, so the dashes give way before the duration or "no changes" text wraps
+    flexShrink: 100,
   },
   headerText: {
-    fontFamily: theme.typography.primary,
-    fontSize: 11,
-    fontWeight: "600",
+    ...labelFontStyle(theme, 11, "600"),
     color: theme.colors.dim,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   trainNumberText: {
-    fontFamily: theme.typography.primary,
-    fontSize: 12,
-    fontWeight: "700",
+    ...labelFontStyle(theme, 12, "700"),
     color: theme.colors.text,
   },
   platformBadge: {
     flexDirection: "row",
     alignItems: "center",
   },
+  unknownPlatformText: {
+    color: theme.colors.dim,
+  },
   platformText: {
-    fontFamily: theme.typography.primary,
-    fontSize: 12,
-    fontWeight: "700",
+    ...labelFontStyle(theme, 12, "700"),
     color: theme.colors.text,
   },
   trainTypeText: {
@@ -420,7 +457,7 @@ const styles = StyleSheet.create((theme, rt) => ({
   },
   durationText: {
     marginBottom: -2,
-    fontSize: 16,
+    ...labelFontStyle(theme, 16),
     color: theme.skin.routeCard?.text ?? theme.colors.text,
   },
 }))

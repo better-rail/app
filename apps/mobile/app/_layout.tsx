@@ -10,12 +10,12 @@ import { ThemeProvider, DarkTheme, DefaultTheme } from "expo-router/react-naviga
 import { useUnistyles } from "react-native-unistyles"
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache, focusManager } from "react-query"
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context"
-import { ActionSheetProvider } from "@expo/react-native-action-sheet"
 import * as Sentry from "@sentry/react-native"
 import { enableScreens } from "react-native-screens"
 import { PostHogProvider } from "posthog-react-native"
 import { Observe, ObserveRoot, useObserve } from "expo-observe"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
+import * as SplashScreen from "expo-splash-screen"
 import { TipIAPProvider } from "@/services/iap/tip-iap-provider"
 
 import { initFonts } from "@/theme/fonts"
@@ -42,12 +42,13 @@ import { isDelayGuardPayload, openDelayGuard } from "@/utils/helpers/open-delay-
 import { watchStationAlerts } from "@/utils/station-alerts"
 import { watchDelayGuards } from "@/utils/delay-guards"
 import * as Notifications from "expo-notifications"
-import notifee, { EventType } from "@notifee/react-native"
-import { isNetworkError } from "@/utils/helpers/network-errors"
+import { isNetworkError, isSuspendedNetworkError, isUpstreamTimeout } from "@/utils/helpers/network-errors"
 import PushNotification from "react-native-push-notification"
 import "react-native-console-time-polyfill"
 import { IS_E2E } from "@/config/e2e"
 import { formSheetOptions } from "@/utils/sheet-options"
+import { startDeviceSync } from "@/services/device/device-sync"
+import { adoptAutoStartedRide } from "@/utils/auto-started-ride"
 
 enableScreens()
 
@@ -93,12 +94,25 @@ disableSentryIfTelemetryDisabled()
 
 // Capture render-phase errors per route via Expo Router's ErrorBoundary. Attaches
 // route context to the event and marks in-flight navigation transactions as errored.
-export const ErrorBoundary = Sentry.wrapExpoRouterErrorBoundary(ExpoErrorBoundary)
+const RouteErrorBoundary = Sentry.wrapExpoRouterErrorBoundary(ExpoErrorBoundary)
+
+// index.js holds the splash; hiding on the first content layout avoids a blank frame in between
+const hideSplashScreen = () => SplashScreen.hide()
+
+export function ErrorBoundary(props: React.ComponentProps<typeof RouteErrorBoundary>) {
+  // A crash before the first layout would otherwise leave the splash over the error screen
+  useEffect(hideSplashScreen, [])
+  return <RouteErrorBoundary {...props} />
+}
 
 // Usually a connectivity blip or a slow connection timing out, so group them into one warning
 // issue. A spike there can still mean the API is unreachable or hanging (DNS, TLS, outage).
-const networkErrorContext = (error: unknown) =>
-  isNetworkError(error) ? { level: "warning" as const, fingerprint: ["axios-network-error"] } : {}
+// The rail API timing out behind our server gets its own warning issue, so a hanging upstream stays visible.
+const networkErrorContext = (error: unknown) => {
+  if (isNetworkError(error)) return { level: "warning" as const, fingerprint: ["axios-network-error"] }
+  if (isUpstreamTimeout(error)) return { level: "warning" as const, fingerprint: ["rail-api-upstream-timeout"] }
+  return {}
+}
 
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -111,6 +125,8 @@ export const queryClient = new QueryClient({
         (error instanceof Error && (error.name === "RoutesNotFoundError" || error.message === "Not found"))
       )
         return
+      // Most network errors come from requests the OS cut off while the app was suspended.
+      if (isSuspendedNetworkError(error)) return
 
       Sentry.captureException(error, {
         tags: { source: "react-query" },
@@ -121,6 +137,7 @@ export const queryClient = new QueryClient({
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
+      if (isSuspendedNetworkError(error)) return
       Sentry.captureException(error, {
         tags: { source: "react-query-mutation" },
         extra: { mutationKey: mutation.options.mutationKey },
@@ -189,14 +206,15 @@ function RootLayout() {
       .getState()
       .checkLiveActivitiesSupported()
       .then((canRunLiveActivities) => {
-        if (canRunLiveActivities === true) {
+        if (Platform.OS === "ios" && canRunLiveActivities === true) {
           monitorLiveActivities()
         }
       })
   }, [storeReady])
 
   // Station alerts: keep the server's subscription in step, and open the station a tapped alert is about.
-  // iOS shows the alerts itself, so taps come through expo-notifications; on Android Notifee shows them.
+  // iOS shows the alerts itself; on Android the app posts them as local notifications. Either way the tap
+  // comes through expo-notifications.
   useEffect(() => {
     if (!storeReady) return undefined
     watchStationAlerts()
@@ -215,17 +233,7 @@ function RootLayout() {
       Notifications.clearLastNotificationResponseAsync().catch(() => {})
     })
 
-    const unsubscribeNotifee = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) openFromData(detail.notification?.data)
-    })
-    if (Platform.OS === "android") {
-      notifee.getInitialNotification().then((initial) => openFromData(initial?.notification.data))
-    }
-
-    return () => {
-      response.remove()
-      unsubscribeNotifee()
-    }
+    return () => response.remove()
   }, [storeReady])
 
   useEffect(() => {
@@ -249,6 +257,8 @@ function RootLayout() {
         rideState.checkLiveRideAuthorization()
         if (rideState.id) {
           rideState.isRideActive(rideState.id)
+        } else {
+          adoptAutoStartedRide().catch(() => {})
         }
       }
       appState.current = nextAppState
@@ -257,10 +267,8 @@ function RootLayout() {
   }, [storeReady])
 
   useEffect(() => {
-    ;(async () => {
-      await initFonts()
-      setupRootStore().then(() => setStoreReady(true))
-    })()
+    // Fonts still gate the first render: text mounted before they register keeps the fallback font
+    Promise.all([setupRootStore(), initFonts()]).then(() => setStoreReady(true))
   }, [])
 
   useEffect(() => {
@@ -295,20 +303,23 @@ function RootLayout() {
     }
   }, [storeReady, localeReady, markInteractive])
 
+  useEffect(() => {
+    // After the language, which the server's reminders are written in. A no-op for a device without recurring rides.
+    if (storeReady && localeReady && !IS_E2E) startDeviceSync()
+  }, [storeReady, localeReady])
+
   if (!storeReady || !localeReady) return null
 
   return (
     <QueryClientProvider client={queryClient}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <ActionSheetProvider>
-          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-            <PostHogProvider client={posthog} autocapture={{ captureScreens: false }}>
-              <TipIAPProvider>
-                <AppStack />
-              </TipIAPProvider>
-            </PostHogProvider>
-          </SafeAreaProvider>
-        </ActionSheetProvider>
+      <GestureHandlerRootView style={{ flex: 1 }} onLayout={hideSplashScreen}>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <PostHogProvider client={posthog} autocapture={{ captureScreens: false }}>
+            <TipIAPProvider>
+              <AppStack />
+            </TipIAPProvider>
+          </PostHogProvider>
+        </SafeAreaProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>
   )

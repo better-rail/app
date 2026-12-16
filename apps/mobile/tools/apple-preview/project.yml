@@ -90,6 +90,11 @@ targets:
           cp "$out/Base.lproj/Route.intentdefinition" "$out/Intents.intentdefinition"
     dependencies:
       - sdk: Intents.framework
+    # The Live Activity reads the saved arrival alarm, as the shipping widget does (expo-target.config.js).
+    entitlements:
+      path: Generated/WidgetExt.entitlements
+      properties:
+        com.apple.security.application-groups: [group.il.co.better-rail]
     info:
       path: Generated/WidgetExt-Info.plist
       properties:

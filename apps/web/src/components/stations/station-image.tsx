@@ -8,8 +8,10 @@ const warmed = new Set<string>()
 /** Fetches a station's photo into the browser cache, so a card mounted for it a moment later paints on its first frame. */
 export function preloadStationImage(station: Station | undefined, sizes = DEFAULT_SIZES) {
   const large = stationImage(station, 1280)
-  if (!large || typeof Image === "undefined" || warmed.has(large)) return
-  warmed.add(large)
+  // Keyed on `sizes` too: the same photo drawn smaller takes a different file from the `srcset`.
+  const key = `${sizes} ${large}`
+  if (!large || typeof Image === "undefined" || warmed.has(key)) return
+  warmed.add(key)
   const img = new Image()
   img.sizes = sizes
   img.srcset = `${stationImage(station, 160)} 160w, ${stationImage(station, 640)} 640w, ${large} 1280w`

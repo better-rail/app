@@ -6,6 +6,7 @@ import { RouteItem } from "../types/rail"
 import { translate } from "../locales/i18n"
 import { isLastTrain, exchangeTrainPrompt, isFirstTrain } from "./ride-utils"
 import { BuildNotificationPayload, NotificationPayload, Status } from "../types/notification"
+import { arrivalDelay, departureDelay, stationDelay } from "./station-delay"
 
 export const rideUpdateSecond = (rideId: string) => {
   let hashValue = 0
@@ -17,16 +18,20 @@ export const rideUpdateSecond = (rideId: string) => {
   return hashValue % 60
 }
 
+/** When a notification is due: its time, delayed by the forecast at the station that time is counted from. */
+export const notificationDueAt = (notification: BuildNotificationPayload) =>
+  notification.time.add(notification.scheduleDelay ?? notification.state.delay, "minutes")
+
 export const getNotificationToSend = (notifications: NotificationPayload[], date: Date) => {
   return chain(notifications)
-    .filter((notification) => {
-      const notificationTime = notification.time.add(notification.state.delay, "minutes")
-      return notificationTime.isSameOrBefore(date)
-    })
+    .filter((notification) => notificationDueAt(notification).isSameOrBefore(date))
     .sort((a, b) => (a.time.isAfter(b.time) ? 1 : -1))
     .last()
     .value()
 }
+
+/** A platform is 0 when the schedule missed it, so it's left out rather than replacing the one the client saved. */
+const knownPlatform = (platform?: number) => (platform && platform > 0 ? platform : undefined)
 
 export const buildWaitForTrainNotiifcation = (route: RouteItem, ride: Ride): NotificationPayload => {
   const train = route.trains[0]
@@ -38,9 +43,10 @@ export const buildWaitForTrainNotiifcation = (route: RouteItem, ride: Ride): Not
     shouldSendImmediately: false,
     time: dayjs(train.departureTime).subtract(2, "minute"),
     state: {
-      delay: train.delay,
+      delay: departureDelay(train),
       status: Status.waitForTrain,
       nextStationId: train.originStationId,
+      platform: knownPlatform(train.originPlatform),
     },
   }
 }
@@ -52,9 +58,10 @@ export const buildGetOnTrainNotifications = (route: RouteItem, ride: Ride): Buil
     shouldSendImmediately: true,
     time: dayjs(train.departureTime).subtract(1, "minute"),
     state: {
-      delay: train.delay,
+      delay: departureDelay(train),
       status: isFirstTrain(route.trains, train) ? Status.waitForTrain : Status.inExchange,
       nextStationId: train.originStationId,
+      platform: knownPlatform(train.originPlatform),
     },
     alert: {
       title: translate("notifications.getOn.title", ride.locale),
@@ -78,8 +85,9 @@ export const buildNextStationNotifications = (route: RouteItem, ride: Ride): Bui
       provider: ride.provider,
       shouldSendImmediately: true,
       time: lastStationNotificationTime,
+      scheduleDelay: last(train.stopStations) ? stationDelay(train, last(train.stopStations)!.stationId) : departureDelay(train),
       state: {
-        delay: train.delay,
+        delay: arrivalDelay(train),
         status: Status.inTransit,
         nextStationId: train.destinationStationId,
       },
@@ -90,8 +98,9 @@ export const buildNextStationNotifications = (route: RouteItem, ride: Ride): Bui
       provider: ride.provider,
       shouldSendImmediately: true,
       time: dayjs(index === 0 ? train.departureTime : train.stopStations[index - 1].departureTime).add(1, "minute"),
+      scheduleDelay: index === 0 ? departureDelay(train) : stationDelay(train, train.stopStations[index - 1].stationId),
       state: {
-        delay: train.delay,
+        delay: arrivalDelay(train),
         status: Status.inTransit,
         nextStationId: station.stationId,
       },
@@ -111,7 +120,7 @@ export const buildGetOffTrainNotifications = (route: RouteItem, ride: Ride): Bui
           shouldSendImmediately: false,
           time: dayjs(train.arrivalTime).subtract(3, "minutes"),
           state: {
-            delay: train.delay,
+            delay: arrivalDelay(train),
             status: Status.inTransit,
             nextStationId: train.destinationStationId,
           },
@@ -128,7 +137,7 @@ export const buildGetOffTrainNotifications = (route: RouteItem, ride: Ride): Bui
           shouldSendImmediately: true,
           time: dayjs(train.arrivalTime).subtract(1, "minutes"),
           state: {
-            delay: train.delay,
+            delay: arrivalDelay(train),
             status: Status.getOff,
             nextStationId: train.destinationStationId,
           },
@@ -146,10 +155,13 @@ export const buildGetOffTrainNotifications = (route: RouteItem, ride: Ride): Bui
           provider: ride.provider,
           shouldSendImmediately: true,
           time: dayjs(train.arrivalTime),
+          scheduleDelay: arrivalDelay(train),
           state: {
             nextStationId: train.destinationStationId,
             status: isLastTrain(route.trains, train) ? Status.arrived : Status.inExchange,
-            delay: train.delay,
+            // At a change the device counts down to the next train's departure
+            delay: isLastTrain(route.trains, train) ? arrivalDelay(train) : departureDelay(route.trains[index + 1]),
+            platform: knownPlatform(route.trains[index + 1]?.originPlatform),
           },
         },
         !isLastTrain(route.trains, train) && {
@@ -157,10 +169,12 @@ export const buildGetOffTrainNotifications = (route: RouteItem, ride: Ride): Bui
           provider: ride.provider,
           shouldSendImmediately: true,
           time: dayjs(train.arrivalTime).add(1, "minutes"),
+          scheduleDelay: arrivalDelay(train),
           state: {
             nextStationId: train.destinationStationId,
             status: Status.inExchange,
-            delay: route.trains[index + 1].delay,
+            delay: departureDelay(route.trains[index + 1]),
+            platform: knownPlatform(route.trains[index + 1].originPlatform),
           },
         },
       ])

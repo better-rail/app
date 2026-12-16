@@ -1,0 +1,18 @@
+{
+  "aps": {
+    "timestamp": 1794720900,
+    "event": "update",
+    "content-state": {
+      "delay": 3,
+      "status": "waitForTrain",
+      "nextStationId": 2300,
+      "platform": 2
+    },
+    "stale-date": 1794721035,
+    "dismissal-date": 1794728220,
+    "alert": {
+      "title": "Hop on board!",
+      "body": "Take the train from Platform 2 to Herzliya."
+    }
+  }
+}

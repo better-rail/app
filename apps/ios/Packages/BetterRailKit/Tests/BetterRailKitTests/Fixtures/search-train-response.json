@@ -1,0 +1,2429 @@
+{
+  "_fixtureNotes": "Recorded 2026-12-11 from POST /rail-api/rjpa/api/v1/timetable/searchTrainForMobile (1600 -> 7320, 2026-12-13 07:00), trimmed to 6 travels. Edited to cover realtime fields the scheduled response lacks: train 7 (delay 4, etaDiffTimes, origin platform change, visaWagonData), train 21 (actualLastStationId 7300, destination 7320 cancelled), train 103 (ghost actualLastStationId 99999), train 23 (cancelled, destination platform change, first stop platform change).",
+  "creationDate": "2026-12-11T22:13:28.644469+02:00",
+  "version": "4.2.0",
+  "successStatus": 1,
+  "statusCode": 200,
+  "errorMessages": null,
+  "result": {
+    "numOfResultsToShow": 5,
+    "startFromIndex": 6,
+    "onFocusIndex": 0,
+    "clientMessageId": 1,
+    "freeSeatsError": false,
+    "rjpaResource": "Main",
+    "rjpaResponseType": "J",
+    "travels": [
+      {
+        "departureTime": "2026-12-13T00:54:00",
+        "arrivalTime": "2026-12-13T07:59:00",
+        "freeSeats": 0,
+        "travelMessages": [
+          {
+            "trainNumber": "181,133,781,770,784,186,184779,783,135,785,137,701,139,703,1,705,3,707,5,709,776,778,134,780,782,2,700,4,702,6,704,8,706,10",
+            "sevirity": 1,
+            "message": "נוסעים שיעדם/מוצאם תחנת ת\"א סבידור מרכז, לרשותכם הכניסה הראשית (הכניסה מצד ת\"א), שפתוחה במהלך כל הלילה.",
+            "title": "שימו לב,",
+            "trainNumbersList": null
+          }
+        ],
+        "trains": [
+          {
+            "trainNumber": 1,
+            "orignStation": 1600,
+            "destinationStation": 3100,
+            "originPlatform": 2,
+            "predictedPctLoad": 4,
+            "destPlatform": 1,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T02:01:00",
+            "departureTime": "2026-12-13T00:54:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T01:01:00",
+                "departureTime": "2026-12-13T01:01:00",
+                "platform": 2,
+                "predictedPctLoad": 8
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T01:11:00",
+                "departureTime": "2026-12-13T01:11:00",
+                "platform": 1,
+                "predictedPctLoad": 11
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T01:23:00",
+                "departureTime": "2026-12-13T01:23:00",
+                "platform": 1,
+                "predictedPctLoad": 12
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T01:32:00",
+                "departureTime": "2026-12-13T01:32:00",
+                "platform": 2,
+                "predictedPctLoad": 14
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "2026-12-13T01:51:00",
+                "departureTime": "2026-12-13T01:51:00",
+                "platform": 1,
+                "predictedPctLoad": 18
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "00:54",
+                "predictedPctLoad": 4,
+                "platform": 2
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "01:01",
+                "predictedPctLoad": 8,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "01:11",
+                "predictedPctLoad": 11,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "01:23",
+                "predictedPctLoad": 12,
+                "platform": 1
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "01:32",
+                "predictedPctLoad": 14,
+                "platform": 2
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "01:51",
+                "predictedPctLoad": 18,
+                "platform": 1
+              },
+              {
+                "stationId": 3100,
+                "arrivalTime": "02:01",
+                "predictedPctLoad": 19,
+                "platform": 1
+              },
+              {
+                "stationId": 3300,
+                "arrivalTime": "02:11",
+                "predictedPctLoad": 23,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "02:23",
+                "predictedPctLoad": 23,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "02:34",
+                "predictedPctLoad": 24,
+                "platform": 4
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "02:47",
+                "predictedPctLoad": 1,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "03:06",
+                "predictedPctLoad": 1,
+                "platform": 3
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          },
+          {
+            "trainNumber": 3,
+            "orignStation": 3100,
+            "destinationStation": 3300,
+            "originPlatform": 1,
+            "predictedPctLoad": 15,
+            "destPlatform": 2,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T03:11:00",
+            "departureTime": "2026-12-13T03:01:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "Yes",
+            "trainPosition": null,
+            "stopStations": [],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "01:54",
+                "predictedPctLoad": 3,
+                "platform": 2
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "02:01",
+                "predictedPctLoad": 6,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "02:11",
+                "predictedPctLoad": 9,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "02:23",
+                "predictedPctLoad": 10,
+                "platform": 1
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "02:32",
+                "predictedPctLoad": 11,
+                "platform": 2
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "02:51",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 3100,
+                "arrivalTime": "03:01",
+                "predictedPctLoad": 15,
+                "platform": 1
+              },
+              {
+                "stationId": 3300,
+                "arrivalTime": "03:11",
+                "predictedPctLoad": 18,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "03:23",
+                "predictedPctLoad": 19,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "03:34",
+                "predictedPctLoad": 19,
+                "platform": 4
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "03:47",
+                "predictedPctLoad": 2,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "04:06",
+                "predictedPctLoad": 0,
+                "platform": 3
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          },
+          {
+            "trainNumber": 5,
+            "orignStation": 3300,
+            "destinationStation": 3500,
+            "originPlatform": 2,
+            "predictedPctLoad": 16,
+            "destPlatform": 4,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T04:23:00",
+            "departureTime": "2026-12-13T04:11:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "Yes",
+            "trainPosition": null,
+            "stopStations": [],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "02:54",
+                "predictedPctLoad": 2,
+                "platform": 1
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "03:01",
+                "predictedPctLoad": 5,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "03:11",
+                "predictedPctLoad": 7,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "03:23",
+                "predictedPctLoad": 9,
+                "platform": 1
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "03:32",
+                "predictedPctLoad": 9,
+                "platform": 2
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "03:51",
+                "predictedPctLoad": 12,
+                "platform": 1
+              },
+              {
+                "stationId": 3100,
+                "arrivalTime": "04:01",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 3300,
+                "arrivalTime": "04:11",
+                "predictedPctLoad": 16,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "04:23",
+                "predictedPctLoad": 17,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "04:34",
+                "predictedPctLoad": 16,
+                "platform": 4
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "04:47",
+                "predictedPctLoad": 1,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "05:06",
+                "predictedPctLoad": 0,
+                "platform": 3
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          },
+          {
+            "trainNumber": 613,
+            "orignStation": 3500,
+            "destinationStation": 7320,
+            "originPlatform": 3,
+            "predictedPctLoad": 13,
+            "destPlatform": 5,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T07:59:00",
+            "departureTime": "2026-12-13T05:13:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "Yes",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 2940,
+                "arrivalTime": "2026-12-13T05:19:00",
+                "departureTime": "2026-12-13T05:19:00",
+                "platform": 2,
+                "predictedPctLoad": 13
+              },
+              {
+                "stationId": 2960,
+                "arrivalTime": "2026-12-13T05:24:00",
+                "departureTime": "2026-12-13T05:24:00",
+                "platform": 2,
+                "predictedPctLoad": 13
+              },
+              {
+                "stationId": 9200,
+                "arrivalTime": "2026-12-13T05:28:00",
+                "departureTime": "2026-12-13T05:28:00",
+                "platform": 1,
+                "predictedPctLoad": 14
+              },
+              {
+                "stationId": 8700,
+                "arrivalTime": "2026-12-13T05:31:00",
+                "departureTime": "2026-12-13T05:31:00",
+                "platform": 1,
+                "predictedPctLoad": 14
+              },
+              {
+                "stationId": 8800,
+                "arrivalTime": "2026-12-13T05:37:00",
+                "departureTime": "2026-12-13T05:37:00",
+                "platform": 3,
+                "predictedPctLoad": 16
+              },
+              {
+                "stationId": 4250,
+                "arrivalTime": "2026-12-13T05:42:00",
+                "departureTime": "2026-12-13T05:42:00",
+                "platform": 2,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 4170,
+                "arrivalTime": "2026-12-13T05:47:00",
+                "departureTime": "2026-12-13T05:47:00",
+                "platform": 1,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 4100,
+                "arrivalTime": "2026-12-13T05:52:00",
+                "departureTime": "2026-12-13T05:52:00",
+                "platform": 2,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "2026-12-13T05:58:00",
+                "departureTime": "2026-12-13T05:58:00",
+                "platform": 4,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "2026-12-13T06:06:00",
+                "departureTime": "2026-12-13T06:09:00",
+                "platform": 6,
+                "predictedPctLoad": 18
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T06:11:00",
+                "departureTime": "2026-12-13T06:11:00",
+                "platform": 3,
+                "predictedPctLoad": 18
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T06:15:00",
+                "departureTime": "2026-12-13T06:15:00",
+                "platform": 5,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 4640,
+                "arrivalTime": "2026-12-13T06:20:00",
+                "departureTime": "2026-12-13T06:20:00",
+                "platform": 2,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 4660,
+                "arrivalTime": "2026-12-13T06:23:00",
+                "departureTime": "2026-12-13T06:23:00",
+                "platform": 2,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 4680,
+                "arrivalTime": "2026-12-13T06:27:00",
+                "departureTime": "2026-12-13T06:27:00",
+                "platform": 2,
+                "predictedPctLoad": 26
+              },
+              {
+                "stationId": 4690,
+                "arrivalTime": "2026-12-13T06:31:00",
+                "departureTime": "2026-12-13T06:31:00",
+                "platform": 2,
+                "predictedPctLoad": 27
+              },
+              {
+                "stationId": 9800,
+                "arrivalTime": "2026-12-13T06:34:00",
+                "departureTime": "2026-12-13T06:34:00",
+                "platform": 1,
+                "predictedPctLoad": 26
+              },
+              {
+                "stationId": 9000,
+                "arrivalTime": "2026-12-13T06:43:00",
+                "departureTime": "2026-12-13T06:43:00",
+                "platform": 1,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 5800,
+                "arrivalTime": "2026-12-13T06:54:00",
+                "departureTime": "2026-12-13T06:54:00",
+                "platform": 3,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 5900,
+                "arrivalTime": "2026-12-13T07:04:00",
+                "departureTime": "2026-12-13T07:04:00",
+                "platform": 2,
+                "predictedPctLoad": 22
+              },
+              {
+                "stationId": 9600,
+                "arrivalTime": "2026-12-13T07:16:00",
+                "departureTime": "2026-12-13T07:16:00",
+                "platform": 1,
+                "predictedPctLoad": 24
+              },
+              {
+                "stationId": 9650,
+                "arrivalTime": "2026-12-13T07:25:00",
+                "departureTime": "2026-12-13T07:25:00",
+                "platform": 2,
+                "predictedPctLoad": 29
+              },
+              {
+                "stationId": 9700,
+                "arrivalTime": "2026-12-13T07:34:00",
+                "departureTime": "2026-12-13T07:34:00",
+                "platform": 2,
+                "predictedPctLoad": 30
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-13T07:50:00",
+                "departureTime": "2026-12-13T07:50:00",
+                "platform": 3,
+                "predictedPctLoad": 22
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 3500,
+                "arrivalTime": "05:13",
+                "predictedPctLoad": 13,
+                "platform": 3
+              },
+              {
+                "stationId": 2940,
+                "arrivalTime": "05:19",
+                "predictedPctLoad": 13,
+                "platform": 2
+              },
+              {
+                "stationId": 2960,
+                "arrivalTime": "05:24",
+                "predictedPctLoad": 13,
+                "platform": 2
+              },
+              {
+                "stationId": 9200,
+                "arrivalTime": "05:28",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 8700,
+                "arrivalTime": "05:31",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 8800,
+                "arrivalTime": "05:37",
+                "predictedPctLoad": 16,
+                "platform": 3
+              },
+              {
+                "stationId": 4250,
+                "arrivalTime": "05:42",
+                "predictedPctLoad": 17,
+                "platform": 2
+              },
+              {
+                "stationId": 4170,
+                "arrivalTime": "05:47",
+                "predictedPctLoad": 17,
+                "platform": 1
+              },
+              {
+                "stationId": 4100,
+                "arrivalTime": "05:52",
+                "predictedPctLoad": 17,
+                "platform": 2
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "05:58",
+                "predictedPctLoad": 17,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "06:09",
+                "predictedPctLoad": 18,
+                "platform": 6
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "06:11",
+                "predictedPctLoad": 18,
+                "platform": 3
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "06:15",
+                "predictedPctLoad": 21,
+                "platform": 5
+              },
+              {
+                "stationId": 4640,
+                "arrivalTime": "06:20",
+                "predictedPctLoad": 21,
+                "platform": 2
+              },
+              {
+                "stationId": 4660,
+                "arrivalTime": "06:23",
+                "predictedPctLoad": 21,
+                "platform": 2
+              },
+              {
+                "stationId": 4680,
+                "arrivalTime": "06:27",
+                "predictedPctLoad": 26,
+                "platform": 2
+              },
+              {
+                "stationId": 4690,
+                "arrivalTime": "06:31",
+                "predictedPctLoad": 27,
+                "platform": 2
+              },
+              {
+                "stationId": 9800,
+                "arrivalTime": "06:34",
+                "predictedPctLoad": 26,
+                "platform": 1
+              },
+              {
+                "stationId": 9000,
+                "arrivalTime": "06:43",
+                "predictedPctLoad": 21,
+                "platform": 1
+              },
+              {
+                "stationId": 5800,
+                "arrivalTime": "06:54",
+                "predictedPctLoad": 21,
+                "platform": 3
+              },
+              {
+                "stationId": 5900,
+                "arrivalTime": "07:04",
+                "predictedPctLoad": 22,
+                "platform": 2
+              },
+              {
+                "stationId": 9600,
+                "arrivalTime": "07:16",
+                "predictedPctLoad": 24,
+                "platform": 1
+              },
+              {
+                "stationId": 9650,
+                "arrivalTime": "07:25",
+                "predictedPctLoad": 29,
+                "platform": 2
+              },
+              {
+                "stationId": 9700,
+                "arrivalTime": "07:34",
+                "predictedPctLoad": 30,
+                "platform": 2
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "07:50",
+                "predictedPctLoad": 22,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "07:59",
+                "predictedPctLoad": 11,
+                "platform": 5
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          }
+        ]
+      },
+      {
+        "departureTime": "2026-12-13T03:47:00",
+        "arrivalTime": "2026-12-13T07:00:00",
+        "freeSeats": 0,
+        "travelMessages": [],
+        "trains": [
+          {
+            "trainNumber": 7,
+            "orignStation": 1600,
+            "destinationStation": 3700,
+            "originPlatform": 3,
+            "predictedPctLoad": 5,
+            "destPlatform": 4,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T05:27:00",
+            "departureTime": "2026-12-13T03:47:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": {
+              "calcDiffMinutes": 4
+            },
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T03:55:00",
+                "departureTime": "2026-12-13T03:55:00",
+                "platform": 2,
+                "predictedPctLoad": 10
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T04:05:00",
+                "departureTime": "2026-12-13T04:05:00",
+                "platform": 1,
+                "predictedPctLoad": 12
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T04:17:00",
+                "departureTime": "2026-12-13T04:17:00",
+                "platform": 1,
+                "predictedPctLoad": 15
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T04:26:00",
+                "departureTime": "2026-12-13T04:26:00",
+                "platform": 2,
+                "predictedPctLoad": 16
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "2026-12-13T04:45:00",
+                "departureTime": "2026-12-13T04:45:00",
+                "platform": 1,
+                "predictedPctLoad": 21
+              },
+              {
+                "stationId": 3100,
+                "arrivalTime": "2026-12-13T04:55:00",
+                "departureTime": "2026-12-13T04:55:00",
+                "platform": 1,
+                "predictedPctLoad": 25
+              },
+              {
+                "stationId": 3300,
+                "arrivalTime": "2026-12-13T05:05:00",
+                "departureTime": "2026-12-13T05:05:00",
+                "platform": 2,
+                "predictedPctLoad": 30
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "2026-12-13T05:17:00",
+                "departureTime": "2026-12-13T05:17:00",
+                "platform": 4,
+                "predictedPctLoad": 29
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "03:47",
+                "predictedPctLoad": 5,
+                "platform": 1
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "03:55",
+                "predictedPctLoad": 10,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "04:05",
+                "predictedPctLoad": 12,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "04:17",
+                "predictedPctLoad": 15,
+                "platform": 1
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "04:26",
+                "predictedPctLoad": 16,
+                "platform": 2
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "04:45",
+                "predictedPctLoad": 21,
+                "platform": 1
+              },
+              {
+                "stationId": 3100,
+                "arrivalTime": "04:55",
+                "predictedPctLoad": 25,
+                "platform": 1
+              },
+              {
+                "stationId": 3300,
+                "arrivalTime": "05:05",
+                "predictedPctLoad": 30,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "05:17",
+                "predictedPctLoad": 29,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "05:29",
+                "predictedPctLoad": 23,
+                "platform": 4
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "05:42",
+                "predictedPctLoad": 2,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "06:01",
+                "predictedPctLoad": 0,
+                "platform": 3
+              }
+            ],
+            "etaDiffTimes": [
+              {
+                "stationId": 3300,
+                "difMin": 3.6
+              },
+              {
+                "stationId": 3500,
+                "difMin": 4.2
+              }
+            ],
+            "visaWagonData": {
+              "totkr": 2,
+              "kvsgkR_MOVIL": "DD",
+              "kvsgkR_LAST": "DD",
+              "seatplaces": 240,
+              "updateDate": "2026-12-13",
+              "updateTime": "03:30",
+              "wagons": [
+                {
+                  "krsid": 2134,
+                  "shurA2": 1,
+                  "krsG3": "DD",
+                  "wagoN_TEUR_DISPLAY": "",
+                  "kvsgkr": "DD",
+                  "handicapped": true,
+                  "bicycle": false
+                },
+                {
+                  "krsid": 2135,
+                  "shurA2": 2,
+                  "krsG3": "DD",
+                  "wagoN_TEUR_DISPLAY": "",
+                  "kvsgkr": "DD",
+                  "handicapped": false,
+                  "bicycle": true
+                }
+              ]
+            },
+            "isDestinationLimited": false,
+            "availableSeats": null,
+            "originPlatformChanged": true
+          },
+          {
+            "trainNumber": 429,
+            "orignStation": 3700,
+            "destinationStation": 7320,
+            "originPlatform": 4,
+            "predictedPctLoad": 5,
+            "destPlatform": 3,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T07:00:00",
+            "departureTime": "2026-12-13T05:39:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "Yes",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T05:41:00",
+                "departureTime": "2026-12-13T05:41:00",
+                "platform": 2,
+                "predictedPctLoad": 7
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T05:47:00",
+                "departureTime": "2026-12-13T05:47:00",
+                "platform": 3,
+                "predictedPctLoad": 9
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "2026-12-13T06:01:00",
+                "departureTime": "2026-12-13T06:01:00",
+                "platform": 1,
+                "predictedPctLoad": 12
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "2026-12-13T06:26:00",
+                "departureTime": "2026-12-13T06:26:00",
+                "platform": 3,
+                "predictedPctLoad": 13
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-13T06:51:00",
+                "departureTime": "2026-12-13T06:51:00",
+                "platform": 3,
+                "predictedPctLoad": 8
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 3700,
+                "arrivalTime": "05:39",
+                "predictedPctLoad": 5,
+                "platform": 4
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "05:41",
+                "predictedPctLoad": 7,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "05:47",
+                "predictedPctLoad": 9,
+                "platform": 3
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "06:01",
+                "predictedPctLoad": 12,
+                "platform": 1
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "06:26",
+                "predictedPctLoad": 13,
+                "platform": 3
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "06:51",
+                "predictedPctLoad": 8,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "07:00",
+                "predictedPctLoad": 1,
+                "platform": 3
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          }
+        ]
+      },
+      {
+        "departureTime": "2026-12-13T05:30:00",
+        "arrivalTime": "2026-12-13T08:53:00",
+        "freeSeats": 0,
+        "travelMessages": [],
+        "trains": [
+          {
+            "trainNumber": 21,
+            "orignStation": 1600,
+            "destinationStation": 7320,
+            "originPlatform": 2,
+            "predictedPctLoad": 37,
+            "destPlatform": 3,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T08:53:00",
+            "departureTime": "2026-12-13T05:30:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T05:37:00",
+                "departureTime": "2026-12-13T05:37:00",
+                "platform": 2,
+                "predictedPctLoad": 42
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T05:47:00",
+                "departureTime": "2026-12-13T05:47:00",
+                "platform": 1,
+                "predictedPctLoad": 48
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "2026-12-13T05:55:00",
+                "departureTime": "2026-12-13T05:55:00",
+                "platform": 1,
+                "predictedPctLoad": 51
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T06:03:00",
+                "departureTime": "2026-12-13T06:03:00",
+                "platform": 1,
+                "predictedPctLoad": 53
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "2026-12-13T06:08:00",
+                "departureTime": "2026-12-13T06:08:00",
+                "platform": 2,
+                "predictedPctLoad": 53
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T06:15:00",
+                "departureTime": "2026-12-13T06:15:00",
+                "platform": 2,
+                "predictedPctLoad": 64
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "2026-12-13T06:59:00",
+                "departureTime": "2026-12-13T06:59:00",
+                "platform": 4,
+                "predictedPctLoad": 61
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "2026-12-13T07:07:00",
+                "departureTime": "2026-12-13T07:07:00",
+                "platform": 2,
+                "predictedPctLoad": 59
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "2026-12-13T07:12:00",
+                "departureTime": "2026-12-13T07:14:00",
+                "platform": 3,
+                "predictedPctLoad": 54
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T07:17:00",
+                "departureTime": "2026-12-13T07:17:00",
+                "platform": 2,
+                "predictedPctLoad": 52
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T07:23:00",
+                "departureTime": "2026-12-13T07:23:00",
+                "platform": 3,
+                "predictedPctLoad": 55
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "2026-12-13T07:39:00",
+                "departureTime": "2026-12-13T07:39:00",
+                "platform": 1,
+                "predictedPctLoad": 58
+              },
+              {
+                "stationId": 5010,
+                "arrivalTime": "2026-12-13T07:45:00",
+                "departureTime": "2026-12-13T07:45:00",
+                "platform": 2,
+                "predictedPctLoad": 60
+              },
+              {
+                "stationId": 6900,
+                "arrivalTime": "2026-12-13T07:54:00",
+                "departureTime": "2026-12-13T07:54:00",
+                "platform": 2,
+                "predictedPctLoad": 60
+              },
+              {
+                "stationId": 6150,
+                "arrivalTime": "2026-12-13T08:03:00",
+                "departureTime": "2026-12-13T08:03:00",
+                "platform": 2,
+                "predictedPctLoad": 57
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "2026-12-13T08:15:00",
+                "departureTime": "2026-12-13T08:15:00",
+                "platform": 3,
+                "predictedPctLoad": 56
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "2026-12-13T08:34:00",
+                "departureTime": "2026-12-13T08:34:00",
+                "platform": 1,
+                "predictedPctLoad": 56
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-13T08:44:00",
+                "departureTime": "2026-12-13T08:44:00",
+                "platform": 3,
+                "predictedPctLoad": 45
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "05:30",
+                "predictedPctLoad": 37,
+                "platform": 2
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "05:37",
+                "predictedPctLoad": 42,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "05:47",
+                "predictedPctLoad": 48,
+                "platform": 1
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "05:55",
+                "predictedPctLoad": 51,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "06:03",
+                "predictedPctLoad": 53,
+                "platform": 1
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "06:08",
+                "predictedPctLoad": 53,
+                "platform": 2
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "06:15",
+                "predictedPctLoad": 64,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "06:59",
+                "predictedPctLoad": 61,
+                "platform": 4
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "07:07",
+                "predictedPctLoad": 59,
+                "platform": 2
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "07:14",
+                "predictedPctLoad": 54,
+                "platform": 3
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "07:17",
+                "predictedPctLoad": 52,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "07:23",
+                "predictedPctLoad": 55,
+                "platform": 3
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "07:39",
+                "predictedPctLoad": 58,
+                "platform": 1
+              },
+              {
+                "stationId": 5010,
+                "arrivalTime": "07:45",
+                "predictedPctLoad": 60,
+                "platform": 2
+              },
+              {
+                "stationId": 6900,
+                "arrivalTime": "07:54",
+                "predictedPctLoad": 60,
+                "platform": 2
+              },
+              {
+                "stationId": 6150,
+                "arrivalTime": "08:03",
+                "predictedPctLoad": 57,
+                "platform": 2
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "08:15",
+                "predictedPctLoad": 56,
+                "platform": 3
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "08:34",
+                "predictedPctLoad": 56,
+                "platform": 1
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "08:44",
+                "predictedPctLoad": 45,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "08:53",
+                "predictedPctLoad": 29,
+                "platform": 3,
+                "cancelled": true
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null,
+            "actualLastStationId": 7300
+          }
+        ]
+      },
+      {
+        "departureTime": "2026-12-13T05:46:00",
+        "arrivalTime": "2026-12-13T09:05:00",
+        "freeSeats": 0,
+        "travelMessages": [],
+        "trains": [
+          {
+            "trainNumber": 103,
+            "orignStation": 1600,
+            "destinationStation": 3700,
+            "originPlatform": 1,
+            "predictedPctLoad": 24,
+            "destPlatform": 3,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T07:27:00",
+            "departureTime": "2026-12-13T05:46:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T05:53:00",
+                "departureTime": "2026-12-13T05:53:00",
+                "platform": 2,
+                "predictedPctLoad": 33
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T06:03:00",
+                "departureTime": "2026-12-13T06:03:00",
+                "platform": 1,
+                "predictedPctLoad": 40
+              },
+              {
+                "stationId": 700,
+                "arrivalTime": "2026-12-13T06:06:00",
+                "departureTime": "2026-12-13T06:06:00",
+                "platform": 1,
+                "predictedPctLoad": 43
+              },
+              {
+                "stationId": 1300,
+                "arrivalTime": "2026-12-13T06:10:00",
+                "departureTime": "2026-12-13T06:10:00",
+                "platform": 1,
+                "predictedPctLoad": 45
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "2026-12-13T06:14:00",
+                "departureTime": "2026-12-13T06:14:00",
+                "platform": 1,
+                "predictedPctLoad": 48
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T06:23:00",
+                "departureTime": "2026-12-13T06:23:00",
+                "platform": 1,
+                "predictedPctLoad": 69
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "2026-12-13T06:28:00",
+                "departureTime": "2026-12-13T06:28:00",
+                "platform": 2,
+                "predictedPctLoad": 70
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T06:34:00",
+                "departureTime": "2026-12-13T06:34:00",
+                "platform": 2,
+                "predictedPctLoad": 89
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "2026-12-13T06:53:00",
+                "departureTime": "2026-12-13T06:53:00",
+                "platform": 1,
+                "predictedPctLoad": 115
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "2026-12-13T07:22:00",
+                "departureTime": "2026-12-13T07:22:00",
+                "platform": 2,
+                "predictedPctLoad": 103
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "05:46",
+                "predictedPctLoad": 24,
+                "platform": 1
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "05:53",
+                "predictedPctLoad": 33,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "06:03",
+                "predictedPctLoad": 40,
+                "platform": 1
+              },
+              {
+                "stationId": 700,
+                "arrivalTime": "06:06",
+                "predictedPctLoad": 43,
+                "platform": 1
+              },
+              {
+                "stationId": 1300,
+                "arrivalTime": "06:10",
+                "predictedPctLoad": 45,
+                "platform": 1
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "06:14",
+                "predictedPctLoad": 48,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "06:23",
+                "predictedPctLoad": 69,
+                "platform": 1
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "06:28",
+                "predictedPctLoad": 70,
+                "platform": 2
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "06:34",
+                "predictedPctLoad": 89,
+                "platform": 2
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "06:53",
+                "predictedPctLoad": 115,
+                "platform": 1
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "07:22",
+                "predictedPctLoad": 103,
+                "platform": 2
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "07:29",
+                "predictedPctLoad": 70,
+                "platform": 3
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "07:32",
+                "predictedPctLoad": 49,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "07:37",
+                "predictedPctLoad": 50,
+                "platform": 3
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "07:48",
+                "predictedPctLoad": 16,
+                "platform": 1
+              },
+              {
+                "stationId": 300,
+                "arrivalTime": "08:02",
+                "predictedPctLoad": 13,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "08:10",
+                "predictedPctLoad": 5,
+                "platform": 4
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null,
+            "actualLastStationId": 99999
+          },
+          {
+            "trainNumber": 403,
+            "orignStation": 3700,
+            "destinationStation": 7320,
+            "originPlatform": 3,
+            "predictedPctLoad": 75,
+            "destPlatform": 2,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T09:05:00",
+            "departureTime": "2026-12-13T07:39:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "Yes",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T07:41:00",
+                "departureTime": "2026-12-13T07:41:00",
+                "platform": 2,
+                "predictedPctLoad": 65
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T07:47:00",
+                "departureTime": "2026-12-13T07:47:00",
+                "platform": 3,
+                "predictedPctLoad": 64
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "2026-12-13T08:01:00",
+                "departureTime": "2026-12-13T08:01:00",
+                "platform": 1,
+                "predictedPctLoad": 73
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "2026-12-13T08:26:00",
+                "departureTime": "2026-12-13T08:26:00",
+                "platform": 3,
+                "predictedPctLoad": 72
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "2026-12-13T08:46:00",
+                "departureTime": "2026-12-13T08:46:00",
+                "platform": 1,
+                "predictedPctLoad": 70
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-13T08:56:00",
+                "departureTime": "2026-12-13T08:56:00",
+                "platform": 3,
+                "predictedPctLoad": 41
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1840,
+                "arrivalTime": "05:58",
+                "predictedPctLoad": 48,
+                "platform": 3
+              },
+              {
+                "stationId": 1820,
+                "arrivalTime": "06:05",
+                "predictedPctLoad": 59,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "06:17",
+                "predictedPctLoad": 70,
+                "platform": 1
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "06:24",
+                "predictedPctLoad": 74,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "06:32",
+                "predictedPctLoad": 77,
+                "platform": 1
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "06:37",
+                "predictedPctLoad": 73,
+                "platform": 2
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "06:43",
+                "predictedPctLoad": 87,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "07:23",
+                "predictedPctLoad": 94,
+                "platform": 4
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "07:32",
+                "predictedPctLoad": 87,
+                "platform": 2
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "07:39",
+                "predictedPctLoad": 75,
+                "platform": 3
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "07:41",
+                "predictedPctLoad": 65,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "07:47",
+                "predictedPctLoad": 64,
+                "platform": 3
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "08:01",
+                "predictedPctLoad": 73,
+                "platform": 1
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "08:26",
+                "predictedPctLoad": 72,
+                "platform": 3
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "08:46",
+                "predictedPctLoad": 70,
+                "platform": 1
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "08:56",
+                "predictedPctLoad": 41,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "09:05",
+                "predictedPctLoad": 10,
+                "platform": 2
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          }
+        ]
+      },
+      {
+        "departureTime": "2026-12-13T06:30:00",
+        "arrivalTime": "2026-12-13T09:53:00",
+        "freeSeats": 0,
+        "travelMessages": [],
+        "trains": [
+          {
+            "trainNumber": 23,
+            "orignStation": 1600,
+            "destinationStation": 7320,
+            "originPlatform": 2,
+            "predictedPctLoad": 50,
+            "destPlatform": 2,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T09:53:00",
+            "departureTime": "2026-12-13T06:30:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T06:37:00",
+                "departureTime": "2026-12-13T06:37:00",
+                "platform": 2,
+                "predictedPctLoad": 65,
+                "platformChanged": true
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T06:47:00",
+                "departureTime": "2026-12-13T06:47:00",
+                "platform": 1,
+                "predictedPctLoad": 78
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "2026-12-13T06:55:00",
+                "departureTime": "2026-12-13T06:55:00",
+                "platform": 1,
+                "predictedPctLoad": 82
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T07:03:00",
+                "departureTime": "2026-12-13T07:03:00",
+                "platform": 1,
+                "predictedPctLoad": 89
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "2026-12-13T07:08:00",
+                "departureTime": "2026-12-13T07:08:00",
+                "platform": 2,
+                "predictedPctLoad": 88
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T07:15:00",
+                "departureTime": "2026-12-13T07:15:00",
+                "platform": 2,
+                "predictedPctLoad": 109
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "2026-12-13T07:59:00",
+                "departureTime": "2026-12-13T07:59:00",
+                "platform": 4,
+                "predictedPctLoad": 106
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "2026-12-13T08:07:00",
+                "departureTime": "2026-12-13T08:07:00",
+                "platform": 2,
+                "predictedPctLoad": 97
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "2026-12-13T08:12:00",
+                "departureTime": "2026-12-13T08:14:00",
+                "platform": 3,
+                "predictedPctLoad": 88
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T08:17:00",
+                "departureTime": "2026-12-13T08:17:00",
+                "platform": 2,
+                "predictedPctLoad": 77
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T08:23:00",
+                "departureTime": "2026-12-13T08:23:00",
+                "platform": 3,
+                "predictedPctLoad": 81
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "2026-12-13T08:39:00",
+                "departureTime": "2026-12-13T08:39:00",
+                "platform": 1,
+                "predictedPctLoad": 92
+              },
+              {
+                "stationId": 5010,
+                "arrivalTime": "2026-12-13T08:45:00",
+                "departureTime": "2026-12-13T08:45:00",
+                "platform": 2,
+                "predictedPctLoad": 92
+              },
+              {
+                "stationId": 6900,
+                "arrivalTime": "2026-12-13T08:54:00",
+                "departureTime": "2026-12-13T08:54:00",
+                "platform": 2,
+                "predictedPctLoad": 88
+              },
+              {
+                "stationId": 6150,
+                "arrivalTime": "2026-12-13T09:03:00",
+                "departureTime": "2026-12-13T09:03:00",
+                "platform": 2,
+                "predictedPctLoad": 85
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "2026-12-13T09:15:00",
+                "departureTime": "2026-12-13T09:15:00",
+                "platform": 3,
+                "predictedPctLoad": 84
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "2026-12-13T09:34:00",
+                "departureTime": "2026-12-13T09:34:00",
+                "platform": 1,
+                "predictedPctLoad": 82
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-13T09:44:00",
+                "departureTime": "2026-12-13T09:44:00",
+                "platform": 3,
+                "predictedPctLoad": 56
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "06:30",
+                "predictedPctLoad": 50,
+                "platform": 2
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "06:37",
+                "predictedPctLoad": 65,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "06:47",
+                "predictedPctLoad": 78,
+                "platform": 1
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "06:55",
+                "predictedPctLoad": 82,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "07:03",
+                "predictedPctLoad": 89,
+                "platform": 1
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "07:08",
+                "predictedPctLoad": 88,
+                "platform": 2
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "07:15",
+                "predictedPctLoad": 109,
+                "platform": 2
+              },
+              {
+                "stationId": 3500,
+                "arrivalTime": "07:59",
+                "predictedPctLoad": 106,
+                "platform": 4
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "08:07",
+                "predictedPctLoad": 97,
+                "platform": 2
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "08:14",
+                "predictedPctLoad": 88,
+                "platform": 3
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "08:17",
+                "predictedPctLoad": 77,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "08:23",
+                "predictedPctLoad": 81,
+                "platform": 3
+              },
+              {
+                "stationId": 5000,
+                "arrivalTime": "08:39",
+                "predictedPctLoad": 92,
+                "platform": 1
+              },
+              {
+                "stationId": 5010,
+                "arrivalTime": "08:45",
+                "predictedPctLoad": 92,
+                "platform": 2
+              },
+              {
+                "stationId": 6900,
+                "arrivalTime": "08:54",
+                "predictedPctLoad": 88,
+                "platform": 2
+              },
+              {
+                "stationId": 6150,
+                "arrivalTime": "09:03",
+                "predictedPctLoad": 85,
+                "platform": 2
+              },
+              {
+                "stationId": 7000,
+                "arrivalTime": "09:15",
+                "predictedPctLoad": 84,
+                "platform": 3
+              },
+              {
+                "stationId": 8550,
+                "arrivalTime": "09:34",
+                "predictedPctLoad": 82,
+                "platform": 1
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "09:44",
+                "predictedPctLoad": 56,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "09:53",
+                "predictedPctLoad": 18,
+                "platform": 2
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null,
+            "isCancelled": true,
+            "destPlatformChanged": true
+          }
+        ]
+      },
+      {
+        "departureTime": "2026-12-13T21:46:00",
+        "arrivalTime": "2026-12-14T01:28:00",
+        "freeSeats": 0,
+        "travelMessages": [
+          {
+            "trainNumber": "181,133,781,770,784,186,184779,783,135,785,137,701,139,703,1,705,3,707,5,709,776,778,134,780,782,2,700,4,702,6,704,8,706,10",
+            "sevirity": 1,
+            "message": "נוסעים שיעדם/מוצאם תחנת ת\"א סבידור מרכז, לרשותכם הכניסה הראשית (הכניסה מצד ת\"א), שפתוחה במהלך כל הלילה.",
+            "title": "שימו לב,",
+            "trainNumbersList": null
+          }
+        ],
+        "trains": [
+          {
+            "trainNumber": 135,
+            "orignStation": 1600,
+            "destinationStation": 3700,
+            "originPlatform": 3,
+            "predictedPctLoad": 10,
+            "destPlatform": 3,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-13T23:27:00",
+            "departureTime": "2026-12-13T21:46:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 1500,
+                "arrivalTime": "2026-12-13T21:53:00",
+                "departureTime": "2026-12-13T21:53:00",
+                "platform": 2,
+                "predictedPctLoad": 11
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "2026-12-13T22:03:00",
+                "departureTime": "2026-12-13T22:03:00",
+                "platform": 1,
+                "predictedPctLoad": 11
+              },
+              {
+                "stationId": 700,
+                "arrivalTime": "2026-12-13T22:06:00",
+                "departureTime": "2026-12-13T22:06:00",
+                "platform": 1,
+                "predictedPctLoad": 11
+              },
+              {
+                "stationId": 1300,
+                "arrivalTime": "2026-12-13T22:10:00",
+                "departureTime": "2026-12-13T22:10:00",
+                "platform": 1,
+                "predictedPctLoad": 12
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "2026-12-13T22:14:00",
+                "departureTime": "2026-12-13T22:14:00",
+                "platform": 1,
+                "predictedPctLoad": 14
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "2026-12-13T22:23:00",
+                "departureTime": "2026-12-13T22:23:00",
+                "platform": 1,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "2026-12-13T22:28:00",
+                "departureTime": "2026-12-13T22:28:00",
+                "platform": 2,
+                "predictedPctLoad": 19
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "2026-12-13T22:34:00",
+                "departureTime": "2026-12-13T22:34:00",
+                "platform": 2,
+                "predictedPctLoad": 23
+              },
+              {
+                "stationId": 2500,
+                "arrivalTime": "2026-12-13T22:43:00",
+                "departureTime": "2026-12-13T22:43:00",
+                "platform": 1,
+                "predictedPctLoad": 23
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "2026-12-13T22:56:00",
+                "departureTime": "2026-12-13T22:56:00",
+                "platform": 1,
+                "predictedPctLoad": 20
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "2026-12-13T23:23:00",
+                "departureTime": "2026-12-13T23:23:00",
+                "platform": 2,
+                "predictedPctLoad": 19
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 1600,
+                "arrivalTime": "21:46",
+                "predictedPctLoad": 10,
+                "platform": 3
+              },
+              {
+                "stationId": 1500,
+                "arrivalTime": "21:53",
+                "predictedPctLoad": 11,
+                "platform": 2
+              },
+              {
+                "stationId": 1400,
+                "arrivalTime": "22:03",
+                "predictedPctLoad": 11,
+                "platform": 1
+              },
+              {
+                "stationId": 700,
+                "arrivalTime": "22:06",
+                "predictedPctLoad": 11,
+                "platform": 1
+              },
+              {
+                "stationId": 1300,
+                "arrivalTime": "22:10",
+                "predictedPctLoad": 12,
+                "platform": 1
+              },
+              {
+                "stationId": 1220,
+                "arrivalTime": "22:14",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 2100,
+                "arrivalTime": "22:23",
+                "predictedPctLoad": 17,
+                "platform": 1
+              },
+              {
+                "stationId": 2200,
+                "arrivalTime": "22:28",
+                "predictedPctLoad": 19,
+                "platform": 2
+              },
+              {
+                "stationId": 2300,
+                "arrivalTime": "22:34",
+                "predictedPctLoad": 23,
+                "platform": 2
+              },
+              {
+                "stationId": 2500,
+                "arrivalTime": "22:43",
+                "predictedPctLoad": 23,
+                "platform": 1
+              },
+              {
+                "stationId": 2800,
+                "arrivalTime": "22:56",
+                "predictedPctLoad": 20,
+                "platform": 1
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "23:23",
+                "predictedPctLoad": 19,
+                "platform": 2
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "23:29",
+                "predictedPctLoad": 14,
+                "platform": 3
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "23:32",
+                "predictedPctLoad": 13,
+                "platform": 2
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "23:37",
+                "predictedPctLoad": 13,
+                "platform": 3
+              },
+              {
+                "stationId": 8600,
+                "arrivalTime": "23:48",
+                "predictedPctLoad": 11,
+                "platform": 1
+              },
+              {
+                "stationId": 300,
+                "arrivalTime": "00:02",
+                "predictedPctLoad": 10,
+                "platform": 1
+              },
+              {
+                "stationId": 400,
+                "arrivalTime": "00:10",
+                "predictedPctLoad": 7,
+                "platform": 2
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          },
+          {
+            "trainNumber": 683,
+            "orignStation": 3700,
+            "destinationStation": 7320,
+            "originPlatform": 6,
+            "predictedPctLoad": 10,
+            "destPlatform": 2,
+            "freeSeats": 0,
+            "arrivalTime": "2026-12-14T01:28:00",
+            "departureTime": "2026-12-13T23:39:00",
+            "handicap": 1,
+            "carriagetype": null,
+            "isSamePlatformIsland": "No",
+            "trainPosition": null,
+            "stopStations": [
+              {
+                "stationId": 4600,
+                "arrivalTime": "2026-12-13T23:42:00",
+                "departureTime": "2026-12-13T23:42:00",
+                "platform": 3,
+                "predictedPctLoad": 13
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "2026-12-13T23:48:00",
+                "departureTime": "2026-12-13T23:48:00",
+                "platform": 5,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 4640,
+                "arrivalTime": "2026-12-13T23:54:00",
+                "departureTime": "2026-12-13T23:54:00",
+                "platform": 2,
+                "predictedPctLoad": 16
+              },
+              {
+                "stationId": 4660,
+                "arrivalTime": "2026-12-13T23:58:00",
+                "departureTime": "2026-12-13T23:58:00",
+                "platform": 2,
+                "predictedPctLoad": 17
+              },
+              {
+                "stationId": 4680,
+                "arrivalTime": "2026-12-14T00:02:00",
+                "departureTime": "2026-12-14T00:02:00",
+                "platform": 2,
+                "predictedPctLoad": 16
+              },
+              {
+                "stationId": 4690,
+                "arrivalTime": "2026-12-14T00:05:00",
+                "departureTime": "2026-12-14T00:05:00",
+                "platform": 2,
+                "predictedPctLoad": 15
+              },
+              {
+                "stationId": 9800,
+                "arrivalTime": "2026-12-14T00:08:00",
+                "departureTime": "2026-12-14T00:08:00",
+                "platform": 1,
+                "predictedPctLoad": 14
+              },
+              {
+                "stationId": 9000,
+                "arrivalTime": "2026-12-14T00:16:00",
+                "departureTime": "2026-12-14T00:16:00",
+                "platform": 1,
+                "predictedPctLoad": 13
+              },
+              {
+                "stationId": 5800,
+                "arrivalTime": "2026-12-14T00:26:00",
+                "departureTime": "2026-12-14T00:26:00",
+                "platform": 3,
+                "predictedPctLoad": 12
+              },
+              {
+                "stationId": 5900,
+                "arrivalTime": "2026-12-14T00:36:00",
+                "departureTime": "2026-12-14T00:36:00",
+                "platform": 2,
+                "predictedPctLoad": 10
+              },
+              {
+                "stationId": 9600,
+                "arrivalTime": "2026-12-14T00:48:00",
+                "departureTime": "2026-12-14T00:48:00",
+                "platform": 1,
+                "predictedPctLoad": 10
+              },
+              {
+                "stationId": 9650,
+                "arrivalTime": "2026-12-14T00:56:00",
+                "departureTime": "2026-12-14T00:56:00",
+                "platform": 2,
+                "predictedPctLoad": 9
+              },
+              {
+                "stationId": 9700,
+                "arrivalTime": "2026-12-14T01:05:00",
+                "departureTime": "2026-12-14T01:05:00",
+                "platform": 2,
+                "predictedPctLoad": 9
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "2026-12-14T01:19:00",
+                "departureTime": "2026-12-14T01:19:00",
+                "platform": 3,
+                "predictedPctLoad": 7
+              }
+            ],
+            "routeStations": [
+              {
+                "stationId": 3500,
+                "arrivalTime": "22:49",
+                "predictedPctLoad": 8,
+                "platform": 1
+              },
+              {
+                "stationId": 2940,
+                "arrivalTime": "22:54",
+                "predictedPctLoad": 8,
+                "platform": 2
+              },
+              {
+                "stationId": 2960,
+                "arrivalTime": "22:58",
+                "predictedPctLoad": 8,
+                "platform": 2
+              },
+              {
+                "stationId": 9200,
+                "arrivalTime": "23:02",
+                "predictedPctLoad": 8,
+                "platform": 1
+              },
+              {
+                "stationId": 8700,
+                "arrivalTime": "23:05",
+                "predictedPctLoad": 8,
+                "platform": 1
+              },
+              {
+                "stationId": 8800,
+                "arrivalTime": "23:11",
+                "predictedPctLoad": 8,
+                "platform": 3
+              },
+              {
+                "stationId": 4250,
+                "arrivalTime": "23:17",
+                "predictedPctLoad": 8,
+                "platform": 2
+              },
+              {
+                "stationId": 4170,
+                "arrivalTime": "23:22",
+                "predictedPctLoad": 9,
+                "platform": 1
+              },
+              {
+                "stationId": 4100,
+                "arrivalTime": "23:27",
+                "predictedPctLoad": 9,
+                "platform": 2
+              },
+              {
+                "stationId": 3600,
+                "arrivalTime": "23:32",
+                "predictedPctLoad": 10,
+                "platform": 4
+              },
+              {
+                "stationId": 3700,
+                "arrivalTime": "23:39",
+                "predictedPctLoad": 10,
+                "platform": 6
+              },
+              {
+                "stationId": 4600,
+                "arrivalTime": "23:42",
+                "predictedPctLoad": 13,
+                "platform": 3
+              },
+              {
+                "stationId": 4900,
+                "arrivalTime": "23:48",
+                "predictedPctLoad": 17,
+                "platform": 5
+              },
+              {
+                "stationId": 4640,
+                "arrivalTime": "23:54",
+                "predictedPctLoad": 16,
+                "platform": 2
+              },
+              {
+                "stationId": 4660,
+                "arrivalTime": "23:58",
+                "predictedPctLoad": 17,
+                "platform": 2
+              },
+              {
+                "stationId": 4680,
+                "arrivalTime": "00:02",
+                "predictedPctLoad": 16,
+                "platform": 2
+              },
+              {
+                "stationId": 4690,
+                "arrivalTime": "00:05",
+                "predictedPctLoad": 15,
+                "platform": 2
+              },
+              {
+                "stationId": 9800,
+                "arrivalTime": "00:08",
+                "predictedPctLoad": 14,
+                "platform": 1
+              },
+              {
+                "stationId": 9000,
+                "arrivalTime": "00:16",
+                "predictedPctLoad": 13,
+                "platform": 1
+              },
+              {
+                "stationId": 5800,
+                "arrivalTime": "00:26",
+                "predictedPctLoad": 12,
+                "platform": 3
+              },
+              {
+                "stationId": 5900,
+                "arrivalTime": "00:36",
+                "predictedPctLoad": 10,
+                "platform": 2
+              },
+              {
+                "stationId": 9600,
+                "arrivalTime": "00:48",
+                "predictedPctLoad": 10,
+                "platform": 1
+              },
+              {
+                "stationId": 9650,
+                "arrivalTime": "00:56",
+                "predictedPctLoad": 9,
+                "platform": 2
+              },
+              {
+                "stationId": 9700,
+                "arrivalTime": "01:05",
+                "predictedPctLoad": 9,
+                "platform": 2
+              },
+              {
+                "stationId": 7300,
+                "arrivalTime": "01:19",
+                "predictedPctLoad": 7,
+                "platform": 3
+              },
+              {
+                "stationId": 7320,
+                "arrivalTime": "01:28",
+                "predictedPctLoad": 7,
+                "platform": 2
+              }
+            ],
+            "etaDiffTimes": [],
+            "visaWagonData": null,
+            "isDestinationLimited": false,
+            "availableSeats": null
+          }
+        ]
+      }
+    ]
+  }
+}

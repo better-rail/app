@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { Platform } from "react-native"
 import { useUnistyles } from "react-native-unistyles"
 import { Stack } from "expo-router/stack"
 import { ThemeProvider, useTheme } from "expo-router/react-navigation"
@@ -22,7 +23,7 @@ export default function MainLayout() {
             fontFamily: typography.primary,
           },
           headerBackTitleStyle: { fontFamily: typography.primary },
-          headerTintColor: appTheme.colors.primary as unknown as string,
+          headerTintColor: appTheme.colors.accentText as unknown as string,
           headerTitle: "",
         }}
       >
@@ -34,7 +35,10 @@ export default function MainLayout() {
             presentation: "fullScreenModal",
           }}
         />
-        <Stack.Screen name="route-list" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="route-list"
+          options={{ headerShown: false, animation: Platform.OS === "android" ? "fade" : undefined }}
+        />
         <Stack.Screen name="route-details" options={{ headerShown: false }} />
         <Stack.Screen name="station" options={stationSheetOptions} />
         <Stack.Screen name="filter" options={formSheetOptions} />
@@ -42,6 +46,7 @@ export default function MainLayout() {
         <Stack.Screen name="train-info-prompt" options={formSheetOptions} />
         <Stack.Screen name="live-permissions" options={formSheetOptions} />
         <Stack.Screen name="delay-guard" options={formSheetOptions} />
+        <Stack.Screen name="recurring-ride" options={formSheetOptions} />
       </Stack>
     </ThemeProvider>
   )

@@ -1,0 +1,177 @@
+import BetterRailKit
+import BetterRailUI
+import SwiftUI
+
+/// The `(main)` stack under the planner, with the router's modals presented over it.
+struct RootView: View {
+    @Environment(Router.self) private var router
+    /// Held upright, the unfolded Duo is 669pt wide; on its side, 951pt
+    @State private var isUpright = false
+
+    var body: some View {
+        Group {
+            if #available(iOS 27, *), router.isSplit {
+                MapRoot(isUpright: isUpright) { mainStack.modifier(ModalPresenter(level: 0)) }
+            } else {
+                mainStack.modifier(ModalPresenter(level: 0))
+            }
+        }
+        .headerTint()
+        // Only the unfolded iPhone Duo is this wide, either way up
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: { router.setSplit($0) }
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isUpright = $0 }
+    }
+
+    private var mainStack: some View {
+        @Bindable var router = router
+        return NavigationStack(path: $router.path) {
+            PlannerScreen()
+                .toolbar(removing: .sidebarToggle)
+                .navigationDestination(for: Route.self) {
+                    RouteDestination(route: $0).toolbar(removing: .sidebarToggle)
+                }
+        }
+    }
+}
+
+/// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet on the leading edge, which
+/// presents the router's modals
+@available(iOS 27, *)
+private struct MapRoot<Content: View>: View {
+    let isUpright: Bool
+    @ViewBuilder let content: Content
+    @Environment(AppEnvironment.self) private var environment
+    @State private var sheetWidth: CGFloat = 0
+    @State private var sideStrip = SideStrip()
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    /// On its side, the Duo's status bar strip runs down the right edge whatever the language, so in right-to-left
+    /// languages the card stays on the left (trailing) rather than covering it
+    private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
+    @State private var uprightDetent = Self.uprightHeight
+
+    /// Upright, a shorter card at the bottom leaves the map most of the screen
+    private static var uprightHeight: PresentationDetent { .fraction(0.7) }
+    private static var uprightHeightTwin: PresentationDetent { .fraction(0.701) }
+
+    var body: some View {
+        // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
+        NavigationStack { RouteMapPane(leadingInset: sheetWidth, sheetEdge: sheetEdge) }
+            .environment(\.sideStrip, sideStrip)
+            .sheet(isPresented: .constant(true)) {
+                content
+                    .environment(\.sideStrip, sideStrip)
+                    // A presented controller takes its layout direction from UIKit, not the presenter's environment
+                    .appLanguage(environment.language)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
+                    .presentationPlacement(sheetEdge == .leading ? .leading : .trailing)
+                    .presentationSizing(CardSizing(isUpright: isUpright))
+                    // Two detents: UIKit keeps a single-detent floating sheet as far from the bottom as the status bar is from the
+                    // top, while a resizable one sits down by the home indicator. A point apart, so it can't really resize.
+                    .presentationDetents(
+                        isUpright ? [Self.uprightHeight, Self.uprightHeightTwin] : [.large],
+                        selection: isUpright ? $uprightDetent : .constant(.large))
+                    .presentationDragIndicator(.hidden)
+                    // Up through the largest detent there is: naming one the sheet doesn't have turns the map's touches off
+                    .presentationBackgroundInteraction(.enabled(upThrough: isUpright ? Self.uprightHeightTwin : .large))
+                    .interactiveDismissDisabled()
+            }
+    }
+}
+
+/// About a phone's width, so the planner and the route list keep their iPhone layout over the map (a little narrower
+/// upright, leaving the map room), and the full height, which the system caps at the screen's
+@available(iOS 27, *)
+private struct CardSizing: PresentationSizing {
+    let isUpright: Bool
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: isUpright ? 360 : 400, height: .infinity)
+    }
+}
+
+extension EnvironmentValues {
+    /// Shown in the split layout's detail column, beside the route list
+    @Entry var isSplitDetail = false
+}
+
+/// Presents the router's modal at `level` as a sheet or a full-screen cover; the modal presents the next level.
+private struct ModalPresenter: ViewModifier {
+    let level: Int
+    @Environment(Router.self) private var router
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let modal = router.modal(at: level)
+        let isCover = modal?.root.presentation == .fullScreenCover || modal?.coversScreen == true
+        // The presenter's resolved scheme: a modal handed nil keeps the dark or light it was last given
+        content
+            .sheet(item: binding(isCover ? nil : modal)) {
+                ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+            }
+            .fullScreenCover(item: binding(isCover ? modal : nil)) {
+                ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+            }
+    }
+
+    /// Dismissing removes only the modal that was shown, so a modal replaced meanwhile stays
+    private func binding(_ modal: PresentedModal?) -> Binding<PresentedModal?> {
+        Binding(
+            get: { modal },
+            set: { if $0 == nil, let modal { router.dismiss(modal.id) } })
+    }
+}
+
+private struct ModalHost: View {
+    let level: Int
+    let modal: PresentedModal
+    @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        // A presented controller takes its layout direction from UIKit, not the presenter's environment
+        content
+            .appLanguage(environment.language)
+            .modifier(ModalPresenter(level: level + 1))
+    }
+
+    @ViewBuilder private var content: some View {
+        if modal.root.presentation == .formSheet {
+            RouteDestination(route: modal.root).formSheet()
+        } else if modal.root == .settings(nil) {
+            SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }
+        } else {
+            stack
+        }
+    }
+
+    private var stack: some View {
+        NavigationStack(
+            path: Binding(
+                get: { router.modalPath(modal.id) }, set: { router.setModalPath(modal.id, $0) })
+        ) {
+            RouteDestination(route: modal.root)
+                .tint(barTint)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { router.dismiss(modal.id) } label: {
+                            Image(systemName: "xmark").foregroundStyle(Color.primary)
+                        }
+                        .accessibilityLabel(Localized.string("common.close"))
+                    }
+                }
+                .navigationDestination(for: Route.self) { RouteDestination(route: $0).tint(barTint) }
+        }
+        .tint(barTint)
+    }
+
+    /// In RN's legacy-header stacks (settings, voucher) the glass bar buttons and alerts keep the label color, not
+    /// headerTintColor; their content takes the system blue from `legacyOpaqueNavigationBar`
+    private var barTint: Color {
+        switch modal.root {
+        case .settings, .voucher: Color.primary
+        default: theme.colors.accentText.color
+        }
+    }
+}

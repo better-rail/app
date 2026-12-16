@@ -58,7 +58,7 @@ answers a request without one with an HTML challenge page, verified from the dep
 - `GET /api/v1/siri/{status,raw,unmatched,announcements,timetable,tasks}` — `x-debug-token: $SIRI_DEBUG_TOKEN`
   (404 otherwise).
 - `/api/v1/internal/*` — `Authorization: Bearer $INGEST_TOKEN` (404 otherwise): `GET ingest/active`, `POST ingest`
-  (the container's upload), `POST ingest/run` (start the container now), `POST fares/pull`, `POST fares/snapshot`.
+  (the container's upload), `POST ingest/run` (start the container now), `GET ingest/status` (the last run and the job's last report), `POST ingest/report` (the job's report), `POST fares/pull`, `POST fares/snapshot`.
 
 ## Development
 
@@ -135,6 +135,7 @@ Continuous deployment is Workers Builds, like the web app (Workers & Pages → t
 | Build command                        | `bun install --filter @better-rail/api && bun run test && bun run compile` |
 | Deploy command                       | `bunx wrangler deploy`                                                     |
 | Non-production branch deploy command | `bunx wrangler preview`                                                    |
+| Builds for Preview branches          | On (Previews Base). Off, only `main` is built and pull requests get no API |
 | Build watch paths (include)          | `apps/api/*`, `bun.lock`, `package.json`, `bunfig.toml`                    |
 | Build variable                       | `BUN_VERSION` = `1.3.9`                                                    |
 
@@ -147,7 +148,9 @@ the per-deployment variables (`API_BASE_URL`, `RAIL_DATA_SOURCE`) stay on Cloudf
 
 A push to any other branch (and every pull request) deploys a [Worker Preview](https://developers.cloudflare.com/workers/previews/)
 instead: the same Worker, under its own `<branch>-api.<account>.workers.dev` URL, built from the `previews` block of
-`wrangler.jsonc` rather than the production settings. What a Preview shares with production and what it does not:
+`wrangler.jsonc` rather than the production settings. The URL needs `preview_urls` (set in `wrangler.jsonc`, applied by
+the next production deploy), and the web preview of the same branch calls it instead of production
+(`apps/web/src/lib/api/api-base.ts`). What a Preview shares with production and what it does not:
 
 | Resource                              | In a Preview                                                                                                             |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -164,8 +167,17 @@ push notifications or load a GTFS feed, and nothing it does can reach production
 once on the base config and copied into each new Preview:
 
 ```sh
+bunx wrangler preview base-config secret put RAIL_URL
 bunx wrangler preview base-config secret put RAIL_API_KEY
 bunx wrangler preview base-config secret put SENTRY_DSN     # optional
+```
+
+Without both rail secrets every timetable request answers 500 (`RAIL_URL / RAIL_API_KEY are unset`). The base config
+is only read when a Preview is created: a Preview that already exists takes a new secret directly, which deploys it
+again.
+
+```sh
+bunx wrangler preview secret put RAIL_URL --name <branch>
 ```
 
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
@@ -184,7 +196,11 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
 ### Operating
 
 - **Ingest**: nightly cron starts the container; it logs `[ingest] …` lines and the Worker logs the load. Re-run with
-  `POST /internal/ingest/run`. A feed with an unmapped traversed station is refused and the previous feed stays active
+  `POST /internal/ingest/run`. `GET /internal/ingest/status` says how the last container run ended (`run`) and what the
+  job itself last reported (`lastReport`: the stage it reached and, on failure, the error; null when the job has not
+  reported since that run started, i.e. it died before it could), so a failed night is one request to diagnose. The object keeps itself awake on an alarm while the job runs and destroys a run that passes 30
+  minutes. When Cloudflare has no container instance to hand out (common for a few minutes after a deploy; `run.state`
+  is `waiting-for-instance`), the start is retried every minute for a quarter of an hour. `bun run ingest --target https://api.better-rail.co.il` loads a feed from any machine when the container can't. A feed with an unmapped traversed station is refused and the previous feed stays active
   (same rule as before: add the station to `src/data/rail-stations-geo.json`, rebuild the mapping with
   `bun run build:mapping`).
 - **SIRI**: the poller arms itself the first time the minute cron fires after a deploy; `GET /siri/status` shows the

@@ -4,6 +4,7 @@ import { StyleSheet } from "react-native-unistyles"
 import { Text } from "@/components"
 import { translate, type TxKeyPath } from "@/i18n"
 import type { ThemeTimeFont } from "@/theme/themes"
+import { labelFontStyle } from "@/theme/theme-fonts"
 
 interface TimeFontPickerProps {
   /** The theme's alternate font and its name */
@@ -71,9 +72,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     borderTopWidth: 1,
     borderTopColor: rt.themeName === "dark" ? theme.colors.inputPlaceholderBackground : theme.colors.background,
   },
-  title: {
-    fontSize: 16.5,
-  },
+  title: labelFontStyle(theme, 16.5),
   row: {
     flexDirection: "row",
     gap: theme.spacing[3],
@@ -105,11 +104,11 @@ const styles = StyleSheet.create((theme, rt) => ({
     textShadowRadius: theme.skin.routeCard?.timeGlow ? 8 : 0,
   },
   label: {
-    fontSize: 13,
+    ...labelFontStyle(theme, 13),
     color: theme.colors.label,
   },
   selectedLabel: {
     color: theme.colors.text,
-    fontWeight: "600",
+    ...labelFontStyle(theme, 13, "600"),
   },
 }))

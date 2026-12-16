@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Better Rail</string>
+    <!-- Native-only: the route menus' Share item -->
+    <string name="menu_share">Share</string>
+</resources>

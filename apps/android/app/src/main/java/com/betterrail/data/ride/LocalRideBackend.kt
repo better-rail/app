@@ -1,0 +1,37 @@
+package com.betterrail.data.ride
+
+import com.betterrail.BuildConfig
+import com.betterrail.data.routes.RouteItem
+import java.util.UUID
+
+/**
+ * Debug builds only (`setprop debug.betterrail.localrides 1`): a ride that never reaches the server, so a real search
+ * result can be ridden without a push token. Release builds never select it.
+ */
+object LocalRideBackend : RideBackend {
+    override val needsPushToken = false
+
+    override suspend fun startRide(route: RouteItem, token: String?, locale: String) = RideEvents.LOCAL_RIDE_PREFIX + UUID.randomUUID()
+
+    override suspend fun endRide(rideId: String) = true
+
+    override suspend fun updateToken(rideId: String, token: String) = true
+
+    override suspend fun setAlarm(rideId: String, token: String, alarmId: String, leadMinutes: Int, stops: List<Int>, locale: String): List<AlarmStop>? = null
+
+    override suspend fun removeAlarm(rideId: String) = true
+}
+
+object DebugProps {
+    val localRides: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.localrides") == "1" }
+
+    /** `setprop debug.betterrail.fakevouchers 1`: vouchers are ordered from an in-app fake, never Israel Railways */
+    val fakeVouchers: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.fakevouchers") == "1" }
+
+    /** `setprop debug.betterrail.flags "key=value;…"`: feature flags as if PostHog sent them */
+    val flagOverrides: String? by lazy { if (BuildConfig.DEBUG) property("debug.betterrail.flags")?.takeIf { it.isNotBlank() } else null }
+
+    fun property(name: String): String? = runCatching {
+        ProcessBuilder("getprop", name).start().inputStream.bufferedReader().use { it.readLine()?.trim() }
+    }.getOrNull()
+}

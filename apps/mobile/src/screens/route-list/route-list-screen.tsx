@@ -1,12 +1,10 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import HapticFeedback from "react-native-haptic-feedback"
-import * as Burnt from "burnt"
 import { View, ActivityIndicator, Dimensions, Platform, useColorScheme } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { LegendList, type LegendListRef, type ViewToken } from "@legendapp/list/react-native"
 import { useNetworkState } from "expo-network"
 import { useQuery } from "react-query"
-import { addDays } from "date-fns"
+import { addDays, startOfDay } from "date-fns"
 import { useRouter, useLocalSearchParams, useIsFocused, Redirect } from "expo-router"
 import { useObserve } from "expo-observe"
 import { useSharedValue } from "react-native-reanimated"
@@ -34,16 +32,12 @@ import {
 } from "./components"
 import { flatMap, max, round } from "lodash"
 import { translate } from "@/i18n"
-import { shareRouteAction } from "@/utils/helpers/route-share-helpers"
-import { addRouteToCalendar } from "@/utils/helpers/calendar-helpers"
-import { getActionSheetStyleOptions } from "@/utils/helpers/action-sheet-helpers"
 import { formatDateForAPI, isRouteInThePast } from "@/utils/helpers/date-helpers"
 import { isHourIndexSupported } from "@/utils/hour-index"
 import { isLiquidGlassSupported } from "@/utils/liquid-glass"
 import { findRouteVoucher } from "@/utils/helpers/voucher-helpers"
 import { isOnRideTrains } from "@/utils/helpers/ride-helpers"
 import { useVouchersStore } from "@/models/vouchers/vouchers"
-import { useActionSheet } from "@expo/react-native-action-sheet"
 import { useFeatureFlag } from "posthog-react-native"
 import { RoutesNotFoundError, type RouteSearchResult } from "@/models/train-routes/search-routes"
 import {
@@ -121,7 +115,6 @@ function RouteListResults({
       setSeenTrainInfoPrompt: s.setSeenTrainInfoPrompt,
     })),
   )
-  const { showActionSheetWithOptions } = useActionSheet()
   const colorScheme = useColorScheme()
   const { markInteractive } = useObserve()
 
@@ -245,7 +238,13 @@ function RouteListResults({
   // The hour index covers the day currently at the top of the list, and highlights its hour.
   // The hour lives in a shared value so scrolling doesn't re-render the screen.
   const [visibleDate, setVisibleDate] = useState<string | null>(null)
-  const handoffDate = new Date(visibleDate ?? displayData.find((item) => typeof item === "string") ?? currentDate.getTime())
+  // Trains from the evening before, still running after midnight, sit above the searched day
+  const isEarlierDay = (date: string) => new Date(date).getTime() < startOfDay(time).getTime()
+  const topDate =
+    visibleDate && !isEarlierDay(visibleDate)
+      ? visibleDate
+      : displayData.find((item): item is string => typeof item === "string" && !isEarlierDay(item))
+  const handoffDate = new Date(topDate ?? currentDate.getTime())
   handoffDate.setHours(currentDate.getHours(), currentDate.getMinutes(), 0, 0)
   const topHour = useSharedValue(-1)
   const onViewableItemsChanged = ({ viewableItems }: { viewableItems: ViewToken<RouteData>[] }) => {
@@ -253,12 +252,13 @@ function RouteListResults({
     if (!first) return
     setVisibleDate(typeof first === "string" ? first : new Date(first.trains[0].departureTime).toDateString())
     const firstRoute = viewableItems.find((token) => typeof token.item !== "string")?.item as RouteItem | undefined
-    if (firstRoute) topHour.value = new Date(firstRoute.trains[0].departureTime).getHours()
+    if (firstRoute)
+      topHour.value = firstRoute.departureTime < startOfDay(time).getTime() ? -1 : new Date(firstRoute.departureTime).getHours()
   }
 
   const hourIndexEntries = useMemo(() => {
     const entries: HourIndexEntry[] = []
-    const targetDate = visibleDate ?? displayData.find((item) => typeof item === "string")
+    const targetDate = topDate
     let date: string | null = null
     displayData.forEach((item, index) => {
       if (typeof item === "string") {
@@ -270,7 +270,7 @@ function RouteListResults({
       if (entries.at(-1)?.hour !== hour) entries.push({ hour, index })
     })
     return entries
-  }, [displayData, visibleDate])
+  }, [displayData, topDate])
   const showHourIndex =
     isHourIndexSupported() && hourIndexEnabled && hourIndexEntries.length >= 4 && fontScale <= HOUR_INDEX_MAX_FONT_SCALE
 
@@ -290,7 +290,9 @@ function RouteListResults({
     }
   }, [displayData.length, trains.isLoading, trains.isError, allRoutesHiddenByFilter, markInteractive])
 
-  const closestIndex = getInitialScrollIndex(displayData, time, dateType)
+  // Open on the trains still running from the evening before: they are why the rider searches after midnight
+  const opensOnEarlierDay = dateType === "departure" && typeof displayData[0] === "string" && isEarlierDay(displayData[0])
+  const closestIndex = opensOnEarlierDay ? 0 : getInitialScrollIndex(displayData, time, dateType)
   const initialScrollTarget =
     closestIndex === undefined ? undefined : getScrollTarget(displayData, closestIndex, RESULT_DATE_CARD_HEIGHT, todayDate)
 
@@ -328,57 +330,6 @@ function RouteListResults({
      */
     return fontScale <= 1.2 && deviceWidth >= 360 && shouldShowDashedLineByTextLength
   })()
-
-  const handleRouteLongPress = async (routeItem: RouteItem) => {
-    HapticFeedback.trigger("impactMedium")
-
-    const options = [translate("routeDetails.addToCalendar"), translate("routes.share"), translate("common.cancel")]
-    const cancelButtonIndex = 2
-
-    showActionSheetWithOptions(
-      {
-        options,
-        cancelButtonIndex,
-        title: translate("routes.routeActions"),
-        ...getActionSheetStyleOptions(colorScheme),
-      },
-      async (selectedIndex) => {
-        if (selectedIndex === cancelButtonIndex) return
-
-        try {
-          switch (selectedIndex) {
-            case 0: // Add to Calendar
-              const wasAdded = await addRouteToCalendar(routeItem)
-              if (wasAdded) {
-                Burnt.alert({
-                  title: translate("routes.addedToCalendar"),
-                  preset: "done",
-                  message: translate("routes.addedToCalendar"),
-                })
-              }
-              break
-
-            case 1: // Share
-              await shareRouteAction(routeItem, originId, destinationId)
-              break
-
-            default:
-              // Should never happen since we check for cancelButtonIndex above
-              break
-          }
-        } catch (error) {
-          if (selectedIndex === 0) {
-            console.error("Failed to add to calendar:", error)
-            Burnt.alert({
-              title: translate("common.error"),
-              preset: "error",
-              message: "Failed to add to calendar",
-            })
-          }
-        }
-      },
-    )
-  }
 
   const renderRouteCard = ({ item, index }: { item: RouteData; index: number }) => {
     if (typeof item === "string") {
@@ -419,6 +370,7 @@ function RouteListResults({
         duration={item.duration}
         isMuchShorter={item.isMuchShorter}
         isMuchLonger={item.isMuchLonger}
+        isOvertaken={!!item.overtakenBy}
         stops={stops}
         departureTime={departureTime}
         arrivalTime={arrivalTime}
@@ -430,7 +382,6 @@ function RouteListResults({
           useNavigationParamsStore.getState().setRouteDetails({ routeItem: item, originId, destinationId })
           router.push("/route-details")
         }}
-        onLongPress={() => handleRouteLongPress(item)}
         routeItem={item}
         originId={originId}
         destinationId={destinationId}
@@ -490,7 +441,7 @@ function RouteListResults({
             }
             recycleItems
             stickyHeaderIndices={displayData.flatMap((item, index) =>
-              typeof item === "string" && item !== todayDate ? [index] : [],
+              typeof item === "string" && item !== todayDate && !isEarlierDay(item) ? [index] : [],
             )}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={VIEWABILITY_CONFIG}

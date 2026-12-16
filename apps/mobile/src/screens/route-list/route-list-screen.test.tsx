@@ -11,7 +11,6 @@ const fridayRoutes = getE2ERoutes("1600", "3100", "2026-10-09", "09:11")
 const sundayRoutes = getE2ERoutes("1600", "3100", "2026-10-11", "04:40")
 const queryKey = routeListDayQueryKey("1600", "3100", friday.getTime())
 const post = mock()
-const alert = mock()
 // Bun resolves the web batching host; the app uses React Native's equivalent.
 mock.module("react-dom", () => ({ default: { unstable_batchedUpdates: (callback: () => void) => callback() } }))
 const { QueryClientProvider }: typeof import("react-query") = require("react-query")
@@ -19,7 +18,6 @@ const { QueryClientProvider }: typeof import("react-query") = require("react-que
 // Replace native hosts and unrelated screen features; keep the screen, stores,
 // date search, query cache, warning and date header connected as in the app.
 mock.module("@/services/api/rail-api", () => ({ railApi: { axiosInstance: { post } } }))
-mock.module("burnt", () => ({ alert }))
 mock.module("expo-router", () => ({
   useIsFocused: () => true,
   useRouter: () => ({ push: mock() }),
@@ -48,14 +46,16 @@ mock.module("@/components", () => ({
 }))
 mock.module("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: true }) }))
 mock.module("expo-observe", () => ({ useObserve: () => ({ markInteractive: mock() }) }))
-mock.module("react-native-reanimated", () => ({ useSharedValue: (value: number) => ({ value }) }))
+const layoutAnimation: Record<string, unknown> = new Proxy({}, { get: () => () => layoutAnimation })
+mock.module("react-native-reanimated", () => ({
+  default: { View },
+  useSharedValue: (value: number) => ({ value }),
+  SlideInDown: layoutAnimation,
+  Easing: { out: () => () => 0, cubic: () => 0 },
+}))
 mock.module("react-native-haptic-feedback", () => ({ default: { trigger: mock() } }))
 mock.module("posthog-react-native", () => ({ useFeatureFlag: () => false }))
 mock.module("@/services/analytics", () => ({ setAnalyticsUserProperty: mock(), setAnalyticsUserProperties: mock() }))
-mock.module("@expo/react-native-action-sheet", () => ({ useActionSheet: () => ({ showActionSheetWithOptions: mock() }) }))
-mock.module("@/utils/helpers/route-share-helpers", () => ({ shareRouteAction: mock() }))
-mock.module("@/utils/helpers/calendar-helpers", () => ({ addRouteToCalendar: mock() }))
-mock.module("@/utils/helpers/action-sheet-helpers", () => ({ getActionSheetStyleOptions: () => ({}) }))
 mock.module("@/utils/hour-index", () => ({ isHourIndexSupported: () => false }))
 
 const { RouteApi }: typeof import("@/services/api/route-api") = require("@/services/api/route-api")
@@ -123,7 +123,6 @@ beforeEach(() => {
   useRoutePlanStore.setState({ date: friday, dateType: "departure" })
   useSettingsStore.setState({ seenTrainInfoPrompt: true })
   post.mockReset()
-  alert.mockClear()
   errorLog = spyOn(console, "error").mockImplementation(() => {})
   setLogger({ log: console.log, warn: console.warn, error: () => {} })
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, cacheTime: Infinity, retry: false } } })
@@ -180,17 +179,11 @@ describe("Friday search with Sunday trains", () => {
     }
     await renderScreen()
     expectSundayWarning()
-    expect(alert).not.toHaveBeenCalled()
 
     await act(async () => {
       await client.refetchQueries(queryKey, { exact: true })
       await Bun.sleep(0)
     })
-    expectSundayWarning()
-    await act(async () => {
-      await Bun.sleep(650)
-    })
-    expect(alert).toHaveBeenCalledTimes(1)
     expectSundayWarning()
 
     let rejectRefresh!: (error: Error) => void
@@ -213,7 +206,6 @@ describe("Friday search with Sunday trains", () => {
       await Bun.sleep(0)
     })
     expectSundayWarning()
-    expect(alert).toHaveBeenCalledTimes(1)
 
     timetable.mockImplementation(async (_origin, _destination, date) => {
       if (date === "2026-10-09") return fridayRoutes

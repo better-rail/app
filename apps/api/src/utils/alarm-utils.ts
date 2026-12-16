@@ -4,6 +4,7 @@ import { RouteItem } from "../types/rail"
 import { RideAlarm, RideAlarmStop } from "../types/ride"
 import { stationsObject } from "../data/stations"
 import { LanguageCode, railApiLocales, translate } from "../locales/i18n"
+import { arrivalDelay, departureDelay } from "./station-delay"
 
 // Smaller moves aren't worth a notification.
 const MIN_ALARM_MOVE_MS = 60 * 1000
@@ -15,11 +16,13 @@ const clockFormatter = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 })
 
-/** When a stop's alarm should ring: `leadMinutes` before its train's actual (delayed) arrival, in ms */
+/** When a stop's alarm should ring: `leadMinutes` before its train's forecast arrival, in ms */
 export const getAlarmFireDate = (route: RouteItem, train: number, leadMinutes: number) => {
-  const { arrivalTime, departureTime, delay } = route.trains[train]
+  const leg = route.trains[train]
+  const arrival = leg.arrivalTime + arrivalDelay(leg) * 60 * 1000
+  const departure = leg.departureTime + departureDelay(leg) * 60 * 1000
   // A train ride shorter than the lead time rings as it departs, not at the stop before.
-  return Math.max(arrivalTime - leadMinutes * 60 * 1000, departureTime) + delay * 60 * 1000
+  return Math.max(arrival - leadMinutes * 60 * 1000, departure)
 }
 
 /** The stops with the fire dates to move the device's alarms to, or undefined when they should stay put */

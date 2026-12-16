@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react"
+import { Link } from "@tanstack/react-router"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -88,8 +89,31 @@ export function RouteDetails({
       </header>
 
       <div className="flex flex-col gap-3 px-3 py-4 sm:px-4">
-        {route.isMuchLonger && (
-          <Callout icon="🕰" tone="warning" title={t("details.longRoute")} text={t("details.longRouteText")} />
+        {route.overtakenBy ? (
+          <Callout
+            icon="⏳"
+            tone="warning"
+            title={t("details.overtaken")}
+            text={t("details.overtakenText", {
+              departure: formatClock(route.overtakenBy.departureTime),
+              arrival: formatClock(route.overtakenBy.arrivalTime),
+            })}
+          >
+            {/* Same list, same day: only the picked trip changes */}
+            <Link
+              to="."
+              search={(prev) => ({ ...prev, trip: route.overtakenBy?.id })}
+              resetScroll={false}
+              className="mt-2 inline-flex items-center gap-1 text-[14px] font-bold text-warning-text underline underline-offset-2"
+            >
+              {t("details.overtakenLink", { departure: formatClock(route.overtakenBy.departureTime) })}
+              <Arrow className="size-4" />
+            </Link>
+          </Callout>
+        ) : (
+          route.isMuchLonger && (
+            <Callout icon="🕰" tone="warning" title={t("details.longRoute")} text={t("details.longRouteText")} />
+          )
         )}
 
         {route.trains.map((train, index) => (
@@ -396,6 +420,8 @@ function ExchangeBlock({ first, second }: { first: Train; second: Train }) {
   const locale = useLocale()
   const wait = exchangeWaitMinutes(first, second)
   const safe = wait >= SAFE_CHANGE_MINUTES
+  // The delays put the connecting train's departure at or before our arrival
+  const missed = wait <= 0
   const samePlatform = first.destinationPlatform === second.originPlatform
   return (
     <div className="flex items-center gap-3 rounded-xl bg-secondary-soft px-4 py-3">
@@ -411,14 +437,32 @@ function ExchangeBlock({ first, second }: { first: Train; second: Train }) {
             ? t("details.platformStay", { platform: second.originPlatform })
             : t("details.platformChange", { platform: second.originPlatform })}
         </p>
-        <p>{t("details.waitingTime", { duration: formatDuration(wait * 60_000, locale) })}</p>
-        {!safe && <p className="font-bold text-danger-text">{t("details.unsafeChange")}</p>}
+        {missed ? (
+          <p className="font-bold text-danger-text">{t("details.missedChange")}</p>
+        ) : (
+          <>
+            <p>{t("details.waitingTime", { duration: formatDuration(wait * 60_000, locale) })}</p>
+            {!safe && <p className="font-bold text-danger-text">{t("details.unsafeChange")}</p>}
+          </>
+        )}
       </div>
     </div>
   )
 }
 
-function Callout({ icon, title, text, tone }: { icon: ReactNode; title: string; text: string; tone: "warning" | "danger" }) {
+function Callout({
+  icon,
+  title,
+  text,
+  tone,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  text: string
+  tone: "warning" | "danger"
+  children?: ReactNode
+}) {
   return (
     <div
       className={cn(
@@ -436,6 +480,7 @@ function Callout({ icon, title, text, tone }: { icon: ReactNode; title: string; 
       <div>
         <p className="font-bold">{title}</p>
         <p className="text-[14px] text-text-2">{text}</p>
+        {children}
       </div>
     </div>
   )

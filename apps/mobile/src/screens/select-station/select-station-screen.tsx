@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 import { View, Pressable, Platform, Alert, Image } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { Screen, Text, StationCard, FavoriteRoutes } from "@/components"
+import { ThemeBackground } from "@/components/theme-background/theme-background"
 import type { StationCardBadge } from "@/components/station-card/station-card"
 import { useShallow } from "zustand/react/shallow"
 import { useRoutePlanStore, useRecentSearchesStore, useFavoritesStore } from "@/models"
 import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
 import { useRouter, useLocalSearchParams, useNavigation } from "expo-router"
 import { NormalizedStation, useStations } from "@/data/stations"
+import { buttonFontStyle } from "@/theme/theme-fonts"
 import { SearchInput } from "./search-input"
 import { RecentSearchesBox } from "./recent-searches-box/recent-searches-box"
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native"
@@ -77,10 +79,15 @@ export function SelectStationScreen() {
       return
     }
     setReplacingStationId(stationId)
-    const replacement = await fetchChangeStationRoute(queryClient, stationId).catch(() => null)
+    // A search that failed (a timeout, no connection) is not the same as no route: the station is worth trying again
+    const replacement = await fetchChangeStationRoute(queryClient, stationId).catch(() => "failed" as const)
     setReplacingStationId(undefined)
     // The picker was closed or covered by another screen mid-search
     if (!navigation.isFocused()) return
+    if (replacement === "failed") {
+      Burnt.alert({ title: translate("routeDetails.changeStationSearchFailed") ?? "", preset: "error", message: "" })
+      return
+    }
     if (!replacement) {
       Burnt.alert({ title: translate("routeDetails.noRouteViaStation"), preset: "error", message: "" })
       return
@@ -168,6 +175,7 @@ export function SelectStationScreen() {
       </View>
 
       <View style={styles.listContainer}>
+        <ThemeBackground fade="uniform" surface="secondaryBackground" />
         <LegendList
           ref={listRef}
           data={listData}
@@ -178,7 +186,8 @@ export function SelectStationScreen() {
           contentContainerStyle={styles.listContent}
           ListFooterComponent={<View style={styles.listFooter} />}
           extraData={replacingStationId}
-          ListEmptyComponent={() =>
+          // An element rather than a component: an inline component remounts on every render and resets the favorites' edit mode
+          ListEmptyComponent={
             allowedStations ? null : (
               <View>
                 <RecentSearchesBox selectionType={selectionType} />
@@ -228,6 +237,7 @@ const styles = StyleSheet.create((theme, rt) => ({
     marginBottom: theme.spacing[3],
   },
   cancelLink: {
+    ...buttonFontStyle(theme, 16, "normal"),
     marginStart: theme.spacing[3],
     color: theme.colors.link,
   },

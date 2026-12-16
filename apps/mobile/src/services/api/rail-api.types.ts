@@ -19,6 +19,7 @@ export interface ApiTrain {
   handicap: number
   crowded: number
   trainPosition: TrainPosition
+  etaDiffTimes?: EtaDiffTime[]
   routeStations: RouteStation[]
   visaWagonData: VisaWagonData | null
   // Realtime (SIRI) fields, absent when there's no live data
@@ -30,6 +31,16 @@ export interface ApiTrain {
 
 export interface TrainPosition {
   calcDiffMinutes: number
+  /** The last station the train reached. Absent when there's no live position. */
+  currentLastStation?: number
+  /** 0 while the train stands at currentLastStation; otherwise the station it's heading to. */
+  nextStation?: number
+}
+
+/** The live delay forecast (minutes) at one station ahead of the train. The rail API lists only some stations. */
+export interface EtaDiffTime {
+  stationId: number
+  difMin: number
 }
 
 export interface StopStation {
@@ -90,6 +101,7 @@ export type Train = {
   destinationPlatformChanged: boolean
   delay: number
   trainPosition: TrainPosition
+  etaDiffTimes?: EtaDiffTime[]
   routeStations: RouteStation[]
   visaWagonData: VisaWagonData | null
 }
@@ -104,6 +116,8 @@ export type RouteItem = {
   arrivalTimeString: string
   isMuchLonger: boolean
   isMuchShorter: boolean
+  /** A later train that arrives sooner with no more changes: the rider is better off waiting for it */
+  overtakenBy?: { departureTime: number; arrivalTime: number; trainNumbers: number[] }
   isCancelled: boolean
   trains: Train[]
   // Change station the rider picked

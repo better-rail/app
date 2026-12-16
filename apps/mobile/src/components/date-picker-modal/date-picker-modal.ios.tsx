@@ -1,4 +1,4 @@
-import React from "react"
+import React, { useRef } from "react"
 import { ViewStyle } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import DateTimePickerModal from "react-native-modal-datetime-picker"
@@ -25,16 +25,29 @@ export function DatePickerModal(props: DatePickerModalProps) {
     useShallow((s) => ({ dateType: s.dateType, date: s.date, setDateType: s.setDateType })),
   )
   const { isVisible, onConfirm, onCancel, minimumDate } = props
+  // The wheel's latest date: a backdrop tap keeps it, as swiping the native app's sheet away does
+  const picked = useRef<Date | null>(null)
 
   return (
-    // Commit on confirm only (like Android) — forwarding the picker's live onChange would
+    // Commit on close only — forwarding the picker's live onChange would
     // re-key the planner's route prefetch on every scroll tick and spam the API.
     <DateTimePickerModal
       isVisible={isVisible}
       mode="datetime"
       date={date}
-      onConfirm={onConfirm}
-      onCancel={onCancel}
+      onChange={(newDate) => {
+        picked.current = newDate
+      }}
+      onConfirm={(newDate) => {
+        picked.current = null
+        onConfirm(newDate)
+      }}
+      onCancel={() => {
+        const newDate = picked.current
+        picked.current = null
+        if (newDate) onConfirm(newDate)
+        else onCancel()
+      }}
       locale={dateLocale}
       minimumDate={minimumDate}
       minuteInterval={15}

@@ -71,6 +71,7 @@ export const logNames = {
     scheduleExisting: "Scheduled existing rides",
     rideInPast: "The requested ride is in the past",
     rideInFuture: "The requested ride is in the future",
+    rideOverdue: "Dropped a ride still tracked long after its arrival",
     scheduleRide: {
       success: "Scheduled notifications for ride",
       failed: "Failed to register notifications for ride",
@@ -117,6 +118,10 @@ export const logNames = {
       success: "Sent arrival alarm update",
       failed: "Failed to send arrival alarm update",
     },
+    resend: {
+      scheduled: "Ride notification push failed, resending it on the next tick",
+      gaveUp: "Ride notification push kept failing, dropped it",
+    },
   },
   routeApi: {
     getRoutes: {
@@ -129,6 +134,14 @@ export const logNames = {
     proxy: {
       failed: "Failed to proxy a request to the Israel Railways API",
       timedOut: "Israel Railways API request timed out",
+      notJson: "Israel Railways API answered with a non-JSON body",
+    },
+    shortcutFailed: "Failed to add a change the rail API misses to a search",
+    viaNextDayFailed: "Left the next day's connections out of a change-station search",
+    afterLastTrainFailed: "Left the next day's trains out of a search after the day's last train",
+    cache: {
+      readFailed: "Failed to read a timetable answer from the cache",
+      writeFailed: "Failed to store a timetable answer in the cache",
     },
   },
   db: {
@@ -196,6 +209,23 @@ export const logNames = {
     distrusted: "Too many trains missing from a timetable search; not trusting it",
     readFailed: "Failed to read the timetable check",
     writeFailed: "Failed to write the timetable check",
+  },
+  devices: {
+    sync: {
+      failed: "Failed to sync device state",
+    },
+    delete: {
+      failed: "Failed to delete device state",
+    },
+    reminder: {
+      success: "Sent recurring ride reminder",
+      failed: "Failed to send recurring ride reminder",
+      tokenGone: "Dropped a push token the push service rejected",
+    },
+    autoStart: {
+      success: "Auto-started a recurring ride",
+      failed: "Failed to auto-start a recurring ride",
+    },
   },
   gtfs: {
     noActiveFeed: "No active GTFS feed in the database",

@@ -15,6 +15,7 @@
     "exchange": {
       "waitTime": "כ-%{waitTime} המתנה לנסיעה הבאה.",
       "unsafeChange": "החלפה זו אינה בטוחה.",
+      "missedChange": "בעקבות העיכוב, ייתכן שלא תספיקו את רכבת ההמשך. לעיתים היא ממתינה לרכבת המאחרת.",
       "stayOnPlatform": "השארו ברציף %{platform}.",
       "changePlatform": "עברו לרציף %{platform}."
     },
@@ -24,6 +25,14 @@
         "description": "הוא יצלצל %{minutes} דקות לפני ההגעה ל%{station}."
       },
       "failed": "זמן ההגעה השתנה. פתחו את בטר רייל כדי לעדכן את התראת ההגעה."
+    },
+    "recurring": {
+      "title": "הרכבת של %{time} ל%{destination}",
+      "description": "יוצאת מ%{origin}. הקישו לזמנים ולעיכובים בזמן אמת."
+    },
+    "autoStart": {
+      "title": "הנסיעה ל%{destination} התחילה",
+      "description": "הרכבת יוצאת ב־%{time} מרציף %{platform}."
     }
   },
   "stationAlerts": {

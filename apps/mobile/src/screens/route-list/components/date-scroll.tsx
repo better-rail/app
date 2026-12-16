@@ -5,6 +5,7 @@ import { StyleSheet, useUnistyles } from "react-native-unistyles"
 import { Text } from "@/components"
 import { useTrainRoutesStore } from "@/models"
 import { localizedDate } from "@/i18n"
+import { headingFontStyle } from "@/theme/theme-fonts"
 
 const ARROW_URL = "../../../../assets/chevron.png"
 
@@ -39,7 +40,7 @@ export const DateScroll = function DateScroll(props: {
           <Text text={getDateString()} style={styles.text} />
           {isLoading ? (
             <View style={styles.indicatorContainer}>
-              <ActivityIndicator size="small" color={theme.colors.primary} />
+              <ActivityIndicator size="small" color={theme.colors.accentText} />
             </View>
           ) : (
             <Image source={require(ARROW_URL)} style={[styles.arrow, { transform: [{ rotate: "-90deg" }] }]} />
@@ -72,7 +73,7 @@ const styles = StyleSheet.create((theme) => ({
   arrow: {
     width: 7,
     height: 15,
-    tintColor: theme.colors.primary,
+    tintColor: theme.colors.accentText,
   },
   indicatorContainer: {
     width: 7,
@@ -88,7 +89,8 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-evenly",
   },
   text: {
+    ...headingFontStyle(theme, 16, "normal"),
     textAlign: "center",
-    color: theme.colors.primary,
+    color: theme.colors.accentText,
   },
 }))

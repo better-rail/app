@@ -13,6 +13,7 @@ import {
   moveArrivalAlarm,
   requestArrivalAlarmAuthorization,
   scheduleArrivalAlarm,
+  updateArrivalAlarmSound,
 } from "@/utils/arrival-alarm-native"
 import {
   ArrivalAlarmStop,
@@ -21,6 +22,7 @@ import {
   toggleArrivalAlarmStop,
 } from "@/utils/helpers/arrival-alarm-helpers"
 import { getStationById } from "@/data/stations"
+import { useSettingsStore } from "@/models/settings/settings"
 import { ArrivalAlarm, useRideStore } from "./ride"
 
 export const ARRIVAL_ALARM_LEAD_MINUTES = [3, 5, 7, 10, 15]
@@ -49,6 +51,7 @@ const schedule = async (alarm: ArrivalAlarm, route: RouteItem): Promise<ArrivalA
     rideId: alarm.rideId,
     alarmId: alarm.alarmId,
     stopText: translate("ride.alarmStop") ?? "",
+    sound: alarm.sound ?? "default",
     stops: alarm.stops.map(({ train, fireDate }) => ({ train, fireDate, title: stopTitle(route, train) })),
   })
 
@@ -91,7 +94,8 @@ export async function enableArrivalAlarm(leadMinutes: number, chosen?: number[])
   if (authorization !== "authorized") return "denied"
 
   // A new id even when only the lead time or the stops change, so a push for the old setting can't move it.
-  const alarm: ArrivalAlarm = { rideId, alarmId: createAlarmId(), leadMinutes, stops }
+  const sound = useSettingsStore.getState().arrivalAlarmSound
+  const alarm: ArrivalAlarm = { rideId, alarmId: createAlarmId(), leadMinutes, stops, sound }
 
   try {
     alarm.stops = await schedule(alarm, route)
@@ -107,6 +111,7 @@ export async function enableArrivalAlarm(leadMinutes: number, chosen?: number[])
   trackEvent("arrival_alarm_enabled", {
     lead_minutes: leadMinutes,
     stop_count: stops.length,
+    sound,
     has_transfer_stop: stops.some(({ train }) => train < route.trains.length - 1),
   })
 
@@ -154,6 +159,27 @@ export async function toggleArrivalAlarmStopChoice(train: number): Promise<Enabl
   }
 
   return enableArrivalAlarm(arrivalAlarm.leadMinutes, chosen)
+}
+
+// Serialize rapid taps and recovery after the app returns to the foreground.
+let soundUpdates = Promise.resolve()
+
+export function applyArrivalAlarmSound(): Promise<EnableArrivalAlarmResult | undefined> {
+  const update = soundUpdates
+    .then(async () => {
+      const { arrivalAlarm } = useRideStore.getState()
+      const sound = useSettingsStore.getState().arrivalAlarmSound
+      if (!arrivalAlarm || (arrivalAlarm.sound ?? "default") === sound) return
+      const updated = await updateArrivalAlarmSound(arrivalAlarm.rideId, arrivalAlarm.alarmId, sound)
+      const current = useRideStore.getState().arrivalAlarm
+      if (current?.alarmId !== arrivalAlarm.alarmId) return
+      if (!updated) return "failed" as const
+      useRideStore.setState({ arrivalAlarm: { ...current, sound } })
+      return "enabled" as const
+    })
+    .catch(() => "failed" as const)
+  soundUpdates = update.then(() => {})
+  return update
 }
 
 export async function disableArrivalAlarm() {
@@ -222,30 +248,39 @@ export async function syncArrivalAlarmWithServer() {
 }
 
 /**
- * Updates the alarm with what the device has: the stops a push moved, and the ones that rang.
- * False when the device doesn't have the alarm.
+ * Updates the alarm with what the device has: the stops a push moved, the ones that rang, and the ones that
+ * won't ring. False when the device doesn't have the alarm.
  */
 async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension") {
   const device = await getArrivalAlarm()
   if (!device || device.alarmId !== alarm.alarmId) return false
 
-  const now = Date.now()
   const rang = [...useRideStore.getState().arrivalAlarmRangStops]
   let moved = false
-  const stops = alarm.stops.map((stop) => {
+  let missed = false
+  let newlyRang = false
+  const stops = alarm.stops.flatMap((stop) => {
     const native = device.stops.find(({ train }) => train === stop.train)
-    if (rang.includes(stop.train) || !native) return stop
+    if (rang.includes(stop.train) || !native) return [stop]
 
-    // A one-shot alarm is gone once it rang.
-    if (!native.isScheduled && native.fireDate <= now) {
-      trackEvent("arrival_alarm_rang", { lead_minutes: alarm.leadMinutes })
-      rang.push(stop.train)
-      return { ...stop, fireDate: native.fireDate }
+    switch (native.status) {
+      case "rang":
+        trackEvent("arrival_alarm_rang", { lead_minutes: alarm.leadMinutes })
+        rang.push(stop.train)
+        newlyRang = true
+        return [{ ...stop, fireDate: native.fireDate }]
+      case "missed":
+        // It didn't ring, so it isn't counted as rang, but the alarm no longer has it.
+        trackEvent("arrival_alarm_missed", { lead_minutes: alarm.leadMinutes })
+        missed = true
+        return []
+      case "unknown":
+        return [stop]
     }
 
-    if (native.fireDate === stop.fireDate) return stop
+    if (native.fireDate === stop.fireDate) return [stop]
     moved = true
-    return { ...stop, fireDate: native.fireDate }
+    return [{ ...stop, fireDate: native.fireDate }]
   })
 
   if (moved) trackEvent("arrival_alarm_rescheduled", { source: movedBy })
@@ -256,8 +291,16 @@ async function updateFromDevice(alarm: ArrivalAlarm, movedBy: "app" | "extension
     return true
   }
 
-  const allRang = stops.every((stop) => rang.includes(stop.train))
-  useRideStore.setState({ arrivalAlarm: allRang ? undefined : { ...alarm, stops }, arrivalAlarmRangStops: rang })
+  // Off once no stop is left to ring.
+  const done = stops.every((stop) => rang.includes(stop.train))
+  // A stop gone without ringing, like after alarms were turned off in Settings, stays in the device's saved alarm,
+  // which the Live Activity reads to show the alarm is set. Clear it, unless a stop just rang: "rang" includes
+  // ringing right now, and clearing the saved alarm stops it.
+  if (done && missed && !newlyRang) cancelArrivalAlarm()
+  useRideStore.setState({
+    arrivalAlarm: done ? undefined : { ...alarm, stops, sound: device.sound ?? alarm.sound },
+    arrivalAlarmRangStops: rang,
+  })
   return true
 }
 
@@ -267,7 +310,12 @@ async function refreshArrivalAlarm() {
   if (pendingArrivalAlarmRemoval) {
     retryArrivalAlarmRemoval(pendingArrivalAlarmRemoval, rideId)
   }
-  if (!alarm) return
+  if (!alarm) {
+    // iOS: reading the alarm also cancels any AlarmKit alarm left behind by a change that lost, like an
+    // extension killed while moving it as the rider turned it off.
+    if (Platform.OS === "ios") getArrivalAlarm().catch(() => {})
+    return
+  }
 
   // The ride ended without the app noticing.
   if (alarm.rideId !== rideId) {
@@ -280,6 +328,8 @@ async function refreshArrivalAlarm() {
     useRideStore.setState({ arrivalAlarm: undefined })
     return
   }
+
+  await applyArrivalAlarmSound()
 
   // Covers any push the extension missed.
   syncArrivalAlarmWithServer()
@@ -300,6 +350,7 @@ export async function scheduleTestArrivalAlarm(seconds: number) {
     rideId: "dev-test",
     alarmId: createAlarmId(),
     stopText: translate("ride.alarmStop") ?? "",
+    sound: useSettingsStore.getState().arrivalAlarmSound,
     stops: [
       {
         train: 0,
@@ -318,9 +369,9 @@ export async function scheduleTestArrivalAlarm(seconds: number) {
 export function initializeArrivalAlarm() {
   if (!isArrivalAlarmSupported()) return
 
-  refreshArrivalAlarm()
   appStateSubscription?.remove()
   appStateSubscription = AppState.addEventListener("change", (state) => {
     if (state === "active") refreshArrivalAlarm()
   })
+  return refreshArrivalAlarm()
 }

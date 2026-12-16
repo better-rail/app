@@ -16,6 +16,9 @@
   // The production hostname (the app's api-config). Attached as a Workers custom domain: Cloudflare owns the DNS
   // record and the certificate, and wrangler re-asserts it on every deploy.
   "routes": [{ "pattern": "api.better-rail.co.il", "custom_domain": true }],
+  // Previews are served on workers.dev (`<branch>-api.<account>.workers.dev`). A Worker with routes has that off unless
+  // it says otherwise, and a Preview without a URL can be reached by nobody, the web preview of its branch included.
+  "preview_urls": true,
   "triggers": {
     "crons": [
       // Watchdog for the poller Durable Objects: SIRI, the service-status gatherer and the alert
@@ -59,6 +62,8 @@
       { "name": "INGEST", "class_name": "IngestContainer" },
       // The one APNs provider token for every isolate (Apple allows one new token per 20 minutes per key).
       { "name": "APNS_TOKEN", "class_name": "ApnsTokenDO" },
+      // One per device (anonymous id + secret): its push tokens and recurring rides.
+      { "name": "DEVICES", "class_name": "DeviceDO" },
       // Israel Railways' announcements (read by Claude) and their timetable vs the schedule, for the status screens.
       { "name": "STATUS", "class_name": "ServiceStatusDO" },
       // Station alert and Delay Notifications subscriptions, and the watchers that push about them.
@@ -68,14 +73,17 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RideDO", "SiriPollerDO", "IngestContainer"] },
     { "tag": "v2", "new_sqlite_classes": ["ApnsTokenDO"] },
-    { "tag": "v3", "new_sqlite_classes": ["ServiceStatusDO", "AlertsDO"] },
+    { "tag": "v3", "new_sqlite_classes": ["DeviceDO"] },
+    { "tag": "v4", "new_sqlite_classes": ["ServiceStatusDO", "AlertsDO"] },
   ],
   "containers": [
     {
       "class_name": "IngestContainer",
       "image": "./ingest/Dockerfile",
       "image_build_context": ".",
-      "max_instances": 1,
+      // Only one ever runs (a single Durable Object starts it). The spare capacity is free, since only running
+      // instances are billed, and keeps a start from being refused while an image rollout holds the other slot.
+      "max_instances": 3,
       // The feed is a few hundred MB unzipped; 4 GiB leaves room for the parse.
       "instance_type": "standard-1",
     },
@@ -84,8 +92,8 @@
   // Durable Object namespace and container app automatically, so rides and the SIRI poller never touch production
   // state; D1 and KV are only isolated by binding them to separate resources, which is what this block does. Crons and
   // routes always target production. Previews do not inherit variables or secrets: the variables live here, and the
-  // secrets a Preview needs (RAIL_API_KEY, SENTRY_DSN) are set once on the Previews base config
-  // (`bunx wrangler preview base-config secret put <NAME>`).
+  // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN) are set once on the Previews base config
+  // (`bunx wrangler preview base-config secret put <NAME>`), which only new Previews read.
   "previews": {
     "vars": {
       "NODE_ENV": "preview",

@@ -2,6 +2,7 @@ import { addMinutes, differenceInSeconds } from "date-fns"
 import { isEqual } from "lodash"
 import type { RideStatus } from "@/hooks/use-ride-progress"
 import type { RouteItem, Train } from "@/services/api"
+import { arrivalDelay, departureDelay, stationDelay } from "./station-delay"
 
 // Whether two routes are the same trip: departure time, first train and final destination
 export function isSameRoute(a: RouteItem | undefined, b: RouteItem) {
@@ -30,16 +31,15 @@ export function isOnRideTrains(ride: RouteItem | undefined, route: RouteItem) {
  */
 export function findClosestStationInRoute(route: RouteItem, now: number = Date.now()) {
   for (let train of route.trains) {
-    const delay = train.delay
-
-    const departureTime = addMinutes(train.departureTime, delay)
-    const arrivalTime = addMinutes(train.arrivalTime, delay)
+    // Each station by its own forecast, like the server's pushes
+    const departureTime = addMinutes(train.departureTime, departureDelay(train))
+    const arrivalTime = addMinutes(train.arrivalTime, arrivalDelay(train))
 
     if (addMinutes(departureTime, 1).getTime() > now) {
       return train.originStationId
     } else {
       for (let station of train.stopStations) {
-        if (addMinutes(station.departureTime, delay + 1).getTime() > now) {
+        if (addMinutes(station.departureTime, stationDelay(train, station.stationId) + 1).getTime() > now) {
           return station.stationId
         }
       }
@@ -85,7 +85,7 @@ export function getPreviousTrainFromStationId(route: RouteItem, stationId: numbe
  * the next leg becomes the current one. Falls back to the last train once the route is over.
  */
 export function getCurrentTrainIndex(route: RouteItem, now: number = Date.now()): number {
-  const index = route.trains.findIndex((train) => addMinutes(train.arrivalTime, train.delay ?? 0).getTime() > now)
+  const index = route.trains.findIndex((train) => addMinutes(train.arrivalTime, arrivalDelay(train)).getTime() > now)
   return index === -1 ? route.trains.length - 1 : index
 }
 
@@ -96,6 +96,16 @@ export function getSelectedRide(routes: RouteItem[], rideTrainNumbers: number[])
       rideTrainNumbers,
     ),
   )
+}
+
+/**
+ * The route on these trains, carrying the rider's chosen transfer station: the API doesn't echo it, and without it a
+ * refetch falls back to the default transfer station of the same trains.
+ */
+export function getRideOnTrains(routes: RouteItem[], rideTrainNumbers: number[], viaStationId?: number) {
+  const route = getSelectedRide(routes, rideTrainNumbers)
+  if (!route || !viaStationId) return route
+  return { ...route, viaStationId: String(viaStationId) }
 }
 
 export function getRideStatus(
@@ -115,11 +125,12 @@ export function getRideStatus(
 
     const previousTrain = getPreviousTrainFromStationId(route, nextStationId)
     if (previousTrain) {
-      const arrivalTimeToExchangeStation = addMinutes(previousTrain.arrivalTime, delay)
+      // Each train by its own forecast at the change station, whatever delay the countdown uses
+      const arrivalTimeToExchangeStation = addMinutes(previousTrain.arrivalTime, arrivalDelay(previousTrain))
       const timeToExchange = differenceInSeconds(arrivalTimeToExchangeStation, now)
 
       if (timeToExchange <= 0) {
-        return getRideStatus(route, previousTrain, nextStationId, previousTrain.delay, now)
+        return getRideStatus(route, previousTrain, nextStationId, arrivalDelay(previousTrain), now)
       }
     }
   }
@@ -129,9 +140,10 @@ export function getRideStatus(
     const arrivalTime = addMinutes(train.arrivalTime, delay)
     const timeToArrival = differenceInSeconds(arrivalTime, now)
 
-    if (nextTrain && addMinutes(nextTrain.departureTime, delay).getTime() >= now) {
+    if (nextTrain && addMinutes(nextTrain.departureTime, departureDelay(nextTrain)).getTime() >= now) {
       return "inExchange"
-    } else if (timeToArrival >= 0) {
+    } else if (timeToArrival >= 0 || train.trainNumber !== route.trains[route.trains.length - 1].trainNumber) {
+      // Only the final leg arrives: once the onward train departs, the rider is on it
       return "inTransit"
     } else {
       return "arrived"
@@ -139,4 +151,14 @@ export function getRideStatus(
   }
 
   return "inTransit"
+}
+
+/** How long after its arrival (with the delay it last had) a ride counts as over, in case the delay grew since */
+const RIDE_OVER_AFTER_MS = 60 * 60 * 1000
+
+/** Whether a ride on this route has surely arrived by `now` */
+export const isRideOver = (route: Pick<RouteItem, "arrivalTime" | "trains">, now = Date.now()) => {
+  const last = route.trains[route.trains.length - 1]
+  const delay = last ? arrivalDelay(last) : 0
+  return now >= addMinutes(route.arrivalTime, delay).getTime() + RIDE_OVER_AFTER_MS
 }

@@ -74,6 +74,8 @@ const createColors = (appearance: Appearance) => {
     tertiaryBackground: nativeColor(PlatformColor("tertiarySystemBackground"), android.background),
     modalBackground: nativeColor(PlatformColor(dark ? "systemBackground" : "secondarySystemBackground"), android.background),
     primary: nativeColor(PlatformColor("systemBlue"), android.primary),
+    // Text and icons in the accent color. Matches primary unless a theme's primary is too dark to read on its background.
+    accentText: nativeColor(PlatformColor("systemBlue"), android.primary),
     primaryLighter: palette.blueLighter as ColorValue,
     primaryDarker: palette.blueDarker as ColorValue,
     secondary: nativeColor(dark ? "#6F68DF" : palette.pinky, android.secondary),
@@ -137,6 +139,8 @@ export interface ThemeSkin {
   labelFont?: ThemeFont
   /** Button titles */
   buttonFont?: ThemeFont
+  /** Delay badges and delayed times, in place of the standard red */
+  delay?: string
   /** Departure times shown on the page surface (route details), with an optional glow */
   stationTime?: { color: string; glow?: string }
   /** The route card restyled as the theme's signature object */
@@ -155,7 +159,15 @@ export interface ThemeSkin {
   }
 }
 
-const sharedTokens = { spacing, typography, timing, skin: {} as ThemeSkin }
+const sharedTokens = {
+  spacing,
+  typography,
+  timing,
+  skin: {} as ThemeSkin,
+  // Set while a theme with its own colors is applied. Android's system colors are hex strings too,
+  // so a color's type can't tell a themed accent from the default one.
+  hasOwnColors: false,
+}
 
 export const lightTheme = { colors: createColors("light"), ...sharedTokens }
 export const darkTheme: typeof lightTheme = { colors: createColors("dark"), ...sharedTokens }

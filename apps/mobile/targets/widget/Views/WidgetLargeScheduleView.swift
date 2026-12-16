@@ -9,7 +9,7 @@ struct WidgetLargeScheduleView: View {
         VStack {
           Spacer()
           Image(systemName: "tram").padding(.vertical, 1).font(.system(size: 24))
-          Text(statusCode == "404" ? "Something went wrong." : "No more trains for today.")
+          Text(statusCode == "404" ? "Something went wrong." : statusCode == "400" ? "Edit the widget to choose your stations." : "No more trains for today.")
           Spacer()
         }.padding(.bottom, 16)
       }

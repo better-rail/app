@@ -27,6 +27,8 @@ yarn-error.log
 .claude/
 **/dist/
 **/build/
+# EAS custom build configs, not build output
+!/apps/mobile/.eas/build/
 *.tsbuildinfo
 
 # Keep every Bun workspace package manifest in the archive. Excluding a workspace
@@ -90,6 +92,22 @@ web-build/
 !/apps/mobile/android-native/res/drawable-*/assets_railwaystation.*
 /apps/mobile/android-native/res/drawable-*/node_modules_*
 /apps/mobile/android-native/res/raw/assets_*
+
+# Native Android app (apps/android/.gitignore). Its signing passwords and telemetry keys never go in the archive; the
+# EAS build takes Firebase from the RN config above. Its licensed fonts ship, like the RN ones.
+/apps/android/release-signing/
+/apps/android/telemetry.properties
+/apps/android/upgrade-test.properties
+/apps/android/app/google-services.json
+/apps/android/app/src/main/assets/stations/
+/apps/android/app/src/main/res/font/
+/apps/android/app/src/main/res/drawable-nodpi/
+/apps/android/app/src/main/res/mipmap-nodpi/
+/apps/android/app/src/main/res/raw/
+/apps/android/app/src/main/res/drawable-mdpi/
+/apps/android/app/src/main/res/drawable-hdpi/
+/apps/android/app/src/main/res/drawable-xhdpi/
+/apps/android/app/src/main/res/drawable-xxhdpi/
 
 # Server database artifacts are unrelated to mobile builds and may contain
 # developer-local data.

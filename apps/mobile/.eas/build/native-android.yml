@@ -1,0 +1,94 @@
+# Builds the native app in apps/android (not the RN app) and uploads its AAB as the build's archive (see apps/android/README.md).
+build:
+  name: Native Android (apps/android)
+  steps:
+    - eas/checkout
+
+    # EAS's Android images ship JDK 17; the native project builds with 21, like its CI job
+    - run:
+        name: Set up JDK 21
+        working_directory: /
+        command: |
+          current=$("${JAVA_HOME:-/nonexistent}/bin/java" -version 2>&1 || true)
+          case "$current" in *'version "21'*) echo "Using $JAVA_HOME"; exit 0 ;; esac
+          [ "$(uname -s)" = Linux ] || { echo "Set JAVA_HOME to a JDK 21"; exit 1; }
+          arch=$(uname -m | sed -e 's/x86_64/x64/' -e 's/arm64/aarch64/')
+          jdk="$HOME/jdk-21"
+          mkdir -p "$jdk"
+          curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/$arch/jdk/hotspot/normal/eclipse" | tar -xz -C "$jdk" --strip-components=1
+          "$jdk/bin/java" -version
+          set-env JAVA_HOME "$jdk"
+
+    - run:
+        name: Install Android platform 37.2
+        working_directory: /
+        command: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          [ -n "$sdk" ] || { echo "ANDROID_HOME isn't set"; exit 1; }
+          if [ -d "$sdk/platforms/android-37.2" ]; then echo "Already installed"; exit 0; fi
+          sdkmanager=$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)
+          [ -n "$sdkmanager" ] || sdkmanager=$(command -v sdkmanager)
+          (yes || true) | "$sdkmanager" --install "platforms;android-37.2" > /dev/null
+
+    - run:
+        name: Generate assets from the RN sources
+        working_directory: /
+        command: bun apps/android/scripts/generate.ts
+
+    - run:
+        name: Add Firebase config, licensed fonts and telemetry keys
+        working_directory: /apps/android
+        command: |
+          # GOOGLE_SERVICES_JSON is the RN build's file secret; a local build falls back to the RN project's copy
+          if [ -f "${GOOGLE_SERVICES_JSON:-}" ]; then
+            cp "$GOOGLE_SERVICES_JSON" app/google-services.json
+          elif [ -f ../mobile/google-services.json ]; then
+            cp ../mobile/google-services.json app/google-services.json
+          else
+            echo "No google-services.json (EAS file variable GOOGLE_SERVICES_JSON)"; exit 1
+          fi
+
+          # The release workflow puts the fonts in the RN app's folder
+          mkdir -p app/licensed-fonts/licensed
+          if ls ../mobile/assets/fonts/licensed/*.ttf > /dev/null 2>&1; then
+            cp ../mobile/assets/fonts/licensed/*.ttf app/licensed-fonts/licensed/
+          fi
+          for font in TelAviv-BrutalistBold TelAviv-BrutalistRegular TelAviv-ModernistRegular; do
+            [ -f "app/licensed-fonts/licensed/$font.ttf" ] || { echo "Licensed font $font.ttf is missing"; exit 1; }
+          done
+
+          [ -n "${EXPO_PUBLIC_POSTHOG_API_KEY:-}" ] || { echo "EXPO_PUBLIC_POSTHOG_API_KEY isn't set"; exit 1; }
+          [ -n "${ANDROID_SENTRY_DSN:-}" ] || { echo "ANDROID_SENTRY_DSN isn't set"; exit 1; }
+          printf 'betterRail.posthogApiKey=%s\nbetterRail.sentryDsn=%s\n' "$EXPO_PUBLIC_POSTHOG_API_KEY" "$ANDROID_SENTRY_DSN" > telemetry.properties
+
+    # inject_android_credentials writes the keystore and credentials.json to the repo root, then patches a Groovy
+    # android/app/build.gradle under its working directory, so it gets a throwaway one
+    - run:
+        name: Create a stub for the credentials step
+        working_directory: /
+        command: mkdir -p apps/android/build/eas-credentials/android/app && touch apps/android/build/eas-credentials/android/app/build.gradle
+    - eas/inject_android_credentials:
+        working_directory: /apps/android/build/eas-credentials
+
+    - run:
+        name: Build the release AAB
+        working_directory: /apps/android
+        command: |
+          version_code="${ eas.job.version.versionCode }"
+          [ -n "$version_code" ] || { echo "EAS didn't provide a versionCode"; exit 1; }
+          eval "$(node -e '
+            const k = require(process.argv[1]).android.keystore
+            const q = (v) => "\x27" + String(v ?? "").replace(/\x27/g, "\x27\\\x27\x27") + "\x27"
+            console.log(`export BETTER_RAIL_RELEASE_STORE_FILE=${q(k.keystorePath)} BETTER_RAIL_RELEASE_STORE_PASSWORD=${q(k.keystorePassword)}`)
+            console.log(`export BETTER_RAIL_RELEASE_KEY_ALIAS=${q(k.keyAlias)} BETTER_RAIL_RELEASE_KEY_PASSWORD=${q(k.keyPassword)}`)
+          ' "$PWD/../../credentials.json")"
+          # EAS's init script adds a project repository, which settings.gradle.kts forbids (FAIL_ON_PROJECT_REPOS)
+          if [ "${EAS_BUILD_RUNNER:-}" = eas-build ]; then rm -f "$HOME/.gradle/init.gradle"; fi
+          # The R8 mapping goes to Sentry with SENTRY_AUTH_TOKEN (the build fails without it)
+          ./gradlew :app:bundleRelease --no-daemon -PbetterRail.versionCode="$version_code" -PbetterRail.sentryCli=none
+
+    - eas/upload_artifact:
+        name: Upload the AAB
+        inputs:
+          type: application-archive
+          path: apps/android/app/build/outputs/bundle/release/app-release.aab

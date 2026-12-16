@@ -137,12 +137,13 @@ export const sendApnNotification = (deviceToken: string, aps: Record<string, unk
   })
 
 /**
- * A plain alert push (the station alerts and Delay Notifications), which the system shows itself — as
- * opposed to the Live Activity updates above. `data` sits beside `aps`, where apns2 placed it.
+ * A plain alert push (the station alerts, Delay Notifications and recurring ride reminders), which the system
+ * shows itself — as opposed to the Live Activity updates above. `data` sits beside `aps`; the app reads it when
+ * the rider taps the alert.
  */
 export const sendApnAlert = (
   deviceToken: string,
-  options: { alert: { title: string; body: string }; data: Record<string, string>; collapseId: string; sound?: string },
+  options: { alert: { title: string; body: string }; data: Record<string, unknown>; collapseId: string; sound?: string },
 ) =>
   post({
     deviceToken,

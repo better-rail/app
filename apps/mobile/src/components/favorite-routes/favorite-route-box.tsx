@@ -1,49 +1,37 @@
-import React from "react"
-import { View, ViewStyle, ImageBackground, Platform, Alert, useColorScheme } from "react-native"
+import React, { useRef } from "react"
+import { View, ViewStyle, ImageBackground, Platform, Alert } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import TouchableScale from "react-native-touchable-scale"
+import Sortable from "react-native-sortables"
 import { Text } from "@/components/text/text"
 import { stationLocale, stationsObject } from "@/data/stations"
 import { translate } from "@/i18n"
-import { useActionSheet } from "@expo/react-native-action-sheet"
-import { getActionSheetStyleOptions } from "@/utils/helpers/action-sheet-helpers"
-import prompt from "react-native-prompt-android"
+import { subheadingFontStyle } from "@/theme/theme-fonts"
 import { useShallow } from "zustand/react/shallow"
 import { useFavoritesStore } from "@/models"
-import { ContextMenu } from "@/components/context-menu/context-menu"
+import { ContextMenu, type ContextMenuAction, type ContextMenuRef } from "@/components/context-menu/context-menu"
 import { IS_E2E } from "@/config/e2e"
+import { useRenameFavoritePrompt } from "./rename-favorite-prompt"
 
 const borderRadius = Platform.select({ ios: 10, android: 6 })
 
 type FavoriteRouteBoxProps = {
   id: string
-  label: string
+  label?: string
   originId: string
   destinationId: string
   onPress: () => void
+  // Enters reorder mode; omitted when there's nothing to reorder
+  onReorder?: () => void
+  isEditing?: boolean
   style?: ViewStyle
 }
 
 export function FavoriteRouteBox(props: FavoriteRouteBoxProps) {
-  const { originId, destinationId, onPress, style, id, label } = props
+  const { originId, destinationId, onPress, onReorder, isEditing = false, style, id, label } = props
   const { rename, remove } = useFavoritesStore(useShallow((s) => ({ rename: s.rename, remove: s.remove })))
 
-  const renamePrompt = () => {
-    prompt(
-      translate("favorites.renamePromptTitle"),
-      undefined,
-      [
-        { text: translate("common.cancel"), style: "cancel" },
-        {
-          text: translate("common.save"),
-          onPress: (newLabel) => {
-            rename(id, newLabel)
-          },
-        },
-      ],
-      { defaultValue: label, placeholder: translate("favorites.renamePromptPlaceholder") },
-    )
-  }
+  const { open: renamePrompt, dialog: renameDialog } = useRenameFavoritePrompt(label, (newLabel) => rename(id, newLabel))
 
   const deleteRoute = () => {
     Alert.alert(translate("favorites.delete"), translate("common.areYouSure"), [
@@ -52,7 +40,7 @@ export function FavoriteRouteBox(props: FavoriteRouteBoxProps) {
     ])
   }
 
-  const { onLongPress } = useOnLongPress(label, renamePrompt, deleteRoute)
+  const menuRef = useRef<ContextMenuRef>(null)
 
   const [originName, destinationName, stationImage] = (() => {
     const origin = stationsObject[originId][stationLocale]
@@ -62,24 +50,29 @@ export function FavoriteRouteBox(props: FavoriteRouteBoxProps) {
     return [origin, destination, image]
   })()
 
+  const reorderActions: ContextMenuAction[] = onReorder
+    ? [{ title: translate("favorites.reorder") ?? "", systemIcon: "arrow.up.arrow.down", onPress: onReorder }]
+    : []
+
   return (
     <ContextMenu
-      disabled={IS_E2E}
+      ref={menuRef}
+      disabled={IS_E2E || isEditing}
       actions={[
         {
           title: label ? translate("favorites.changeLabel") : translate("favorites.addLabel"),
           systemIcon: "pencil",
           onPress: renamePrompt,
         },
+        ...reorderActions,
         {
-          title: translate("favorites.delete"),
+          title: translate("favorites.delete") ?? "",
           systemIcon: "star.slash",
           destructive: true,
           onPress: deleteRoute,
         },
       ]}
       previewBorderRadius={12}
-      style={styles.contextMenu}
       fillWidth
     >
       <TouchableScale
@@ -88,8 +81,9 @@ export function FavoriteRouteBox(props: FavoriteRouteBoxProps) {
         activeScale={0.96}
         friction={8}
         tension={Platform.select({ ios: 8, android: undefined })}
+        disabled={isEditing}
         onPress={onPress}
-        onLongPress={Platform.OS === "android" ? onLongPress : undefined}
+        onLongPress={Platform.OS === "android" ? () => menuRef.current?.show() : undefined}
       >
         <View style={styles.container}>
           <ImageBackground source={stationImage} style={[StyleSheet.absoluteFill, styles.imageBackground]} blurRadius={6} />
@@ -108,45 +102,27 @@ export function FavoriteRouteBox(props: FavoriteRouteBoxProps) {
               <Text style={styles.stationName}>{destinationName}</Text>
             </View>
           </View>
+
+          {isEditing && (
+            <Sortable.Handle style={styles.handle}>
+              <View
+                testID={`favorite-route-handle-${id}`}
+                style={styles.handleLines}
+                hitSlop={8}
+                accessibilityLabel={translate("favorites.reorderHandle") ?? ""}
+              >
+                <View style={styles.handleLine} />
+                <View style={styles.handleLine} />
+                <View style={styles.handleLine} />
+              </View>
+            </Sortable.Handle>
+          )}
+
+          {renameDialog}
         </View>
       </TouchableScale>
     </ContextMenu>
   )
-}
-
-function useOnLongPress(currentLabel: string, renamePrompt: () => void, deleteRoute: () => void) {
-  const actionSheet = useActionSheet()
-  const colorScheme = useColorScheme()
-
-  const onLongPress = () => {
-    const options = [
-      currentLabel ? translate("favorites.changeLabel") : translate("favorites.addLabel"),
-      translate("common.delete"),
-      translate("common.cancel"),
-    ]
-    const destructiveButtonIndex = 1
-    const cancelButtonIndex = 2
-
-    actionSheet.showActionSheetWithOptions(
-      {
-        options,
-        destructiveButtonIndex,
-        cancelButtonIndex,
-        ...getActionSheetStyleOptions(colorScheme),
-      },
-      (buttonIndex) => {
-        if (buttonIndex === cancelButtonIndex) return
-
-        if (buttonIndex === 0) {
-          renamePrompt()
-        } else if (buttonIndex === 1) {
-          deleteRoute()
-        }
-      },
-    )
-  }
-
-  return { onLongPress }
 }
 
 const styles = StyleSheet.create((theme, rt) => {
@@ -154,9 +130,6 @@ const styles = StyleSheet.create((theme, rt) => {
   const lineWidth = 2.5 * rt.fontScale
 
   return {
-    contextMenu: {
-      marginBottom: theme.spacing[4],
-    },
     container: {
       padding: theme.spacing[3],
     },
@@ -178,9 +151,8 @@ const styles = StyleSheet.create((theme, rt) => {
       marginBottom: theme.spacing[3],
     },
     stationName: {
+      ...subheadingFontStyle(theme, 16.5, "500"),
       color: theme.colors.whiteText,
-      fontWeight: "500",
-      fontSize: 16.5,
       textShadowRadius: 6,
       textShadowColor: "rgba(0,0,0,0.5)",
     },
@@ -218,10 +190,29 @@ const styles = StyleSheet.create((theme, rt) => {
       elevation: 2,
       zIndex: 0,
     },
+    handle: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      end: 0,
+      width: 56,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    handleLines: {
+      gap: 4,
+      padding: theme.spacing[2],
+    },
+    handleLine: {
+      width: 20,
+      height: 2.5,
+      borderRadius: 2,
+      backgroundColor: theme.colors.whiteText,
+      opacity: 0.85,
+    },
     routeLabel: {
+      ...subheadingFontStyle(theme, 20, "bold"),
       color: theme.colors.whiteText,
-      fontSize: 20,
-      fontWeight: "bold",
       marginBottom: theme.spacing[2],
     },
   }

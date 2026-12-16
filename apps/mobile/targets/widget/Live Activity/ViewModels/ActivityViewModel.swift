@@ -21,8 +21,13 @@ class ActivityViewModel {
   var activityStartDate: Date { context.attributes.activityStartDate }
   
   // route properties
-  var train: Train { getTrainFromStationId(route: route, stationId: context.state.nextStationId)! }
+  var train: Train { getStateTrain(route: route, state: context.state)! }
   var nextStop: Station { getStationById(nextStationId)! }
+  /// The platform to board from, preferring the server's over the one saved when the ride started (0 is unknown)
+  var boardingPlatform: Int {
+    if let platform = context.state.platform, platform > 0 { return platform }
+    return train.originPlatform
+  }
   var lastTrainStop: RouteStation { train.routeStations[train.routeStations.count - 1] }
   var destination: Station {
     if (status == .inExchange) {
@@ -46,6 +51,11 @@ class ActivityViewModel {
     return progress
   }
   var stopsLeft: Int { progress.1 - progress.0 }
+  /// When the arrival alarm rings next, while the rider isn't getting off already.
+  var alarmFireDate: Date? {
+    guard status != .getOff, status != .arrived else { return nil }
+    return SavedArrivalAlarm.nextFireDate()
+  }
   
   /// the train departure date - without added delays
   var departureDate: Date { isoDateStringToDate(train.departureTime) }

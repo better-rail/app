@@ -2,6 +2,7 @@ import { Image, View, type ImageSourcePropType } from "react-native"
 import { StyleSheet } from "react-native-unistyles"
 import { useSettingsStore } from "@/models"
 import type { AccentThemeId } from "@/theme/accent-themes"
+import { isAccentThemeSupported } from "@/utils/accent-theme-support"
 
 // Each theme's doodle is split into two white masks, tinted with the theme's primary and secondary colors
 const backgrounds: Record<AccentThemeId, { primary: ImageSourcePropType; secondary: ImageSourcePropType }> = {
@@ -43,8 +44,11 @@ const backgrounds: Record<AccentThemeId, { primary: ImageSourcePropType; seconda
   },
 }
 
-// The screen background (secondarySystemBackground) as RGB, so the fade can blend into it
-const backgroundRgb = { light: "242, 242, 247", dark: "28, 28, 30" }
+// The screen surfaces as RGB, so the fade can blend into them when the theme uses system platform colors
+const surfaceRgb = {
+  background: { light: "242, 242, 247", dark: "28, 28, 30" },
+  secondaryBackground: { light: "255, 255, 255", dark: "0, 0, 0" },
+}
 
 /**
  * How much of the art to wash out with the screen background:
@@ -64,15 +68,30 @@ const hexToRgb = (value: unknown) => {
 }
 
 export type ThemeBackgroundFade = keyof typeof fades | "none"
+export type ThemeBackgroundSurface = keyof typeof surfaceRgb
 
 // Tints and fades live in the stylesheet, so they switch with the rest of the theme instead of a render later
-export function ThemeBackground({ fade = "edges" }: { fade?: ThemeBackgroundFade }) {
+export function ThemeBackground({
+  fade = "edges",
+  surface = "background",
+}: {
+  fade?: ThemeBackgroundFade
+  surface?: ThemeBackgroundSurface
+}) {
   const accentTheme = useSettingsStore((s) => s.accentTheme)
   const showBackground = useSettingsStore((s) => s.showThemeBackground)
 
-  if (!showBackground) return null
+  if (!showBackground || !isAccentThemeSupported()) return null
 
   const source = backgrounds[accentTheme]
+  const fadeStyle =
+    fade === "edges"
+      ? surface === "secondaryBackground"
+        ? styles.edgesSecondaryFade
+        : styles.edgesFade
+      : surface === "secondaryBackground"
+        ? styles.uniformSecondaryFade
+        : styles.uniformFade
 
   return (
     <View style={styles.container} pointerEvents="none">
@@ -80,41 +99,61 @@ export function ThemeBackground({ fade = "edges" }: { fade?: ThemeBackgroundFade
         <Image source={source.primary} style={[styles.layer, styles.primaryArt]} resizeMode="cover" />
         <Image source={source.secondary} style={[styles.layer, styles.secondaryArt]} resizeMode="cover" />
       </View>
-      {fade !== "none" && <View style={[styles.layer, fade === "edges" ? styles.edgesFade : styles.uniformFade]} />}
+      {fade !== "none" && <View style={[styles.layer, fadeStyle]} />}
     </View>
   )
 }
 
-const gradient = (rgb: string, { locations, alphas }: (typeof fades)[keyof typeof fades]) =>
-  `linear-gradient(to bottom, ${alphas.map((alpha, i) => `rgba(${rgb}, ${alpha}) ${locations[i] * 100}%`).join(", ")})`
+const gradient = (
+  color: unknown,
+  surface: ThemeBackgroundSurface,
+  isDark: boolean,
+  { locations, alphas }: (typeof fades)[keyof typeof fades],
+) => {
+  const rgb = hexToRgb(color) ?? surfaceRgb[surface][isDark ? "dark" : "light"]
+  return `linear-gradient(to bottom, ${alphas.map((alpha, i) => `rgba(${rgb}, ${alpha}) ${locations[i] * 100}%`).join(", ")})`
+}
 
-const styles = StyleSheet.create((theme, rt) => {
-  const rgb = hexToRgb(theme.colors.background) ?? backgroundRgb[rt.themeName === "dark" ? "dark" : "light"]
-
-  return {
-    container: {
-      ...StyleSheet.absoluteFillObject,
-    },
-    art: {
-      ...StyleSheet.absoluteFillObject,
-      opacity: rt.themeName === "dark" ? 0.16 : 0.12,
-    },
-    layer: {
-      ...StyleSheet.absoluteFillObject,
-      width: "100%",
-      height: "100%",
-    },
-    primaryArt: {
-      tintColor: theme.colors.primary,
-    },
-    secondaryArt: {
-      tintColor: theme.colors.secondary,
-    },
-    edgesFade: {
-      experimental_backgroundImage: gradient(rgb, fades.edges),
-    },
-    uniformFade: {
-      experimental_backgroundImage: gradient(rgb, fades.uniform),
-    },
-  }
-})
+// Read theme and rt inside each style: Unistyles only recomputes a style that references them itself
+const styles = StyleSheet.create((theme, rt) => ({
+  container: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  art: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: rt.themeName === "dark" ? 0.16 : 0.12,
+  },
+  layer: {
+    ...StyleSheet.absoluteFillObject,
+    width: "100%",
+    height: "100%",
+  },
+  primaryArt: {
+    tintColor: theme.colors.primary,
+  },
+  secondaryArt: {
+    tintColor: theme.colors.secondary,
+  },
+  edgesFade: {
+    experimental_backgroundImage: gradient(theme.colors.background, "background", rt.themeName === "dark", fades.edges),
+  },
+  edgesSecondaryFade: {
+    experimental_backgroundImage: gradient(
+      theme.colors.secondaryBackground,
+      "secondaryBackground",
+      rt.themeName === "dark",
+      fades.edges,
+    ),
+  },
+  uniformFade: {
+    experimental_backgroundImage: gradient(theme.colors.background, "background", rt.themeName === "dark", fades.uniform),
+  },
+  uniformSecondaryFade: {
+    experimental_backgroundImage: gradient(
+      theme.colors.secondaryBackground,
+      "secondaryBackground",
+      rt.themeName === "dark",
+      fades.uniform,
+    ),
+  },
+}))

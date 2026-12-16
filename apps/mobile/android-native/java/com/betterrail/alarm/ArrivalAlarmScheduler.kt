@@ -18,12 +18,23 @@ data class ArrivalAlarmStop(
     val fireDate: Long,
     /** False once it rang, or when the phone was off when it should have */
     val isScheduled: Boolean,
+    /** The phone was off when it should have rung, so it never did */
+    val missed: Boolean = false,
 ) {
+    /** What became of the alarm, as the app reads it: scheduled, rang or missed */
+    val status: String
+        get() = when {
+            isScheduled -> "scheduled"
+            missed -> "missed"
+            else -> "rang"
+        }
+
     fun toJson(): JSONObject = JSONObject()
         .put("train", train)
         .put("title", title)
         .put("fireDate", fireDate)
         .put("isScheduled", isScheduled)
+        .put("missed", missed)
 
     companion object {
         fun fromJson(obj: JSONObject) = ArrivalAlarmStop(
@@ -31,6 +42,7 @@ data class ArrivalAlarmStop(
             title = obj.getString("title"),
             fireDate = obj.getLong("fireDate"),
             isScheduled = obj.getBoolean("isScheduled"),
+            missed = obj.optBoolean("missed", false),
         )
     }
 }
@@ -43,12 +55,15 @@ data class ArrivalAlarmState(
     val stopText: String,
     /** One alarm for each stop the rider gets off: a transfer, the destination, or both */
     val stops: List<ArrivalAlarmStop>,
+    /** Kept with the alarm, so a move rings with the sound it was set with */
+    val sound: ArrivalAlarmSound = ArrivalAlarmSound.DEFAULT,
 ) {
     fun toJson(): String = JSONObject()
         .put("rideId", rideId)
         .put("alarmId", alarmId)
         .put("stopText", stopText)
         .put("stops", JSONArray(stops.map { it.toJson() }))
+        .put("sound", sound.id)
         .toString()
 
     companion object {
@@ -60,6 +75,7 @@ data class ArrivalAlarmState(
                 alarmId = obj.getString("alarmId"),
                 stopText = obj.getString("stopText"),
                 stops = (0 until stops.length()).map { ArrivalAlarmStop.fromJson(stops.getJSONObject(it)) },
+                sound = ArrivalAlarmSound.fromId(obj.optString("sound", "")),
             )
         } catch (e: Exception) {
             null
@@ -125,6 +141,15 @@ object ArrivalAlarmScheduler {
         ArrivalAlarmService.stopRinging()
     }
 
+    // The service reads the sound from the store when the alarm fires.
+    @Synchronized
+    fun updateSound(context: Context, rideId: String, alarmId: String, sound: ArrivalAlarmSound): Boolean {
+        val state = ArrivalAlarmStore.load(context) ?: return false
+        if (state.rideId != rideId || !state.alarmId.equals(alarmId, ignoreCase = true)) return false
+        ArrivalAlarmStore.save(context, state.copy(sound = sound))
+        return true
+    }
+
     /** Moves the stops that didn't ring yet to the dates a push asked for (by train, in ms). Returns false when it couldn't. */
     @Synchronized
     fun move(context: Context, rideId: String, alarmId: String, fireDates: Map<Int, Long>): Boolean {
@@ -188,7 +213,7 @@ object ArrivalAlarmScheduler {
         // The phone was off when it should have rung; ringing now would be too late to help.
         val missed = System.currentTimeMillis() - RESTORE_GRACE_MS
         val current = state.copy(
-            stops = state.stops.map { if (it.isScheduled && it.fireDate < missed) it.copy(isScheduled = false) else it },
+            stops = state.stops.map { if (it.isScheduled && it.fireDate < missed) it.copy(isScheduled = false, missed = true) else it },
         )
         val pending = current.stops.filter { it.isScheduled }.map { it.train }.toSet()
 
@@ -210,7 +235,7 @@ object ArrivalAlarmScheduler {
             stops = state.stops.map { stop ->
                 if (stop.train !in trains) return@map stop
 
-                val scheduled = stop.copy(fireDate = maxOf(stop.fireDate, now + MIN_DELAY_MS), isScheduled = true)
+                val scheduled = stop.copy(fireDate = maxOf(stop.fireDate, now + MIN_DELAY_MS), isScheduled = true, missed = false)
                 // setAlarmClock: exact even in Doze, shows the alarm icon in the status bar, and lets the
                 // receiver start the ringing service from the background.
                 val info = AlarmManager.AlarmClockInfo(scheduled.fireDate, openAppIntent(context))

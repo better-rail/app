@@ -84,7 +84,7 @@ export function PlannerScreenHeader() {
     // and they haven't seen the live announcement screen yet,
     // and the user can run live activities (iOS only)
     if (origin && destination) {
-      if (Platform.OS === "android" || canRunLiveActivities) {
+      if (canRunLiveActivities) {
         storage.load("seenLiveAnnouncement").then((hasSeenLiveAnnouncementScreen) => {
           if (!hasSeenLiveAnnouncementScreen) setDisplayNewBadge(true)
         })
@@ -192,7 +192,7 @@ const styles = StyleSheet.create((theme, rt) => {
       width: headerIconSize,
       height: headerIconSize,
       marginStart: theme.spacing[3],
-      tintColor: theme.colors.primary,
+      tintColor: theme.colors.accentText,
       opacity: 0.7,
       transform: rt.rtl ? [{ rotateY: "180deg" }] : undefined,
     },

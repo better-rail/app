@@ -2,6 +2,7 @@ import { create } from "zustand"
 import { DAY_TYPES, type DayType } from "@/data/rail-service-patterns"
 import { DEFAULT_GUARD_MINUTES, type DelayGuard, GUARD_MINUTES_OPTIONS, type PopUpMessage, guardKey } from "@/services/api"
 import { isAccentThemeId, type AccentThemeId } from "@/theme/accent-themes"
+import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSound } from "@/utils/arrival-alarm-sounds"
 
 export type { DelayGuard }
 
@@ -47,6 +48,8 @@ export interface SettingsState {
   /** Trains to be told about when they run late (Delay Notifications). */
   delayGuards: DelayGuard[]
   delayGuardsToken: string | null
+  /** What the arrival alarm rings with */
+  arrivalAlarmSound: ArrivalAlarmSound
 }
 
 export interface SettingsActions {
@@ -71,6 +74,7 @@ export interface SettingsActions {
   setDelayGuard: (guard: DelayGuard) => void
   removeDelayGuard: (key: string) => void
   setDelayGuardsToken: (token: string | null) => void
+  setArrivalAlarmSound: (sound: ArrivalAlarmSound) => void
 }
 
 export type SettingsStore = SettingsState & SettingsActions
@@ -99,6 +103,7 @@ const initialSettingsState: SettingsState = {
   stationAlertsToken: null,
   delayGuards: [],
   delayGuardsToken: null,
+  arrivalAlarmSound: DEFAULT_ARRIVAL_ALARM_SOUND,
 }
 
 export const resetSettingsStore = () => useSettingsStore.setState(initialSettingsState)
@@ -206,6 +211,10 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setDelayGuardsToken(token) {
     set({ delayGuardsToken: token })
   },
+
+  setArrivalAlarmSound(sound) {
+    set({ arrivalAlarmSound: sound })
+  },
 }))
 
 /** How many route filters the user has turned on — the toolbar shows the number, not just that one is on. */
@@ -224,7 +233,8 @@ export const stationAlertFor = (alerts: StationAlert[], stationId: string): Stat
   alerts.find((a) => a.stationId === stationId)
 
 // Drops routes the filters hide and date headers left empty
-export function filterRouteData<T extends { trains: unknown[]; isMuchLonger: boolean }>(
+// Slow trains include ones a later train beats ("better to wait")
+export function filterRouteData<T extends { trains: unknown[]; isMuchLonger: boolean; overtakenBy?: unknown }>(
   data: (T | string)[],
   filters: Pick<SettingsState, "hideSlowTrains" | "maxChanges">,
 ) {
@@ -236,7 +246,10 @@ export function filterRouteData<T extends { trains: unknown[]; isMuchLonger: boo
   for (const item of data) {
     if (typeof item === "string") {
       pendingHeader = item
-    } else if (!(hideSlowTrains && item.isMuchLonger) && (maxChanges === null || item.trains.length - 1 <= maxChanges)) {
+    } else if (
+      !(hideSlowTrains && (item.isMuchLonger || item.overtakenBy)) &&
+      (maxChanges === null || item.trains.length - 1 <= maxChanges)
+    ) {
       if (pendingHeader !== null) result.push(pendingHeader)
       pendingHeader = null
       result.push(item)
@@ -269,6 +282,7 @@ export function getSettingsSnapshot(state: SettingsState) {
     stationAlertsToken: state.stationAlertsToken,
     delayGuards: state.delayGuards,
     delayGuardsToken: state.delayGuardsToken,
+    arrivalAlarmSound: state.arrivalAlarmSound,
   }
 }
 
@@ -363,5 +377,8 @@ export function hydrateSettingsStore(data: any) {
     stationAlertsToken: normalizeRegisteredToken(processedData.stationAlertsToken, processedData.stationAlertsRegistered),
     delayGuards: normalizeDelayGuards(processedData),
     delayGuardsToken: normalizeRegisteredToken(processedData.delayGuardsToken, processedData.delayGuardsRegistered),
+    arrivalAlarmSound: isArrivalAlarmSound(processedData.arrivalAlarmSound)
+      ? processedData.arrivalAlarmSound
+      : DEFAULT_ARRIVAL_ALARM_SOUND,
   })
 }

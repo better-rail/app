@@ -39,7 +39,18 @@ const INTENT_DEF_DIR = "targets/widget"
 const INTENT_DEF_NAME = "Route.intentdefinition"
 const INTENT_DEF_LOCALES = ["he", "ar", "ru"]
 // Bundled (not compiled) — StationModel.load() reads this from Bundle.main at runtime.
-const RESOURCE_FILES = [["ios-native/app/stationsData.json", "stationsData.json"]]
+// The arrival alarm's ringtones, which AlarmKit looks up in the app bundle by name, even for an alarm the
+// notification service extension moved. Built by scripts/build-alarm-sounds.sh; every file there is bundled,
+// so a new ringtone can't be left out of the app.
+const ALARM_SOUNDS_DIR = path.join(__dirname, "../../ios-native/sounds")
+const ALARM_SOUNDS = fs
+  .readdirSync(ALARM_SOUNDS_DIR)
+  .filter((name) => /^alarm_[a-z]+\.caf$/.test(name))
+  .sort()
+const RESOURCE_FILES = [
+  ["ios-native/app/stationsData.json", "stationsData.json"],
+  ...ALARM_SOUNDS.map((name) => [`ios-native/sounds/${name}`, name]),
+]
 
 const DEST_SUBDIR = "BetterRailNative" // lives under ios/BetterRail/BetterRailNative
 

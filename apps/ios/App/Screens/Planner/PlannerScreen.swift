@@ -1,0 +1,205 @@
+import BetterRailKit
+import BetterRailUI
+import SwiftUI
+
+/// `planner-screen.tsx`: the root screen. Reads the stations from the route plan and the date from `PlannerState`,
+/// prefetches the route list's search while focused, publishes the website's home page for Handoff, and donates the
+/// Siri route intent when the rider searches.
+struct PlannerScreen: View {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+    @Environment(\.appLanguage) private var language
+    @Environment(\.uses12HourClock) private var uses12HourClock
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.sideStrip) private var sideStrip
+
+    @State private var showsDatePicker = false
+    @State private var lastActive = Date.now
+    /// When the voucher chip last looked at the clock (`useUpcomingVoucher`)
+    @State private var now = Date.now
+    @State private var resets = 0
+    @State private var voucherTaps = 0
+
+    var body: some View {
+        @Bindable var planner = environment.planner
+        let stations = environment.stations
+        let plan = environment.settings.routePlan
+        let voucher = environment.vouchers.vouchers.plannerVoucher(rideRoute: environment.ride.route, now: now)
+
+        PlannerContent(
+            origin: plan.originId.flatMap { stations[$0] },
+            destination: plan.destinationId.flatMap { stations[$0] },
+            dateTypeTitle: Localized.string(planner.dateType == .departure ? "plan.leaveAt" : "plan.arriveAt"),
+            dateLabel: RelativeDateFormat.plannerLabel(planner.date, now: .now, language: language),
+            showsThemeBackground: environment.settings.settings.showThemeBackground,
+            showsTitle: sideStrip == nil,
+            onSelectStation: selectStation,
+            onSwap: swapStations,
+            onOpenDatePicker: { showsDatePicker = true },
+            onResetDate: resetDate,
+            onFind: findRoutes
+        )
+        .measuresScreenHeight()
+        .navigationTitle("")
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            // In the map layout the gear moved to the side strip, so the title takes the bar it left, rather than the
+            // bar hiding and jumping back as the list pushes
+            if sideStrip != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(Localized.string("plan.title"))
+                        .textPreset(.header)
+                        .fixedSize()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            // One item, so the chips keep RN's 8pt gaps and the bare gear (no glass circle) its 12pt one
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: Spacing[2]) {
+                    if environment.ride.route != nil { LiveRideChip(action: openActiveRide) }
+                    if let voucher {
+                        UpcomingVoucherChip(
+                            voucher: voucher,
+                            departure: VoucherHelpers.chipDeparture(
+                                voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
+                        ) { openVoucher(voucher) }
+                    }
+                    // The map layout has it in the side strip
+                    if sideStrip == nil {
+                        PlannerSettingsButton(action: openSettings)
+                            .padding(.leading, Spacing[1])
+                    }
+                }
+                // The bar centers an item narrower than 44pt; the gear alone must still hug the trailing edge
+                .frame(minWidth: 44, alignment: .trailing)
+                // Lines the gear up with RN's, 16pt from the screen's edge
+                .offset(x: layoutDirection == .rightToLeft ? -1 : 1, y: -1.5)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .sheet(isPresented: $showsDatePicker) {
+            DatePickerSheet(initialDate: planner.date, dateType: $planner.dateType) { date in
+                planner.date = date
+            }
+        }
+        .onAppear {
+            sideStrip?.actions = [
+                BarAction(id: "settings", title: Localized.string("settings.title"), systemImage: "gearshape") {
+                    openSettings()
+                }
+            ]
+        }
+        .onDisappear { sideStrip?.actions = [] }
+        .haptic(.impactLight, trigger: resets)
+        .haptic(.impactLight, trigger: voucherTaps)
+        .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)
+        .task(id: prefetchKey) { await prefetch(prefetchKey) }
+        .task(id: voucher?.arrivalTime) { await refreshAfterVoucher(voucher) }
+        .task(id: environment.settings.status) {
+            if environment.settings.status == .ready { try? environment.settings.recordAppInstallIfNeeded() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            // Back after an hour or more, the planned time is stale: start from now again
+            if Date.now.timeIntervalSince(lastActive) >= 60 * 60 { planner.date = .now }
+            lastActive = .now
+            now = .now
+        }
+    }
+
+    /// Focused as RN's `useIsFocused`: nothing pushed over it and no modal on top
+    private var isFocused: Bool { router.path.isEmpty && router.modals.isEmpty }
+
+    private var prefetchKey: PrefetchKey {
+        PrefetchKey(plan: environment.settings.routePlan, time: environment.planner.date, isFocused: isFocused)
+    }
+
+    // MARK: Actions
+
+    private func selectStation(isOrigin: Bool) {
+        router.open(.selectStation(SelectStationParams(selectionType: isOrigin ? "origin" : "destination")))
+    }
+
+    private func swapStations(byFling: Bool) {
+        try? environment.settings.switchDirection()
+        environment.telemetry.track("switch_stations_btn_press")
+        if byFling { environment.telemetry.track("switch_stations_fling") }
+    }
+
+    private func resetDate() {
+        environment.telemetry.track("reset_date_press")
+        resets += 1
+        environment.planner.date = .now
+    }
+
+    private func findRoutes() {
+        let plan = environment.settings.routePlan
+        guard let originId = plan.originId, let destinationId = plan.destinationId else { return }
+        RouteIntentDonation.donate(originId: originId, destinationId: destinationId, stations: environment.stations)
+        router.open(
+            .routeList(
+                RouteListParams(
+                    originId: originId, destinationId: destinationId, time: environment.planner.date, enableQuery: true)))
+    }
+
+    private func openActiveRide() {
+        // Route details' params, which the active ride reads, as RN's chip sets them
+        if let route = environment.ride.route, let first = route.trains.first, let last = route.trains.last {
+            environment.navigationParams.routeDetails = RouteDetailsParams(
+                route: route, originId: String(first.originStationId), destinationId: String(last.destinationStationId))
+        }
+        router.open(.activeRide)
+        environment.telemetry.track("open_live_ride_modal_pressed")
+    }
+
+    private func openVoucher(_ voucher: Voucher) {
+        voucherTaps += 1
+        router.open(.voucher(.ticket(code: voucher.confirmationCode)))
+        environment.telemetry.track("voucher_chip_pressed")
+    }
+
+    private func openSettings() {
+        router.open(.settings(nil))
+        environment.telemetry.track("settings_icon_pressed")
+    }
+
+    // MARK: Effects
+
+    private func publishHome(_ activity: NSUserActivity) {
+        guard let home = WebsiteActivity.home(language: language) else { return }
+        activity.title = home.title
+        activity.webpageURL = home.webpageURL
+        activity.userInfo = home.userInfo
+        activity.isEligibleForHandoff = true
+        activity.isEligibleForSearch = false
+    }
+
+    private struct PrefetchKey: Equatable {
+        var plan: RoutePlan
+        var time: Date
+        var isFocused: Bool
+    }
+
+    /// Prefetches the list's search (with its day fallback) while focused and both stations are set, kept 2 hours
+    private func prefetch(_ key: PrefetchKey) async {
+        guard key.isFocused, let originId = key.plan.originId, let destinationId = key.plan.destinationId else { return }
+        let observation = await environment.routes.prefetchSearch(
+            originId: originId, destinationId: destinationId, time: key.time)
+        let searchKey = RouteSearchKey(originId: originId, destinationId: destinationId, time: key.time)
+        for await state in observation {
+            if let result = state.data { environment.planner.prefetchedSearch = (searchKey, result) }
+        }
+        observation.cancel()
+    }
+
+    /// Looks at the clock again once the shown voucher drops off, an hour after its train arrives
+    private func refreshAfterVoucher(_ voucher: Voucher?) async {
+        guard let voucher else { return }
+        let expiry = voucher.arrivalTime.addingTimeInterval([Voucher].arrivalGrace + 1)
+        try? await Task.sleep(for: .seconds(max(expiry.timeIntervalSinceNow, 0)))
+        guard !Task.isCancelled else { return }
+        now = .now
+    }
+}

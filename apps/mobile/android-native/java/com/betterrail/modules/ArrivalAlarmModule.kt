@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.alarm.ArrivalAlarmService
+import com.betterrail.alarm.ArrivalAlarmSound
+import com.betterrail.alarm.ArrivalAlarmSoundPreview
 import com.betterrail.alarm.ArrivalAlarmState
 import com.betterrail.alarm.ArrivalAlarmStop
 import com.facebook.react.bridge.Arguments
@@ -37,7 +39,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         promise.resolve(authorization())
     }
 
-    /** alarm - { rideId, alarmId, stopText, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring. */
+    /** alarm - { rideId, alarmId, stopText, sound, stops: [{ train, title, fireDate (ms) }] }. Resolves with [{ train, fireDate (ms) }], when each will ring. */
     @ReactMethod
     fun scheduleArrivalAlarm(alarm: ReadableMap, promise: Promise) {
         try {
@@ -56,6 +58,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
                 alarmId = alarm.getString("alarmId") ?: throw IllegalArgumentException("alarmId"),
                 stopText = alarm.getString("stopText") ?: throw IllegalArgumentException("stopText"),
                 stops = stops,
+                sound = ArrivalAlarmSound.fromId(if (alarm.hasKey("sound")) alarm.getString("sound") else null),
             )
             // A new alarm replaces one that's ringing, like the dev test alarm.
             ArrivalAlarmService.stopRinging()
@@ -63,6 +66,15 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
             promise.resolve(stopsArray(scheduled.stops, withState = false))
         } catch (e: Exception) {
             promise.reject("error", "Couldn't schedule the arrival alarm", e)
+        }
+    }
+
+    @ReactMethod
+    fun updateArrivalAlarmSound(rideId: String, alarmId: String, sound: String, promise: Promise) {
+        try {
+            promise.resolve(ArrivalAlarmScheduler.updateSound(reactApplicationContext, rideId, alarmId, ArrivalAlarmSound.fromId(sound)))
+        } catch (e: Exception) {
+            promise.reject("arrival_alarm_sound", e)
         }
     }
 
@@ -87,7 +99,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
         ArrivalAlarmScheduler.cancel(reactApplicationContext)
     }
 
-    /** Resolves with { rideId, alarmId, stops: [{ train, fireDate (ms), isScheduled }] }, or null when there's no alarm. */
+    /** Resolves with { rideId, alarmId, stops: [{ train, fireDate (ms), status }] }, or null when there's no alarm. */
     @ReactMethod
     fun getArrivalAlarm(promise: Promise) {
         val state = ArrivalAlarmScheduler.current(reactApplicationContext)
@@ -100,8 +112,47 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
             Arguments.createMap().apply {
                 putString("rideId", state.rideId)
                 putString("alarmId", state.alarmId)
+                putString("sound", state.sound.id)
                 putArray("stops", stopsArray(state.stops, withState = true))
             },
+        )
+    }
+
+    /**
+     * Plays a sound once, on the alarm stream like the alarm, replacing any preview playing.
+     * Sends [PREVIEW_ENDED_EVENT] with `previewId` once it stops playing.
+     */
+    @ReactMethod
+    fun previewArrivalAlarmSound(sound: String, previewId: Double, promise: Promise) {
+        ArrivalAlarmSoundPreview.play(
+            reactApplicationContext,
+            ArrivalAlarmSound.fromId(sound),
+            onEnded = { emitPreviewEnded(previewId) },
+        ) { promise.resolve(it) }
+    }
+
+    @ReactMethod
+    fun stopArrivalAlarmSoundPreview() {
+        ArrivalAlarmSoundPreview.stop()
+    }
+
+    override fun invalidate() {
+        ArrivalAlarmSoundPreview.stop()
+        super.invalidate()
+    }
+
+    // NativeEventEmitter calls these. The ended event is rare enough to send without counting listeners.
+    @ReactMethod
+    fun addListener(eventName: String) {}
+
+    @ReactMethod
+    fun removeListeners(count: Int) {}
+
+    private fun emitPreviewEnded(previewId: Double) {
+        if (!reactApplicationContext.hasActiveReactInstance()) return
+        reactApplicationContext.emitDeviceEvent(
+            PREVIEW_ENDED_EVENT,
+            Arguments.createMap().apply { putDouble("previewId", previewId) },
         )
     }
 
@@ -151,7 +202,7 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
                     Arguments.createMap().apply {
                         putInt("train", stop.train)
                         putDouble("fireDate", stop.fireDate.toDouble())
-                        if (withState) putBoolean("isScheduled", stop.isScheduled)
+                        if (withState) putString("status", stop.status)
                     },
                 )
             }
@@ -169,5 +220,6 @@ class ArrivalAlarmModule(reactContext: ReactApplicationContext) : ReactContextBa
 
     companion object {
         const val NAME = "ArrivalAlarm"
+        const val PREVIEW_ENDED_EVENT = "ArrivalAlarmSoundPreviewEnded"
     }
 }

@@ -1,0 +1,13 @@
+{
+  "stops": [
+    {
+      "systemAlarmId": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+      "fireDate": 818836020,
+      "train": 1,
+      "title": "Approaching Tel Aviv - Savidor Center"
+    }
+  ],
+  "rideId": "ride-0",
+  "alarmId": "6F9619FF-8B86-4D11-B42D-00C04FC964FF",
+  "stopText": "Stop"
+}
