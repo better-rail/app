@@ -16,6 +16,9 @@
   // The production hostname (the app's api-config). Attached as a Workers custom domain: Cloudflare owns the DNS
   // record and the certificate, and wrangler re-asserts it on every deploy.
   "routes": [{ "pattern": "api.better-rail.co.il", "custom_domain": true }],
+  // Previews are served on workers.dev (`<branch>-api.<account>.workers.dev`). A Worker with routes has that off unless
+  // it says otherwise, and a Preview without a URL can be reached by nobody, the web preview of its branch included.
+  "preview_urls": true,
   "triggers": {
     "crons": [
       // Watchdog for the SIRI poller Durable Object (re-arms its alarm loop if it ever stopped).

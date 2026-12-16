@@ -5,6 +5,13 @@ import tailwindcss from "@tailwindcss/vite"
 import { cloudflare } from "@cloudflare/vite-plugin"
 import { sentryTanstackStart } from "@sentry/tanstackstart-react/vite"
 
+// Workers Builds names the branch it is building, and every branch but `main` deploys as a preview. A web preview calls
+// its branch's API preview on workers.dev (src/lib/api/api-base.ts), which a Worker of the same account can only fetch
+// with this flag (error 1042 without it). Production is left as it is: the flag would reroute its calls to the API,
+// which sits on the site's own zone.
+const branch = process.env.WORKERS_CI_BRANCH
+const isPreviewBuild = Boolean(branch) && branch !== "main"
+
 export default defineConfig({
   // The hoisted TanStack packages would otherwise load the root React (the mobile app's version) next to this app's.
   resolve: { tsconfigPaths: true, dedupe: ["react", "react-dom"] },
@@ -15,7 +22,11 @@ export default defineConfig({
   },
   // The Cloudflare plugin runs the SSR environment in workerd (dev and preview) and emits the Worker + static assets on build.
   plugins: [
-    cloudflare({ viteEnvironment: { name: "ssr" } }),
+    cloudflare({
+      viteEnvironment: { name: "ssr" },
+      // Merged into wrangler.jsonc: array values are appended to the ones there.
+      config: isPreviewBuild ? { compatibility_flags: ["global_fetch_strictly_public"] } : undefined,
+    }),
     tailwindcss(),
     tanstackStart(),
     viteReact(),
