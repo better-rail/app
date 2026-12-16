@@ -107,11 +107,11 @@ struct RouteCard: View {
         }
     }
 
-    /// "Departure", or "From <station>" with the station in the accent color
+    /// "Departure", or "From <station>" with the station in the warning orange
     private func label(_ key: String, stationKey: String, station: String?) -> AttributedString {
         guard let station else { return AttributedString(Localized.string(key)) }
         var name = AttributedString(station)
-        name[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = theme.colors.accentText.color
+        name[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = theme.colors.voucherText.color
         return AttributedString(Localized.string(stationKey) + " ") + name
     }
 

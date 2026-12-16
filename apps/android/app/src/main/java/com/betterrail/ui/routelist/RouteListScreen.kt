@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,34 +49,24 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -315,8 +304,9 @@ private fun RouteList(
     val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
     val stickyOffset = with(density) { DATE_HEADER_HEIGHT.roundToPx() }
     val topPadding = with(density) { 16.dp.roundToPx() }
-    // Another station's trains share a tinted, accent-framed container per run; opaque, so the theme's art doesn't show through
-    val alternativeTint = colors.primary.copy(alpha = if (colors.isDark) 0.22f else 0.12f).compositeOver(colors.background)
+    // Another station's trains share a container per run in the app's warning orange (the voucher card's), so riders
+    // notice them; opaque, so the theme's art doesn't show through
+    val alternativeTint = colors.voucherBackground
     // The target row sits at the very top of the list, below a later day's pinned date header
     fun scrollOffsetFor(index: Int): Int {
         // A run's header is on its first train's day
@@ -364,7 +354,7 @@ private fun RouteList(
                         // A run always starts with its first train, which keys the header
                         val first = (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.id ?: index.toString()
                         item(key = "alternative-$first", contentType = "alternative") {
-                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, alternativeTint, colors.primary, Modifier.animateItem())
+                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, alternativeTint, colors.voucherBorder, Modifier.animateItem())
                         }
                     }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
@@ -377,7 +367,7 @@ private fun RouteList(
                         val labels = alternative?.let {
                             alternativeLabels(viewModel.key.originId, viewModel.key.destinationId, it) { id -> stations[id]?.name(language) }
                         }
-                        val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, colors.primary, last = endsAlternativeGroup(data, index))
+                        val placement = if (alternative == null) Modifier.padding(bottom = 12.dp) else Modifier.alternativeSegment(alternativeTint, colors.voucherBorder, last = endsAlternativeGroup(data, index))
                         Box(Modifier.animateItem().then(placement).trackPress(press)) {
                             RouteCard(
                                 route = route,
@@ -599,7 +589,9 @@ private fun AlternativeRunHeader(
             stringResource(R.string.routes_alternativeTrainsFromTo, name(alternative.originId), name(alternative.destinationId)) to
                 stringResource(R.string.routes_alternativeNoTrainsBetween)
     }
-    // A solid accent banner, white text as on primary buttons: the card's most prominent part, so riders notice it
+    // A solid warning-orange banner, the card's most prominent part, so riders notice it. Dark brown on the light
+    // theme's bright orange and white on the dark theme's deep one both pass AA.
+    val onBanner = if (colors.isDark) Color.White else Color(0xFF4D3400)
     Column(
         modifier
             .fillMaxWidth()
@@ -611,46 +603,13 @@ private fun AlternativeRunHeader(
             Modifier
                 .fillMaxWidth()
                 .background(accent, RoundedCornerShape(topStart = ALTERNATIVE_CORNER, topEnd = ALTERNATIVE_CORNER))
-                .moonCorner(colors.whiteText.copy(alpha = 0.2f))
                 // The text starts where the route cards' does: their inset plus their own padding
                 .padding(horizontal = 22.dp, vertical = 12.dp),
         ) {
-            Text(title, color = colors.whiteText, style = BetterRailTheme.skin.label(18f, FontWeight.Bold).copy(lineHeight = 24.sp))
-            Text(subtitle, color = colors.whiteText.copy(alpha = 0.95f), style = BetterRailTheme.skin.label(14f).copy(lineHeight = 19.sp))
+            Text(title, color = onBanner, style = BetterRailTheme.skin.label(18f, FontWeight.Bold).copy(lineHeight = 24.sp))
+            Text(subtitle, color = onBanner, style = BetterRailTheme.skin.label(14f).copy(lineHeight = 19.sp))
         }
     }
-}
-
-// A crescent like lucide's Moon (the web's), in its 24-unit box: a disk with a bite at its top end
-private val MOON_SIZE = 104.dp
-private const val MOON_RADIUS = 9f
-private const val MOON_BITE_OFFSET = 4.5f
-private const val MOON_BITE_RADIUS = 6.364f
-
-/**
- * Draws a large, decorative crescent behind the banner's text, mostly past its end-side top corner so the banner shows
- * only ~45×55 of it, opening toward the text. It's clipped inside the card's border; the text draws over it.
- */
-private fun Modifier.moonCorner(color: Color): Modifier = drawWithCache {
-    val inset = ALTERNATIVE_BORDER.toPx()
-    val corner = CornerRadius((ALTERNATIVE_CORNER - ALTERNATIVE_BORDER).toPx())
-    val banner = Path().apply {
-        addRoundRect(RoundRect(inset, inset, size.width - inset, size.height, topLeftCornerRadius = corner, topRightCornerRadius = corner))
-    }
-    val unit = MOON_SIZE.toPx() / 24f
-    val radius = MOON_RADIUS * unit
-    // Toward the end of the banner; the bite faces back toward the start, where the text is
-    val toEnd = if (layoutDirection == LayoutDirection.Ltr) 1f else -1f
-    val endEdge = if (toEnd > 0) size.width - inset else inset
-    // The disk's start-most point 45dp in from the end, its bottom 55dp below the top
-    val center = Offset(endEdge - toEnd * (45.dp.toPx() - radius), inset + 55.dp.toPx() - radius)
-    val bite = Offset(center.x - toEnd * MOON_BITE_OFFSET * unit, center.y - MOON_BITE_OFFSET * unit)
-    val moon = Path.combine(
-        PathOperation.Difference,
-        Path().apply { addOval(Rect(center, radius)) },
-        Path().apply { addOval(Rect(bite, MOON_BITE_RADIUS * unit)) },
-    )
-    onDrawBehind { clipPath(banner) { drawPath(moon, color) } }
 }
 
 @Composable

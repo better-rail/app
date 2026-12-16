@@ -122,7 +122,7 @@ function TimeLabel({
         <>
           {/* `pre` keeps the space before the name, which a flex row would drop */}
           <span className="shrink-0 whitespace-pre">{`${stationPrefix} `}</span>
-          <span className="min-w-0 truncate text-brand-text">{station}</span>
+          <span className="min-w-0 truncate text-warning-text">{station}</span>
         </>
       ) : (
         label

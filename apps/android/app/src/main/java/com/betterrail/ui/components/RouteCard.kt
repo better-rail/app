@@ -178,7 +178,7 @@ private fun DefaultFontScaleAtMost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), content = content)
 }
 
-/** [station], when set, follows [label] in the accent color: the station another station's train really uses. */
+/** [station], when set, follows [label] in the warning orange: the station another station's train really uses. */
 @Composable
 private fun TimeColumn(
     label: String, station: String?, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null,
@@ -207,7 +207,7 @@ private fun TimeColumn(
             } else {
                 val text = buildAnnotatedString {
                     append("$label ")
-                    withStyle(SpanStyle(color = colors.accentText, fontWeight = FontWeight.Medium)) { append(station) }
+                    withStyle(SpanStyle(color = colors.voucherText, fontWeight = FontWeight.Medium)) { append(station) }
                 }
                 // Shrinks first, so the ticket of a voucher stays whole
                 Text(

@@ -4,7 +4,7 @@ import SwiftUI
 
 // The card that holds a run of another station's night trains (Android `RouteListScreen.kt`'s `AlternativeRunHeader`
 // and `alternativeFrame`, the web's `AlternativeGroup`): a solid banner naming the open station, then the run's trains
-// on a light tint, all framed in the accent color. The header and each train are their own rows of the list, so the
+// on a light tint, all framed in the app's warning orange (the voucher card's). The header and each train are their own rows of the list, so the
 // closest-train scrolling and the hour index can land on them; each row draws its slice of the one frame.
 
 /// Which slice of a run's frame a row draws
@@ -23,23 +23,21 @@ enum AlternativeRunStyle {
     static let bannerInset: CGFloat = cardInset + Spacing[4]
 }
 
-/// The tinted, accent-bordered container behind one row. It draws the whole rounded frame stretched past the edges
+/// The tinted, orange-bordered container behind one row. It draws the whole rounded frame stretched past the edges
 /// other rows own and clips it to this row, so the rows join into one card.
 private struct AlternativeFrame: ViewModifier {
     let slice: AlternativeFrameSlice
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content.background {
             let shape = RoundedRectangle(cornerRadius: AlternativeRunStyle.cornerRadius, style: .continuous)
             let overflow = AlternativeRunStyle.cornerRadius + AlternativeRunStyle.border
             ZStack {
-                // Opaque, so the theme's background art doesn't show through the tint
-                shape.fill(theme.colors.background)
-                shape.fill(theme.colors.primary.color.opacity(colorScheme == .dark ? 0.22 : 0.12))
-                shape.strokeBorder(theme.colors.primary, lineWidth: AlternativeRunStyle.border)
+                // Opaque, so the theme's background art doesn't show through
+                shape.fill(theme.colors.voucherBackground)
+                shape.strokeBorder(theme.colors.voucherBorder, lineWidth: AlternativeRunStyle.border)
             }
             .padding(.top, slice == .top ? 0 : -overflow)
             .padding(.bottom, slice == .bottom ? 0 : -overflow)
@@ -91,31 +89,34 @@ struct AlternativeRunTexts {
     }
 }
 
-/// The run's top row: a solid accent banner with white text, as on primary buttons, so riders never take these trains
-/// for trains from the station they picked. A large crescent moon peeks in from the end corner.
+/// The run's top row: a solid warning-orange banner, so riders never take these trains for trains from the station
+/// they picked. Dark brown on the light theme's bright orange and white on the dark theme's deep one both pass AA.
 struct AlternativeRunHeader: View {
     let texts: AlternativeRunTexts
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var onBanner: Color {
+        colorScheme == .dark ? .white : Color(red: 0x4D / 255, green: 0x34 / 255, blue: 0)
+    }
 
     var body: some View {
         let corners = AlternativeRunStyle.cornerRadius
         VStack(alignment: .leading, spacing: 0) {
             Text(texts.title)
                 .font(theme.labelFont(size: 18, weight: .bold))
-                .foregroundStyle(theme.colors.whiteText)
+                .foregroundStyle(onBanner)
             Text(texts.subtitle)
                 .font(theme.labelFont(size: 14))
-                .foregroundStyle(theme.colors.whiteText.color.opacity(0.95))
+                .foregroundStyle(onBanner)
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, Spacing[3])
         .padding(.horizontal, AlternativeRunStyle.bannerInset)
-        // Drawn behind the text, so a long title still reads over it
-        .background(alignment: .topTrailing) { CornerMoon() }
-        .background(theme.colors.primary)
+        .background(theme.colors.voucherBorder)
         .clipShape(
             UnevenRoundedRectangle(topLeadingRadius: corners, topTrailingRadius: corners, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -123,27 +124,6 @@ struct AlternativeRunHeader: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .padding(.bottom, AlternativeRunStyle.cardSpacing)
         .alternativeFrame(.top)
-    }
-}
-
-/// A 104pt crescent, white at 20%, mostly past the banner's end-side top corner so only about 45×55 of it shows,
-/// opening toward the text: `moon.fill`'s bite is at its top right, turned to face the start side.
-private struct CornerMoon: View {
-    @Environment(\.layoutDirection) private var layoutDirection
-
-    var body: some View {
-        Image(systemName: "moon.fill")
-            .resizable()
-            .scaledToFit()
-            .frame(width: 104, height: 104)
-            // The bite faces right; mirrored in left-to-right, where the text is on the left
-            .rotationEffect(.degrees(45))
-            .scaleEffect(x: layoutDirection == .rightToLeft ? 1 : -1)
-            .foregroundStyle(.white.opacity(0.2))
-            // Leading/trailing padding follows the layout direction, so the moon sits at the end corner in both
-            .padding(.trailing, -42)
-            .padding(.top, -52)
-            .accessibilityHidden(true)
     }
 }
 

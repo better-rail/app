@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useId, useMemo, ViewTransition, type ReactNode } from "react"
 import { useNavigate, useRouter } from "@tanstack/react-router"
-import { Flag, Moon } from "lucide-react"
+import { Flag } from "lucide-react"
 import { useLocale, useT } from "@/i18n"
 import type { AlternativeStations, RouteItem } from "@/lib/api/types"
 import { isRouteInThePast } from "@/lib/api/route-format"
@@ -134,28 +134,21 @@ function AlternativeGroup({
   const headerId = `${id}-header`
   const { title, subtitle } = alternativeHeader(locale, asked, stations)
 
-  // A solid banner in the buttons' blue, so the station it names is the first thing seen in the box: as a line of
-  // text it went unnoticed. The frame in the same blue makes banner and cards one unit; its 2px plus 4px of padding
-  // keeps the cards within 6px of the regular ones' edges, so the times still line up, and the banner's 21px lines its
-  // text up with theirs. The subtitle's 95% white is as faint as it gets and still passes AA on the blue.
+  // A solid banner in the app's warning orange, so the station it names is the first thing seen in the box: as a line
+  // of text it went unnoticed. The frame in the same orange makes banner and cards one unit; its 2px plus 4px of
+  // padding keeps the cards within 6px of the regular ones' edges, so the times still line up, and the banner's 21px
+  // lines its text up with theirs. Dark brown text passes AA on the orange in both modes.
   return (
     <section
       data-alternative-group
       aria-labelledby={titleId}
-      className="flex flex-col rounded-[16px] border-2 border-brand-fill bg-brand-soft"
+      className="flex flex-col rounded-[16px] border-2 border-warning bg-warning-soft"
     >
-      <div id={headerId} className="relative overflow-hidden rounded-t-[14px] bg-brand-fill px-[21px] py-3 text-white">
-        {/* Only a crescent of a big moon shows, tucked into the end corner and opening toward the text: the banner
-            clips the rest. It sits far enough into the corner to clear the English title and subtitle at phone width,
-            and is drawn first, so a longer title would still paint over it. */}
-        <Moon
-          className="pointer-events-none absolute -end-[42px] -top-[52px] size-[104px] rotate-45 fill-current opacity-20 ltr:-rotate-45 ltr:-scale-x-100"
-          aria-hidden="true"
-        />
-        <h3 id={titleId} className="relative text-[18px] font-bold leading-6">
+      <div id={headerId} className="rounded-t-[14px] bg-warning px-[21px] py-3 text-[#4d3400]">
+        <h3 id={titleId} className="text-[18px] font-bold leading-6">
           {title}
         </h3>
-        <p className="relative mt-0.5 text-[14px] leading-[19px] text-white/95">{subtitle}</p>
+        <p className="mt-0.5 text-[14px] leading-[19px]">{subtitle}</p>
       </div>
       <ul className="flex flex-col gap-2 px-1 py-2">{children(headerId)}</ul>
     </section>
