@@ -41,6 +41,7 @@ export const Route = createFileRoute("/og/routes/$from/{$to}.jpg")({
             const result = await searchRoutes(
               { originId: origin.id, destinationId: destination.id, date, hour: "12:00" },
               clientIp,
+              request.headers.get("host"),
             )
             const route = result.routes.find((candidate) => candidate.id === tripId)
             if (route) trip = tripFacts(route, date)

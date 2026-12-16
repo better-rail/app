@@ -113,6 +113,7 @@ Continuous deployment is Workers Builds, like the web app (Workers & Pages → t
 | Build command                        | `bun install --filter @better-rail/api && bun run test && bun run compile` |
 | Deploy command                       | `bunx wrangler deploy`                                                     |
 | Non-production branch deploy command | `bunx wrangler preview`                                                    |
+| Builds for Preview branches          | On (Previews Base). Off, only `main` is built and pull requests get no API |
 | Build watch paths (include)          | `apps/api/*`, `bun.lock`, `package.json`, `bunfig.toml`                    |
 | Build variable                       | `BUN_VERSION` = `1.3.9`                                                    |
 
@@ -125,7 +126,9 @@ the per-deployment variables (`API_BASE_URL`, `RAIL_DATA_SOURCE`) stay on Cloudf
 
 A push to any other branch (and every pull request) deploys a [Worker Preview](https://developers.cloudflare.com/workers/previews/)
 instead: the same Worker, under its own `<branch>-api.<account>.workers.dev` URL, built from the `previews` block of
-`wrangler.jsonc` rather than the production settings. What a Preview shares with production and what it does not:
+`wrangler.jsonc` rather than the production settings. The URL needs `preview_urls` (set in `wrangler.jsonc`, applied by
+the next production deploy), and the web preview of the same branch calls it instead of production
+(`apps/web/src/lib/api/api-base.ts`). What a Preview shares with production and what it does not:
 
 | Resource                              | In a Preview                                                                             |
 | ------------------------------------- | ---------------------------------------------------------------------------------------- |
