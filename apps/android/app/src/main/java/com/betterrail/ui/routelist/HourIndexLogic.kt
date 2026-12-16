@@ -13,7 +13,9 @@ const val HOUR_INDEX_MAX_FONT_SCALE = 1.3f
 
 /**
  * The first route of each hour on [date], or on the list's first day without one. Days before [from] (the evening
- * before a search after midnight) are never indexed: the searched day is.
+ * before a search after midnight) are never indexed: the searched day is. A route that follows the run of another
+ * station's trains it rides (`inListOrder`) can leave in an earlier hour than the run's last train: an hour is listed
+ * once, at its first route.
  */
 fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?, from: LocalDate? = null): List<HourIndexEntry> {
     val entries = mutableListOf<HourIndexEntry>()
@@ -26,7 +28,7 @@ fun buildHourIndexEntries(data: List<RouteListItem>, date: LocalDate?, from: Loc
             is RouteListItem.AlternativeHeader -> Unit
             is RouteListItem.Route -> if (current == target) {
                 val hour = item.route.trains[0].departureTime.hour
-                if (entries.lastOrNull()?.hour != hour) entries += HourIndexEntry(hour, index)
+                if (entries.lastOrNull()?.let { hour > it.hour } != false) entries += HourIndexEntry(hour, index)
             }
         }
     }

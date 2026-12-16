@@ -209,9 +209,44 @@ sealed interface RouteListItem {
     data class AlternativeHeader(val stations: AlternativeStations) : RouteListItem
 }
 
-/** The open station's trains go in among the asked ones by departure (asked first on a tie). */
+/** The open station's trains go in among the asked ones by departure, each run of them in one piece ([inListOrder]). */
 fun mergeAlternativeRoutes(routes: List<RouteItem>, alternative: List<RouteItem>): List<RouteItem> =
-    if (alternative.isEmpty()) routes else (routes + alternative).sortedBy { it.departureTime }
+    if (alternative.isEmpty()) routes else inListOrder(routes + alternative)
+
+/**
+ * Routes by departure, with each run of another station's trains in one piece. A route between the asked stations can
+ * ride one of those trains and wait long for its connection: the 04:01 from Hadera West is at Savidor at 04:32, and the
+ * route to HaShalom on it leaves Savidor at 05:10. By departure alone it would cut the run in two before its last train,
+ * so it follows the run instead. Any other asked route ends a run: the asked station has a train of its own then. A day
+ * ends a run too, as its date header does in the list.
+ */
+fun inListOrder(routes: List<RouteItem>): List<RouteItem> {
+    val (alternative, asked) = routes.partition { it.alternative != null }
+    if (alternative.isEmpty()) return routes.sortedBy { it.departureTime }
+    // The open station's train goes first on a tie, so a route that rides it comes after
+    val sorted = (alternative + asked).sortedBy { it.departureTime }
+    val result = ArrayList<RouteItem>(sorted.size)
+    var index = 0
+    while (index < sorted.size) {
+        val stations = sorted[index].alternative
+        if (stations == null) {
+            result += sorted[index++]
+            continue
+        }
+        val day = sorted[index].trains[0].departureTime.toLocalDate()
+        val sameDay = sorted.subList(index, sorted.size).takeWhile { it.trains[0].departureTime.toLocalDate() == day }
+        val runTrains = sameDay.filter { it.alternative == stations }.flatMapTo(HashSet()) { it.trainNumbers }
+        val riders = ArrayList<RouteItem>()
+        for (route in sameDay) {
+            if (route.alternative == stations) result += route
+            else if (route.alternative == null && route.trainNumbers.any { it in runTrains }) riders += route
+            else break
+            index++
+        }
+        result += riders
+    }
+    return result
+}
 
 fun upsertRouteResult(results: List<RouteSearchResult>, result: RouteSearchResult): List<RouteSearchResult> =
     (results.filter { it.requestedTime != result.requestedTime } + result).sortedBy { it.requestedTime }
@@ -223,7 +258,7 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
     // Each day's flags only saw that day's routes; after-midnight trains need the evening before too. Another
     // station's trains are neither flagged nor compared with the asked ones.
     val (alternative, asked) = byId.values.partition { it.alternative != null }
-    val routes = (withDurationFlags(withoutSlowerAlternatives(asked)) + alternative).sortedBy { it.departureTime }
+    val routes = inListOrder(withDurationFlags(withoutSlowerAlternatives(asked)) + alternative)
     val data = ArrayList<RouteListItem>()
     var previous: LocalDate? = null
     for (route in routes) {

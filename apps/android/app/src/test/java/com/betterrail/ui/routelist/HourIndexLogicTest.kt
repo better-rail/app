@@ -128,4 +128,21 @@ class HourIndexLogicTest {
         assertEquals(listOf(HourIndexEntry(0, 1), HourIndexEntry(1, 3), HourIndexEntry(2, 4), HourIndexEntry(4, 5)), entries)
         assertEquals(listOf(0, 2, 4, 5), entries.map { scrollAnchor(data, it.index) })
     }
+
+    @Test
+    fun `a route listed after the run it rides doesn't give its hour a second entry`() {
+        val day = LocalDate.of(2026, 12, 9)
+        val savidor = AlternativeStations("3100", "3700")
+        val data = groupAlternativeRoutes(
+            listOf(
+                RouteListItem.DateHeader(day),
+                route(205, day.atTime(3, 1), savidor),
+                route(207, day.atTime(4, 1), savidor),
+                // Leaves at 03:01 on the run's trains and follows it
+                route(205, day.atTime(3, 1)),
+                route(107, day.atTime(4, 55)),
+            ),
+        )
+        assertEquals(listOf(HourIndexEntry(3, 2), HourIndexEntry(4, 3)), buildHourIndexEntries(data, day))
+    }
 }

@@ -114,11 +114,51 @@ struct AlternativeRoutesTests {
         #expect(partly.alternative?.travels.count == 3)
     }
 
-    @Test func mergingKeepsTheAskedTrainFirstOnATieAndTheSameListWhenTheresNothingToAdd() throws {
+    @Test func mergingPutsTheOpenStationsTrainFirstOnATieAndKeepsTheSameListWhenTheresNothingToAdd() throws {
         let asked = [trip(try at(0, 5), minutes: 35, 101), trip(try at(4, 1), minutes: 35, 105)]
         #expect(RouteList.mergeAlternative(asked, []) == asked)
         let tie = night(try at(4, 1), minutes: 30, 207)
-        #expect(RouteList.mergeAlternative(asked, [tie]).map(\.trainNumbers) == [[101], [105], [207]])
+        #expect(RouteList.mergeAlternative(asked, [tie]).map(\.trainNumbers) == [[101], [207], [105]])
+    }
+
+    /// The night's trains to Savidor, hourly from 01:01 to 04:01
+    private func nightRun() throws -> [RouteItem] {
+        try [(1, 201), (2, 203), (3, 205), (4, 207)].map { night(try at($0.0, 1), minutes: 31, $0.1) }
+    }
+
+    @Test func aRunStaysWholeWhenAnAskedRouteRidesOneOfItsTrains() throws {
+        // As on 2026-12-17: the 04:01 is at Savidor at 04:32, and the route to HaShalom on it goes on at 05:10
+        let lastTrain = [
+            trip(try at(0, 5), minutes: 36, 101), trip(try at(4, 1), minutes: 71, 207, 501),
+            trip(try at(4, 55), minutes: 46, 107),
+        ]
+        let merged = RouteList.mergeAlternative(lastTrain, try nightRun())
+        #expect(merged.map(\.trainNumbers) == [[101], [201], [203], [205], [207], [207, 501], [107]])
+
+        // To University the route leaves at 03:01 and rides the 04:01 too: it follows the run, not its own train
+        let middleTrain = [trip(try at(0, 5), minutes: 36, 101), trip(try at(3, 1), minutes: 177, 205, 207, 613)]
+        let data = RouteList.groupAlternatives(
+            RouteList.organize([result(middleTrain + (try nightRun()), requested: try at(0, 0))]))
+        #expect(
+            data.compactMap(\.route).map(\.trainNumbers) == [[101], [201], [203], [205], [207], [205, 207, 613]])
+        #expect(data.filter { if case .alternativeHeader = $0 { true } else { false } }.count == 1)
+        #expect(data.indices.filter { RouteList.endsAlternativeGroup(data, index: $0) } == [6])
+        // 0 date, 1 00:05, 2 run header, 3 01:01, 4 02:01, 5 03:01, 6 04:01, 7 the 03:01 that rides it: one entry an hour
+        #expect(RouteList.hourIndex(data, day: try fixtureDay("2026-12-09")).map(\.hour) == [0, 1, 2, 3, 4])
+    }
+
+    @Test func aTrainOfTheAskedStationsOwnStillEndsARunAndSoDoesADay() throws {
+        // Not on any of the run's trains: the asked station has a train then, and each gap around it its own run
+        let own = RouteList.mergeAlternative([trip(try at(2, 30), minutes: 36, 103)], try nightRun())
+        #expect(own.map(\.trainNumbers) == [[201], [203], [103], [205], [207]])
+
+        // A route on a train of the same number another day isn't riding this run's
+        let nextDay = trip(try at(4, 1, day: 10), minutes: 71, 207, 501)
+        let late = night(try at(23, 30), minutes: 31, 209)
+        let early = night(try at(0, 30, day: 10), minutes: 31, 211)
+        let rider = trip(try at(23, 30), minutes: 120, 209, 211)
+        #expect(
+            RouteList.inListOrder([rider, nextDay, late, early]).map(\.trainNumbers) == [[209], [209, 211], [211], [207, 501]])
     }
 
     // MARK: The list

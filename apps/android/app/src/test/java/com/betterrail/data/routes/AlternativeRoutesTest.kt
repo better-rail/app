@@ -114,11 +114,55 @@ class AlternativeRoutesTest {
     }
 
     @Test
-    fun `merging keeps the asked train first on a tie and the same list when there's nothing to add`() {
+    fun `merging puts the open station's train first on a tie and keeps the same list when there's nothing to add`() {
         val askedRoutes = listOf(trip(at(0, 5), 35, 101), trip(at(4, 1), 35, 105))
         assertTrue(mergeAlternativeRoutes(askedRoutes, emptyList()) === askedRoutes)
         val tie = night(at(4, 1), 30, 207)
-        assertEquals(listOf(101, 105, 207), mergeAlternativeRoutes(askedRoutes, listOf(tie)).map { it.trainNumbers.single() })
+        assertEquals(listOf(101, 207, 105), mergeAlternativeRoutes(askedRoutes, listOf(tie)).map { it.trainNumbers.single() })
+    }
+
+    // The night's trains to Savidor, hourly from 01:01 to 04:01
+    private val nightRun = listOf(1 to 201, 2 to 203, 3 to 205, 4 to 207).map { (hour, number) -> night(at(hour, 1), 31, number) }
+
+    @Test
+    fun `a run stays whole when an asked route rides one of its trains`() {
+        // As on 2026-12-17: the 04:01 is at Savidor at 04:32, and the route to HaShalom on it goes on at 05:10
+        val lastTrain = listOf(trip(at(0, 5), 36, 101), trip(at(4, 1), 71, 207, 501), trip(at(4, 55), 46, 107))
+        assertEquals(
+            listOf(listOf(101), listOf(201), listOf(203), listOf(205), listOf(207), listOf(207, 501), listOf(107)),
+            mergeAlternativeRoutes(lastTrain, nightRun).map { it.trainNumbers },
+        )
+
+        // To University the route leaves at 03:01 and rides the 04:01 too: it follows the run, not its own train
+        val middleTrain = listOf(trip(at(0, 5), 36, 101), trip(at(3, 1), 177, 205, 207, 613))
+        val data = groupAlternativeRoutes(
+            organizeRouteResults(listOf(RouteSearchResult(middleTrain + nightRun, at(0, 0), at(0, 0), ResultType.Normal))),
+        )
+        assertEquals(
+            listOf(listOf(101), listOf(201), listOf(203), listOf(205), listOf(207), listOf(205, 207, 613)),
+            data.filterIsInstance<RouteListItem.Route>().map { it.route.trainNumbers },
+        )
+        assertEquals(1, data.count { it is RouteListItem.AlternativeHeader })
+        assertEquals(listOf(6), data.indices.filter { endsAlternativeGroup(data, it) })
+    }
+
+    @Test
+    fun `a train of the asked station's own still ends a run, and so does a day`() {
+        // Not on any of the run's trains: the asked station has a train then, and each gap around it its own run
+        assertEquals(
+            listOf(201, 203, 103, 205, 207),
+            mergeAlternativeRoutes(listOf(trip(at(2, 30), 36, 103)), nightRun).map { it.trainNumbers.single() },
+        )
+
+        // A route on a train of the same number another day isn't riding this run's
+        val nextDay = trip(day.plusDays(1).atTime(4, 1), 71, 207, 501)
+        val late = night(at(23, 30), 31, 209)
+        val early = night(day.plusDays(1).atTime(0, 30), 31, 211)
+        val rider = trip(at(23, 30), 120, 209, 211)
+        assertEquals(
+            listOf(listOf(209), listOf(209, 211), listOf(211), listOf(207, 501)),
+            inListOrder(listOf(rider, nextDay, late, early)).map { it.trainNumbers },
+        )
     }
 
     @Test

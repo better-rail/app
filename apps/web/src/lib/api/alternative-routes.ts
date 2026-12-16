@@ -38,11 +38,46 @@ export function formatAlternativeTravels(
   }))
 }
 
-/** The asked trips and the alternative ones in one list, by departure. Ids are the URL's key: a clash keeps the asked trip. */
+/**
+ * The asked trips and the alternative ones in one list, by departure, each run of alternative trips in one piece. Ids
+ * are the URL's key: a clash keeps the asked trip.
+ *
+ * An asked trip can ride one of the open station's trains and wait long for its connection: the 04:01 from Hadera West
+ * is at Savidor at 04:32, and the trip to HaShalom on it leaves Savidor at 05:10. By departure alone it would cut the
+ * run in two before its last train, so it follows the run instead. Any other asked trip ends a run: the asked station
+ * has a train of its own then.
+ */
 export function mergeAlternativeRoutes(routes: RouteItem[], alternative: RouteItem[]): RouteItem[] {
   if (alternative.length === 0) return routes
   const ids = new Set(routes.map((route) => route.id))
-  return [...routes, ...alternative.filter((route) => !ids.has(route.id))].sort((a, b) => a.departureTime - b.departureTime)
+  // The open station's trip goes first on a tie, so a trip that rides its train comes after
+  const sorted = [...alternative.filter((route) => !ids.has(route.id)), ...routes].sort(
+    (a, b) => a.departureTime - b.departureTime,
+  )
+  const merged: RouteItem[] = []
+  for (let index = 0; index < sorted.length; ) {
+    const stations = sorted[index].alternative
+    if (!stations) {
+      merged.push(sorted[index++])
+      continue
+    }
+    const isInRun = (route: RouteItem) => route.alternative !== undefined && sameStations(route.alternative, stations)
+    const runTrains = new Set(
+      sorted
+        .slice(index)
+        .filter(isInRun)
+        .flatMap((route) => route.trains.map((train) => train.trainNumber)),
+    )
+    const riders: RouteItem[] = []
+    for (; index < sorted.length; index++) {
+      const route = sorted[index]
+      if (isInRun(route)) merged.push(route)
+      else if (!route.alternative && route.trains.some((train) => runTrains.has(train.trainNumber))) riders.push(route)
+      else break
+    }
+    merged.push(...riders)
+  }
+  return merged
 }
 
 /** The trips between the stations asked for, leaving out the alternative ones. */

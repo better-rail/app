@@ -122,6 +122,64 @@ describe("mergeAlternativeRoutes", () => {
     expect(mergeAlternativeRoutes(routes, [])).toBe(routes)
   })
 
+  const trainNumbers = (merged: { trains: { trainNumber: number }[] }[]) =>
+    merged.map((route) => route.trains.map((train) => train.trainNumber).join("+"))
+
+  // The night's fourth train: at Savidor at 04:32, where the trip to HaShalom on it goes on at 05:10 (as on 2026-12-17)
+  const lastNightTrain = train(904, HADERA_WEST, SAVIDOR, "2026-12-09T04:01:00", "2026-12-09T04:32:00")
+  const throughNight = () => {
+    const night = nightTravels()
+    night.travels.push(travel([lastNightTrain]))
+    return formatAlternativeTravels(night, asked, DATE)
+  }
+
+  test("keeps a run whole when an asked trip rides one of its trains", () => {
+    const lastTrain = formatTravels(
+      [
+        askedTravels[0],
+        travel([lastNightTrain, train(501, SAVIDOR, HASHALOM, "2026-12-09T05:10:00", "2026-12-09T05:12:00")]),
+        travel([train(107, HADERA_WEST, HASHALOM, "2026-12-09T04:55:00", "2026-12-09T05:41:00")]),
+      ],
+      DATE,
+    )
+    const merged = mergeAlternativeRoutes(lastTrain, throughNight())
+    expect(trainNumbers(merged)).toEqual(["101", "901", "902", "903", "904", "904+501", "107"])
+    expect(groupRouteList(merged).map((entry) => entry.kind)).toEqual(["route", "alternative", "route", "route"])
+
+    // Leaves at 03:01 and rides the 04:01 too: it follows the run, not its own train
+    const middleTrain = formatTravels(
+      [
+        askedTravels[0],
+        travel([
+          train(903, HADERA_WEST, 2800, "2026-12-09T03:01:00", "2026-12-09T03:20:00"),
+          train(904, 2800, SAVIDOR, "2026-12-09T04:20:00", "2026-12-09T04:32:00"),
+          train(613, SAVIDOR, HASHALOM, "2026-12-09T05:56:00", "2026-12-09T05:58:00"),
+        ]),
+      ],
+      DATE,
+    )
+    expect(trainNumbers(mergeAlternativeRoutes(middleTrain, throughNight()))).toEqual([
+      "101",
+      "901",
+      "902",
+      "903",
+      "904",
+      "903+904+613",
+    ])
+  })
+
+  test("still ends a run at a train of the asked station's own", () => {
+    const own = formatTravels([travel([train(103, HADERA_WEST, HASHALOM, "2026-12-09T02:30:00", "2026-12-09T03:06:00")])], DATE)
+    const merged = mergeAlternativeRoutes(own, throughNight())
+    expect(trainNumbers(merged)).toEqual(["901", "902", "103", "903", "904"])
+    expect(groupRouteList(merged).map((entry) => entry.kind)).toEqual(["alternative", "route", "alternative"])
+  })
+
+  test("puts the open station's trip first on a tie", () => {
+    const tie = formatTravels([travel([train(105, HADERA_WEST, HASHALOM, "2026-12-09T03:01:00", "2026-12-09T03:46:00")])], DATE)
+    expect(trainNumbers(mergeAlternativeRoutes(tie, alternative))).toEqual(["901", "902", "903", "105"])
+  })
+
   test("doesn't let the alternative trips change the asked ones' flags", () => {
     const merged = mergeAlternativeRoutes(routes, alternative)
     expect(merged.some(isSlowTrain)).toBe(false)

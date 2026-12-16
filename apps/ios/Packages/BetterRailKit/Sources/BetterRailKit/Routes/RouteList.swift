@@ -60,9 +60,49 @@ public enum RouteList {
         stableSorted(results.filter { $0.requestedTime != result.requestedTime } + [result], by: \.requestedTime)
     }
 
-    /// The open station's trains go in among the asked ones by departure (asked first on a tie).
+    /// The open station's trains go in among the asked ones by departure, each run of them in one piece (`inListOrder`).
     public static func mergeAlternative(_ routes: [RouteItem], _ alternative: [RouteItem]) -> [RouteItem] {
-        alternative.isEmpty ? routes : stableSorted(routes + alternative, by: \.departureTime)
+        alternative.isEmpty ? routes : inListOrder(routes + alternative)
+    }
+
+    /// Routes by departure, with each run of another station's trains in one piece. A route between the asked stations
+    /// can ride one of those trains and wait long for its connection: the 04:01 from Hadera West is at Savidor at
+    /// 04:32, and the route to HaShalom on it leaves Savidor at 05:10. By departure alone it would cut the run in two
+    /// before its last train, so it follows the run instead. Any other asked route ends a run: the asked station has
+    /// a train of its own then. A day ends a run too, as its date header does in the list.
+    public static func inListOrder(_ routes: [RouteItem]) -> [RouteItem] {
+        let alternative = routes.filter { $0.alternative != nil }
+        if alternative.isEmpty { return stableSorted(routes, by: \.departureTime) }
+        // The open station's train goes first on a tie, so a route that rides it comes after
+        let sorted = stableSorted(alternative + routes.filter { $0.alternative == nil }, by: \.departureTime)
+        let day = { (route: RouteItem) in IsraelTime.calendar.startOfDay(for: firstDeparture(of: route)) }
+        var result: [RouteItem] = []
+        result.reserveCapacity(sorted.count)
+        var index = 0
+        while index < sorted.count {
+            guard let stations = sorted[index].alternative else {
+                result.append(sorted[index])
+                index += 1
+                continue
+            }
+            let runDay = day(sorted[index])
+            let sameDay = sorted[index...].prefix { day($0) == runDay }
+            let runTrains = Set(
+                sameDay.lazy.filter { $0.alternative == stations }.flatMap { $0.trains.map(\.trainNumber) })
+            var riders: [RouteItem] = []
+            for route in sameDay {
+                if route.alternative == stations {
+                    result.append(route)
+                } else if route.alternative == nil, route.trains.contains(where: { runTrains.contains($0.trainNumber) }) {
+                    riders.append(route)
+                } else {
+                    break
+                }
+                index += 1
+            }
+            result += riders
+        }
+        return result
     }
 
     /// Every loaded day's routes, once each, by departure, with a date header starting each day.
@@ -81,7 +121,7 @@ public enum RouteList {
             + routes.filter { $0.alternative != nil }
         var data: [RouteListItem] = []
         var previousDay: Date?
-        for route in stableSorted(flagged, by: \.departureTime) {
+        for route in inListOrder(flagged) {
             let day = IsraelTime.calendar.startOfDay(for: firstDeparture(of: route))
             if day != previousDay { data.append(.dateHeader(day)) }
             data.append(.route(route))
@@ -216,7 +256,9 @@ public enum RouteList {
     }
 
     /// The hour index of `day` (the start of a day in Israel): each departure hour's first route. Another station's
-    /// trains get their hours too; jump to `scrollAnchor` of an entry to keep a run's header in view.
+    /// trains get their hours too; jump to `scrollAnchor` of an entry to keep a run's header in view. A route that
+    /// follows the run it rides (`inListOrder`) can leave in an earlier hour than the run's last train: an hour is
+    /// listed once, at its first route.
     public static func hourIndex(_ data: [RouteListItem], day: Date?) -> [HourIndexEntry] {
         var entries: [HourIndexEntry] = []
         var current: Date?
@@ -227,7 +269,7 @@ public enum RouteList {
             case .route(let route):
                 guard current == day else { continue }
                 let hour = IsraelTime.calendar.component(.hour, from: route.departureTime)
-                if entries.last?.hour != hour { entries.append(HourIndexEntry(hour: hour, index: index)) }
+                if entries.last.map({ hour > $0.hour }) ?? true { entries.append(HourIndexEntry(hour: hour, index: index)) }
             }
         }
         return entries
