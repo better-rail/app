@@ -94,7 +94,13 @@ const beats = (a: RailApiRouteItem, b: RailApiRouteItem) =>
 /**
  * The rail API's travels with the changes at `viaStation` it missed. A change is
  * added only as one train there and one train on, and only when nothing the rail
- * API offers already beats it.
+ * API offers leaving at the same time already beats it.
+ *
+ * A change that a later rail API journey beats is still added: it is another
+ * train the rider can catch, and the apps mark it "better to wait" for the later
+ * one. In the December 2026 timetable the peak-hour xx:33 from Jerusalem-Yitzhak
+ * Navon to Modi'in reaches Tel Aviv after the xx:41 direct train, and someone on
+ * the platform at xx:30 should see both.
  *
  * Nothing the rail API offers is ever removed, even a journey an added change
  * beats: apps look up a ride the rider already chose in these same results, by
@@ -110,7 +116,7 @@ export const mergeShortcutTravels = (
       via.trains.length === 2 &&
       via.trains[0].destinationStation === viaStation &&
       via.trains[1].orignStation === viaStation &&
-      !railTravels.some((travel) => beats(travel, via)),
+      !railTravels.some((travel) => epochMs(travel.departureTime) === epochMs(via.departureTime) && beats(travel, via)),
   )
   if (added.length === 0) return railTravels
 
