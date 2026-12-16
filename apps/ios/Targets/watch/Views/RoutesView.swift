@@ -15,22 +15,35 @@ func formatDaysDiff(day: Int) -> String {
   }
 }
 
+/// A searched route's schedule, which owns and refreshes its trains.
+struct ScheduleView: View {
+  @State private var route: RouteViewModel
+
+  init(origin: Station, destination: Station) {
+    // Only the first instance is kept; the rest are never fetched
+    _route = State(initialValue: RouteViewModel(origin: origin, destination: destination))
+  }
+
+  var body: some View {
+    RoutesView(route: route)
+      .refreshesRoute(route)
+  }
+}
+
+/// The trains from the next one on, grouped by day. The owner refreshes `route`.
 struct RoutesView: View {
-  @ObservedObject var route: RouteViewModel
+  let route: RouteViewModel
 
-  var grouppedTrains: [Int: [RouteItem]] {
+  /// Empty once every train has left, so a stale schedule isn't listed.
+  func grouppedTrains(at now: Date) -> [Int: [RouteItem]] {
+    guard let nextTrain = route.nextTrain(at: now) else { return [:] }
+    let nextTrainDepartureTime = nextTrain.departureTime.addingTimeInterval(TimeInterval(nextTrain.delay) * 60)
     let futureTrains = route.trains.filter { train in
-      guard let nextTrain = route.nextTrain else {
-        return true
-      }
-
-      let currentTrainDepartureTime = train.departureTime.addingTimeInterval(TimeInterval(train.delay) * 60)
-      let nextTrainDepartureTime = nextTrain.departureTime.addingTimeInterval(TimeInterval(nextTrain.delay) * 60)
-      return currentTrainDepartureTime >= nextTrainDepartureTime
+      train.departureTime.addingTimeInterval(TimeInterval(train.delay) * 60) >= nextTrainDepartureTime
     }
 
     return Dictionary(grouping: futureTrains) { train in
-      Calendar.current.dateComponents([.day], from: .now.midnight, to: train.departureTime).day ?? 0
+      Calendar.current.dateComponents([.day], from: now.midnight, to: train.departureTime).day ?? 0
     }
   }
 
@@ -46,24 +59,31 @@ struct RoutesView: View {
       } else if route.trains.isEmpty {
         InfoMessage(imageName: "tram", message: String(localized: "no-trains-found"))
       } else {
-        let groups = grouppedTrains
-        List {
-          ForEach(groups.keys.sorted(), id: \.self) { key in
-            Section {
-              ForEach(groups[key] ?? []) { trainDetails in
-                RouteListItem(trainDetails: trainDetails)
-              }
-            } header: {
-              if key == 0 {
-                EmptyView()
-              } else {
-                Text(formatDaysDiff(day: key))
+        // Drops departed trains at the start of every minute
+        TimelineView(.everyMinute) { context in
+          let groups = grouppedTrains(at: max(context.date, .now))
+          if groups.isEmpty {
+            InfoMessage(imageName: "tram", message: String(localized: "no-trains-found"))
+          } else {
+            List {
+              ForEach(groups.keys.sorted(), id: \.self) { key in
+                Section {
+                  ForEach(groups[key] ?? []) { trainDetails in
+                    RouteListItem(trainDetails: trainDetails)
+                  }
+                } header: {
+                  if key == 0 {
+                    EmptyView()
+                  } else {
+                    Text(formatDaysDiff(day: key))
+                  }
+                }
               }
             }
+            .listStyle(.carousel)
+            .environment(\.defaultMinListRowHeight, 50)
           }
         }
-        .listStyle(.carousel)
-        .environment(\.defaultMinListRowHeight, 50)
       }
     }
   }

@@ -1,6 +1,7 @@
 package com.betterrail.widget
 
 import com.betterrail.data.routes.RouteItem
+import com.betterrail.data.routes.withoutSlowerAlternatives
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
@@ -68,8 +69,9 @@ object WidgetScheduleLogic {
                 if (e is CancellationException || required || (!extra && upcoming() == 0)) throw e
                 return false
             }
-            routes.filter { !it.isCancelled && it.trains.isNotEmpty() && (maxChanges == null || it.trains.size - 1 <= maxChanges) }
-                .forEach { trains[it.id] = toTrain(it) }
+            withoutSlowerAlternatives(
+                routes.filter { !it.isCancelled && it.trains.isNotEmpty() && (maxChanges == null || it.trains.size - 1 <= maxChanges) },
+            ).forEach { trains[it.id] = toTrain(it) }
             return true
         }
 

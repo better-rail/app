@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 struct MainView: View {
-  @ObservedObject var favorites: FavoritesViewModel
+  let favorites: FavoritesViewModel
 
   @State var selected: WatchRoute?
   @State var path: [WatchRoute] = []
@@ -13,7 +13,7 @@ struct MainView: View {
       NavigationStack(path: $path) {
         reorderableFavorites
           .navigationDestination(for: WatchRoute.self) { route in
-            FavoriteRouteView(route: RouteViewModel(origin: route.origin, destination: route.destination), label: route.label)
+            FavoriteRouteView(origin: route.origin, destination: route.destination, label: route.label)
           }
           .navigationTitle("Better Rail")
           .toolbar { searchToolbar }
@@ -39,7 +39,9 @@ struct MainView: View {
         .toolbar { searchToolbar }
       } detail: {
         if let selected {
-          FavoriteRouteView(route: RouteViewModel(origin: selected.origin, destination: selected.destination), label: selected.label)
+          FavoriteRouteView(origin: selected.origin, destination: selected.destination, label: selected.label)
+            // A new selection gets its own schedule instead of keeping the last one's
+            .id(selected.id)
         } else {
           EmptyView()
         }

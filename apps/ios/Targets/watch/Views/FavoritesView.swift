@@ -5,13 +5,13 @@
 import SwiftUI
 
 struct FavoritesView: View {
-  @ObservedObject var favorites: FavoritesViewModel
+  let favorites: FavoritesViewModel
 
   var body: some View {
     if !favorites.routes.isEmpty {
       ForEach(favorites.routes) { route in
         NavigationLink {
-          RoutesView(route: RouteViewModel(origin: route.origin, destination: route.destination))
+          ScheduleView(origin: route.origin, destination: route.destination)
             .navigationTitle("Schedule")
         } label: {
           FavoriteListItemView(route: route)

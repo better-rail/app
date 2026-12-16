@@ -232,14 +232,22 @@ private struct FavoriteRouteBox: View {
                 stationRow(route.destinationId, isOrigin: false)
             }
             .accessibilityElement(children: .combine)
-            .background(alignment: .topLeading) {
-                // The line between the two stops, under their circles
-                Rectangle()
-                    .fill(Color(white: 0.827))
-                    .frame(width: 2.5 * scale, height: 32)
-                    .shadow(color: .black.opacity(0.5), radius: 4)
-                    .padding(.leading, (14 - 2.5) * scale / 2)
-                    .padding(.top, 14 * scale + 4.75)
+            .backgroundPreferenceValue(StopCircleCenters.self) { centers in
+                // The line joins the two stops' circles, under them. Drawn from where the circles landed, as
+                // the rows' height follows the font, not RN's fixed offsets. Only the heights are measured: the
+                // leading padding keeps the line under the circles in RTL too
+                GeometryReader { proxy in
+                    if centers.count == 2 {
+                        let top = proxy[centers[0]].y, bottom = proxy[centers[1]].y
+                        Rectangle()
+                            .fill(Color(white: 0.827))
+                            .frame(width: 2.5 * scale, height: max(bottom - top, 0))
+                            .shadow(color: .black.opacity(0.5), radius: 4)
+                            .padding(.leading, (14 - 2.5) * scale / 2)
+                            .padding(.top, top)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
             }
         }
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
@@ -263,6 +271,7 @@ private struct FavoriteRouteBox: View {
                 .overlay { Circle().strokeBorder(isOrigin ? Color.white : Color(white: 0.827), lineWidth: 2) }
                 .frame(width: 14 * scale, height: 14 * scale)
                 .shadow(color: .black.opacity(0.5), radius: 4)
+                .anchorPreference(key: StopCircleCenters.self, value: .center) { [$0] }
             Text(stations[stationId]?.name(in: language) ?? "")
                 .font(theme.subheadingFont(size: 16.5, weight: .medium))
                 .foregroundStyle(theme.colors.whiteText)
@@ -286,6 +295,14 @@ private struct FavoriteRouteBox: View {
         .gesture(HandlePan(onChanged: onDrag, onEnded: onDrop))
         .accessibilityLabel(Localized.string("favorites.reorderHandle"))
         .accessibilityIdentifier("favorite-route-handle-\(route.id)")
+    }
+}
+
+/// The centers of a favorite's two stop circles, origin first
+private struct StopCircleCenters: PreferenceKey {
+    static let defaultValue: [Anchor<CGPoint>] = []
+    static func reduce(value: inout [Anchor<CGPoint>], nextValue: () -> [Anchor<CGPoint>]) {
+        value += nextValue()
     }
 }
 

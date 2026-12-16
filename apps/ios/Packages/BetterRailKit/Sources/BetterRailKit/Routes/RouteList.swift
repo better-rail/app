@@ -77,7 +77,7 @@ public enum RouteList {
         // Each day's flags only saw that day's routes; after-midnight trains need the evening before too. Another
         // station's trains are neither flagged nor compared with the asked ones.
         let flagged =
-            RouteDurationFlags.apply(to: routes.filter { $0.alternative == nil })
+            RouteDurationFlags.apply(to: withoutSlowerAlternatives(routes.filter { $0.alternative == nil }))
             + routes.filter { $0.alternative != nil }
         var data: [RouteListItem] = []
         var previousDay: Date?
@@ -114,6 +114,38 @@ public enum RouteList {
             result.append(item)
         }
         return result
+    }
+
+    /// Drops a route when another leaves at the same time and gets there sooner with no more changes (or as soon with
+    /// fewer). The timetable can offer one departure with a choice of where to change, e.g. Be'er Sheva's 12:12
+    /// changing at Rishon LeTsiyon - Moshe Dayan for 13:48 or at Ashdod for 14:03; the slower choice is never worth
+    /// listing, and the change-station picker still reaches it. A cancelled route never hides another. Only what's
+    /// displayed is thinned: the day's timetable keeps every route, so a ride, the server's auto-start or a live patch
+    /// still finds its own.
+    public static func withoutSlowerAlternatives(_ routes: [RouteItem]) -> [RouteItem] {
+        let byDeparture = Dictionary(grouping: routes.indices, by: { routes[$0].departureTime })
+        return routes.indices.filter { index in
+            let route = routes[index]
+            return !(byDeparture[route.departureTime] ?? []).contains { otherIndex in
+                let other = routes[otherIndex]
+                return otherIndex != index && !other.isCancelled && other.trains.count <= route.trains.count
+                    && other.arrivalTime <= route.arrivalTime
+                    && (other.arrivalTime < route.arrivalTime || other.trains.count < route.trains.count)
+            }
+        }
+        .map { routes[$0] }
+    }
+
+    /// More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines.
+    public static func isCrowded(_ route: RouteItem, hideSlowTrains: Bool) -> Bool {
+        if route.isCancelled { return false }
+        let badge = route.overtakenBy != nil || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
+        return [badge, route.delay > 0, route.trains.count > 1].filter { $0 }.count > 1
+    }
+
+    /// The list's cards draw their dashed lines only when all of them can, so a card without them doesn't stand out.
+    public static func showsDashedLines(_ data: [RouteListItem], hideSlowTrains: Bool) -> Bool {
+        !data.contains { $0.route.map { isCrowded($0, hideSlowTrains: hideSlowTrains) } ?? false }
     }
 
     /// The first non-normal result with routes says the list shows another hour or date than asked for.

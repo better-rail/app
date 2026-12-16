@@ -1,27 +1,33 @@
 import BetterRailKit
 import Foundation
+import Observation
 
-/// Today's and tomorrow's trains between two stations, through the kit's timetable API.
+/// Today's and tomorrow's trains between two stations, through the kit's timetable API. The owning view starts the
+/// fetches (`refreshWhileActive`), so creating one is free.
 @MainActor
-final class RouteViewModel: ObservableObject {
+@Observable
+final class RouteViewModel {
   let origin: Station
   let destination: Station
-  private var lastRequest: Date?
+  @ObservationIgnored private var lastRequest: Date?
+  @ObservationIgnored private var hasRequested = false
+  @ObservationIgnored private var inFlight = false
 
-  @Published var trains: [RouteItem] = [] {
-    didSet { nextTrain = getNextTrain() }
-  }
-  @Published var loading = false
-  @Published var errorMessage: String?
-  @Published var nextTrain: RouteItem?
+  private(set) var trains: [RouteItem] = []
+  /// True until the first response, so the views show the skeleton rather than "no trains" before the first fetch
+  private(set) var loading = true
+  private(set) var errorMessage: String?
 
   init(origin: Station, destination: Station) {
     self.origin = origin
     self.destination = destination
-    fetchRoute()
   }
 
-  private func fetchRoute(overrideIfError: Bool = true) {
+  private func fetchRoute() {
+    // Only the first request's error replaces the schedule; later ones keep what's shown
+    let overrideIfError = !hasRequested
+    hasRequested = true
+    inFlight = true
     loading = true
     let originId = origin.id
     let destinationId = destination.id
@@ -33,13 +39,14 @@ final class RouteViewModel: ObservableObject {
       async let tomorrowRoutes = Self.fetch(originId: originId, destinationId: destinationId, date: tomorrow)
       let results = (today: await todayRoutes, tomorrow: await tomorrowRoutes)
 
+      inFlight = false
       loading = false
       switch results {
       case (.success(let today), .success(let tomorrow)):
         errorMessage = nil
         lastRequest = Date()
         var seen = Set<String>()
-        trains = (today + tomorrow).filter { seen.insert($0.id).inserted }
+        trains = RouteList.withoutSlowerAlternatives((today + tomorrow).filter { seen.insert($0.id).inserted })
       case (.failure(let error), _), (_, .failure(let error)):
         if overrideIfError { errorMessage = Self.message(for: error) }
       }
@@ -63,26 +70,26 @@ final class RouteViewModel: ObservableObject {
     return String(localized: "Something went wrong.")
   }
 
-  /// Check if enough time has passed since the last API call, and issue a new request if it did.
+  /// Check if enough time has passed since the last API call, and issue a new request if it did. A request in flight
+  /// is never doubled.
   ///
   /// Since the app can stay in memory for long periods, the schedule needs a refresh from time to time.
   func shouldRefetchRoutes(timeSinceLastRequest: Double = 30) {
-    if let lastRequest {
-      if errorMessage != nil || Date.now.timeIntervalSince(lastRequest) > timeSinceLastRequest {
-        fetchRoute(overrideIfError: false)
-      }
-    } else {
-      fetchRoute(overrideIfError: false)
+    if inFlight { return }
+    if let lastRequest, errorMessage == nil, Date.now.timeIntervalSince(lastRequest) <= timeSinceLastRequest { return }
+    fetchRoute()
+  }
+
+  /// Fetches when stale, then checks again every minute until the calling task is cancelled.
+  func refreshWhileActive() async {
+    while !Task.isCancelled {
+      shouldRefetchRoutes()
+      try? await Task.sleep(for: .seconds(60))
     }
   }
 
-  func refreshNextTrainState() {
-    nextTrain = getNextTrain()
-    if loading { return }
-    shouldRefetchRoutes()
-  }
-
-  private func getNextTrain() -> RouteItem? {
-    trains.first { $0.departureTime.addingTimeInterval(TimeInterval($0.delay + 1) * 60) >= Date.now }
+  /// The first train that hasn't left by `date`, counting its delay and a minute's grace.
+  func nextTrain(at date: Date) -> RouteItem? {
+    trains.first { $0.departureTime.addingTimeInterval(TimeInterval($0.delay + 1) * 60) >= date }
   }
 }

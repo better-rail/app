@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct WatchBetterRail: App {
-  @StateObject private var favorites = FavoritesViewModel()
+  @State private var favorites = FavoritesViewModel()
   @State private var criticalAlerts = CriticalAlertsViewModel()
 
   init() {

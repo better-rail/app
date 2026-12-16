@@ -1,6 +1,7 @@
 import BetterRailKit
 import BetterRailUI
 import SwiftUI
+import TipKit
 
 /// `route-details-screen.tsx`'s content: the station header over the origin's photo, then the route's timeline with
 /// its warnings and change details. The bottom bar (the ride buttons, or the live ride panel) floats over it.
@@ -18,8 +19,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     var showsThemeBackground = false
     var now = Date.now
     var onOpenOvertaking: () -> Void = {}
-    /// Picks another change station after the train at this index
-    var onChangeStation: (Int) -> Void = { _ in }
+    /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
+    var onChangeStation: (_ index: Int, _ tipShown: Bool) -> Void = { _, _ in }
     @ViewBuilder var bottomBar: BottomBar
 
     @Environment(\.appTheme) private var theme
@@ -28,6 +29,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
+    /// This screen already counted toward `ChangeStationTip`; coming back from the picker isn't another open
+    @State private var countedTipOpen = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,6 +68,11 @@ struct RouteDetailsView<BottomBar: View>: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
             // Scrolled content stays under the pills, not between them, but runs under the buttons as in RN
             .clipShape(TopEdgeClip())
+        }
+        .task(id: tipIndex != nil) {
+            guard tipIndex != nil, !countedTipOpen else { return }
+            countedTipOpen = true
+            await ChangeStationTip.routeOpened.donate()
         }
         .background {
             ZStack {
@@ -129,7 +137,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             let hasAlternatives = !ChangeStations.alternativeChangeStations(train, next).isEmpty
             RouteExchangeDetails(
                 first: train, second: next, now: now,
-                onChangeStation: hasAlternatives ? { onChangeStation(index) } : nil)
+                onChangeStation: hasAlternatives ? { onChangeStation(index, $0) } : nil, showsTip: index == tipIndex)
         }
     }
 
@@ -192,10 +200,18 @@ struct RouteDetailsView<BottomBar: View>: View {
             let hasAlternatives = !ChangeStations.alternativeChangeStations(train, next).isEmpty
             RouteExchangeDetails(
                 first: train, second: next, now: now,
-                onChangeStation: hasAlternatives ? { onChangeStation(index) } : nil)
+                onChangeStation: hasAlternatives ? { onChangeStation(index, $0) } : nil, showsTip: index == tipIndex)
             .clipShape(.rect(cornerRadius: 16, style: .continuous))
             .padding(.horizontal, Spacing[4])
             .padding(.vertical, Spacing[3])
+        }
+    }
+
+    /// The first change with other stations to pick gets `ChangeStationTip`; none during the ride, which blocks it
+    private var tipIndex: Int? {
+        guard !isRideOnThisRoute, route.isExchange else { return nil }
+        return route.trains.indices.dropLast().first {
+            !ChangeStations.alternativeChangeStations(route.trains[$0], route.trains[$0 + 1]).isEmpty
         }
     }
 

@@ -173,6 +173,44 @@ struct RouteListTests {
         )
     }
 
+    @Test func theListHidesTheSlowerChoiceButTheTimetableKeepsIt() throws {
+        let fast = try route("2026-12-14T12:12", trains: [646, 320])
+        var slow = try route("2026-12-14T12:12", trains: [646, 648])
+        slow.arrivalTime = slow.arrivalTime.addingTimeInterval(15 * 60)
+        let day = [fast, slow]
+        let search = RouteSearchResult(routes: day, requestedTime: fast.departureTime, resolvedTime: fast.departureTime, resultType: .normal)
+        #expect(RouteList.organize([search]).compactMap(\.route).map(\.trainNumbers) == [[646, 320]])
+        // A live patch that cancels the faster change brings the other back
+        var cancelled = fast
+        cancelled.isCancelled = true
+        var patched = search
+        patched.routes = RouteList.patch(day, with: [cancelled])
+        #expect(RouteList.organize([patched]).compactMap(\.route).map(\.trainNumbers) == [[646, 320], [646, 648]])
+    }
+
+    @Test func oneCrowdedCardDropsTheDashedLinesOfTheWholeList() throws {
+        func rows(_ routes: [RouteItem]) -> [RouteListItem] { routes.map { .route($0) } }
+        var direct = try route("2026-10-07T10:00", trains: [1])
+        direct.isMuchShorter = false
+        var change = try route("2026-10-07T10:30", trains: [2, 3])
+        change.isMuchShorter = false
+        #expect(RouteList.showsDashedLines(rows([direct, change]), hideSlowTrains: false))
+        // A change and a delay crowd a card, and so do a change and a better-to-wait badge
+        var delayed = change
+        delayed.delay = 4
+        #expect(!RouteList.showsDashedLines(rows([direct, delayed]), hideSlowTrains: false))
+        var overtaken = change
+        overtaken.overtakenBy = OvertakingRoute(departureTime: change.departureTime, arrivalTime: change.arrivalTime, trainNumbers: [1])
+        #expect(!RouteList.showsDashedLines(rows([direct, overtaken]), hideSlowTrains: false))
+        // The short-route badge only shows with the slow-trains filter off; a cancelled card shows only that it is
+        var short = change
+        short.isMuchShorter = true
+        #expect(!RouteList.showsDashedLines(rows([short]), hideSlowTrains: false))
+        #expect(RouteList.showsDashedLines(rows([short]), hideSlowTrains: true))
+        delayed.isCancelled = true
+        #expect(RouteList.showsDashedLines(rows([delayed]), hideSlowTrains: false))
+    }
+
     @Test func patchUpdatesMatchingRoutesKeepingListRelativeFlags() throws {
         let tuesday = try route("2026-10-07T10:00", trains: [160], delay: 4)
         let wednesday = try route("2026-10-08T10:00", trains: [110], delay: 4)

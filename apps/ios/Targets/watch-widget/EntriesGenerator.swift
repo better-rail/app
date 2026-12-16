@@ -11,7 +11,8 @@ struct EntriesGenerator {
   func getTrains(todayRoutes: [RouteItem], tomorrowRoutes: [RouteItem]) -> [Entry] {
     var entries: [Entry] = []
 
-    let todayRoutes = cleanPastTrains(todayRoutes)
+    let todayRoutes = cleanPastTrains(RouteList.withoutSlowerAlternatives(todayRoutes))
+    let tomorrowRoutes = RouteList.withoutSlowerAlternatives(tomorrowRoutes)
     let tomorrowRoutesForUpcomingTrains = getDaysDiff(tomorrowRoutes) < 2 ? tomorrowRoutes : []
 
     if todayRoutes.isEmpty && tomorrowRoutes.isEmpty {

@@ -34,7 +34,6 @@ struct SelectStationScreen: View {
             favorites: environment.favorites.routes.filter { stations[$0.originId] != nil && stations[$0.destinationId] != nil },
             showsFavorites: environment.recentSearches.entries.count > 1,
             showsThemeBackground: environment.settings.settings.showThemeBackground,
-            autoFocus: environment.favorites.routes.count < 2,
             showsTrainStartInfo: hasTrainStart(allowed),
             replacingStationId: replacingStationId,
             badges: changeBadges,
