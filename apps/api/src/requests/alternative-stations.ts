@@ -28,6 +28,8 @@ export const MIN_GAP_MS = 90 * 60_000
  * An alternative train is left out when the asked station has a train this soon after it: the rider is better off
  * waiting at their own station (Savidor's first train on a Saturday night, 25 minutes before HaShalom's). One soon
  * before it stays: after the asked station's last train, the open station's later one is still a way to go.
+ * Also how much later an asked travel may arrive on an alternative's own train before the alternative is worth
+ * listing next to it (`gapFillingTravels`).
  */
 export const OWN_TRAIN_SOON_MS = 30 * 60_000
 
@@ -63,12 +65,19 @@ const SAME_RUN_MS = 6 * 60 * 60_000
 const sameRun = (a: Train, b: Train) =>
   a.trainNumber === b.trainNumber && Math.abs(epochMs(a.departureTime) - epochMs(b.departureTime)) < SAME_RUN_MS
 
+const sharesRun = (a: RailApiRouteItem, b: RailApiRouteItem) =>
+  a.trains.some((train) => b.trains.some((other) => sameRun(train, other)))
+
 /**
  * The alternative travels of the asked `date` that leave inside a gap of at least `MIN_GAP_MS` between the asked
  * travels' departures and not just before an asked one (`OWN_TRAIN_SOON_MS`), leaving out a train the asked travels
  * already take. A gap before the asked day's first train
  * counts from midnight: the evening before is another day's list. None when the asked stations have no train that
  * day: the apps then look at the next day, and a station closed all day isn't what the alternative stations are for.
+ *
+ * A train the asked travels take stays when each of them arrives more than `OWN_TRAIN_SOON_MS` after it: the 04:01
+ * from Hadera West reaches Savidor at 04:32, and the travel to HaShalom on it waits there 38 minutes for a two-minute
+ * ride. Such an asked travel is no train of the asked station's own, so it doesn't close the gap either.
  */
 export const gapFillingTravels = (
   date: string,
@@ -81,14 +90,22 @@ export const gapFillingTravels = (
   // With no train on the asked date (a station closed on Fridays, Saturdays or a holiday), the rail API lists the next
   // service day instead, whose trains say nothing about the asked day's gaps
   if (!departures.some((time) => time >= dayStart && time < dayEnd)) return []
-  const askedTrains = asked.flatMap((travel) => travel.trains)
 
   return alternative.filter((travel) => {
     const departure = epochMs(travel.departureTime)
     if (departure < dayStart || departure >= dayEnd) return false
-    if (travel.trains.some((train) => askedTrains.some((askedTrain) => sameRun(train, askedTrain)))) return false
-    const previous = Math.max(dayStart, ...departures.filter((time) => time < departure))
-    const next = departures.find((time) => time > departure) ?? Infinity
+    const onItsTrains = asked.filter((askedTravel) => sharesRun(travel, askedTravel))
+    const arrival = epochMs(travel.arrivalTime)
+    if (onItsTrains.some((askedTravel) => epochMs(askedTravel.arrivalTime) - arrival <= OWN_TRAIN_SOON_MS)) return false
+    const own =
+      onItsTrains.length === 0
+        ? departures
+        : asked
+            .filter((askedTravel) => !onItsTrains.includes(askedTravel))
+            .map((askedTravel) => epochMs(askedTravel.departureTime))
+            .sort((a, b) => a - b)
+    const previous = Math.max(dayStart, ...own.filter((time) => time < departure))
+    const next = own.find((time) => time > departure) ?? Infinity
     return next - previous >= MIN_GAP_MS && next - departure > OWN_TRAIN_SOON_MS
   })
 }

@@ -83,6 +83,47 @@ describe("gapFillingTravels", () => {
     expect(departures(gapFillingTravels(DATE, toHaShalom, toSavidor))).toEqual(["01:01", "02:01", "03:01"])
   })
 
+  test("adds a train the asked station is reached on only after a long wait for a connection", () => {
+    // Hadera West → HaShalom (rail API, 2026-12-17): the 04:01 reaches Savidor at 04:32, and the travel to HaShalom
+    // waits there 38 minutes for a two-minute ride. The 04:55's connection leaves after 12 minutes.
+    const asked = [
+      travel(train(137, HADERA_WEST, HASHALOM, "00:05", "00:41")),
+      travel(train(5, HADERA_WEST, SAVIDOR, "04:01", "04:32"), train(501, SAVIDOR, HASHALOM, "05:10", "05:12")),
+      travel(train(7, HADERA_WEST, SAVIDOR, "04:55", "05:27"), train(429, SAVIDOR, HASHALOM, "05:39", "05:41")),
+      travel(train(789, HADERA_WEST, HASHALOM, "05:35", "06:08")),
+    ]
+    const alternative = [
+      travel(train(137, HADERA_WEST, SAVIDOR, "00:05", "00:37")),
+      travel(train(139, HADERA_WEST, SAVIDOR, "01:01", "01:32")),
+      travel(train(1, HADERA_WEST, SAVIDOR, "02:01", "02:32")),
+      travel(train(3, HADERA_WEST, SAVIDOR, "03:01", "03:32")),
+      travel(train(5, HADERA_WEST, SAVIDOR, "04:01", "04:32")),
+      travel(train(7, HADERA_WEST, SAVIDOR, "04:55", "05:27")),
+      travel(train(789, HADERA_WEST, SAVIDOR, "05:35", "06:03")),
+    ]
+    expect(departures(gapFillingTravels(DATE, asked, alternative))).toEqual(["01:01", "02:01", "03:01", "04:01"])
+  })
+
+  test("leaves a long connection's train out when another asked travel on it arrives soon", () => {
+    const asked = [
+      travel(train(137, HADERA_WEST, HASHALOM, "00:05", "00:41")),
+      travel(train(5, HADERA_WEST, SAVIDOR, "04:01", "04:32"), train(501, SAVIDOR, HASHALOM, "05:10", "05:12")),
+      travel(train(5, HADERA_WEST, SAVIDOR, "04:01", "04:32"), train(499, SAVIDOR, HASHALOM, "04:40", "04:42")),
+    ]
+    const alternative = [travel(train(5, HADERA_WEST, SAVIDOR, "04:01", "04:32"))]
+    expect(gapFillingTravels(DATE, asked, alternative)).toEqual([])
+  })
+
+  test("doesn't add a long connection's train in daytime headways", () => {
+    const asked = [
+      travel(train(201, HADERA_WEST, HASHALOM, "08:00", "08:37")),
+      travel(train(205, HADERA_WEST, SAVIDOR, "08:30", "09:01"), train(601, SAVIDOR, HASHALOM, "09:40", "09:42")),
+      travel(train(203, HADERA_WEST, HASHALOM, "09:00", "09:37")),
+    ]
+    const alternative = [travel(train(205, HADERA_WEST, SAVIDOR, "08:30", "09:01"))]
+    expect(gapFillingTravels(DATE, asked, alternative)).toEqual([])
+  })
+
   test("adds nothing in daytime headways", () => {
     const asked = [
       travel(train(201, HADERA_WEST, HASHALOM, "08:00", "08:37")),
