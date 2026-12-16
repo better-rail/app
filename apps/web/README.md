@@ -85,8 +85,10 @@ render fresh.
 
 A preview searches the API preview of its own branch (`https://<branch>-api.<account>.workers.dev`) when that exists,
 and production otherwise: the API is only built for branches that touch `apps/api`, and its build finishes a few minutes
-after the web one, so a fresh preview may call production for its first minute or two. Builds of a branch other than
-`main` add the `global_fetch_strictly_public` compatibility flag (`vite.config.ts`), without which a Worker cannot fetch
-another Worker of the account on `workers.dev`.
+after the web one, so a fresh preview may call production for its first minute or two. The same holds on the URL of a
+single deployment (`https://<deployment id>-web.<account>.workers.dev`): the build stamps the branch it was made from,
+and the API preview is looked up by that name. Builds of a branch other than `main` add the
+`global_fetch_strictly_public` compatibility flag (`vite.config.ts`), without which a Worker cannot fetch another Worker
+of the account on `workers.dev`.
 
 Manual deploy from a machine that has run `bunx wrangler login`: `bun run deploy`.
