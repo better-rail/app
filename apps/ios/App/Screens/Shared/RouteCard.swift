@@ -85,8 +85,19 @@ struct RouteCard: View {
         return cardBackground ?? theme.colors.inputBackground
     }
 
-    private var mainRow: some View {
-        let dashes = showsDashedLines && !isCrowded && !uses12HourClock
+    @ViewBuilder private var mainRow: some View {
+        if showsDashedLines && !isCrowded && !uses12HourClock {
+            // A full set of dashes or none: a single dash squeezed next to a long duration looks like a stray hyphen
+            ViewThatFits(in: .horizontal) {
+                row(dashes: true)
+                row(dashes: false)
+            }
+        } else {
+            row(dashes: false)
+        }
+    }
+
+    private func row(dashes: Bool) -> some View {
         let timeSpacing = !route.isCancelled && routeBadge != nil && changes > 0 ? Spacing[1] : Spacing[3]
         // space-between: equal room between the columns and the dashes
         return HStack(spacing: 0) {
@@ -338,15 +349,18 @@ private struct TrainInfoHeader: View {
     }
 }
 
-/// `DashedLine`: up to 35pt (20 with a compact time font) of 5-on-5 dashes, giving up its room first.
+/// `DashedLine`: up to 35pt (20 with a compact time font) of 5-on-5 dashes, giving up its room first, down to three
+/// dashes (all of the compact one's two). Below that the card drops them.
 private struct DashedLine: View {
     @Environment(\.appTheme) private var theme
 
     var body: some View {
+        let maxWidth: CGFloat = theme.timeFont?.compact == true ? 20 : 35
+        let minWidth = min(25, maxWidth)
         // RN's SVG draws a 4pt stroke on the top edge of a 5pt box, so its top half shows, 1.5pt above center
         Line()
             .stroke(theme.colors.dim, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
-            .frame(maxWidth: theme.timeFont?.compact == true ? 20 : 35)
+            .frame(minWidth: minWidth, idealWidth: minWidth, maxWidth: maxWidth)
             .frame(height: 2)
             .offset(y: -1.5)
             .accessibilityHidden(true)
