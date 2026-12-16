@@ -86,6 +86,8 @@ describe("formatAlternativeTravels", () => {
     )
     const routes = formatAlternativeTravels(alternative, asked, DATE)
     expect(routes.some((route) => route.isMuchLonger || route.isMuchShorter)).toBe(false)
+    // The 02:01 overtakes it, which the slow-trains filter would hide too
+    expect(routes.some(isSlowTrain)).toBe(false)
     expect(formatTravels(alternative.travels, DATE).some((route) => route.isMuchLonger)).toBe(true)
   })
 

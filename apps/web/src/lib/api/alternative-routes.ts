@@ -29,11 +29,12 @@ export function formatAlternativeTravels(
   const stations: AlternativeStations = { originId: origin.id, destinationId: destination.id }
   // Formatted on their own, so the asked trips are never weighed against journeys between other stations. A handful
   // of night trains is no measure of a "much longer" one either, and the slow-trains filter must not hide the only
-  // trains in the gap: they get no duration flags.
+  // trains in the gap: they get no duration flags, and none is overtaken.
   return formatTravels(alternative.travels, requestedDate).map((route) => ({
     ...route,
     isMuchLonger: false,
     isMuchShorter: false,
+    overtakenBy: undefined,
     alternative: stations,
   }))
 }
