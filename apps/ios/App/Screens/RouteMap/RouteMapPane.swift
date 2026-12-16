@@ -212,12 +212,14 @@ struct RouteMapPane: View {
             originId: originId, destinationId: destinationId, time: key.time)
         for await state in observation {
             guard let result = state.data else { continue }
-            let data = RouteList.organize([result])
+            // The map draws the picked stations' line, so an open station's night trains are dropped before picking:
+            // the closest train may be one of them, with none of the asked ones after it
+            let data = RouteList.organize([result]).filter { item in
+                if case .alternativeHeader = item { return false }
+                return item.route?.alternative == nil
+            }
             let start = RouteList.initialScrollIndex(data, time: key.time, dateType: key.dateType) ?? 0
-            // The map draws the picked stations' line, so an open station's night train is passed over
-            plannedRoute = data.dropFirst(start).lazy.compactMap { item -> RouteItem? in
-                if case .route(let route) = item, route.alternative == nil { route } else { nil }
-            }.first
+            plannedRoute = data.dropFirst(start).lazy.compactMap(\.route).first
         }
         observation.cancel()
     }
