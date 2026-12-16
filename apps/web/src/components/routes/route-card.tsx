@@ -17,12 +17,18 @@ export const RouteCard = memo(function RouteCard({
   selected,
   isPast,
   onSelect,
+  describedBy,
+  grouped = false,
 }: {
   route: RouteItem
   href: string
   selected: boolean
   isPast: boolean
   onSelect: (route: RouteItem, selected: boolean) => void
+  /** The header of the box an alternative trip sits in, which says the station it runs from or to */
+  describedBy?: string
+  /** Rendered as a flush row inside an AlternativeGroup card rather than a standalone card */
+  grouped?: boolean
 }) {
   const t = useT()
   const locale = useLocale()
@@ -42,67 +48,77 @@ export const RouteCard = memo(function RouteCard({
       href={href}
       onClick={handleClick}
       aria-current={selected ? "true" : undefined}
+      aria-describedby={describedBy}
       data-past={(isPast && !selected) || undefined}
       data-route-id={route.id}
       data-departure={route.departureTime}
       className={cn(
-        "group relative block rounded-card border bg-surface px-4 py-3 shadow-card transition-[box-shadow,border-color,transform] duration-200 ease-out-expo hover:shadow-card-hover active:scale-[0.985]",
-        selected ? "border-brand ring-2 ring-brand/25" : "border-line/60 hover:border-line-strong",
-        route.isCancelled && "border-danger/40",
+        "group relative block px-4 py-3",
+        grouped
+          ? cn(
+              "bg-warning-tint transition-colors duration-150 hover:bg-warning-soft",
+              selected && "bg-brand/5 ring-2 ring-inset ring-brand/40",
+            )
+          : cn(
+              "rounded-card border bg-surface shadow-card transition-[box-shadow,border-color,transform] duration-200 ease-out-expo hover:shadow-card-hover active:scale-[0.985]",
+              selected ? "border-brand ring-2 ring-brand/25" : "border-line/60 hover:border-line-strong",
+              route.isCancelled && "border-danger/40",
+            ),
       )}
     >
       {/* The greyed-out times are all that marks a trip gone by; this says it out loud. */}
       {isPast && <span className="sr-only">{t("a11y.departed")}, </span>}
-      <div className="flex items-center gap-3">
-        <TimeColumn
-          label={t("routes.departure")}
-          time={formatClock(route.departureTime)}
-          cancelled={route.isCancelled}
-          align="start"
-        />
+      <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)_64px] gap-y-1">
+        <TimeLabel label={t("routes.departure")} align="start" />
+        <Time time={formatClock(route.departureTime)} cancelled={route.isCancelled} align="start" />
 
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-          <span className="text-[15px] font-semibold text-text-2 group-data-past:text-muted">
-            {formatDuration(route.durationMs, locale)}
-          </span>
-          <div className="flex h-1 w-full items-center gap-1" aria-hidden="true">
-            <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
-            {changes > 0 && <span className="size-2 rounded-full border-2 border-line-strong bg-surface" />}
-            <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
-          </div>
+        <span className="col-3 row-1 px-2 text-center text-[15px] font-semibold text-text-2 group-data-past:text-muted">
+          {formatDuration(route.durationMs, locale)}
+        </span>
+        <div className="col-[2/5] row-2 mx-3 flex h-1 items-center gap-1" aria-hidden="true">
+          <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
+          {changes > 0 && (
+            <span className={cn("size-2 rounded-full border-2 border-line-strong", grouped ? "bg-warning-tint" : "bg-surface")} />
+          )}
+          <span className="h-[3px] flex-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--color-line-strong)_0_6px,transparent_6px_11px)]" />
+        </div>
+        <div className="col-[2/5] row-3 mx-3 flex min-w-0 justify-center text-center">
           <RouteIndicators route={route} changesText={changesText(changes)} />
         </div>
 
-        <TimeColumn label={t("routes.arrival")} time={formatClock(route.arrivalTime)} cancelled={route.isCancelled} align="end" />
+        <TimeLabel label={t("routes.arrival")} align="end" />
+        <Time time={formatClock(route.arrivalTime)} cancelled={route.isCancelled} align="end" />
       </div>
     </a>
   )
 })
 
-function TimeColumn({
-  label,
-  time,
-  cancelled,
-  align,
-}: {
-  label: string
-  time: string
-  cancelled: boolean
-  align: "start" | "end"
-}) {
+/** "Departure" or "Arrival" above a time. */
+function TimeLabel({ label, align }: { label: string; align: "start" | "end" }) {
   return (
-    <div className={cn("flex w-[64px] shrink-0 flex-col leading-none", align === "end" ? "items-end" : "items-start")}>
-      <span className="mb-1 text-[12px] font-medium text-muted">{label}</span>
-      <span
-        className={cn(
-          "tabular text-[24px] font-bold tracking-tight",
-          cancelled ? "line-through opacity-60" : "group-data-past:text-muted",
-        )}
-        dir="ltr"
-      >
-        {time}
-      </span>
-    </div>
+    <span
+      className={cn(
+        "row-1 mb-0.5 flex min-w-0 self-end whitespace-nowrap text-[12px] font-medium leading-[14px] text-muted",
+        align === "start" ? "col-[1/3]" : "col-[4/6] justify-end",
+      )}
+    >
+      {label}
+    </span>
+  )
+}
+
+function Time({ time, cancelled, align }: { time: string; cancelled: boolean; align: "start" | "end" }) {
+  return (
+    <span
+      className={cn(
+        "tabular row-[2/4] -mt-[3px] self-start text-[24px] font-bold leading-none tracking-tight",
+        align === "start" ? "col-1 justify-self-start" : "col-5 justify-self-end",
+        cancelled ? "line-through opacity-60" : "group-data-past:text-muted",
+      )}
+      dir="ltr"
+    >
+      {time}
+    </span>
   )
 }
 

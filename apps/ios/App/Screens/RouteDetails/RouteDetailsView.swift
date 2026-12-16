@@ -9,6 +9,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     let route: RouteItem
     let originId: String
     let destinationId: String
+    /// Another station's train: the orange banner atop the timeline, as over its run in the list
+    var alternativeTexts: AlternativeRunTexts?
     var isActiveRide = false
     /// The live ride is on this route: the timeline shows its progress, and the change station can't change
     var isRideOnThisRoute = false
@@ -44,7 +46,10 @@ struct RouteDetailsView<BottomBar: View>: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        if !isActiveRide { warning }
+                        if !isActiveRide {
+                            if let alternativeTexts { AlternativeRouteWarning(texts: alternativeTexts) }
+                            warning
+                        }
                         ForEach(route.trains.indices, id: \.self) { index in
                             if isSplitDetail { splitTrainSection(index) } else { trainSection(index) }
                         }

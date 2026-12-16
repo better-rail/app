@@ -56,12 +56,14 @@ public enum RouteSearch {
             }
             let (date, hour) = apiDateAndHour(resolvedTime)
             let routes = try await getRoutes(date, hour)
-            if routes.isEmpty { continue }
+            // The open station's trains only fill gaps between the asked ones; alone, they aren't this day's answer
+            if !routes.contains(where: { $0.alternative == nil }) { continue }
 
             var resultType = RouteResultType.normal
             if dayOffset > 0 {
                 resultType = .differentDate
             } else if let closest = closestDeparture(to: requestedTime, in: routes),
+                // Another station's train at the asked time is a train at that time: its card says where it leaves from
                 abs(closest.timeIntervalSince(requestedTime)) >= 90 * 60
             {
                 resultType = .differentHour

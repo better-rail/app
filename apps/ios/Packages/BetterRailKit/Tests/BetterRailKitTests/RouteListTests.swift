@@ -58,6 +58,8 @@ struct RouteListTests {
     private enum Shape: Equatable {
         case date(Date)
         case route(trains: [Int], delay: Int, isMuchLonger: Bool, isMuchShorter: Bool, overtakenBy: OvertakingRoute?)
+        /// Never expected: organize leaves grouping to `groupAlternatives`
+        case alternativeHeader
     }
 
     @Test(arguments: try Fixture.shared("route-list", as: OrganizeFixture.self).organize)
@@ -72,6 +74,7 @@ struct RouteListTests {
         let rows: [Shape] = RouteList.organize(results).map {
             switch $0 {
             case .dateHeader(let day): .date(day)
+            case .alternativeHeader: .alternativeHeader
             case .route(let route):
                 .route(
                     trains: route.trainNumbers, delay: route.delay, isMuchLonger: route.isMuchLonger,

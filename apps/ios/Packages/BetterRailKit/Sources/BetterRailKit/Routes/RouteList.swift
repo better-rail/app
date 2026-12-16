@@ -1,15 +1,20 @@
 import Foundation
 
-/// A row of the route list: a day's date header, or a route (`RouteData` in `route-list-query.ts`).
+/// A row of the route list: a day's date header, a route (`RouteData` in `route-list-query.ts`), or the header of a run
+/// of another station's trains (`RouteListItem.AlternativeHeader` in `RouteLogic.kt`).
 public enum RouteListItem: Sendable, Hashable, Identifiable {
     /// The start of the day in Israel
     case dateHeader(Date)
     case route(RouteItem)
+    /// Opens a run of another station's trains (see `RouteList.groupAlternatives`); a run always starts with its first
+    /// train, whose id keys the header
+    case alternativeHeader(AlternativeStations, firstRouteId: String)
 
     public var id: String {
         switch self {
         case .dateHeader(let day): "date-\(Int64((day.timeIntervalSince1970 * 1000).rounded()))"
         case .route(let route): route.id
+        case .alternativeHeader(_, let firstRouteId): "alternative-\(firstRouteId)"
         }
     }
 
@@ -30,6 +35,17 @@ public struct RouteListScrollTarget: Sendable, Hashable {
     }
 }
 
+/// The first route of an hour on the indexed day, and its row in the list (`HourIndexEntry` in `HourIndexLogic.kt`)
+public struct HourIndexEntry: Sendable, Hashable {
+    public var hour: Int
+    public var index: Int
+
+    public init(hour: Int, index: Int) {
+        self.hour = hour
+        self.index = index
+    }
+}
+
 public struct RouteListWarning: Sendable, Hashable {
     public var requestedTime: Date
     /// The first route's departure
@@ -44,6 +60,51 @@ public enum RouteList {
         stableSorted(results.filter { $0.requestedTime != result.requestedTime } + [result], by: \.requestedTime)
     }
 
+    /// The open station's trains go in among the asked ones by departure, each run of them in one piece (`inListOrder`).
+    public static func mergeAlternative(_ routes: [RouteItem], _ alternative: [RouteItem]) -> [RouteItem] {
+        alternative.isEmpty ? routes : inListOrder(routes + alternative)
+    }
+
+    /// Routes by departure, with each run of another station's trains in one piece. A route between the asked stations
+    /// can ride one of those trains and wait long for its connection: the 04:01 from Hadera West is at Savidor at
+    /// 04:32, and the route to HaShalom on it leaves Savidor at 05:10. By departure alone it would cut the run in two
+    /// before its last train, so it follows the run instead. Any other asked route ends a run: the asked station has
+    /// a train of its own then. A day ends a run too, as its date header does in the list.
+    public static func inListOrder(_ routes: [RouteItem]) -> [RouteItem] {
+        let alternative = routes.filter { $0.alternative != nil }
+        if alternative.isEmpty { return stableSorted(routes, by: \.departureTime) }
+        // The open station's train goes first on a tie, so a route that rides it comes after
+        let sorted = stableSorted(alternative + routes.filter { $0.alternative == nil }, by: \.departureTime)
+        let day = { (route: RouteItem) in IsraelTime.calendar.startOfDay(for: firstDeparture(of: route)) }
+        var result: [RouteItem] = []
+        result.reserveCapacity(sorted.count)
+        var index = 0
+        while index < sorted.count {
+            guard let stations = sorted[index].alternative else {
+                result.append(sorted[index])
+                index += 1
+                continue
+            }
+            let runDay = day(sorted[index])
+            let sameDay = sorted[index...].prefix { day($0) == runDay }
+            let runTrains = Set(
+                sameDay.lazy.filter { $0.alternative == stations }.flatMap { $0.trains.map(\.trainNumber) })
+            var riders: [RouteItem] = []
+            for route in sameDay {
+                if route.alternative == stations {
+                    result.append(route)
+                } else if route.alternative == nil, route.trains.contains(where: { runTrains.contains($0.trainNumber) }) {
+                    riders.append(route)
+                } else {
+                    break
+                }
+                index += 1
+            }
+            result += riders
+        }
+        return result
+    }
+
     /// Every loaded day's routes, once each, by departure, with a date header starting each day.
     public static func organize(_ results: [RouteSearchResult]) -> [RouteListItem] {
         // Adjacent service days can both include the same after-midnight departure (the last copy wins)
@@ -52,11 +113,15 @@ public enum RouteList {
         for route in results.flatMap(\.routes) {
             if routesById.updateValue(route, forKey: route.id) == nil { order.append(route.id) }
         }
-        // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-        let flagged = RouteDurationFlags.apply(to: withoutSlowerAlternatives(order.compactMap { routesById[$0] }))
+        let routes = order.compactMap { routesById[$0] }
+        // Each day's flags only saw that day's routes; after-midnight trains need the evening before too. Another
+        // station's trains are neither flagged nor compared with the asked ones.
+        let flagged =
+            RouteDurationFlags.apply(to: withoutSlowerAlternatives(routes.filter { $0.alternative == nil }))
+            + routes.filter { $0.alternative != nil }
         var data: [RouteListItem] = []
         var previousDay: Date?
-        for route in stableSorted(flagged, by: \.departureTime) {
+        for route in inListOrder(flagged) {
             let day = IsraelTime.calendar.startOfDay(for: firstDeparture(of: route))
             if day != previousDay { data.append(.dateHeader(day)) }
             data.append(.route(route))
@@ -65,15 +130,21 @@ public enum RouteList {
         return data
     }
 
-    /// Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats.
+    /// Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. Runs
+    /// before `groupAlternatives`: a hidden train between two runs of another station's trains joins them into one.
     public static func filter(_ data: [RouteListItem], hideSlowTrains: Bool, maxChanges: Int?) -> [RouteListItem] {
         if !hideSlowTrains && maxChanges == nil { return data }
         var result: [RouteListItem] = []
         var pendingHeader: RouteListItem?
         for item in data {
-            guard case .route(let route) = item else {
+            let route: RouteItem
+            switch item {
+            case .dateHeader:
                 pendingHeader = item
                 continue
+            // Grouping after filtering puts them back where they belong
+            case .alternativeHeader: continue
+            case .route(let value): route = value
             }
             let isSlow = hideSlowTrains && (route.isMuchLonger || route.overtakenBy != nil)
             let tooManyChanges = maxChanges.map { route.trains.count - 1 > $0 } ?? false
@@ -126,7 +197,43 @@ public enum RouteList {
         )
     }
 
-    /// The row to open the list on: the train closest to `time`, or its date header when it's the day's first. Opening
+    /// Starts each run of consecutive trains from the same alternative stations with an `.alternativeHeader`, so the
+    /// list draws the run in one container that names the station. A date header ends a run.
+    public static func groupAlternatives(_ data: [RouteListItem]) -> [RouteListItem] {
+        guard data.contains(where: { $0.route?.alternative != nil }) else { return data }
+        var result: [RouteListItem] = []
+        result.reserveCapacity(data.count + 4)
+        var previous: AlternativeStations?
+        for item in data {
+            if case .alternativeHeader = item { continue }
+            let stations = item.route?.alternative
+            if let stations, let route = item.route, stations != previous {
+                result.append(.alternativeHeader(stations, firstRouteId: route.id))
+            }
+            result.append(item)
+            previous = stations
+        }
+        return result
+    }
+
+    /// The row at `index` is the last of its run of another station's trains, where the container closes.
+    public static func endsAlternativeGroup(_ data: [RouteListItem], index: Int) -> Bool {
+        guard data.indices.contains(index), let stations = data[index].route?.alternative else { return false }
+        let next = data.indices.contains(index + 1) ? data[index + 1].route?.alternative : nil
+        return next != stations
+    }
+
+    /// Where to scroll to show the row at `index`: the header of the run of another station's trains it opens, and the
+    /// date header of a day it's the first of, stay in view above it.
+    public static func scrollAnchor(_ data: [RouteListItem], index: Int) -> Int {
+        var anchor = index
+        if anchor > 0, data.indices.contains(anchor - 1), case .alternativeHeader = data[anchor - 1] { anchor -= 1 }
+        // The first train of a later day must never hide the date that tells it apart from today
+        if anchor > 0, data.indices.contains(anchor - 1), case .dateHeader = data[anchor - 1] { anchor -= 1 }
+        return anchor
+    }
+
+    /// The row to open the list on: the train closest to `time`, with the headers above it (`scrollAnchor`). Opening
     /// by departure on trains still running from the evening before, the list starts at the top: they are why the rider
     /// searches after midnight (`route-list-screen.tsx`).
     public static func initialScrollIndex(_ data: [RouteListItem], time: Date, dateType: DateType) -> Int? {
@@ -145,17 +252,44 @@ public enum RouteList {
             if closest.map({ distance < $0.distance }) ?? true { closest = (index, distance) }
         }
         guard let index = closest?.index else { return nil }
-        // The first train of a later day must never hide the date that tells it apart from today
-        if index > 0, case .dateHeader = data[index - 1] { return index - 1 }
-        return index
+        return scrollAnchor(data, index: index)
+    }
+
+    /// The hour index of `day` (the start of a day in Israel): each departure hour's first route. Another station's
+    /// trains get their hours too; jump to `scrollAnchor` of an entry to keep a run's header in view. A route that
+    /// follows the run it rides (`inListOrder`) can leave in an earlier hour than the run's last train: an hour is
+    /// listed once, at its first route.
+    public static func hourIndex(_ data: [RouteListItem], day: Date?) -> [HourIndexEntry] {
+        var entries: [HourIndexEntry] = []
+        var current: Date?
+        for (index, item) in data.enumerated() {
+            switch item {
+            case .dateHeader(let header): current = header
+            case .alternativeHeader: continue
+            case .route(let route):
+                guard current == day else { continue }
+                let hour = IsraelTime.calendar.component(.hour, from: route.departureTime)
+                if entries.last.map({ hour > $0.hour }) ?? true { entries.append(HourIndexEntry(hour: hour, index: index)) }
+            }
+        }
+        return entries
     }
 
     /// - Parameter today: any time today; routes on later days get `headerHeight` of room for the pinned header.
     public static func scrollTarget(
         _ data: [RouteListItem], index: Int, headerHeight: Double, today: Date
     ) -> RouteListScrollTarget {
-        guard data.indices.contains(index), case .route(let route) = data[index] else {
-            return RouteListScrollTarget(index: index)
+        guard data.indices.contains(index) else { return RouteListScrollTarget(index: index) }
+        let route: RouteItem
+        switch data[index] {
+        case .route(let item): route = item
+        // A run's header is on its first train's day
+        case .alternativeHeader:
+            guard let first = data.indices.contains(index + 1) ? data[index + 1].route : nil else {
+                return RouteListScrollTarget(index: index)
+            }
+            route = first
+        case .dateHeader: return RouteListScrollTarget(index: index)
         }
         let calendar = IsraelTime.calendar
         let isUnderStickyHeader = !calendar.isDate(firstDeparture(of: route), inSameDayAs: today)

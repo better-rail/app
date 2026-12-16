@@ -22,6 +22,8 @@ struct RouteCard: View {
     var showsDashedLines = true
     /// Replaces the default surface (the appearance settings' preview sits on the page color)
     var cardBackground: DynamicColor?
+    /// Rendered as a flush row inside an `AlternativeRunCard` rather than a standalone shadowed card
+    var isGrouped = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -44,28 +46,42 @@ struct RouteCard: View {
             if showTrainInfoHeader, let train = route.trains.first { TrainInfoHeader(train: train) }
             mainRow.frame(maxHeight: .infinity)
         }
+        .opacity(isGrouped && isPast ? 0.4 : 1)
         .padding(.vertical, Spacing[2])
-        .padding(.horizontal, Spacing[4])
+        .padding(.horizontal, isGrouped ? AlternativeRunStyle.rowInset : Spacing[4])
         .frame(height: height)
-        .background(background, in: shape)
-        .overlay { if voucherLabel != nil { shape.strokeBorder(theme.colors.voucherBorder, lineWidth: 1) } }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(theme.colors.accentText, lineWidth: 2)
-                    .padding(-3)
+        .background {
+            if isGrouped {
+                Rectangle().fill(background)
+            } else {
+                shape.fill(background)
             }
         }
-        .shadow(color: Palette.black.color.opacity(isActiveRide ? 0.15 : 0.05), radius: 3)
-        .opacity(isPast ? 0.4 : 1)
+        .overlay {
+            if voucherLabel != nil, !isGrouped { shape.strokeBorder(theme.colors.voucherBorder, lineWidth: 1) }
+        }
+        .overlay {
+            if isSelected {
+                if isGrouped {
+                    Rectangle().strokeBorder(theme.colors.accentText, lineWidth: 2)
+                } else {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(theme.colors.accentText, lineWidth: 2)
+                        .padding(-3)
+                }
+            }
+        }
+        .shadow(color: isGrouped ? .clear : Palette.black.color.opacity(isActiveRide ? 0.15 : 0.05), radius: 3)
+        .opacity(!isGrouped && isPast ? 0.4 : 1)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
-        .contentShape(shape)
-        .contentShape(.contextMenuPreview, shape)
+        .contentShape(isGrouped ? AnyShape(.rect) : AnyShape(shape))
+        .contentShape(.contextMenuPreview, isGrouped ? AnyShape(.rect) : AnyShape(shape))
     }
 
     private var background: DynamicColor {
         if isActiveRide { return theme.colors.greenBackground }
         if voucherLabel != nil { return theme.colors.voucherBackground }
+        if isGrouped { return AlternativeRunStyle.rowBackground(theme.colors) }
         return cardBackground ?? theme.colors.inputBackground
     }
 
@@ -86,7 +102,8 @@ struct RouteCard: View {
         // space-between: equal room between the columns and the dashes
         return HStack(spacing: 0) {
             timeColumn(
-                Localized.string("routes.departure"), route.departureTime, alignment: .leading, voucher: voucherLabel
+                Localized.string("routes.departure"),
+                route.departureTime, alignment: .leading, voucher: voucherLabel
             )
             .padding(.trailing, timeSpacing)
             Spacer(minLength: 0)
@@ -96,26 +113,30 @@ struct RouteCard: View {
             }
             middleColumn
                 .padding(.horizontal, Spacing[1])
-                // The dashes give way first, before the duration or the changes shrink
-                .layoutPriority(1)
+                // The dashes give way first before the duration or the changes shrink
+                .layoutPriority(2)
             Spacer(minLength: 0)
             if dashes {
                 DashedLine()
                 Spacer(minLength: 0)
             }
-            timeColumn(Localized.string("routes.arrival"), route.arrivalTime, alignment: .trailing, voucher: nil)
-                .padding(.leading, timeSpacing)
+            timeColumn(
+                Localized.string("routes.arrival"),
+                route.arrivalTime, alignment: .trailing, voucher: nil
+            )
+            .padding(.leading, timeSpacing)
         }
     }
 
-    private func timeColumn(_ label: String, _ time: Date, alignment: HorizontalAlignment, voucher: String?)
-        -> some View
-    {
+    private func timeColumn(
+        _ label: String, _ time: Date, alignment: HorizontalAlignment, voucher: String?
+    ) -> some View {
         VStack(alignment: alignment, spacing: -2) {
             HStack(spacing: Spacing[1]) {
                 Text(label)
                     .font(theme.labelFont(size: 14, weight: .medium))
                     .foregroundStyle(theme.colors.dim)
+                    .lineLimit(1)
                 if let voucher {
                     Image(systemName: "ticket")
                         .resizable()
@@ -133,6 +154,7 @@ struct RouteCard: View {
                 .foregroundStyle(theme.colors.text)
                 .opacity(route.isCancelled ? 0.6 : 1)
                 .lineLimit(1)
+                .fixedSize()
         }
         .fixedSize()
     }

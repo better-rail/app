@@ -103,6 +103,18 @@ public struct OvertakingRoute: Sendable, Codable, Hashable {
     }
 }
 
+/// The stations an open station's trains run between when a picked station is closed at these hours (the night line),
+/// e.g. Tel Aviv Savidor for Tel Aviv HaShalom. One or both differ from the picked ones (`RouteModels.kt`).
+public struct AlternativeStations: Sendable, Codable, Hashable {
+    public var originId: String
+    public var destinationId: String
+
+    public init(originId: String, destinationId: String) {
+        self.originId = originId
+        self.destinationId = destinationId
+    }
+}
+
 public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
     public var departureTime: Date
     public var departureTimeString: String
@@ -117,11 +129,13 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
     public var overtakenBy: OvertakingRoute?
     /// Change station the rider picked
     public var viaStationId: String?
+    /// Set on another station's trains the search added for hours the picked stations have none
+    public var alternative: AlternativeStations?
 
     public init(
         departureTime: Date, departureTimeString: String, arrivalTime: Date, arrivalTimeString: String, trains: [Train],
         delay: Int = 0, isCancelled: Bool = false, isMuchLonger: Bool = false, isMuchShorter: Bool = false,
-        overtakenBy: OvertakingRoute? = nil, viaStationId: String? = nil
+        overtakenBy: OvertakingRoute? = nil, viaStationId: String? = nil, alternative: AlternativeStations? = nil
     ) {
         self.departureTime = departureTime
         self.departureTimeString = departureTimeString
@@ -134,6 +148,7 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
         self.isMuchShorter = isMuchShorter
         self.overtakenBy = overtakenBy
         self.viaStationId = viaStationId
+        self.alternative = alternative
     }
 
     public var isExchange: Bool { trains.count > 1 }

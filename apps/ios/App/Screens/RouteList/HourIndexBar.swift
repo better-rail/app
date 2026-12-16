@@ -2,12 +2,6 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// The first route of an hour on the indexed day, and its row in the list
-struct HourIndexEntry: Hashable {
-    var hour: Int
-    var index: Int
-}
-
 /// `hour-index-bar.tsx`: a contacts-style side index that jumps the route list to the first train of each hour. A
 /// pill behind the hour at the top of the list doubles as a scroll indicator; scrubbing shows the hour in a bubble.
 struct HourIndexBar: View {

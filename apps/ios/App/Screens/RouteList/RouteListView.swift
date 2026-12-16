@@ -4,9 +4,14 @@ import SwiftUI
 
 /// The route list itself (`route-list-screen.tsx`'s `LegendList`): a day's date header, then its routes, later days'
 /// headers pinned while their routes scroll under them, and the "next day" footer. It opens on the route closest to
-/// the requested time, re-anchors there when the filters change, and offers the hour index.
+/// the requested time, re-anchors there when the filters change, and offers the hour index. Each run of another
+/// station's night trains (`RouteList.groupAlternatives`) shares one card under a banner naming the station.
 struct RouteListView: View {
     let data: [RouteListItem]
+    /// The picked stations, for the night trains' banners and labels
+    let originId: String
+    let destinationId: String
+    let stations: Stations
     /// The requested time and how it was asked for
     let time: Date
     let dateType: DateType
@@ -62,16 +67,40 @@ private struct RowMetrics {
 
     /// The card and the 12pt under it (`RouteCard` sizes the card the same way)
     func route(_ route: RouteItem) -> CGFloat {
-        let card: CGFloat = (showTrainInfo && !route.trains.isEmpty ? 95 : 75) + (fontScale > 1.1 ? 10 : 0)
-        return card + Spacing[3]
+        card(route) + Spacing[3]
+    }
+
+    private func card(_ route: RouteItem) -> CGFloat {
+        (showTrainInfo && !route.trains.isEmpty ? 95 : 75) + (fontScale > 1.1 ? 10 : 0)
+    }
+
+    /// A row's height, for placing it under a pinned header. A night trains' banner wraps with its text, so its
+    /// height is an estimate.
+    func height(of index: Int, in data: [RouteListItem]) -> CGFloat {
+        switch data[index] {
+        case .dateHeader: dateHeader
+        case .alternativeHeader:
+            Spacing[3] * 2 + (24 + 19) * min(fontScale, 1.3)
+        case .route(let route) where route.alternative != nil:
+            card(route) + (RouteList.endsAlternativeGroup(data, index: index) ? Spacing[3] : 0)
+        case .route(let route): self.route(route)
+        }
     }
 }
 
 private struct DaySection: Identifiable {
+    /// A row under the day's header, and its place in the list
+    struct Row: Identifiable {
+        var index: Int
+        var item: RouteListItem
+
+        var id: String { item.id }
+    }
+
     var day: Date
     var headerIndex: Int
     var isPinned: Bool
-    var routes: [RouteItem]
+    var rows: [Row]
 
     var id: String { RouteListItem.dateHeader(day).id }
 }
@@ -117,11 +146,11 @@ private struct RouteListScroller: View {
                 sections.append(
                     DaySection(
                         day: day, headerIndex: index, isPinned: Self.isPinned(day, today: today, time: list.time),
-                        routes: []))
-            case .route(let route):
+                        rows: []))
+            case .route, .alternativeHeader:
                 // organize() always starts with a header; a route before one is never expected
                 if sections.isEmpty { continue }
-                sections[sections.count - 1].routes.append(route)
+                sections[sections.count - 1].rows.append(DaySection.Row(index: index, item: item))
             }
         }
         return sections
@@ -136,8 +165,7 @@ private struct RouteListScroller: View {
 
     /// The day at the top of the list; never the evening before, which isn't indexed
     private var topDay: Date? {
-        if let topIndex, list.data.indices.contains(topIndex) {
-            let day = Self.day(of: list.data[topIndex])
+        if let topIndex, list.data.indices.contains(topIndex), let day = Self.day(at: topIndex, in: list.data) {
             if day >= searchedDay { return day }
         }
         return list.data.lazy.compactMap { item -> Date? in
@@ -154,19 +182,7 @@ private struct RouteListScroller: View {
     }
 
     private var hourEntries: [HourIndexEntry] {
-        var entries: [HourIndexEntry] = []
-        var day: Date?
-        let target = topDay
-        for (index, item) in list.data.enumerated() {
-            switch item {
-            case .dateHeader(let header): day = header
-            case .route(let route):
-                guard day == target else { continue }
-                let hour = IsraelTime.calendar.component(.hour, from: route.departureTime)
-                if entries.last?.hour != hour { entries.append(HourIndexEntry(hour: hour, index: index)) }
-            }
-        }
-        return entries
+        RouteList.hourIndex(list.data, day: topDay)
     }
 
     private var showsHourIndex: Bool {
@@ -184,8 +200,30 @@ private struct RouteListScroller: View {
                 ForEach(sections, id: \.day) { section in
                     Section {
                         if !section.isPinned { dateHeader(section.day).id(section.id) }
-                        ForEach(section.routes) { route in
-                            routeRow(route).id(route.id)
+                        ForEach(section.rows) { row in
+                            switch row.item {
+                            case .route(let route):
+                                if route.alternative != nil {
+                                    let isFirst: Bool =
+                                        if row.index > 0, case .alternativeHeader = list.data[row.index - 1] {
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    routeRow(route)
+                                        .alternativeRunTrain(
+                                            isFirst: isFirst,
+                                            isLast: RouteList.endsAlternativeGroup(list.data, index: row.index)
+                                        )
+                                        .id(row.id)
+                                } else {
+                                    routeRow(route).padding(.bottom, Spacing[3]).id(row.id)
+                                }
+                            case .alternativeHeader(let stations, _):
+                                alternativeHeader(stations).id(row.id)
+                            case .dateHeader:
+                                EmptyView()
+                            }
                         }
                     } header: {
                         if section.isPinned { dateHeader(section.day) }
@@ -209,12 +247,9 @@ private struct RouteListScroller: View {
         .overlay(alignment: .trailing) {
             if showsHourIndex {
                 HourIndexBar(entries: hourEntries, topHour: topHour) { entry in
-                    // Keeps the date header in view when jumping to the first train of the day
-                    let target =
-                        if entry.index > 0, case .dateHeader = list.data[entry.index - 1] { entry.index - 1 } else {
-                            entry.index
-                        }
-                    scroll(to: target, animated: false)
+                    // Keeps the date header (and a night trains' banner) in view when jumping to the first train of
+                    // the day (or of the run)
+                    scroll(to: RouteList.scrollAnchor(list.data, index: entry.index), animated: false)
                 }
             }
         }
@@ -262,18 +297,19 @@ private struct RouteListScroller: View {
     ) -> (id: String, anchor: UnitPoint)? {
         guard let index, index > 0, data.indices.contains(index) else { return nil }
         let today = Date.now
-        switch data[index] {
-        case .dateHeader(let day):
-            guard isPinned(day, today: today, time: time) else {
-                return (data[index].id, .top)
-            }
-            guard data.indices.contains(index + 1), case .route(let route) = data[index + 1] else { return nil }
-            return (route.id, anchor(below: metrics.dateHeader, row: metrics.route(route), in: viewportHeight))
-        case .route(let route):
-            let day = IsraelTime.calendar.startOfDay(for: route.trains.first?.departureTime ?? route.departureTime)
-            guard isPinned(day, today: today, time: time) else { return (route.id, .top) }
-            return (route.id, anchor(below: metrics.dateHeader, row: metrics.route(route), in: viewportHeight))
+        var row = index
+        if case .dateHeader(let day) = data[index] {
+            guard isPinned(day, today: today, time: time) else { return (data[index].id, .top) }
+            // A pinned header isn't a scroll target: the day's first row goes just below it
+            row = index + 1
+            guard data.indices.contains(row) else { return nil }
         }
+        guard let rowDay = day(at: row, in: data) else { return nil }
+        guard isPinned(rowDay, today: today, time: time) else { return (data[row].id, .top) }
+        return (
+            data[row].id,
+            anchor(below: metrics.dateHeader, row: metrics.height(of: row, in: data), in: viewportHeight)
+        )
     }
 
     /// The anchor that puts a row's top `offset` below the viewport's: SwiftUI lines up the same unit point of both
@@ -282,11 +318,14 @@ private struct RouteListScroller: View {
         return UnitPoint(x: 0.5, y: offset / (viewport - row))
     }
 
-    private static func day(of item: RouteListItem) -> Date {
-        switch item {
-        case .dateHeader(let day): day
+    /// The day a row is on; a night trains' banner is on its first train's
+    private static func day(at index: Int, in data: [RouteListItem]) -> Date? {
+        switch data[index] {
+        case .dateHeader(let day): return day
         case .route(let route):
-            IsraelTime.calendar.startOfDay(for: route.trains.first?.departureTime ?? route.departureTime)
+            return IsraelTime.calendar.startOfDay(for: route.trains.first?.departureTime ?? route.departureTime)
+        case .alternativeHeader:
+            return data.indices.contains(index + 1) ? day(at: index + 1, in: data) : nil
         }
     }
 
@@ -308,6 +347,13 @@ private struct RouteListScroller: View {
         .background(theme.colors.background)
     }
 
+    private func alternativeHeader(_ stations: AlternativeStations) -> some View {
+        AlternativeRunHeader(
+            texts: AlternativeRunTexts(
+                stations, originId: list.originId, destinationId: list.destinationId, stations: list.stations,
+                language: language))
+    }
+
     private func routeRow(_ route: RouteItem) -> some View {
         let state = list.row(route)
         let last = route.trains.last
@@ -320,7 +366,8 @@ private struct RouteListScroller: View {
                 isPast: ClockFormat.isRouteInThePast(
                     arrivalTime: last?.arrivalTime ?? route.arrivalTime, delayMinutes: route.delay, now: now),
                 isSelected: state.isSelected, voucherLabel: state.voucherLabel,
-                showsDashedLines: list.showsDashedLines)
+                showsDashedLines: list.showsDashedLines,
+                isGrouped: route.alternative != nil)
         }
         .buttonStyle(.unstyled)
         .contextMenu {
@@ -331,7 +378,6 @@ private struct RouteListScroller: View {
                 list.onShare(route)
             }
         }
-        .padding(.bottom, Spacing[3])
     }
 
     private var footer: some View {

@@ -29,16 +29,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betterrail.R
@@ -47,6 +47,7 @@ import com.betterrail.data.routes.isCrowded
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.uppercaseInApp
+import com.betterrail.ui.theme.BetterRailColors
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 
@@ -73,6 +74,8 @@ fun RouteCard(
     /** The rider holds a Jerusalem voucher for this route: a gold card with a ticket by the departure */
     voucherLabel: String? = null,
     twelveHour: Boolean = use12HourClock(),
+    /** Rendered as a flush row inside an alternative-station run card rather than a standalone shadowed card */
+    grouped: Boolean = false,
     /** False when another card on the list has no room for them ([com.betterrail.data.routes.showsDashedLines]) */
     showDashedLines: Boolean = true,
 ) {
@@ -91,11 +94,12 @@ fun RouteCard(
     // "12:08 PM" needs the room the dashed lines take at the default font size
     val showDashedLine = showDashedLines && !isCrowded(route, hideSlowTrains) && !twelveHour
 
-    val shape = RoundedCornerShape(8.dp)
+    val shape = if (grouped) RectangleShape else RoundedCornerShape(8.dp)
     val holdRipple = remember { MutableInteractionSource() }
     val background = previewBackground ?: when {
         isActiveRide -> colors.greenBackground
         voucherLabel != null -> colors.voucherBackground
+        grouped -> alternativeRowSurface(colors)
         else -> colors.inputBackground
     }
 
@@ -103,42 +107,47 @@ fun RouteCard(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (showHeader) 95.dp else 75.dp)
-            .alpha(if (isPast) 0.4f else 1f)
+            .then(if (!grouped) Modifier.alpha(if (isPast) 0.4f else 1f) else Modifier)
             .pressScale(onClick, onLongClick, holdRipple = holdRipple)
-            .shadow(1.dp, shape)
+            .then(if (!grouped) Modifier.shadow(1.dp, shape) else Modifier)
             .background(background, shape)
-            .then(if (voucherLabel != null) Modifier.border(1.dp, colors.voucherBorder, shape) else Modifier)
+            .then(if (voucherLabel != null && !grouped) Modifier.border(1.dp, colors.voucherBorder, shape) else Modifier)
             .clip(shape)
             .indication(holdRipple, ripple(color = colors.text))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = if (grouped) 18.dp else 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        if (showHeader) TrainInfoHeader(route)
-        val timeSpacing = if (badgeWithChanges) 4.dp else 12.dp
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TimeColumn(
-                stringResource(R.string.routes_departure), DateFormatting.time(departure, twelveHour),
-                departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel,
-            )
-            DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
-                Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    DefaultFontScaleAtMost {
-                        Text(
-                            DateFormatting.duration(route.durationMinutes, language),
-                            style = skin.label(16f),
-                            color = colors.text,
-                            maxLines = 1,
-                            autoSize = TextAutoSize.StepBased(12.sp, 16.sp),
-                            overflow = TextOverflow.Ellipsis,
-                        )
+        val contentModifier = if (grouped && isPast) Modifier.alpha(0.4f) else Modifier
+        Column(contentModifier) {
+            if (showHeader) TrainInfoHeader(route)
+            val timeSpacing = if (badgeWithChanges) 4.dp else 12.dp
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TimeColumn(
+                    stringResource(R.string.routes_departure),
+                    DateFormatting.time(departure, twelveHour),
+                    departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel,
+                )
+                DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
+                    Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        DefaultFontScaleAtMost {
+                            Text(
+                                DateFormatting.duration(route.durationMinutes, language),
+                                style = skin.label(16f),
+                                color = colors.text,
+                                maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(12.sp, 16.sp),
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        RouteIndicators(route, stops, badge, isActiveRide)
                     }
-                    RouteIndicators(route, stops, badge, isActiveRide)
                 }
+                TimeColumn(
+                    stringResource(R.string.routes_arrival),
+                    DateFormatting.time(arrival, twelveHour),
+                    departure = false, cancelled = route.isCancelled, twelveHour,
+                )
             }
-            TimeColumn(
-                stringResource(R.string.routes_arrival), DateFormatting.time(arrival, twelveHour),
-                departure = false, cancelled = route.isCancelled, twelveHour,
-            )
         }
     }
 }
@@ -175,7 +184,10 @@ private fun TimeColumn(
         textDecoration = if (cancelled) TextDecoration.LineThrough else null,
     )
     Column(horizontalAlignment = if (departure) Alignment.Start else Alignment.End) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(label, style = skin.label(14f, FontWeight.Medium), color = colors.dim, modifier = Modifier.padding(bottom = 0.dp))
             if (voucherLabel != null) TintedIcon(R.drawable.ic_station_ticket, colors.voucherText, 15.dp, contentDescription = voucherLabel)
         }
@@ -380,3 +392,19 @@ fun DelayBadge(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * An alternative-station run's train surface: the theme's card color warmed by the frame's orange, lighter than a
+ * voucher's gold. Default theme: #FFF8EE light, #3B352D dark (iOS `AlternativeRunStyle.rowBackground`).
+ */
+fun alternativeRowSurface(colors: BetterRailColors): Color =
+    mixSrgb(colors.inputBackground, colors.voucherBorder, if (colors.isDark) 0.16f else 0.08f)
+
+/** The hairline between a run's trains, a deeper mix so it still reads on the warm surface: #FDD089 / #604B2A. */
+fun alternativeRowDivider(colors: BetterRailColors): Color = mixSrgb(colors.inputBackground, colors.voucherBorder, 0.55f)
+
+// Plain sRGB mixing, unlike Compose's Oklab `lerp`, so the tint matches iOS and the web's `color-mix(in srgb, …)`
+private fun mixSrgb(from: Color, to: Color, amount: Float): Color = Color(
+    red = from.red + (to.red - from.red) * amount,
+    green = from.green + (to.green - from.green) * amount,
+    blue = from.blue + (to.blue - from.blue) * amount,
+)

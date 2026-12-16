@@ -48,8 +48,20 @@ export interface ApiTravel {
   trains: ApiTrain[]
 }
 
+/**
+ * Trains from or to the station that stays open at night in place of an asked one that closes (Tel Aviv Savidor for
+ * HaShalom, say). The API has already picked the ones that fill a gap in the asked trains; absent when there are none.
+ */
+export interface ApiAlternativeTravels {
+  /** The asked origin, or the open station replacing it */
+  fromStation: number
+  /** The asked destination, or the open station replacing it */
+  toStation: number
+  travels: ApiTravel[]
+}
+
 export interface ApiSearchResult {
-  result?: { travels: ApiTravel[] }
+  result?: { travels: ApiTravel[]; alternative?: ApiAlternativeTravels }
   error?: string
   message?: string
 }
@@ -109,7 +121,15 @@ export interface RouteItem {
   isMuchShorter: boolean
   /** A later train that arrives sooner with no more changes: the rider is better off waiting for it */
   overtakenBy?: { id: string; departureTime: NaiveTime; arrivalTime: NaiveTime }
+  /** Set on a trip between other stations than the asked ones: the open station's train at night (`alternative-routes`) */
+  alternative?: AlternativeStations
   trains: Train[]
+}
+
+/** The stations an alternative trip runs between: one or both stand in for an asked station that is closed at the time. */
+export interface AlternativeStations {
+  originId: string
+  destinationId: string
 }
 
 export type ResultType = "normal" | "different-date" | "not-found"
