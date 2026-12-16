@@ -145,8 +145,17 @@ push notifications or load a GTFS feed, and nothing it does can reach production
 once on the base config and copied into each new Preview:
 
 ```sh
+bunx wrangler preview base-config secret put RAIL_URL
 bunx wrangler preview base-config secret put RAIL_API_KEY
 bunx wrangler preview base-config secret put SENTRY_DSN     # optional
+```
+
+Without both rail secrets every timetable request answers 500 (`RAIL_URL / RAIL_API_KEY are unset`). The base config
+is only read when a Preview is created: a Preview that already exists takes a new secret directly, which deploys it
+again.
+
+```sh
+bunx wrangler preview secret put RAIL_URL --name <branch>
 ```
 
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
