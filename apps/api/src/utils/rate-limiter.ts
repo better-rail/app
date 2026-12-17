@@ -6,7 +6,11 @@
  * so a client gets the limit per isolate rather than per deployment. For
  * these limits (hundreds per 10 minutes, keyed by IP + ride/token) that is the
  * same protection in practice, and it costs no storage round trip per request.
- * Off outside production, like before.
+ *
+ * On for every deployment, Worker Previews included: a Preview is public on
+ * workers.dev and proxies the rail API on the same subscription key as
+ * production. Off only when NODE_ENV is "test" (or unset, which config.ts reads
+ * as "test"): the unit tests and a local `wrangler dev` with .dev.vars.example.
  */
 import { config } from "../config"
 
@@ -37,7 +41,7 @@ export const createRateLimiter = (windowMs: number, max: number, discriminator?:
 
   return {
     check(request) {
-      if (config.env !== "production") return { limited: false, headers: {} }
+      if (config.env === "test") return { limited: false, headers: {} }
 
       const now = Date.now()
       const key = getRateLimitKey(request, discriminator)
