@@ -9,6 +9,11 @@ import SwiftUI
 struct RouteMapPane: View {
     /// The width the app's sheet covers on the leading edge, kept clear when framing a route
     var leadingInset: CGFloat = 0
+    /// The height the app's sheet covers at the foot of the map where it spans the map's width (the Duo held upright),
+    /// kept clear the same way
+    var bottomInset: CGFloat = 0
+    /// The sheet is drawn down to a strip at the foot of the map, out of the way of most of it
+    var isSheetLowered = false
     /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
     /// the Duo's side strip
     var sheetEdge: HorizontalEdge = .leading
@@ -32,6 +37,10 @@ struct RouteMapPane: View {
     @State private var plannedRoute: RouteItem?
     @State private var cachedJourney: RouteMapJourney?
     @State private var showsSatellite = false
+    @State private var mapSize = CGSize.zero
+    @State private var camera = CameraBox()
+    /// The map was moved over for the lowered sheet and nothing has framed it since
+    @State private var isSlid = false
     /// Why Start Ride is off, in a tooltip over it after a tap
     @State private var blockedRide: StartRideBlock?
     /// What the tooltip says, kept while it shrinks away
@@ -49,6 +58,7 @@ struct RouteMapPane: View {
         let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
 
+        MapReader { proxy in
         Map(position: $position) {
             if let journey {
                 ForEach(journey.legs.indices, id: \.self) { index in
@@ -77,6 +87,28 @@ struct RouteMapPane: View {
         // The station picker's keyboard would otherwise shrink the map and shift Israel out of frame
         .ignoresSafeArea(.keyboard)
         .safeAreaPadding(sheetEdgeSet, leadingInset)
+        .safeAreaPadding(.bottom, bottomInset)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { mapSize = $0 }
+        .onMapCameraChange(frequency: .continuous) {
+            camera.latest = $0.camera
+            // A hundred points down the middle of the map
+            if let top = proxy.convert(CGPoint(x: mapSize.width / 2, y: mapSize.height / 2 - 50), from: .local),
+                let bottom = proxy.convert(CGPoint(x: mapSize.width / 2, y: mapSize.height / 2 + 50), from: .local)
+            {
+                let meters = MKMapPoint(top).distance(to: MKMapPoint(bottom))
+                if meters > 0 { camera.metersPerPoint = meters / 100 }
+            }
+        }
+        }
+        .onChange(of: isSheetLowered) { slide() }
+        // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
+        // to show is framed again in it. A map a finger has moved since stays where it was moved to. Once the layout
+        // has settled: partway through a turn the room is a sliver, and the map would zoom out to fit in it.
+        .task(id: [bottomInset, mapSize.width, mapSize.height]) {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, !position.positionedByUser else { return }
+            reframe(journey)
+        }
         .task(id: planKey) { await loadPlannedRoute(planKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
         .task(id: key) {
@@ -84,17 +116,17 @@ struct RouteMapPane: View {
             let built = await RouteMapJourney.build(key, stations: environment.stations)
             guard !Task.isCancelled else { return }
             cachedJourney = built
-            frame(hasRoute: true)
+            frame(built)
         }
         .onChange(of: route?.id, initial: true) {
             // Different departures can share the same line.
-            if route == nil || journey != nil { frame(hasRoute: journey != nil) }
+            if route == nil || journey != nil { frame(journey) }
         }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
         // Above Apple's logo and legal link, where a map's credits go
         .overlay(alignment: sheetEdge == .leading ? .bottomLeading : .bottomTrailing) {
-            if journey != nil { osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30) }
+            if journey != nil { osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30 + bottomInset) }
         }
         .overlay {
             if let startRide = sideStrip?.startRide {
@@ -136,6 +168,7 @@ struct RouteMapPane: View {
                 .padding(24)
                 // Across from the card; with the card on the trailing edge, Apple's logo shares this corner
                 .padding(.bottom, sheetEdge == .leading ? 0 : 28)
+                .padding(.bottom, bottomInset)
                 .frame(
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: sheetEdge == .leading ? .bottomTrailing : .bottomLeading)
@@ -182,10 +215,80 @@ struct RouteMapPane: View {
         return closing ? Self.tooltipOut : Self.tooltipIn
     }
 
-    /// `.automatic` frames everything drawn: the route, or back to Israel when none is picked
-    private func frame(hasRoute: Bool) {
-        let next: MapCameraPosition = hasRoute ? .automatic : .region(Self.israel)
+    /// The route, or back to Israel when none is picked. A rect and not `.automatic`, for `reframe` to put the same
+    /// one in again.
+    private func frame(_ journey: RouteMapJourney?) {
+        guard let route = journey.flatMap({ Self.rect(around: $0.legs.flatMap { $0 }) }) else {
+            return move(to: .region(Self.israel))
+        }
+        move(to: .rect(route))
+    }
+
+    /// Frames again what the map was put to show, in the room it has now. A position equal to the one it holds moves
+    /// nothing, so the same rect goes in a hair wider every other time.
+    private func reframe(_ journey: RouteMapJourney?) {
+        let rect = journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
+        camera.isNudged.toggle()
+        move(to: .rect(camera.isNudged ? rect.insetBy(dx: -1, dy: -1) : rect))
+    }
+
+    private func move(to next: MapCameraPosition) {
+        isSlid = false
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { position = next }
+    }
+
+    /// Glides the map part of the way into the room the sheet leaves as it is drawn down, and back as it rises: far
+    /// enough to sit in the middle of what shows, not so far that the strip left of the sheet covers the south. The
+    /// camera moves and the map's own room doesn't, which the map redraws for with blank tiles and a jump.
+    private func slide() {
+        // Framed anew since it slid: it's where it belongs beside the risen sheet already
+        guard isSheetLowered != isSlid, let from = camera.latest, leadingInset > 0 else { return }
+        // Upright, the strip is most of the screen's width, and the map would only slide in behind it
+        guard isSlid || mapSize.width > mapSize.height else { return }
+        // On screen the sheet is on the left, except in a right-to-left language held upright
+        let side: Double = (sheetEdge == .leading) == (layoutDirection == .leftToRight) ? 1 : -1
+        let meters = leadingInset * 0.35 * camera.metersPerPoint * side * (isSheetLowered ? 1 : -1)
+        // Along the screen, whichever way the map is turned
+        let heading = from.heading * .pi / 180
+        var center = from.centerCoordinate
+        center.latitude -= meters * sin(heading) / 111_320
+        center.longitude += meters * cos(heading) / (111_320 * cos(center.latitude * .pi / 180))
+        guard CLLocationCoordinate2DIsValid(center) else { return }
+        move(
+            to: .camera(
+                MapCamera(centerCoordinate: center, distance: from.distance, heading: from.heading, pitch: from.pitch)))
+        isSlid = isSheetLowered
+    }
+
+    /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
+    private final class CameraBox {
+        var latest: MapCamera?
+        /// At the zoom the map is at
+        var metersPerPoint = 380.0
+        /// Which of the two rects `reframe` last put in
+        var isNudged = false
+    }
+
+    /// The network's extent as a rect
+    private static var israelRect: MKMapRect {
+        let (center, span) = (israel.center, israel.span)
+        let corner = MKMapPoint(
+            CLLocationCoordinate2D(
+                latitude: center.latitude + span.latitudeDelta / 2, longitude: center.longitude - span.longitudeDelta / 2))
+        let opposite = MKMapPoint(
+            CLLocationCoordinate2D(
+                latitude: center.latitude - span.latitudeDelta / 2, longitude: center.longitude + span.longitudeDelta / 2))
+        return MKMapRect(x: corner.x, y: corner.y, width: opposite.x - corner.x, height: opposite.y - corner.y)
+    }
+
+    private static func rect(around places: [CLLocationCoordinate2D]) -> MKMapRect? {
+        guard let first = places.first else { return nil }
+        let bounds = places.dropFirst().reduce(MKMapRect(origin: MKMapPoint(first), size: MKMapSize())) {
+            $0.union(MKMapRect(origin: MKMapPoint($1), size: MKMapSize()))
+        }
+        // A trip between neighbouring stations still shows a few kilometers
+        let room = max(bounds.width, bounds.height, 4000 * MKMapPointsPerMeterAtLatitude(first.latitude)) * 0.2
+        return bounds.insetBy(dx: -room, dy: -room)
     }
 
     private struct PlanKey: Equatable {
