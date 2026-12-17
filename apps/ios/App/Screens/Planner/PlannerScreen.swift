@@ -112,6 +112,14 @@ struct PlannerScreen: View {
         }
         .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)
         .task(id: prefetchKey) { await prefetch(prefetchKey) }
+        // "Now" stays now while the planner is open, and the search ahead of Find Routes with it
+        .task(id: isFocused && scenePhase == .active) {
+            guard isFocused, scenePhase == .active else { return }
+            while !Task.isCancelled {
+                planner.followClock()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .task(id: voucher?.arrivalTime) { await refreshAfterVoucher(voucher) }
         .task(id: environment.settings.status) {
             if environment.settings.status == .ready { try? environment.settings.recordAppInstallIfNeeded() }
@@ -157,7 +165,8 @@ struct PlannerScreen: View {
         router.open(
             .routeList(
                 RouteListParams(
-                    originId: originId, destinationId: destinationId, time: environment.planner.date, enableQuery: true)))
+                    originId: originId, destinationId: destinationId, time: environment.planner.searchTime(),
+                    enableQuery: true)))
     }
 
     private func openActiveRide() {

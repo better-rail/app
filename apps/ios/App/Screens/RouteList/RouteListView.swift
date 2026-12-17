@@ -117,6 +117,15 @@ private struct RouteListScroller: View {
     @State private var topIndex: Int?
     @State private var now = Date.now
     @State private var appeared = false
+    /// The list may still be put on its opening train: until it is there, or the rider's first touch
+    @State private var isOpening = true
+    @State private var openingRow = OpeningRow()
+
+    /// Where the row the list opens on is, from the list's top. Not observed: it changes with every scroll.
+    @MainActor
+    private final class OpeningRow {
+        var top: CGFloat?
+    }
 
     init(list: RouteListView, viewportHeight: CGFloat, fontScale: CGFloat) {
         self.list = list
@@ -194,12 +203,13 @@ private struct RouteListScroller: View {
 
     var body: some View {
         let showsHourIndex = showsHourIndex
+        let openingId = openingTarget?.id
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 // Keyed by date, so a section isn't a String scroll target itself
                 ForEach(sections, id: \.day) { section in
                     Section {
-                        if !section.isPinned { dateHeader(section.day).id(section.id) }
+                        if !section.isPinned { dateHeader(section.day).reportsTop(section.id == openingId, report).id(section.id) }
                         ForEach(section.rows) { row in
                             switch row.item {
                             case .route(let route):
@@ -215,12 +225,15 @@ private struct RouteListScroller: View {
                                             isFirst: isFirst,
                                             isLast: RouteList.endsAlternativeGroup(list.data, index: row.index)
                                         )
+                                        .reportsTop(row.id == openingId, report)
                                         .id(row.id)
                                 } else {
-                                    routeRow(route).padding(.bottom, Spacing[3]).id(row.id)
+                                    routeRow(route).padding(.bottom, Spacing[3])
+                                        .reportsTop(row.id == openingId, report)
+                                        .id(row.id)
                                 }
                             case .alternativeHeader(let stations, _):
-                                alternativeHeader(stations).id(row.id)
+                                alternativeHeader(stations).reportsTop(row.id == openingId, report).id(row.id)
                             case .dateHeader:
                                 EmptyView()
                             }
@@ -237,6 +250,9 @@ private struct RouteListScroller: View {
             .padding(.trailing, showsHourIndex ? Spacing[5] + Spacing[1] : Spacing[3])
         }
         .scrollPosition($position)
+        .onScrollPhaseChange { _, phase in
+            if phase == .tracking || phase == .interacting { isOpening = false }
+        }
         // The native scroll indicator would sit on top of the hour index
         .scrollIndicators(showsHourIndex ? .hidden : .automatic)
         // The top row is the first one in full view, below a pinned date header (RN counts rows half visible)
@@ -247,6 +263,7 @@ private struct RouteListScroller: View {
         .overlay(alignment: .trailing) {
             if showsHourIndex {
                 HourIndexBar(entries: hourEntries, topHour: topHour) { entry in
+                    isOpening = false
                     // Keeps the date header (and a night trains' banner) in view when jumping to the first train of
                     // the day (or of the run)
                     scroll(to: RouteList.scrollAnchor(list.data, index: entry.index), animated: false)
@@ -263,10 +280,9 @@ private struct RouteListScroller: View {
             // coming back from route details keeps where the rider scrolled
             guard !appeared else { return }
             appeared = true
-            if let target = RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType) {
-                scroll(to: target, animated: false)
-            }
+            scrollToOpeningTrain()
         }
+        .task { await settleOnOpeningTrain() }
         .onChange(of: topDay, initial: true) { list.onTopDayChange(topDay) }
         .task {
             // Departed trains grey out on their own (RN re-renders on every refetch)
@@ -275,6 +291,33 @@ private struct RouteListScroller: View {
                 now = .now
             }
         }
+    }
+
+    private var openingTarget: (id: String, anchor: UnitPoint)? {
+        Self.target(
+            for: RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType), in: list.data,
+            time: list.time, metrics: metrics, viewportHeight: viewportHeight)
+    }
+
+    private func report(top: CGFloat) { openingRow.top = top }
+
+    private func scrollToOpeningTrain() {
+        if let target = openingTarget { position.scrollTo(id: target.id, anchor: target.anchor) }
+    }
+
+    /// The rows not drawn yet count for less than they are, so at first the list can end before the opening train
+    /// reaches the top, and stops there with the train far down it. Asking again while it is being laid out does
+    /// nothing, so this looks where the train got to over the list's first second, and asks until it is there.
+    private func settleOnOpeningTrain() async {
+        guard isOpening else { return }
+        for _ in 0..<60 {
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled, isOpening, let target = openingTarget else { break }
+            // Below a later day's pinned header, or at the very top
+            let top = target.anchor == .top ? 0 : metrics.dateHeader
+            if abs((openingRow.top ?? .infinity) - top) > 2 { scrollToOpeningTrain() }
+        }
+        isOpening = false
     }
 
     private func scroll(to index: Int, animated: Bool) {
@@ -417,4 +460,13 @@ private struct RouteListScroller: View {
 private struct FilterKey: Equatable {
     var hideSlowTrains: Bool
     var maxChanges: Int?
+}
+
+extension View {
+    /// Tells where the view's top is in its scroll view, for the one row asked about
+    fileprivate func reportsTop(_ isReporting: Bool, _ report: @escaping (CGFloat) -> Void) -> some View {
+        onGeometryChange(for: CGFloat?.self) { isReporting ? $0.frame(in: .scrollView).minY : nil } action: {
+            if let top = $0 { report(top) }
+        }
+    }
 }

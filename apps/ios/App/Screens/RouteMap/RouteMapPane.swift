@@ -626,7 +626,7 @@ struct RouteMapPane: View {
         environment.telemetry.track("map_station_drag_route")
         router.goHome()
         router.open(
-            .routeList(RouteListParams(originId: origin, destinationId: destination, time: environment.planner.date)))
+            .routeList(RouteListParams(originId: origin, destinationId: destination, time: environment.planner.searchTime())))
     }
 
     /// What the open route list searches, and how it leaves trains out
