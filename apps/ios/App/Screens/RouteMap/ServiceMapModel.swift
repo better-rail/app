@@ -12,13 +12,12 @@ enum ServiceMapCard: Equatable {
     case lineStatus
 }
 
-/// A station picked up from the map and carried to another, to plan a trip between them
-struct StationDrag {
+/// A station picked up from the map and carried to another, to plan a trip between them. It changes when the finger
+/// comes onto a station or leaves one, not as it moves: where the finger is, is `ServiceMapModel.dragFinger`.
+struct StationDrag: Equatable {
     var originId: Int
     /// The station under the finger, once there is one
     var targetId: Int?
-    /// From the origin to the finger; along the tracks once it's over a station
-    var band: [CLLocationCoordinate2D]
 }
 
 /// The service lines over the map: their geometry at the map's zoom, the stations to tap and drag, and the live status
@@ -152,6 +151,12 @@ final class ServiceMapModel {
     /// up: a tap on the map opens a card that no other led to.
     private var trail: [(from: ServiceMapCard, to: ServiceMapCard)] = []
     private(set) var drag: StationDrag?
+    /// Where the finger carrying a station is, on screen. Only the line drawn to it reads this, so a moving finger
+    /// draws that line again and nothing else: the map with everything on it would not keep up.
+    private(set) var dragFinger: CGPoint?
+    /// The way along the tracks to the station under the finger, once it is worked out, as fine as the map's zoom
+    /// shows
+    private(set) var dragTracks: [CLLocationCoordinate2D]?
     /// Counts the times the lines were put up, for what is drawn over them to go in again with them; see `Line.drawId`
     private(set) var generation = 0
 
@@ -253,12 +258,16 @@ final class ServiceMapModel {
     @ObservationIgnored private var underway: Set<Int> = []
     /// Goes up when the catalogue's lines or tracks change: a step laid out before that is of the old ones
     @ObservationIgnored private var catalogueEpoch = 0
+    /// The catalogue's turn the lines that are up were laid out in
+    @ObservationIgnored private var shownEpoch = 0
     @ObservationIgnored private var touch: Touch?
     @ObservationIgnored private var pickup: Task<Void, Never>?
+    @ObservationIgnored private var tracking: Task<Void, Never>?
 
     private struct Touch {
         var began = Date.now
         var moved = false
+        var location = CGPoint.zero
     }
 
     // MARK: Geometry
@@ -325,20 +334,24 @@ final class ServiceMapModel {
         guard Self.steps.contains(step), drawings[step] == nil, underway.insert(step).inserted else { return }
         let epoch = catalogueEpoch
         Task(priority: priority) {
-            let drawing = await Self.build(step: step)
+            let drawing = await Self.build(step: step, epoch: epoch)
             guard epoch == catalogueEpoch else { return }
             underway.remove(step)
             guard let drawing else { return }
             drawings[step] = drawing
             // Up at once if it is the map's step, and also if it is only nearer to it than what is up: a pinch that
-            // outruns the laying out still sees the lines follow it
-            guard let wanted, shown.map({ abs(step - wanted) < abs($0 - wanted) }) ?? true else { return }
+            // outruns the laying out still sees the lines follow it. Lines of an older catalogue stay up until the
+            // map's own step is ready, then give way to it.
+            guard let wanted else { return }
+            let isNearer = shown.map { abs(step - wanted) < abs($0 - wanted) } ?? true
+            guard shownEpoch == epoch ? isNearer : step == wanted else { return }
             show(drawing, at: step)
         }
     }
 
     private func show(_ drawing: Drawing, at step: Int) {
         shown = step
+        shownEpoch = catalogueEpoch
         generation += 1
         lines = drawing.lines
         pins = drawing.pins
@@ -349,7 +362,9 @@ final class ServiceMapModel {
         layStatus(drawnAgain: true)
     }
 
-    @concurrent private static func build(step: Int) async -> Drawing? {
+    /// - Parameter epoch: the catalogue's turn the lines are of. It is in the name they are drawn under, so the lines
+    ///   of a newer catalogue go in as new ones, together.
+    @concurrent private static func build(step: Int, epoch: Int) async -> Drawing? {
         let metersPerPoint = pow(2, Double(step) / 6)
         let stroke = Stroke(metersPerPoint: metersPerPoint)
         let laneWidth = stroke.pitch
@@ -358,7 +373,7 @@ final class ServiceMapModel {
         let paths = source.paths(metersPerPoint: metersPerPoint, laneWidth: laneWidth)
         let lines = paths.map { path in
             Line(
-                id: path.id, drawId: "\(step)/\(path.id)", color: Color(hex: path.color),
+                id: path.id, drawId: "\(epoch).\(step)/\(path.id)", color: Color(hex: path.color),
                 edge: Color(hex: path.color, shade: 0.55), night: Color(hex: path.color, shade: 0.9, mix: 0.22),
                 nightEdge: Color(hex: path.color, shade: 0.5, mix: 0.22),
                 ghost: Color(hex: path.color, mix: 0.62, toward: 0.97),
@@ -373,7 +388,7 @@ final class ServiceMapModel {
             uniquingKeysWith: { first, _ in first })
         var pins = source.stations.map { station in
             Pin(
-                id: station.id, drawId: "\(step)/\(station.id)",
+                id: station.id, drawId: "\(epoch).\(step)/\(station.id)",
                 coordinate: (marks[station.id]?.coordinate ?? station.coordinate).location, mark: marks[station.id])
         }
         // Room between two stations' marks, in points; none needed once the map is close
@@ -528,32 +543,38 @@ final class ServiceMapModel {
             {
                 pickup = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(180))
-                    guard !Task.isCancelled, let self, let touch = self.touch, !touch.moved,
-                        let origin = self.coordinate(ofStation: station)
-                    else { return }
+                    guard !Task.isCancelled, let self, let touch = self.touch, !touch.moved else { return }
                     self.card = nil
-                    self.drag = StationDrag(originId: station, band: [origin, origin])
+                    self.dragFinger = touch.location
+                    self.drag = StationDrag(originId: station)
                 }
             }
         }
-        guard var drag else {
+        touch?.location = value.location
+        guard let drag else {
             if hypot(value.translation.width, value.translation.height) > 10 {
                 touch?.moved = true
                 pickup?.cancel()
             }
             return
         }
-        guard let origin = coordinate(ofStation: drag.originId),
-            let finger = proxy.convert(value.location, from: .global)
-        else { return }
+        dragFinger = value.location
+        guard let finger = proxy.convert(value.location, from: .global) else { return }
         let target = station(near: finger, within: 30).flatMap { $0 == drag.originId ? nil : $0 }
-        if let target {
-            if target != drag.targetId { drag.band = Self.tracks(from: drag.originId, to: target) ?? [origin, finger] }
-        } else {
-            drag.band = [origin, finger]
+        // Only a change of station is a change to the drag: everything that reads it is drawn again
+        guard target != drag.targetId else { return }
+        let carried = StationDrag(originId: drag.originId, targetId: target)
+        self.drag = carried
+        dragTracks = nil
+        tracking?.cancel()
+        guard let target else { return }
+        // The way along the tracks, off the main thread: the line goes straight to the station until it is there
+        let finest = metersPerPoint
+        tracking = Task { [weak self] in
+            let tracks = await Self.tracks(from: carried.originId, to: target, finest: finest)
+            guard !Task.isCancelled, let self, self.drag == carried else { return }
+            self.dragTracks = tracks
         }
-        drag.targetId = target
-        self.drag = drag
     }
 
     /// The finger lifted: the trip a drag joined two stations into, or the place a tap opened a card about. A touch
@@ -581,8 +602,12 @@ final class ServiceMapModel {
     func endTouch() {
         pickup?.cancel()
         pickup = nil
+        tracking?.cancel()
+        tracking = nil
         touch = nil
         drag = nil
+        dragFinger = nil
+        dragTracks = nil
     }
 
     /// Opens the card for what's under a tap, and says where that is; closes the card over empty map
@@ -626,13 +651,26 @@ final class ServiceMapModel {
         MKMapPoint(coordinate).distance(to: place)
     }
 
-    /// The way along the tracks between two stations; nil when the network doesn't join them
-    private static func tracks(from originId: Int, to targetId: Int) -> [CLLocationCoordinate2D]? {
+    /// The way along the tracks between two stations, with no two points closer than `finest` meters (a point of the
+    /// map: finer than that doesn't show); nil when the network doesn't join them
+    @concurrent private static func tracks(from originId: Int, to targetId: Int, finest: Double) async
+        -> [CLLocationCoordinate2D]?
+    {
         guard let network = RailwayNetwork.current, let origin = network.trackCoordinate(ofStation: originId),
             let target = network.trackCoordinate(ofStation: targetId)
         else { return nil }
-        let line = network.line(through: [(originId, origin), (targetId, target)])
-        return line.count > 1 ? line.map(\.location) : nil
+        let line = network.line(through: [(originId, origin), (targetId, target)]).map(\.location)
+        guard line.count > 1 else { return nil }
+        var thinned = [line[0]]
+        var last = MKMapPoint(line[0])
+        for coordinate in line.dropFirst().dropLast() {
+            let point = MKMapPoint(coordinate)
+            guard point.distance(to: last) >= finest else { continue }
+            thinned.append(coordinate)
+            last = point
+        }
+        thinned.append(line[line.count - 1])
+        return thinned
     }
 }
 

@@ -11,6 +11,9 @@ import SwiftUI
 struct RouteMapPane: View {
     /// The width the app's sheet covers on the leading edge, kept clear when framing a route
     var leadingInset: CGFloat = 0
+    /// The height the app's sheet covers at the foot of the map where it spans the map's width (the Duo held upright),
+    /// kept clear the same way
+    var bottomInset: CGFloat = 0
     /// The sheet is drawn down to a strip at the foot of the map, out of the way of most of it
     var isSheetLowered = false
     /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
@@ -123,7 +126,6 @@ struct RouteMapPane: View {
                 model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), highlighted: highlightedStations,
                 tint: color, name: { environment.stations.name(of: $0, in: language) ?? "" })
             DisruptionBadgesLayer(model: serviceMap)
-            if let drag = serviceMap.drag { StationDragLayer(drag: drag, tint: color) }
         }
         .mapStyle(
             showsSatellite
@@ -134,12 +136,21 @@ struct RouteMapPane: View {
         // The station picker's keyboard would otherwise shrink the map and shift Israel out of frame
         .ignoresSafeArea(.keyboard)
         .safeAreaPadding(sheetEdgeSet, leadingInset)
+        .safeAreaPadding(.bottom, bottomInset)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
         .onMapCameraChange(frequency: .continuous) {
             serviceMap.cameraChanged(proxy, visible: $0.rect)
             camera.latest = $0.camera
         }
         .onChange(of: isSheetLowered) { slide() }
+        // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
+        // to show is framed again in it. A map a finger has moved since stays where it was moved to. Once the layout
+        // has settled: partway through a turn the room is a sliver, and the map would zoom out to fit in it.
+        .task(id: [bottomInset, mapFrame.width, mapFrame.height]) {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, camera.isFramed else { return }
+            if subject != nil { settle() } else { reframe(journey) }
+        }
         // Beside the map's own gestures: a tap picks what's under it, and a station held for a moment is carried
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -148,6 +159,7 @@ struct RouteMapPane: View {
                     // A pan takes over from where the map was put for the card
                     if serviceMap.drag == nil, hypot(value.translation.width, value.translation.height) > 10 {
                         subject = nil
+                        camera.isFramed = false
                     }
                     serviceMap.touchChanged(value, proxy: proxy)
                 }
@@ -163,6 +175,9 @@ struct RouteMapPane: View {
                     }
                 }
         )
+        .overlay {
+            if serviceMap.drag != nil { StationDragLine(model: serviceMap, proxy: proxy) }
+        }
         }
         // Once the card has grown into place (its frame follows it there), and when the Duo is turned
         .task(id: [cardFrame ?? .zero, mapFrame]) {
@@ -205,7 +220,7 @@ struct RouteMapPane: View {
         // then the map's own
         // Above Apple's logo and legal link, where a map's credits go
         .overlay(alignment: sheetEdge == .leading ? .bottomLeading : .bottomTrailing) {
-            osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30)
+            osmCredit.padding(sheetEdgeSet, leadingInset + 8).padding(.bottom, 30 + bottomInset)
         }
         // Across from the app's card: what was tapped, the station being carried, or how the network is running
         .overlay(alignment: sheetEdge == .leading ? .topTrailing : .topLeading) {
@@ -216,8 +231,11 @@ struct RouteMapPane: View {
                     ServiceMapCardView(card: card, model: serviceMap, show: show)
                         // The card itself, not the room it is given below, which is taller than a short card
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
-                        // Never the whole map's height: what the card is about shows beside or under it
-                        .frame(maxHeight: max(mapFrame.height * 0.7, 240), alignment: .top)
+                        // Never the whole map's height: what the card is about shows beside or under it. Nor
+                        // down under a sheet across the foot of the map.
+                        .frame(
+                            maxHeight: max(min(mapFrame.height * 0.7, mapFrame.height - bottomInset - 96), 180),
+                            alignment: .top)
                         // Clear of Start Ride in the corner below
                         .padding(.bottom, sideStrip?.startRide == nil ? 0 : 96)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .top).combined(with: .opacity))
@@ -274,6 +292,7 @@ struct RouteMapPane: View {
                 .padding(24)
                 // Across from the card; with the card on the trailing edge, Apple's logo shares this corner
                 .padding(.bottom, sheetEdge == .leading ? 0 : 28)
+                .padding(.bottom, bottomInset)
                 .frame(
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: sheetEdge == .leading ? .bottomTrailing : .bottomLeading)
@@ -345,8 +364,17 @@ struct RouteMapPane: View {
         settle()
     }
 
+    /// Frames again what the map was put to show, in the room it has now. A position equal to the one it holds moves
+    /// nothing, so the same rect goes in a hair wider every other time.
+    private func reframe(_ journey: RouteMapJourney?) {
+        let rect = journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
+        camera.isNudged.toggle()
+        move(to: .rect(camera.isNudged ? rect.insetBy(dx: -1, dy: -1) : rect))
+    }
+
     private func move(to next: MapCameraPosition) {
         isSlid = false
+        camera.isFramed = true
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { position = next }
     }
 
@@ -376,6 +404,10 @@ struct RouteMapPane: View {
     /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
     private final class CameraBox {
         var latest: MapCamera?
+        /// The map is where it was last put, not where a finger has moved it since
+        var isFramed = true
+        /// Which of the two rects `reframe` last put in
+        var isNudged = false
     }
 
     /// Puts what the card is about where the card doesn't cover it. Runs again when the card changes size.
@@ -402,9 +434,10 @@ struct RouteMapPane: View {
         }
     }
 
-    /// The part of the map a framed rect is fitted in: all of it but the sheet's side
+    /// The part of the map a framed rect is fitted in: all of it but the sheet's side, or the foot the sheet covers
     private var framedArea: CGRect {
         var area = mapFrame
+        area.size.height -= bottomInset
         area.size.width -= leadingInset
         // On screen the sheet is on the left, except in a right-to-left language held upright
         if (sheetEdge == .leading) == (layoutDirection == .leftToRight) { area.origin.x += leadingInset }

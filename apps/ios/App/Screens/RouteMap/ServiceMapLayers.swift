@@ -150,18 +150,37 @@ struct DisruptionBadgesLayer: MapContent {
     }
 }
 
-/// From the station picked up to the finger: dashed while it looks for a station, along the tracks once it has one
-struct StationDragLayer: MapContent {
-    let drag: StationDrag
-    let tint: Color
+/// From the station picked up to the finger: straight while it looks for a station, along the tracks once it has one.
+/// Drawn over the map, not in it: the map takes a moment to draw a line of its own again, and this one follows a
+/// finger. The map holds still while a station is carried, so the two stay in step.
+struct StationDragLine: View {
+    let model: ServiceMapModel
+    let proxy: MapProxy
 
-    var body: some MapContent {
-        MapPolyline(coordinates: drag.band)
-            .stroke(.white, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-        MapPolyline(coordinates: drag.band)
-            .stroke(
-                tint,
-                style: StrokeStyle(
-                    lineWidth: 5, lineCap: .round, lineJoin: .round, dash: drag.targetId == nil ? [1, 10] : []))
+    var body: some View {
+        GeometryReader { geometry in
+            let frame = geometry.frame(in: .global)
+            let points = points.map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
+            if points.count > 1 {
+                let line = Path { $0.addLines(points) }
+                // A hairline of white around it, for the line to read over a rail line of its own colour
+                line.stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                line.stroke(Color.blue, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The line on screen. The finger's place is read only while no station is under it, so on a station the line
+    /// rests.
+    private var points: [CGPoint] {
+        func point(_ coordinate: CLLocationCoordinate2D?) -> CGPoint? {
+            coordinate.flatMap { proxy.convert($0, to: .global) }
+        }
+        guard let drag = model.drag, let origin = point(model.coordinate(ofStation: drag.originId)) else { return [] }
+        guard let target = drag.targetId else { return model.dragFinger.map { [origin, $0] } ?? [] }
+        if let tracks = model.dragTracks { return tracks.compactMap(point) }
+        return point(model.coordinate(ofStation: target)).map { [origin, $0] } ?? []
     }
 }
