@@ -236,6 +236,9 @@ private struct RouteListResults: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The warning below is glass and floats over the list. The strip the system puts behind a bar, across the whole
+        // screen, reads as a solid footer under it.
+        .scrollEdgeEffectHidden(true, for: .bottom)
         .safeAreaBar(edge: .bottom) {
             if let warning {
                 let texts = warning.texts(language: language)

@@ -69,9 +69,25 @@ export const config = {
    * are per-deployment (a local `wrangler dev` has its own), so the Bun
    * server's "is this the deployed service" guard is no longer needed: tracking
    * is on unless RIDES_ENABLED=false.
+   *
+   * Every Preview gets RIDES_ENABLED=false from wrangler.jsonc, since Previews
+   * have no push credentials. One that is given them, to try rides on a test
+   * device, is switched on with the secret PREVIEW_RIDES=true: a Preview's own
+   * secrets are the only setting it does not share with the others.
    */
   get ridesEnabled() {
+    if (variable("PREVIEW_RIDES") === "true") return true
     return variable("RIDES_ENABLED") !== "false"
+  },
+  /**
+   * Whether every ride is a test ride (TEST_RIDE_STATES=true): its
+   * notifications go out fifteen seconds apart whatever the time, and it starts
+   * whenever its train runs, to see every state of the Live Activity in a
+   * couple of minutes. Without it a ride follows its train by the clock, on
+   * any deployment.
+   */
+  get testRideStates() {
+    return flag("TEST_RIDE_STATES")
   },
 
   // --- timetable source -------------------------------------------------------

@@ -132,8 +132,8 @@ the next production deploy), and the web preview of the same branch calls it ins
 
 | Resource                              | In a Preview                                                                             |
 | ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Durable Objects (rides, SIRI, ingest) | Own namespace per Preview, provisioned by Cloudflare; empty on first deploy              |
-| Container (ingest)                    | Own container app per Preview                                                            |
+| Durable Objects (rides, SIRI)         | Own namespace per Preview, empty on first deploy; only the bindings in `previews.durable_objects` exist there |
+| Container (ingest)                    | None: the ingest container is not declared for Previews                                  |
 | D1                                    | `better-rail-preview` (empty schema), not the production database                        |
 | KV                                    | `api-KV-preview`, not the production namespace                                           |
 | Variables                             | Only `previews.vars`: `NODE_ENV=preview`, `RIDES_ENABLED=false`, `RAIL_DATA_SOURCE=rail` |
@@ -157,6 +157,24 @@ again.
 ```sh
 bunx wrangler preview secret put RAIL_URL --name <branch>
 ```
+
+Rides are off on every Preview (`RIDES_ENABLED=false` in `previews.vars`), and a Preview's variables are the same for
+all of them. To try rides from a test device against one Preview, give it the push credentials and the secret that
+switches it on. The pushes go to Apple's sandbox (`APN_ENV` is unset on a Preview), which is where a build installed
+from Xcode registers, and `APPLE_BUNDLE_ID` is that build's own (`il.co.better-rail.native` for the native app's Debug
+build), not the store app's:
+
+```sh
+bunx wrangler preview secret bulk rides.env --name <branch>   # APPLE_BUNDLE_ID, APPLE_TEAM_ID, APPLE_KEY_ID,
+                                                              # APPLE_KEY_CONTENT, PREVIEW_RIDES=true
+```
+
+Delete `PREVIEW_RIDES` from the Preview to switch rides off again.
+
+A ride follows its train by the clock on every deployment: it starts only around the train's time and its Live
+Activity moves when the train does. `TEST_RIDE_STATES=true` (a variable locally, a secret on a Preview) turns every
+ride into a test ride instead, which starts whatever the time and pushes its next state every 15 seconds, to see every
+state of the Live Activity in a couple of minutes. Never set it in production.
 
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
 `bunx wrangler preview delete` removes one. `wrangler versions upload` is not used: version preview URLs are not

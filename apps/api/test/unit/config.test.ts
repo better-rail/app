@@ -7,6 +7,47 @@ const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64")
 afterEach(() => {
   delete process.env.APPLE_KEY_CONTENT
   delete process.env.FIREBASE_ADMIN_AUTH
+  delete process.env.RIDES_ENABLED
+  delete process.env.PREVIEW_RIDES
+  delete process.env.TEST_RIDE_STATES
+})
+
+describe("ridesEnabled", () => {
+  it("is on unless RIDES_ENABLED is false", () => {
+    expect(config.ridesEnabled).toBe(true)
+    process.env.RIDES_ENABLED = "true"
+    expect(config.ridesEnabled).toBe(true)
+    process.env.RIDES_ENABLED = "false"
+    expect(config.ridesEnabled).toBe(false)
+  })
+
+  it("is on for a Preview given PREVIEW_RIDES, whatever wrangler.jsonc gives every Preview", () => {
+    process.env.RIDES_ENABLED = "false"
+    process.env.PREVIEW_RIDES = "true"
+    expect(config.ridesEnabled).toBe(true)
+    // Only the word itself switches it on
+    process.env.PREVIEW_RIDES = "1"
+    expect(config.ridesEnabled).toBe(false)
+  })
+})
+
+describe("testRideStates", () => {
+  const environment = process.env.NODE_ENV
+  afterEach(() => {
+    process.env.NODE_ENV = environment
+  })
+
+  it("is asked for by name, and never follows from where the server runs", () => {
+    for (const env of ["production", "preview", "test"]) {
+      process.env.NODE_ENV = env
+      delete process.env.TEST_RIDE_STATES
+      expect(config.testRideStates).toBe(false)
+      process.env.TEST_RIDE_STATES = "false"
+      expect(config.testRideStates).toBe(false)
+      process.env.TEST_RIDE_STATES = "true"
+      expect(config.testRideStates).toBe(true)
+    }
+  })
 })
 
 describe("decodeSecret", () => {

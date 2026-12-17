@@ -5,8 +5,11 @@ import SwiftUI
 /// The `(main)` stack under the planner, with the router's modals presented over it.
 struct RootView: View {
     @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
     /// Held upright, the unfolded Duo is 669pt wide; on its side, 951pt
     @State private var isUpright = false
+    /// The scene as it was last laid out: wide enough for the map beside the app, and taller than wide
+    @State private var laidOut = (isWide: false, isUpright: false)
 
     var body: some View {
         Group {
@@ -18,8 +21,24 @@ struct RootView: View {
         }
         .headerTint()
         // Only the unfolded iPhone Duo is this wide, either way up
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: { router.setSplit($0) }
-        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isUpright = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: {
+            laidOut.isWide = $0
+            followLayout()
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: {
+            laidOut.isUpright = $0
+            followLayout()
+        }
+        .onChange(of: scenePhase) { followLayout() }
+    }
+
+    /// Takes up the shape the scene was laid out in, while the app is on screen. In the background the system lays the
+    /// scene out in other shapes for its snapshots, a phone's among them: following that one took the map away and
+    /// brought it back, and its sheet came back at the system's width in place of its own.
+    private func followLayout() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        router.setSplit(laidOut.isWide)
+        isUpright = laidOut.isUpright
     }
 
     private var mainStack: some View {
@@ -34,29 +53,47 @@ struct RootView: View {
     }
 }
 
-/// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet on the leading edge, which
-/// presents the router's modals
+/// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet, which presents the
+/// router's modals. On its side the sheet is a phone's width on the leading edge, and the map has the room beside it;
+/// held upright it spans the screen's width, and the map has the room above it. The sheet is dragged between three
+/// heights, its foot staying where it is: the whole of the screen's height, about half of it, and a strip that shows
+/// the top of the screen it holds and leaves the map the rest.
 @available(iOS 27, *)
 private struct MapRoot<Content: View>: View {
     let isUpright: Bool
     @ViewBuilder let content: Content
     @Environment(AppEnvironment.self) private var environment
     @State private var sheetWidth: CGFloat = 0
+    @State private var height: CGFloat = 0
     @State private var sideStrip = SideStrip()
     @Environment(\.layoutDirection) private var layoutDirection
 
     /// On its side, the Duo's status bar strip runs down the right edge whatever the language, so in right-to-left
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
-    @State private var uprightDetent = Self.uprightHeight
+    @State private var detent = PresentationDetent.large
 
-    /// Upright, a shorter card at the bottom leaves the map most of the screen
+    /// The top of the screen the card holds: its title, or the stations of a list of trains
+    private static var strip: PresentationDetent { .fraction(0.3) }
+    private static var half: PresentationDetent { .fraction(0.55) }
+    /// Upright, a shorter card at the bottom leaves the map the top of the screen
     private static var uprightHeight: PresentationDetent { .fraction(0.7) }
-    private static var uprightHeightTwin: PresentationDetent { .fraction(0.701) }
+
+    /// The height the card covers at the foot of the map, held upright. Drawn up over the whole screen it counts as
+    /// its resting height: the map can't be seen then, and with no room left it would frame what it shows in nothing.
+    private var coveredHeight: CGFloat {
+        guard isUpright else { return 0 }
+        return height * (detent == Self.strip ? 0.3 : 0.7)
+    }
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
-        NavigationStack { RouteMapPane(leadingInset: sheetWidth, sheetEdge: sheetEdge) }
+        NavigationStack {
+            RouteMapPane(
+                leadingInset: isUpright ? 0 : sheetWidth, bottomInset: coveredHeight,
+                isSheetLowered: detent == Self.strip, sheetEdge: sheetEdge)
+        }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .environment(\.sideStrip, sideStrip)
             .sheet(isPresented: .constant(true)) {
                 content
@@ -66,27 +103,28 @@ private struct MapRoot<Content: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
                     .presentationPlacement(sheetEdge == .leading ? .leading : .trailing)
                     .presentationSizing(CardSizing(isUpright: isUpright))
-                    // Two detents: UIKit keeps a single-detent floating sheet as far from the bottom as the status bar is from the
-                    // top, while a resizable one sits down by the home indicator. A point apart, so it can't really resize.
                     .presentationDetents(
-                        isUpright ? [Self.uprightHeight, Self.uprightHeightTwin] : [.large],
-                        selection: isUpright ? $uprightDetent : .constant(.large))
+                        isUpright ? [Self.strip, Self.uprightHeight, .large] : [Self.strip, Self.half, .large],
+                        selection: $detent)
                     .presentationDragIndicator(.hidden)
                     // Up through the largest detent there is: naming one the sheet doesn't have turns the map's touches off
-                    .presentationBackgroundInteraction(.enabled(upThrough: isUpright ? Self.uprightHeightTwin : .large))
+                    .presentationBackgroundInteraction(.enabled(upThrough: .large))
                     .interactiveDismissDisabled()
             }
+            // Turned, the card opens at that way's own height
+            .onChange(of: isUpright, initial: true) { detent = isUpright ? Self.uprightHeight : .large }
     }
 }
 
-/// About a phone's width, so the planner and the route list keep their iPhone layout over the map (a little narrower
-/// upright, leaving the map room), and the full height, which the system caps at the screen's
+/// On its side, about a phone's width, so the planner and the route list keep their iPhone layout beside the map.
+/// Upright, the screen's width: a phone-wide card there left the map a sliver beside it. The full height either way.
+/// The system caps both at the screen's.
 @available(iOS 27, *)
 private struct CardSizing: PresentationSizing {
     let isUpright: Bool
 
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        ProposedViewSize(width: isUpright ? 360 : 400, height: .infinity)
+        ProposedViewSize(width: isUpright ? .infinity : 400, height: .infinity)
     }
 }
 
