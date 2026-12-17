@@ -3,9 +3,9 @@
  *
  * This is the Bun server's `Scheduler` with its two node-schedule jobs folded
  * into one `tick()`: the per-ride Durable Object (ride-do.ts) calls it from its
- * alarm once a minute in production (at the ride's own second, so the planner
- * work is spread across the minute, as before) and every 15 seconds for a test
- * ride. Each tick refreshes the route (delays) and rebuilds the notifications,
+ * alarm once a minute (at the ride's own second, so the planner work is spread
+ * across the minute, as before) and every 15 seconds for a test ride
+ * (`config.testRideStates`). Each tick refreshes the route (delays) and rebuilds the notifications,
  * moves the device's arrival alarm when the delay changed, then sends whatever
  * is due — the exact decisions the two jobs made. Everything the next tick
  * needs survives an eviction through `state()`, which the Durable Object
@@ -102,7 +102,7 @@ export class RideTracker {
     if (!route) throw new NotFoundRouteForRide(logNames.routeApi.getRoutes.failed)
 
     if (
-      config.ridesByTheClock &&
+      !config.testRideStates &&
       dayjs(route.arrivalTime)
         .add(arrivalDelay(route.trains[route.trains.length - 1]), "minutes")
         .isBefore(dayjs())
@@ -116,7 +116,7 @@ export class RideTracker {
       throw new RideNotInTimeError(logNames.scheduler.rideInPast, "ride_in_past")
     }
 
-    if (config.ridesByTheClock && isRideTooFarAhead(route, Date.now())) {
+    if (!config.testRideStates && isRideTooFarAhead(route, Date.now())) {
       logger.info(logNames.scheduler.rideInFuture, {
         date: ride.departureDate,
         origin: ride.originId,
@@ -146,7 +146,7 @@ export class RideTracker {
 
   /** The tick cadence, and when the next one is due. */
   nextTickAt(now: number): number {
-    if (!config.ridesByTheClock) return now + TEST_TICK_MS
+    if (config.testRideStates) return now + TEST_TICK_MS
     if (this.isResendPending(now)) return now + RESEND_TICK_MS
     // Once a minute at this ride's own second (rideUpdateSecond), so the route
     // refreshes of all rides are spread across the minute.
@@ -158,7 +158,7 @@ export class RideTracker {
 
   /** What `start()` did right away: tell the client its current state. */
   async startup() {
-    if (!config.ridesByTheClock) return
+    if (config.testRideStates) return
     this.logger.info(logNames.scheduler.updateDelay.register, { second: rideUpdateSecond(this.ride.rideId) })
     const notification = this.lastSentNotification
     if (!notification || notification.id <= 0) return
@@ -177,11 +177,11 @@ export class RideTracker {
 
   /**
    * One tick: the delay update (every minute) followed by the notification job
-   * (every minute in production, every 15 s for a test ride). Resolves with
+   * (every minute, or every 15 s for a test ride). Resolves with
    * whether the ride has ended — the last notification went out.
    */
   async tick(fireDate: Date): Promise<{ ended: boolean }> {
-    if (!config.ridesByTheClock) {
+    if (config.testRideStates) {
       const notificationToSendNow = head(this.notificationsToSend)
       if (notificationToSendNow) return this.sendNotification(notificationToSendNow)
       return { ended: false }
@@ -278,9 +278,9 @@ export class RideTracker {
     // while none went out yet (id 0): a tick rebuilds this list right before it looks for what is due, and
     // filtering by the clock there would drop a notification the moment it comes due, before it is ever sent.
     const lastNotificationId = isInitialRun ? undefined : (this.lastSentNotification?.id ?? this.ride.lastNotificationId)
-    const notifications = buildNotifications(this.route, this.ride, config.ridesByTheClock, lastNotificationId)
+    const notifications = buildNotifications(this.route, this.ride, !config.testRideStates, lastNotificationId)
 
-    if (config.ridesByTheClock) {
+    if (!config.testRideStates) {
       // If it's the first run of this function, get the last sent notification
       if (isInitialRun && !isEmpty(notifications)) {
         const lastNotificationId = notifications[0].id - 1

@@ -72,25 +72,22 @@ export const config = {
    *
    * Every Preview gets RIDES_ENABLED=false from wrangler.jsonc, since Previews
    * have no push credentials. One that is given them, to try rides on a test
-   * device, is switched on with the secret PREVIEW_RIDES: a Preview's own
-   * secrets are the only setting it does not share with the others. `true`
-   * tracks real trains, `test` runs every ride as a test ride (below).
+   * device, is switched on with the secret PREVIEW_RIDES=true: a Preview's own
+   * secrets are the only setting it does not share with the others.
    */
   get ridesEnabled() {
-    const preview = variable("PREVIEW_RIDES")
-    if (preview === "true" || preview === "test") return true
+    if (variable("PREVIEW_RIDES") === "true") return true
     return variable("RIDES_ENABLED") !== "false"
   },
   /**
-   * Whether a ride runs by the clock: its notifications go out when the train
-   * gets there, and it can only start around its train's time. Outside
-   * production a ride is a test ride instead, which sends its notifications
-   * fifteen seconds apart whatever the time, to see every state of the Live
-   * Activity in a couple of minutes. A Preview given rides with
-   * PREVIEW_RIDES=true follows real trains, as production does.
+   * Whether every ride is a test ride (TEST_RIDE_STATES=true): its
+   * notifications go out fifteen seconds apart whatever the time, and it starts
+   * whenever its train runs, to see every state of the Live Activity in a
+   * couple of minutes. Without it a ride follows its train by the clock, on
+   * any deployment.
    */
-  get ridesByTheClock() {
-    return this.env === "production" || variable("PREVIEW_RIDES") === "true"
+  get testRideStates() {
+    return flag("TEST_RIDE_STATES")
   },
 
   // --- timetable source -------------------------------------------------------
