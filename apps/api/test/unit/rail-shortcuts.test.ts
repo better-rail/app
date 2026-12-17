@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
-import { mergeShortcutTravels, shortcutChanges } from "../../src/requests/rail-shortcuts"
+import { dayListedInstead, mergeShortcutTravels, shortcutChanges } from "../../src/requests/rail-shortcuts"
 import type { RailTimetableSearch } from "../../src/requests/rail-api"
 import { searchTravels } from "../../src/requests/route-api"
 import type { RailApiGetRoutesResult, RailApiRouteItem, Train } from "../../src/types/rail-response"
@@ -62,14 +62,22 @@ test("adds a Pa'ate Modi'in change a later direct train beats, for the apps to m
   // December 2026: the peak-hour 18:33 to Modi'in reaches Tel Aviv-HaShalom after the 18:41 direct train.
   const HASHALOM = 4600
   const rail = [travel(train(814, JERUSALEM, HASHALOM, "18:41", "19:17"))]
-  const via = [travel(train(586, JERUSALEM, PAATE_MODIIN, "18:33", "18:48"), train(188, PAATE_MODIIN, HASHALOM, "18:55", "19:22"))]
+  const via = [
+    travel(train(586, JERUSALEM, PAATE_MODIIN, "18:33", "18:48"), train(188, PAATE_MODIIN, HASHALOM, "18:55", "19:22")),
+  ]
   expect(trainNumbers(mergeShortcutTravels(rail, via, PAATE_MODIIN))).toEqual(["586-188", "814"])
 })
 
 test("leaves out a change the rail API already offers, or beats leaving at the same time", () => {
-  const same = travel(train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"), train(110, PAATE_MODIIN, HOF_HACARMEL, "10:25", "11:49"))
+  const same = travel(
+    train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"),
+    train(110, PAATE_MODIIN, HOF_HACARMEL, "10:25", "11:49"),
+  )
   expect(mergeShortcutTravels([same], viaPaateModiin, PAATE_MODIIN)).toEqual([same])
-  const faster = travel(train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"), train(112, PAATE_MODIIN, HOF_HACARMEL, "10:20", "11:40"))
+  const faster = travel(
+    train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"),
+    train(112, PAATE_MODIIN, HOF_HACARMEL, "10:20", "11:40"),
+  )
   expect(mergeShortcutTravels([faster], viaPaateModiin, PAATE_MODIIN)).toEqual([faster])
 })
 
@@ -204,6 +212,126 @@ test("leaves searches no change is known for alone", async () => {
     [BEER_SHEVA, HERZLIYA],
     [MOSHE_DAYAN, YOSEFTAL],
     [YOSEFTAL, HOLON_JUNCTION],
+  ]) {
+    expect(await shortcutChanges({ ...search, fromStation, toStation }).addTo(railAnswer)).toBe(railAnswer)
+  }
+  expect(searched).toEqual([])
+})
+
+// The Hof HaCarmel change, from the December 27, 2026 timetable. The Eastern Line
+// leaves Hof HaCarmel at xx:11 for Hadera-East, and every train from the north
+// stops there first, but the rail API sends the north to Hadera-East by Tel Aviv.
+const BAT_GALIM = 2200
+const HAIFA_CENTER = 2100
+const HADERA_EAST = 3900
+const ROSH_HAAYIN_NORTH = 8800
+const KARMIEL = 1840
+const CAESAREA = 2820
+
+const trainOn = (date: string, trainNumber: number, from: number, to: number, departure: string, arrival: string) =>
+  ({
+    ...train(trainNumber, from, to, departure, arrival),
+    departureTime: `${date}T${departure}:00`,
+    arrivalTime: `${date}T${arrival}:00`,
+  }) as Train
+const SUNDAY = "2026-12-27"
+const sunday = (trainNumber: number, from: number, to: number, departure: string, arrival: string) =>
+  trainOn(SUNDAY, trainNumber, from, to, departure, arrival)
+
+// The rail API's way: two changes, in at 10:32.
+const byTelAviv = travel(
+  sunday(117, BAT_GALIM, UNIVERSITY, "08:28", "09:22"),
+  sunday(628, UNIVERSITY, ROSH_HAAYIN_NORTH, "09:28", "09:49"),
+  sunday(838, ROSH_HAAYIN_NORTH, HADERA_EAST, "09:57", "10:32"),
+)
+const toHofHaCarmel = [
+  travel(sunday(117, BAT_GALIM, HOF_HACARMEL, "08:28", "08:34")),
+  travel(sunday(167, BAT_GALIM, HOF_HACARMEL, "08:51", "08:57")),
+  travel(sunday(69, BAT_GALIM, HOF_HACARMEL, "08:57", "09:04")),
+]
+const easternLine = [travel(sunday(839, HOF_HACARMEL, HADERA_EAST, "09:11", "09:33"))]
+
+test("adds the Hof HaCarmel change onto the Eastern Line, only on the last train that makes it", async () => {
+  const searched = railApiByPair({
+    [`${BAT_GALIM}>${HOF_HACARMEL}`]: toHofHaCarmel,
+    [`${HOF_HACARMEL}>${HADERA_EAST}`]: easternLine,
+  })
+  const asked = { ...search, fromStation: BAT_GALIM, toStation: HADERA_EAST, date: SUNDAY, hour: "08:00" }
+
+  const result = await shortcutChanges(asked).addTo({
+    result: { travels: [byTelAviv], startFromIndex: 0 },
+  } as RailApiGetRoutesResult)
+  expect(searched.sort()).toEqual([`${BAT_GALIM}>${HOF_HACARMEL}`, `${HOF_HACARMEL}>${HADERA_EAST}`])
+  // The 08:28 and 08:51 make the same connection as the 08:57; the apps mark the 08:28 by Tel Aviv better to wait.
+  expect(trainNumbers(result.result.travels)).toEqual(["117-628-838", "69-839"])
+})
+
+test("of two changes alike, adds the first", () => {
+  const twice = [toHofHaCarmel[2], toHofHaCarmel[2]].map((first) => travel(first.trains[0], easternLine[0].trains[0]))
+  const merged = mergeShortcutTravels([byTelAviv], twice, HOF_HACARMEL)
+  expect(merged).toHaveLength(2)
+  expect(merged[1]).toBe(twice[0])
+})
+
+test("adds the Hof HaCarmel change off the Eastern Line too", async () => {
+  // The rail API's 09:33 from Hadera-East reaches Haifa Center at 12:00; the 09:32 to Hof HaCarmel has the rider there at 10:14.
+  const rail = [
+    travel(
+      sunday(839, HADERA_EAST, ROSH_HAAYIN_NORTH, "09:33", "10:04"),
+      sunday(631, ROSH_HAAYIN_NORTH, UNIVERSITY, "10:11", "10:32"),
+      sunday(110, UNIVERSITY, HAIFA_CENTER, "11:02", "12:00"),
+    ),
+  ]
+  railApiByPair({
+    [`${HADERA_EAST}>${HOF_HACARMEL}`]: [travel(sunday(834, HADERA_EAST, HOF_HACARMEL, "09:32", "09:56"))],
+    [`${HOF_HACARMEL}>${HAIFA_CENTER}`]: [travel(sunday(70, HOF_HACARMEL, HAIFA_CENTER, "10:04", "10:14"))],
+  })
+  const asked = { ...search, fromStation: HADERA_EAST, toStation: HAIFA_CENTER, date: SUNDAY, hour: "09:00" }
+
+  const result = await shortcutChanges(asked).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
+  expect(trainNumbers(result.result.travels)).toEqual(["834-70", "839-631-110"])
+})
+
+test("looks for the changes on the day the rail API lists instead of the one asked", async () => {
+  // Asked on a Friday, the rail API lists Sunday's trains. Friday's leg to Hof HaCarmel never meets Sunday's Eastern Line.
+  const FRIDAY = "2026-12-25"
+  const searched: RailTimetableSearch[] = []
+  globalThis.fetch = mock(async (_url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as RailTimetableSearch
+    searched.push(body)
+    const travels =
+      body.toStation === HOF_HACARMEL
+        ? body.date === FRIDAY
+          ? [travel(trainOn(FRIDAY, 23, BAT_GALIM, HOF_HACARMEL, "08:08", "08:15"))]
+          : toHofHaCarmel
+        : easternLine
+    return Response.json({ result: { travels } })
+  }) as unknown as typeof fetch
+  const asked = { ...search, fromStation: BAT_GALIM, toStation: HADERA_EAST, date: FRIDAY, hour: "08:00" }
+
+  const result = await shortcutChanges(asked).addTo({ result: { travels: [byTelAviv] } } as RailApiGetRoutesResult)
+  expect(trainNumbers(result.result.travels)).toEqual(["117-628-838", "69-839"])
+  expect(searched.filter((body) => body.date === SUNDAY).map((body) => body.hour)).toEqual(["12:00", "12:00"])
+})
+
+test("the day the rail API lists instead of the asked one", () => {
+  expect(dayListedInstead([byTelAviv], "2026-12-25")).toBe(SUNDAY)
+  expect(dayListedInstead([byTelAviv], SUNDAY)).toBeUndefined()
+  // Asked before 04:00, the rail API lists the previous service day.
+  expect(dayListedInstead([byTelAviv], "2026-12-28")).toBeUndefined()
+  expect(dayListedInstead([], SUNDAY)).toBeUndefined()
+})
+
+test("leaves Eastern Line searches the change doesn't help alone", async () => {
+  const searched = railApiByPair({})
+  const railAnswer = { result: { travels: [byTelAviv] } } as RailApiGetRoutesResult
+  for (const [fromStation, toStation] of [
+    // Karmiel's trains run through Hof HaCarmel, but never beat the coastal line to Rosh Ha'Ayin-North.
+    [KARMIEL, ROSH_HAAYIN_NORTH],
+    [ROSH_HAAYIN_NORTH, KARMIEL],
+    // Caesarea's trains don't reach Hof HaCarmel.
+    [CAESAREA, HADERA_EAST],
+    [HOF_HACARMEL, HADERA_EAST],
   ]) {
     expect(await shortcutChanges({ ...search, fromStation, toStation }).addTo(railAnswer)).toBe(railAnswer)
   }
