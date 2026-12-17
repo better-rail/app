@@ -39,10 +39,9 @@ struct RouteMapPane: View {
     /// The train the open route list starts on
     @State private var listedRoute: RouteItem?
     @State private var cachedJourney: RouteMapJourney?
-    /// The clock the map's own fill of the ridden route is drawn by, moved on every few seconds while a ride is on
-    /// the route shown, and where it stood before that (`RideHeadLine`)
+    /// The clock the stops behind the train are told by, moved on every few seconds while a ride is on the route
+    /// shown. The fill itself is drawn for every frame (`RideFillLine`).
     @State private var rideClock = Date.now
-    @State private var rideClockBefore = Date.now
     @State private var showsSatellite = false
     @State private var serviceMap = ServiceMapModel()
     /// A finger is on the map; back to false when it lifts or the system takes the touch away
@@ -96,7 +95,9 @@ struct RouteMapPane: View {
             route.map { RouteItem.isSameRoute(ride, $0) } == true
                 && RouteMapJourney.Key(ride, language: language).legs == journey?.key.legs ? ride : nil
         }
-        let travelled = ridden?.ridePosition(at: rideClock).flatMap { journey?.travelled(to: $0) } ?? []
+        let fill = RouteColors.line(.inProgress, theme: theme).color
+        // The stops the ride has reached take the fill's colour, as the timeline's circles do
+        let reached = Set(ridden.flatMap { ride in ride.ridePosition(at: rideClock).map(ride.stationIds(reachedBy:)) } ?? [])
 
         MapReader { proxy in
         // A station being carried holds the map still under it
@@ -120,15 +121,8 @@ struct RouteMapPane: View {
                     MapPolyline(coordinates: journey.legs[key[2]])
                         .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
-                // The way the ride has come, in the timeline's colour for the stretch under way, up to where the
-                // train was by the timetable and its delay when the clock last moved; `RideHeadLine` has the rest
-                ForEach(travelled.indices.map { [serviceMap.generation, serviceMap.overlayStep, $0] }, id: \.self) { key in
-                    MapPolyline(coordinates: travelled[key[2]])
-                        .stroke(
-                            RouteColors.line(.inProgress, theme: theme).color,
-                            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                }
                 ForEach(journey.stops) { stop in
+                    let color = reached.contains(stop.id) ? fill : color
                     if stop.isMajor {
                         Annotation(stop.name, coordinate: stop.coordinate) {
                             StationDot(color: color, size: 14)
@@ -160,6 +154,7 @@ struct RouteMapPane: View {
         .onMapCameraChange(frequency: .continuous) {
             serviceMap.cameraChanged(proxy, visible: $0.rect)
             camera.latest = $0.camera
+            camera.visible = $0.rect
         }
         .onChange(of: isSheetLowered) { slide() }
         // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
@@ -199,9 +194,7 @@ struct RouteMapPane: View {
         }
         .overlay {
             if let ridden, let journey {
-                RideHeadLine(
-                    route: ridden, journey: journey, since: rideClockBefore, proxy: proxy,
-                    color: RouteColors.line(.inProgress, theme: theme).color)
+                RideFillLine(route: ridden, journey: journey, model: serviceMap, camera: camera, proxy: proxy, color: fill)
             }
         }
         }
@@ -229,10 +222,8 @@ struct RouteMapPane: View {
         .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
         .task { await serviceMap.followStatus(environment) }
         .onChange(of: environment.catalogueRevision) { serviceMap.catalogueChanged() }
-        // The map's own fill moves on in steps; the line's leading end is drawn over it for every frame
         .task(id: ridden != nil) {
             while ridden != nil, !Task.isCancelled {
-                rideClockBefore = rideClock
                 rideClock = .now
                 try? await Task.sleep(for: .seconds(4))
             }
@@ -436,8 +427,10 @@ struct RouteMapPane: View {
     }
 
     /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
-    private final class CameraBox {
+    fileprivate final class CameraBox {
         var latest: MapCamera?
+        /// What the map shows
+        var visible: MKMapRect?
         /// The map is where it was last put, not where a finger has moved it since
         var isFramed = true
         /// Which of the two rects `reframe` last put in
@@ -649,41 +642,58 @@ private struct StationDot: View {
     }
 }
 
-/// The leading end of the ridden route's fill, drawn over the map for every frame: the map takes a moment to draw a
-/// line of its own again, so its fill moves on every few seconds, and this covers the way from where that fill was
-/// two moves ago to where the train is now. The two overlap in one colour, so the fill reads as one line that
-/// creeps along.
-private struct RideHeadLine: View {
+/// The ridden route's fill: the way from the boarding station to the train, drawn over the map for every frame, so
+/// it creeps along with the train and holds through a pinch. Not one of the map's own lines: the map takes a moment
+/// to draw a line that changes, and draws all of them again, tile by tile, whenever its zoom step changes, which
+/// blinked the route's own colour through. Only the pieces on screen are drawn, no finer than the map shows.
+private struct RideFillLine: View {
     let route: RouteItem
     let journey: RouteMapJourney
-    /// The moment the map's own fill showed one move ago: it has drawn at least that far
-    let since: Date
+    let model: ServiceMapModel
+    let camera: RouteMapPane.CameraBox
     let proxy: MapProxy
     let color: Color
 
     var body: some View {
-        // Still while the train stands at a station, or the ride is over
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: head(at: .now).isEmpty)) { timeline in
+        TimelineView(.animation) { timeline in
             GeometryReader { geometry in
                 let frame = geometry.frame(in: .global)
-                let points = head(at: timeline.date).compactMap { proxy.convert($0, to: .global) }
-                if points.count > 1 {
-                    Path { $0.addLines(points.map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }) }
-                        .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                let lines = lines(at: timeline.date).map { line in
+                    line.compactMap { proxy.convert($0, to: .global) }
+                        .map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
                 }
+                Path { path in
+                    for line in lines where line.count > 1 { path.addLines(line) }
+                }
+                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func head(at now: Date) -> [CLLocationCoordinate2D] {
+    /// The pieces behind the train that are on screen, and the one the train is on up to where it is
+    private func lines(at now: Date) -> [[CLLocationCoordinate2D]] {
         guard let position = route.ridePosition(at: now) else { return [] }
-        let before = route.ridePosition(at: since)
-        let isSameStretch = before?.trainIndex == position.trainIndex && before?.stretch == position.stretch
-        return journey.piece(
-            leg: position.trainIndex, stretch: position.stretch, from: isSameStretch ? before?.fraction ?? 0 : 0,
-            to: position.fraction)
+        // A little more than the map shows: its word of where it is can be a frame old
+        let visible = camera.visible.map { $0.insetBy(dx: -$0.width / 4, dy: -$0.height / 4) }
+        let finest = model.metersPerPoint
+        var lines: [[CLLocationCoordinate2D]] = []
+        for chunk in journey.chunks {
+            let isOnScreen = visible.map { $0.intersects(chunk.bounds) } ?? true
+            if chunk.isBehind(position) {
+                if isOnScreen { lines.append(chunk.coordinates(noFinerThan: finest)) }
+            } else {
+                if isOnScreen, chunk.leg == position.trainIndex, chunk.stretch == position.stretch,
+                    chunk.from < position.fraction
+                {
+                    lines.append(
+                        journey.piece(leg: chunk.leg, stretch: chunk.stretch, from: chunk.from, to: position.fraction))
+                }
+                break
+            }
+        }
+        return lines
     }
 }
 
@@ -714,6 +724,55 @@ private struct RouteMapJourney: Sendable {
     var stretches: [[[CLLocationCoordinate2D]]] = []
     /// How far along its stretch each point of `stretches` is, in meters
     var lengths: [[[Double]]] = []
+    /// The route in pieces of a few kilometers, in the order a ride covers them: what its fill is made of
+    var chunks: [Chunk] = []
+
+    /// A piece of one stretch, between two fractions of its length
+    struct Chunk: Sendable {
+        let leg: Int
+        let stretch: Int
+        let from: Double
+        let to: Double
+        let coordinates: [CLLocationCoordinate2D]
+        /// How far along the piece each of its points is, in meters
+        let distances: [Double]
+        /// The part of the map it is in
+        let bounds: MKMapRect
+
+        init(leg: Int, stretch: Int, from: Double, to: Double, coordinates: [CLLocationCoordinate2D]) {
+            (self.leg, self.stretch, self.from, self.to, self.coordinates) = (leg, stretch, from, to, coordinates)
+            let points = coordinates.map { MKMapPoint($0) }
+            var covered = 0.0
+            distances = points.indices.map { index in
+                if index > 0 { covered += points[index - 1].distance(to: points[index]) }
+                return covered
+            }
+            bounds = points.reduce(MKMapRect.null) { $0.union(MKMapRect(origin: $1, size: MKMapSize())) }
+        }
+
+        /// Its points with none closer to the last than `meters`, both ends kept
+        func coordinates(noFinerThan meters: Double) -> [CLLocationCoordinate2D] {
+            guard coordinates.count > 2 else { return coordinates }
+            var kept = [coordinates[0]]
+            var last = 0.0
+            for index in 1..<(coordinates.count - 1) where distances[index] - last >= meters {
+                kept.append(coordinates[index])
+                last = distances[index]
+            }
+            kept.append(coordinates[coordinates.count - 1])
+            return kept
+        }
+
+        /// The ride has covered all of it
+        func isBehind(_ position: RidePosition) -> Bool {
+            if leg != position.trainIndex { return leg < position.trainIndex }
+            if stretch != position.stretch { return stretch < position.stretch }
+            return to <= position.fraction
+        }
+    }
+
+    /// Short enough that the ones off screen are most of them, close up
+    private static let chunkMeters = 3000.0
     var stops: [Stop] = []
 
     @concurrent static func build(_ key: Key, stations: Stations) async -> RouteMapJourney {
@@ -760,21 +819,18 @@ private struct RouteMapJourney: Sendable {
                         isMajor: isMajor))
             }
         }
-    }
-
-    /// The part of each leg a ride has covered: the legs behind it whole, and its own up to where the train is
-    func travelled(to position: RidePosition) -> [[CLLocationCoordinate2D]] {
-        stretches.indices.compactMap { leg -> [CLLocationCoordinate2D]? in
-            guard leg <= position.trainIndex else { return nil }
-            var line: [CLLocationCoordinate2D] = []
-            for index in stretches[leg].indices {
-                let isBehind = leg < position.trainIndex || index < position.stretch
-                guard isBehind || index == position.stretch else { break }
-                let part = piece(leg: leg, stretch: index, from: 0, to: isBehind ? 1 : position.fraction)
-                // Each stretch starts where the last one ended
-                line.append(contentsOf: line.isEmpty ? part[...] : part.dropFirst())
+        for leg in stretches.indices {
+            for stretch in stretches[leg].indices {
+                guard let length = lengths[leg][stretch].last, length > 0 else { continue }
+                let count = max(1, Int((length / Self.chunkMeters).rounded(.up)))
+                for index in 0..<count {
+                    let (from, to) = (Double(index) / Double(count), Double(index + 1) / Double(count))
+                    let coordinates = piece(leg: leg, stretch: stretch, from: from, to: to)
+                    if coordinates.count > 1 {
+                        chunks.append(Chunk(leg: leg, stretch: stretch, from: from, to: to, coordinates: coordinates))
+                    }
+                }
             }
-            return line.count > 1 ? line : nil
         }
     }
 

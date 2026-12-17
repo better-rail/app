@@ -41,6 +41,20 @@ struct RidePositionTests {
         #expect(route.ridePosition(at: at(600)) == RidePosition(trainIndex: 1, stretch: 0, fraction: 1))
     }
 
+    @Test func theStationsBehindItAreTheOnesItReached() {
+        let route = route()
+        func reached(_ minutes: Double) -> [Int] {
+            route.ridePosition(at: at(minutes)).map(route.stationIds(reachedBy:)) ?? []
+        }
+        #expect(reached(-1) == [])
+        #expect(reached(5) == [1])
+        #expect(reached(15) == [1, 10])
+        // At the change station, and on from it: it ends one train and starts the next
+        #expect(reached(35) == [1, 10, 11, 2])
+        #expect(reached(45) == [1, 10, 11, 2, 2])
+        #expect(reached(60) == [1, 10, 11, 2, 2, 3])
+    }
+
     @Test func aLateTrainIsFurtherBack() {
         // Four minutes late all the way: it left at +4 and reaches the first stop at +14
         #expect(route(delay: 4).ridePosition(at: at(3)) == nil)

@@ -63,3 +63,16 @@ extension RouteItem {
         return position
     }
 }
+
+extension RouteItem {
+    /// The stations the ride has reached by `position`, in order: the one it boarded at, and every call since
+    public func stationIds(reachedBy position: RidePosition) -> [Int] {
+        trains.enumerated().flatMap { index, train -> [Int] in
+            let calls = train.callStationIds
+            if index < position.trainIndex { return calls }
+            guard index == position.trainIndex else { return [] }
+            // The call the stretch started at, and the one it ends at once the train is there
+            return Array(calls.prefix(position.stretch + (position.fraction >= 1 ? 2 : 1)))
+        }
+    }
+}
