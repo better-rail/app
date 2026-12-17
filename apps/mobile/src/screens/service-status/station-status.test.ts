@@ -109,9 +109,11 @@ describe("station status", () => {
     ).toEqual(["1", "7"])
     // Herzliya: line 1 runs through it on weekdays without calling.
     expect(linesCallingAt("3500", "weekday").map((l) => l.id)).not.toContain("1")
-    expect(linesCallingAt("3500", "weekend").map((l) => l.id)).toContain("1")
-    // HaShalom at night: both lines run through it.
-    expect(linesCallingAt("4600", "night")).toEqual([])
+    // Binyamina: line 3 runs through it on weekdays, and calls at the weekend.
+    expect(linesCallingAt("2800", "weekday").map((l) => l.id)).not.toContain("3")
+    expect(linesCallingAt("2800", "weekend").map((l) => l.id)).toContain("3")
+    // University at night: both lines run through it.
+    expect(linesCallingAt("3600", "night")).toEqual([])
   })
 
   test("with no snapshot nothing is known; a line missing from the snapshot has no trains", () => {

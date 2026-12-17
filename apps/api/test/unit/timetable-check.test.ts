@@ -43,7 +43,7 @@ const line2Train = (n: number, dep: string, date = DATE) =>
     date,
   )
 
-// Herzliya – Jerusalem (line 7).
+// Hadera West – Jerusalem (line 7), a train from Herzliya.
 const line7Train = (n: number, dep: string) =>
   trip(n, [
     [3500, dep],

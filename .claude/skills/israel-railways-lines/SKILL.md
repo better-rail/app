@@ -42,7 +42,7 @@ are Better Rail's own grouping, after the community "Line Explorer" map.
 ## The numbering, in five rules
 
 1. **Parity is the direction.** Odd runs south on the north–south corridors
-   (Nahariya→Modi'in, Karmiel→Be'er Sheva, Herzliya→Jerusalem), odd runs west on
+   (Nahariya→Modi'in, Karmiel→Be'er Sheva, Hadera West→Jerusalem), odd runs west on
    the two east–west branches (Lod→Rishon HaRishonim, Beit She'an→Atlit). `n` and
    `n+1` are the same service in opposite directions.
 2. **The hundreds block is the corridor, not the line.** Line 6 owns 3xx and 6xx;
@@ -86,6 +86,38 @@ shuttle went from 830 to 990 in one feed change), so never hard-code a range:
 `assignLine` in `status/service-status.ts` tries the catalogue's explicit numbers,
 then the thousands-digit fallback, then the stop sequence against every
 corridor.
+
+## When the timetable changes
+
+The catalogue is a snapshot of one timetable and goes stale with the next. The
+reference is the September 2026 measurement; the catalogue was brought up to the
+feed of 17 December 2026, which had moved four lines:
+
+- The Jerusalem line now runs north of Herzliya to Netanya, and about a third of
+  its trains on to Hadera West (new numbers 712 and 789–815): the catalogue calls
+  it Hadera West – Jerusalem.
+- The two lines that started at Netanya start at Herzliya (Herzliya – Bet Shemesh,
+  Herzliya – Rehovot) and run through Lod Gane Aviv.
+- Karmiel – Be'er Sheva runs through Hadera West without calling.
+- 5xxx appeared as a Thursday variant (5289, 5296).
+
+To check a feed against the catalogue, list per line the corridor stations no
+train calls at, the stations its trains call at outside the corridor, and the
+train numbers no line lists. To bring it up to date, in this order:
+
+1. `apps/api/src/status/lines.ts` and `apps/mobile/src/data/rail-lines.ts`: the
+   names, `stationIds` and (server only) `trainNumbers`. An unlisted number goes
+   to the line its base (`n % 1000`) or its series is on; the stop sequence
+   decides the rest.
+2. `ROUTES` in `apps/mobile/src/data/rail-map-layout.ts`: where a line starts,
+   ends or runs through.
+3. The generators, as `apps/mobile/scripts/rail-service-patterns/README.md`
+   gives them (`through-stations.ts`, then `service-patterns.ts` on a fresh
+   `bun run ingest --out feed.json`), `bun packages/railways/scripts/build-lines.ts`
+   and `bun apps/ios/scripts/generate.ts`.
+4. The tests that name a station's pattern (`station-status.test.ts`,
+   `rail-map-model.test.ts`, `announcements.test.ts`, and the Swift
+   `StationStatusTests`, `LineStopsTests`, `DayTypeTests`).
 
 ## GTFS traps (from the reference)
 

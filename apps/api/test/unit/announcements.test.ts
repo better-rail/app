@@ -121,12 +121,12 @@ describe("corridorOf", () => {
 })
 
 describe("a suspension on a track an express line runs through", () => {
-  // Netanya – Tel Aviv Savidor: lines 1, 2, 5 and 25 call at both; lines 3 and 3X run through Netanya.
+  // Netanya – Tel Aviv Savidor: lines 1, 2 and 7 call at both; lines 3 and 3X run through Netanya; 5, 25 and 6 start south of it.
   const netanya = extracted({ fromStationId: "3300", toStationId: "3700", lineIds: ["1", "2", "5", "25", "3", "3X", "6", "7"] })
   const [announced] = normalizeExtraction({ disruptions: [netanya] }, NOW)
 
   test("counts for the express lines too, and not for lines found at one end only", () => {
-    expect(announced.lineIds).toEqual(["1", "2", "3", "3X", "5", "25"])
+    expect(announced.lineIds).toEqual(["1", "2", "3", "3X", "7"])
   })
 
   test("takes the express line out from its last call before the closed track", () => {
@@ -172,7 +172,7 @@ describe("announcedDisruptionsForLine", () => {
     })
     expect(d.reason?.en).toBe("Infrastructure works")
     expect(d.alternatives?.[0]).toMatchObject({ mode: "shuttle", free: true })
-    // Line 7 (Herzliya – Jerusalem) does not run Ashdod – Ashkelon.
+    // Line 7 (Hadera West – Jerusalem) does not run Ashdod – Ashkelon.
     expect(announcedDisruptionsForLine(railLineById.get("7")!, announced, NOW)).toEqual([])
   })
 
@@ -199,7 +199,7 @@ describe("announcedDisruptionsForLine", () => {
 
   test("only the named lines that run the stations, and only while a window is in force", () => {
     const restricted = normalizeExtraction({ disruptions: [extracted({ lineIds: ["6", "7", "nope"] })] }, NOW)
-    // Line 7 (Herzliya – Jerusalem) does not run Ashdod – Ashkelon: named in vain.
+    // Line 7 (Hadera West – Jerusalem) does not run Ashdod – Ashkelon: named in vain.
     expect(restricted[0].lineIds).toEqual(["6"])
     expect(announcedDisruptionsForLine(line2, restricted, NOW)).toEqual([])
     // Naming only lines that do not run the stretch is no restriction at all.
@@ -303,7 +303,7 @@ describe("deriveServiceStatus with announcements", () => {
     const noFeed = derive(table(line2Train(230), jerusalemTrain), null, announced)
     expect(line(noFeed, "2").level).toBe("partSuspended")
     expect(line(noFeed, "2").disruptions[0].source).toBe("announcement")
-    // Herzliya – Jerusalem has a train but no announcement: unknown, as before.
+    // Hadera West – Jerusalem has a train but no announcement: unknown, as before.
     expect(line(noFeed, "7").level).toBe("unknown")
 
     const nothing = derive(table(), snapshot({}), announced)

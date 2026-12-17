@@ -41,10 +41,10 @@ struct DayTypeTests {
         // A line this build doesn't know keeps today's
         #expect(DayType.forLine("99", at: friday) == .weekend)
 
-        // Savidor has night trains; HaShalom's only run through it
+        // Savidor has night trains; University's only run through it
         #expect(DayType.forStation("3700", at: thursdayNight) == .night)
-        #expect(DayType.forStation("4600", at: thursdayNight) == .weekday)
-        #expect(DayType.forStation("4600", at: friday) == .weekend)
+        #expect(DayType.forStation("3600", at: thursdayNight) == .weekday)
+        #expect(DayType.forStation("3600", at: friday) == .weekend)
         #expect(DayType.forStation("1234", at: friday) == .weekend)
     }
 

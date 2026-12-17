@@ -36,8 +36,8 @@ extension RailLines {
                 he: "כרמיאל – באר שבע", en: "Karmiel – Be'er Sheva",
                 ru: "Кармиэль – Беэр-Шева", ar: "كرميئيل – بئر السبع"),
             stationIds: [
-                "1840", "1820", "1400", "1220", "2100", "2200", "2300", "3100", "3500", "3600", "3700", "4600", "4900",
-                "5000", "7000", "8550", "7300", "7320",
+                "1840", "1820", "1400", "1220", "2100", "2200", "2300", "3500", "3600", "3700", "4600", "4900", "5000",
+                "7000", "8550", "7300", "7320",
             ]),
         RailLine(
             id: "4", color: "#FF0099", textColor: "#FFFFFF",
@@ -48,15 +48,15 @@ extension RailLines {
         RailLine(
             id: "5", color: "#37C3FF", textColor: "#FFFFFF",
             name: StatusText(
-                he: "נתניה – בית שמש", en: "Netanya – Bet Shemesh",
-                ru: "Нетания – Бейт-Шемеш", ar: "نتانيا – بيت شيمش"),
-            stationIds: ["3300", "3400", "3500", "3600", "3700", "4600", "4900", "5150", "5000", "5010", "6300"]),
+                he: "הרצליה – בית שמש", en: "Herzliya – Bet Shemesh",
+                ru: "Герцлия – Бейт-Шемеш", ar: "هرتسليا – بيت شيمش"),
+            stationIds: ["3500", "3600", "3700", "4600", "4900", "5000", "5010", "6300"]),
         RailLine(
             id: "25", color: "#37C3FF", textColor: "#FFFFFF",
             name: StatusText(
-                he: "נתניה – רחובות", en: "Netanya – Rehovot",
-                ru: "Нетания – Реховот", ar: "نتانيا – رحوڤوت"),
-            stationIds: ["3300", "3400", "3500", "3600", "3700", "4600", "4900", "5150", "5000", "5200"]),
+                he: "הרצליה – רחובות", en: "Herzliya – Rehovot",
+                ru: "Герцлия – Реховот", ar: "هرتسليا – رحوڤوت"),
+            stationIds: ["3500", "3600", "3700", "4600", "4900", "5000", "5200"]),
         RailLine(
             id: "6", color: "#EC0000", textColor: "#FFFFFF",
             name: StatusText(
@@ -69,9 +69,9 @@ extension RailLines {
         RailLine(
             id: "7", color: "#FF5FBF", textColor: "#FFFFFF",
             name: StatusText(
-                he: "הרצליה – ירושלים", en: "Herzliya – Jerusalem",
-                ru: "Герцлия – Иерусалим", ar: "هرتسليا – أورشليم"),
-            stationIds: ["3500", "3600", "3700", "4600", "4900", "8600", "680"]),
+                he: "חדרה מערב – ירושלים", en: "Hadera West – Jerusalem",
+                ru: "Хадера-Запад – Иерусалим", ar: "حديرا غرب – أورشليم"),
+            stationIds: ["3100", "3300", "3400", "3500", "3600", "3700", "4600", "4900", "8600", "680"]),
         RailLine(
             id: "12", color: "#8FD0CA", textColor: "#1F3D3A",
             name: StatusText(

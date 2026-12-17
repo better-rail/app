@@ -5,21 +5,21 @@ extension ServicePatterns {
         lines: ["1", "10", "11", "12", "2", "25", "3", "3X", "4", "5", "6", "7", "8", "9"],
         irregular: [
             LineStation(lineId: "1", stationId: "2500"),
-            LineStation(lineId: "2", stationId: "5150"),
             LineStation(lineId: "3X", stationId: "8550"),
             LineStation(lineId: "6", stationId: "4640"),
+            LineStation(lineId: "6", stationId: "4660"),
+            LineStation(lineId: "6", stationId: "4680"),
             LineStation(lineId: "6", stationId: "4690"),
         ],
         terminals: [
-            LineStation(lineId: "11", stationId: "2300"),
             LineStation(lineId: "2", stationId: "5200"),
             LineStation(lineId: "3", stationId: "3700"),
             LineStation(lineId: "3X", stationId: "3700"),
             LineStation(lineId: "4", stationId: "1220"),
-            LineStation(lineId: "5", stationId: "3700"),
             LineStation(lineId: "6", stationId: "5800"),
             LineStation(lineId: "6", stationId: "5900"),
             LineStation(lineId: "6", stationId: "9800"),
+            LineStation(lineId: "7", stationId: "3300"),
         ],
         skipped: [
             LineStation(lineId: "1", stationId: "2820"),
@@ -37,15 +37,8 @@ extension ServicePatterns {
     static let weekend = ServicePattern(
         lines: ["1", "10", "11", "2", "3", "4", "5", "6", "7", "8", "9"],
         irregular: [
-            LineStation(lineId: "1", stationId: "2820"),
-            LineStation(lineId: "1", stationId: "3100"),
-            LineStation(lineId: "1", stationId: "3300"),
-            LineStation(lineId: "1", stationId: "3400"),
-            LineStation(lineId: "1", stationId: "3500"),
             LineStation(lineId: "2", stationId: "3310"),
-            LineStation(lineId: "2", stationId: "5150"),
             LineStation(lineId: "4", stationId: "700"),
-            LineStation(lineId: "5", stationId: "5150"),
             LineStation(lineId: "6", stationId: "2960"),
             LineStation(lineId: "6", stationId: "4640"),
             LineStation(lineId: "6", stationId: "4690"),
@@ -53,17 +46,29 @@ extension ServicePatterns {
         terminals: [
             LineStation(lineId: "1", stationId: "3700"),
             LineStation(lineId: "3", stationId: "3700"),
+            LineStation(lineId: "3", stationId: "7000"),
             LineStation(lineId: "6", stationId: "3700"),
+            LineStation(lineId: "7", stationId: "3500"),
         ],
         skipped: [
+            LineStation(lineId: "1", stationId: "2820"),
+            LineStation(lineId: "1", stationId: "3100"),
+            LineStation(lineId: "1", stationId: "3300"),
+            LineStation(lineId: "1", stationId: "3400"),
+            LineStation(lineId: "1", stationId: "3500"),
             LineStation(lineId: "1", stationId: "700"),
         ]
     )
 
     static let night = ServicePattern(
         lines: ["1", "7"],
-        irregular: [],
-        terminals: [],
+        irregular: [
+            LineStation(lineId: "7", stationId: "4600"),
+        ],
+        terminals: [
+            LineStation(lineId: "7", stationId: "3500"),
+            LineStation(lineId: "7", stationId: "8600"),
+        ],
         skipped: [
             LineStation(lineId: "1", stationId: "1220"),
             LineStation(lineId: "1", stationId: "1300"),
@@ -77,7 +82,6 @@ extension ServicePatterns {
             LineStation(lineId: "1", stationId: "4900"),
             LineStation(lineId: "1", stationId: "700"),
             LineStation(lineId: "7", stationId: "3600"),
-            LineStation(lineId: "7", stationId: "4600"),
             LineStation(lineId: "7", stationId: "4900"),
         ]
     )

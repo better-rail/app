@@ -15,9 +15,10 @@ struct LineStopsTests {
         #expect(weekday.map(\.stationId) == line.stationIds.filter { id in weekday.contains { $0.stationId == id } })
         #expect(weekday.first { $0.stationId == "2500" }?.irregular == true)
         #expect(weekday.allSatisfy { $0.level == nil })
-        // At the weekend they do call, though not every train
-        let weekend = line.stops(status: nil, on: .weekend)
-        #expect(weekend.first { $0.stationId == "2820" }?.irregular == true)
+        // Another day's timetable calls elsewhere: the Be'er Sheva line stops at Binyamina only at the weekend
+        let beerSheva = try #require(RailLines.line("3"))
+        #expect(!beerSheva.stops(status: nil, on: .weekday).contains { $0.stationId == "2800" })
+        #expect(beerSheva.stops(status: nil, on: .weekend).contains { $0.stationId == "2800" })
     }
 
     @Test func aStationTakesTheWorstDisruptionNamingIt() throws {

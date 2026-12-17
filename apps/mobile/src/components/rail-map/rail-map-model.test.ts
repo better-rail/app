@@ -132,9 +132,9 @@ describe("rail map model", () => {
 
   test("marks every station some served line calls at, on the lanes that call", () => {
     const mark = (id: string) => model.marks.find((m) => m.stationId === id)
-    // Netanya Sapir: only line 2 calls, five lines run through.
+    // Netanya Sapir: only line 2 calls, four lines run through.
     const sapir = mark("3310")
-    expect(sapir?.lanes.map((l) => `${l.lineId}${l.calls ? "" : "-"}`)).toEqual(["25-", "5-", "2", "3X-", "3-", "1-"])
+    expect(sapir?.lanes.map((l) => `${l.lineId}${l.calls ? "" : "-"}`)).toEqual(["2", "3X-", "3-", "1-", "7-"])
     expect(sapir?.capsules.length).toBe(1)
     // Ramla: 3X runs through on the west, 3 and 5 call beside each other — one capsule.
     expect(mark("5010")?.capsules.length).toBe(1)

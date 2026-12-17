@@ -213,7 +213,7 @@ export const simulatedServiceStatus = (now: Date = new Date()): ServiceStatusSna
     ]),
     quiet(catalogue("3X"), "goodService", 2),
     quiet(catalogue("4"), "goodService", 4),
-    // Netanya – Bet Shemesh: the trains past Lod are cancelled.
+    // Herzliya – Bet Shemesh: the trains past Lod are cancelled.
     disrupted(l5, 5, [
       disruption("cancellations", "partSuspended", section(l5, "5000", "6300"), [
         train(now, l5, { number: 511, status: "cancelled", departed: -30, duration: 95 }),
@@ -229,7 +229,7 @@ export const simulatedServiceStatus = (now: Date = new Date()): ServiceStatusSna
         train(now, l6, { number: 613, status: "cancelled", departed: -15, duration: 140 }),
       ]),
     ]),
-    // Herzliya – Jerusalem: running through the airport without stopping.
+    // Hadera West – Jerusalem: running through the airport without stopping.
     disrupted(l7, 6, [
       {
         ...disruption("skippedStops", "minorDelays", section(l7, "8600", "8600"), [

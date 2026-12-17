@@ -27,9 +27,11 @@ struct StationStatusTests {
         #expect(RailLines.calling(at: "3700", on: .night).map(\.id).sorted() == ["1", "7"])
         // Herzliya: line 1 runs through it on weekdays without calling
         #expect(!RailLines.calling(at: "3500", on: .weekday).map(\.id).contains("1"))
-        #expect(RailLines.calling(at: "3500", on: .weekend).map(\.id).contains("1"))
-        // HaShalom at night: both lines run through it
-        #expect(RailLines.calling(at: "4600", on: .night).isEmpty)
+        // Binyamina: line 3 runs through it on weekdays, and calls at the weekend
+        #expect(!RailLines.calling(at: "2800", on: .weekday).map(\.id).contains("3"))
+        #expect(RailLines.calling(at: "2800", on: .weekend).map(\.id).contains("3"))
+        // University at night: both lines run through it
+        #expect(RailLines.calling(at: "3600", on: .night).isEmpty)
     }
 
     @Test func withNoSnapshotNothingIsKnownAndALineMissingFromItHasNoTrains() {
