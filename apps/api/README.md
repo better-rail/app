@@ -152,15 +152,15 @@ instead: the same Worker, under its own `<branch>-api.<account>.workers.dev` URL
 the next production deploy), and the web preview of the same branch calls it instead of production
 (`apps/web/src/lib/api/api-base.ts`). What a Preview shares with production and what it does not:
 
-| Resource                              | In a Preview                                                                                                             |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Durable Objects (rides, SIRI, ingest) | Own namespace per Preview, provisioned by Cloudflare; empty on first deploy                                              |
-| Container (ingest)                    | Own container app per Preview                                                                                            |
-| D1                                    | `better-rail-preview` (empty schema), not the production database                                                        |
-| KV                                    | `api-KV-preview`, not the production namespace                                                                           |
-| Variables                             | Only `previews.vars`: `NODE_ENV=preview`, `RIDES_ENABLED=false`, `STATION_ALERTS_ENABLED=false`, `RAIL_DATA_SOURCE=rail` |
-| Secrets                               | Only those on the Previews base config (see below); none are inherited                                                   |
-| Cron triggers, custom domain          | Production only; a Preview never runs the ingest/fares crons or serves the app                                           |
+| Resource                              | In a Preview                                                                                                                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Durable Objects (rides, SIRI, ingest) | Own namespace per Preview, provisioned by Cloudflare; empty on first deploy                                                                     |
+| Container (ingest)                    | Own container app per Preview                                                                                                                   |
+| D1                                    | `better-rail-preview` (empty schema), not the production database                                                                               |
+| KV                                    | `api-KV-preview`, not the production namespace                                                                                                  |
+| Variables                             | Only `previews.vars`: `NODE_ENV=preview`, `RIDES_ENABLED=false`, `STATION_ALERTS_ENABLED=false`, `RAIL_DATA_SOURCE=rail`, `SIRI_ON_DEMAND=true` |
+| Secrets                               | Only those on the Previews base config (see below); none are inherited                                                                          |
+| Cron triggers, custom domain          | Production only; a Preview never runs the ingest/fares crons or serves the app                                                                  |
 
 So a Preview can search, serve timetables and fares (from the rail API) and exercise the HTTP surface, but it cannot
 push notifications or load a GTFS feed, and nothing it does can reach production data. Secrets a Preview needs are set
@@ -170,6 +170,11 @@ once on the base config and copied into each new Preview:
 bunx wrangler preview base-config secret put RAIL_URL
 bunx wrangler preview base-config secret put RAIL_API_KEY
 bunx wrangler preview base-config secret put SENTRY_DSN     # optional
+# Live trains (the service status and departures routes), all four or none:
+bunx wrangler preview base-config secret put SIRI_URL
+bunx wrangler preview base-config secret put SIRI_KEY
+bunx wrangler preview base-config secret put EGRESS_PROXY_URL
+bunx wrangler preview base-config secret put EGRESS_PROXY_TOKEN
 ```
 
 Without both rail secrets every timetable request answers 500 (`RAIL_URL / RAIL_API_KEY are unset`). The base config
@@ -179,6 +184,14 @@ again.
 ```sh
 bunx wrangler preview secret put RAIL_URL --name <branch>
 ```
+
+No cron runs on a Preview, so nothing would start its SIRI poller. `SIRI_ON_DEMAND=true` does it instead: a read of the
+snapshot (a `/service-status` or departures request) starts the poller, and it stops once nobody has read the snapshot
+for `SIRI_IDLE_SECONDS` (default 600). The first request after a quiet spell therefore answers without live data and
+the next one, a poll cycle later, with it. Every Preview polls through the same egress proxy with the same MOT key as
+production, which is why an unwatched one must not poll. The live data also needs a GTFS feed in `better-rail-preview`,
+which no Preview loads by itself: `INGEST_TOKEN=… bun run ingest --target https://<branch>-api.<account>.workers.dev`
+from a machine that can reach the MOT feed, with the same `INGEST_TOKEN` set on that Preview.
 
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
 `bunx wrangler preview delete` removes one. `wrangler versions upload` is not used: version preview URLs are not
@@ -203,8 +216,8 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   is `waiting-for-instance`), the start is retried every minute for a quarter of an hour. `bun run ingest --target https://api.better-rail.co.il` loads a feed from any machine when the container can't. A feed with an unmapped traversed station is refused and the previous feed stays active
   (same rule as before: add the station to `src/data/rail-stations-geo.json`, rebuild the mapping with
   `bun run build:mapping`).
-- **SIRI**: the poller arms itself the first time the minute cron fires after a deploy; `GET /siri/status` shows the
-  cycle state and match rates. `SIRI_POLL_SECONDS` and friends are read at every cycle, so a variable change needs no
+- **SIRI**: the poller arms itself the first time the minute cron fires after a deploy (on a Preview, the first time
+  the snapshot is read: see Previews); `GET /siri/status` shows the cycle state and match rates. `SIRI_POLL_SECONDS` and friends are read at every cycle, so a variable change needs no
   redeploy.
 - **Fares**: weekly cron, Monday 03:00 UTC; `POST /internal/fares/pull` for an immediate refresh.
 - **Service status**: the gatherer arms itself from the same minute cron once `RAIL_URL` / `RAIL_API_KEY` are set.

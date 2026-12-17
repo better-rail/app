@@ -119,6 +119,16 @@ export const config = {
   get siriPollSeconds() {
     return num("SIRI_POLL_SECONDS", 30)
   },
+  /**
+   * Poll only while somebody reads the snapshot: a read starts the loop, and it stops after `siriIdleSeconds`
+   * without one. For Worker Previews, which have no cron to start the poller and should not poll MOT unwatched.
+   */
+  get siriOnDemand() {
+    return flag("SIRI_ON_DEMAND")
+  },
+  get siriIdleSeconds() {
+    return num("SIRI_IDLE_SECONDS", 600)
+  },
   get siriPreviewInterval() {
     return variable("SIRI_PREVIEW_INTERVAL") || "PT90M"
   },

@@ -92,7 +92,8 @@
   // Durable Object namespace and container app automatically, so rides and the SIRI poller never touch production
   // state; D1 and KV are only isolated by binding them to separate resources, which is what this block does. Crons and
   // routes always target production. Previews do not inherit variables or secrets: the variables live here, and the
-  // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN) are set once on the Previews base config
+  // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN, and for live trains SIRI_URL, SIRI_KEY,
+  // EGRESS_PROXY_URL, EGRESS_PROXY_TOKEN) are set once on the Previews base config
   // (`bunx wrangler preview base-config secret put <NAME>`), which only new Previews read.
   "previews": {
     "vars": {
@@ -102,6 +103,9 @@
       "RIDES_ENABLED": "false",
       "STATION_ALERTS_ENABLED": "false",
       "RAIL_DATA_SOURCE": "rail",
+      // No cron starts the SIRI poller on a Preview. A read of the snapshot does instead, and the poller stops
+      // after ten minutes without one, so only a Preview somebody is looking at polls MOT.
+      "SIRI_ON_DEMAND": "true",
     },
     "d1_databases": [
       {

@@ -162,6 +162,7 @@ export const logNames = {
   siri: {
     started: "SIRI poller started",
     disabled: "SIRI poller disabled (SIRI_URL / SIRI_KEY not set)",
+    idle: "SIRI poller stopped until the snapshot is read again",
     pollFailed: "SIRI poll cycle failed",
     outage: "SIRI poller keeps failing — live data is stale",
     recovered: "SIRI poller recovered",
