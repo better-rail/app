@@ -87,9 +87,9 @@ struct RouteMapPane: View {
         let key = route.map { RouteMapJourney.Key($0, language: language) }
         let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
-        // With a list of trains or a route's details open, the map is about that route: the rest of the network goes,
-        // once there is a route to show. A card about some lines brings those back for as long as it is up.
-        let isRouteOnly = route != nil && (listKey != nil || router.path.contains(.routeDetails))
+        // With a list of trains or a route's details open, the map is about that route: the rest of the network goes
+        // right away, not once the trains have loaded. A card about some lines brings those back for as long as it is up.
+        let isRouteOnly = listKey != nil || router.path.contains(.routeDetails)
         // The ride is on the route drawn: its own copy of the route has the latest delays. The same calls as the
         // line was cut at, or the position would count other stretches.
         let ridden = environment.ride.route.flatMap { ride in
@@ -152,16 +152,11 @@ struct RouteMapPane: View {
         }
         .onChange(of: isSheetLowered) { slide() }
         // A card about the network, left open from before, would keep lines on the map the route is alone on
-        .onChange(of: isRouteOnly) { if isRouteOnly { serviceMap.card = nil } }
-        .onChange(of: isRouteOnly ? journey?.key : nil, initial: true) {
-            serviceMap.show(
-                routeOnly: isRouteOnly
-                    ? journey.map { journey in
-                        ServiceMapModel.RouteScope(
-                            legs: zip(journey.key.legs, journey.stretches).map { .init(stops: $0, stretches: $1) })
-                    }
-                    : nil)
+        .onChange(of: isRouteOnly, initial: true) {
+            if isRouteOnly { serviceMap.card = nil }
+            scopeMap(to: journey, routeOnly: isRouteOnly)
         }
+        .onChange(of: journey?.key) { scopeMap(to: journey, routeOnly: isRouteOnly) }
         // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
         // to show is framed again in it. A map a finger has moved since stays where it was moved to. Once the layout
         // has settled: partway through a turn the room is a sliver, and the map would zoom out to fit in it.
@@ -343,6 +338,12 @@ struct RouteMapPane: View {
                 }
             }
         }
+    }
+
+    /// What the map has for a finger and marks trouble on: the route alone, nothing while it loads, or all the network
+    private func scopeMap(to journey: RouteMapJourney?, routeOnly: Bool) {
+        let legs = journey.map { zip($0.key.legs, $0.stretches).map { ServiceMapModel.RouteScope.Leg(stops: $0, stretches: $1) } }
+        serviceMap.show(routeOnly: routeOnly ? ServiceMapModel.RouteScope(legs: legs ?? []) : nil)
     }
 
     /// The track lines come from OpenStreetMap, whose license (ODbL) asks for this credit wherever they're shown

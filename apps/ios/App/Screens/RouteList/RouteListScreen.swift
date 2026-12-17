@@ -242,6 +242,9 @@ private struct RouteListResults: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // The cards below are glass and float over the list. The strip the system puts behind a bar, across the whole
+        // screen, reads as a solid footer under them.
+        .scrollEdgeEffectHidden(true, for: .bottom)
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: Spacing[2]) {
                 if !disruptions.isEmpty {
