@@ -212,7 +212,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         android: {
           compileSdkVersion: 37,
           targetSdkVersion: 36,
-          minSdkVersion: 24,
+          minSdkVersion: 26,
           // SDK 58 turns R8 on by default; keep it off until reflection-heavy libs have keep rules.
           enableMinifyInReleaseBuilds: false,
         },
@@ -223,6 +223,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // The Google Services gradle plugin FCM needs is applied by ./plugins/withBetterRailAndroid
     // (previously came from the @react-native-firebase/app plugin).
     "expo-notifications",
+    // Apple Maps on iOS for the station card's map box (Android would need a Google Maps key here).
+    "react-native-maps",
     [
       "@sentry/react-native/expo",
       {

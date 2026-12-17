@@ -9,6 +9,10 @@
  * index.ts is only a watchdog that re-arms the alarm if it was ever lost.
  * Failures back off exponentially and only state *transitions* are logged.
  *
+ * With SIRI_ON_DEMAND (Worker Previews, which no cron starts) a read of the
+ * snapshot starts the loop instead, and the loop stops once nobody has read it
+ * for a while: a Preview nobody is looking at leaves MOT alone.
+ *
  * The MOT API answers one allow-listed egress IP, so the fetch goes through
  * the egress proxy (utils/egress.ts); nothing else here differs from the Bun
  * poller.
@@ -47,6 +51,9 @@ export const STATUS_KEY = "siri:status"
 export const RAW_KEY = "siri:raw"
 export const UNMATCHED_KEY = "siri:unmatched"
 const NEXT_CYCLE_KEY = "siri:nextCycleAt"
+const LAST_READ_KEY = "siri:lastReadAt"
+// On-demand polling stores the time of a read at most this often, so a busy snapshot costs one write a minute.
+const READ_NOTE_INTERVAL_MS = 60_000
 
 // The lookup already refuses snapshots older than siriStaleSeconds; the TTL is
 // just the backstop that clears state when the poller is gone for good.
@@ -96,6 +103,7 @@ export class SiriPollerDO extends DurableObject<Env> {
   private lastCycle: Record<string, unknown> = {}
   private lastUnmatchedLogAt = 0
   private cycling = false
+  private lastReadNotedAt = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -118,14 +126,18 @@ export class SiriPollerDO extends DurableObject<Env> {
     return true
   }
 
-  /** The latest snapshot, or null when none was published (or it has expired). */
+  /**
+   * The latest snapshot, or null when none was published (or it has expired). On-demand, the read is also what keeps
+   * the loop running, so the first one after a quiet spell finds nothing and the next cycle answers the one after.
+   */
   async getSnapshot(): Promise<SiriSnapshot | null> {
-    return this.readStamped<SiriSnapshot>(SNAPSHOT_KEY)
+    if (config.siriOnDemand) await this.noteRead()
+    return this.storedSnapshot()
   }
 
   /** The debug state the token-guarded /siri routes expose. */
   async getDebugState(): Promise<{ status: Record<string, unknown> | null; snapshot: SiriSnapshot | null }> {
-    const [status, snapshot] = await Promise.all([this.readStamped<Record<string, unknown>>(STATUS_KEY), this.getSnapshot()])
+    const [status, snapshot] = await Promise.all([this.readStamped<Record<string, unknown>>(STATUS_KEY), this.storedSnapshot()])
     return { status, snapshot }
   }
 
@@ -143,6 +155,11 @@ export class SiriPollerDO extends DurableObject<Env> {
 
   async alarm() {
     if (this.cycling) return
+    if (await this.idle()) {
+      // No next alarm: the next read of the snapshot starts the loop again.
+      logger.info(logNames.siri.idle, { idleSeconds: config.siriIdleSeconds })
+      return
+    }
     this.cycling = true
     let delayMs = config.siriPollSeconds * 1000
     try {
@@ -280,7 +297,7 @@ export class SiriPollerDO extends DurableObject<Env> {
     }
 
     if (!this.snapshotSeeded) {
-      this.lastSnapshot = await this.getSnapshot()
+      this.lastSnapshot = await this.storedSnapshot()
       this.snapshotSeeded = true
     }
     const snapshot = buildSnapshot(matched, feed.feedId, naiveNowMs(), this.lastSnapshot)
@@ -384,7 +401,29 @@ export class SiriPollerDO extends DurableObject<Env> {
     return this.writeStamped(RAW_KEY, JSON.stringify(kept), DEBUG_TTL_MS)
   }
 
+  // --- on-demand polling ---------------------------------------------------------------
+
+  private async noteRead() {
+    const now = Date.now()
+    if (now - this.lastReadNotedAt >= READ_NOTE_INTERVAL_MS) {
+      this.lastReadNotedAt = now
+      await this.ctx.storage.put(LAST_READ_KEY, now)
+    }
+    await this.ensureRunning()
+  }
+
+  /** On-demand only: nobody has read the snapshot for `siriIdleSeconds`. */
+  private async idle(): Promise<boolean> {
+    if (!config.siriOnDemand) return false
+    const lastReadAt = (await this.ctx.storage.get<number>(LAST_READ_KEY)) ?? 0
+    return Date.now() - lastReadAt >= config.siriIdleSeconds * 1000
+  }
+
   // --- storage with expiry (what redis' EX did) ------------------------------------
+
+  private storedSnapshot() {
+    return this.readStamped<SiriSnapshot>(SNAPSHOT_KEY)
+  }
 
   private async writeStamped<T>(key: string, value: T, ttlMs: number) {
     try {

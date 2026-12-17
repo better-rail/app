@@ -36,8 +36,33 @@ final class Router {
             path.append(route)
         } else if let flow = route.flow, let last = modals.indices.last, modals[last].root.flow == flow {
             modals[last].path.append(route)
+        } else if let list = route.initialRoute {
+            open(route, over: list)
         } else {
             modals.append(PresentedModal(root: route, coversScreen: isSplit && route == .settings(nil)))
+        }
+    }
+
+    /// A screen that keeps another beneath it however it was reached (`unstable_settings.initialRouteName`): a line's
+    /// page, pushed in the service status modal's stack, or a station's card, presented over that modal. A link
+    /// straight to either opens the list of lines first. Navigates rather than pushes (`router.navigate`): a card or
+    /// a page already on top is reused, not stacked.
+    private func open(_ route: Route, over list: Route) {
+        guard top != route else { return }
+        let listIndex = modals.lastIndex { $0.root == list }
+        if route.flow == list.flow {
+            // A page of the list's own stack: what covers the stack (a station's card) closes
+            if let listIndex {
+                modals.removeSubrange((listIndex + 1)...)
+                if modals[listIndex].path.last != route { modals[listIndex].path.append(route) }
+            } else {
+                modals.append(PresentedModal(root: list, path: [route]))
+            }
+        } else {
+            if listIndex == nil { modals.append(PresentedModal(root: list)) }
+            // One card at a time: another station replaces the one showing
+            if let last = modals.last, last.root.presentation == route.presentation { modals.removeLast() }
+            modals.append(PresentedModal(root: route))
         }
     }
 

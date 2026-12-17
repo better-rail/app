@@ -5,7 +5,7 @@ import WidgetKit
 /// The watch app's and complications' language, stations and clock. The watch follows the system language.
 enum WatchLocale {
     static let language = AppLanguage(languageCode: Bundle.main.preferredLocalizations.first)
-    static let stations: Stations = (try? Stations.bundled.get()) ?? Stations([])
+    static let stations: Stations = (try? Stations.current.get()) ?? Stations([])
     static let use12HourClock = ClockFormat.uses12HourClock(
         appLanguage: language, deviceLanguageCode: Locale.current.language.languageCode?.identifier,
         deviceUses24HourClock: ClockFormat.deviceUses24HourClock())

@@ -13,6 +13,10 @@ public enum AppScreen: Sendable, Hashable {
         case privacy
         case tipJar = "tip-jar"
         case uiSettings = "ui-settings"
+        /// The stations followed for alerts
+        case notifications
+        /// Every station, to follow or stop following
+        case notificationsStations = "notifications-stations"
     }
 
     case filter
@@ -37,6 +41,13 @@ public enum AppScreen: Sendable, Hashable {
     case voucherTicket(code: String?)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
+    case serviceStatus
+    case serviceLine(lineId: String?)
+    case serviceStation(stationId: String?)
+    /// The station's card on the main stack
+    case station(stationId: String)
+    /// One followed station's alerts, in the settings
+    case stationAlertSettings(stationId: String?)
 
     /// The screen at an expo-router path ("settings/tip-jar"), reading its params with `param`; nil for no screen.
     static func at(path: String, param: (String) -> String?) -> AppScreen? {
@@ -59,6 +70,11 @@ public enum AppScreen: Sendable, Hashable {
         case ("train-info-prompt", nil): return .trainInfoPrompt
         case ("active-ride", nil): return .activeRide
         case ("settings", nil): return .settings(nil)
+        case ("settings", "notifications-station"): return .stationAlertSettings(stationId: param("stationId"))
+        case ("service-status", nil): return .serviceStatus
+        case ("service-status", "line"): return .serviceLine(lineId: param("lineId"))
+        case ("service-status", "station"): return .serviceStation(stationId: param("stationId"))
+        case ("station", nil): return param("stationId").map { .station(stationId: $0) }
         case ("settings", let page?): return Settings(rawValue: page).map { .settings($0) }
         case ("train-info", nil): return .trainInfo
         case ("voucher", nil): return .voucherOrder

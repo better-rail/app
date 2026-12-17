@@ -5,7 +5,7 @@ public enum StationsError: Error, Sendable, Equatable {
     case unreadable(String)
 }
 
-/// The station list with lookups by id (`data/stations.ts`). Load it once with `Stations.bundled`.
+/// The station list with lookups by id (`data/stations.ts`). `Stations.current` is the one in use.
 public struct Stations: Sendable {
     public let all: [Station]
     private let byId: [String: Station]
@@ -21,10 +21,9 @@ public struct Stations: Sendable {
 
     public func name(of id: Int, in language: AppLanguage) -> String? { self[id]?.name(in: language) }
 
-    /// The kit's generated `stations.json`, decoded once.
-    public static let bundled: Result<Stations, StationsError> = Result { () throws(StationsError) in
-        try load(from: .module)
-    }
+    /// The stations of the catalogue in use (`RailCatalogue.current`): the kit's `stations.json`, or a newer one the
+    /// app downloaded
+    public static var current: Result<Stations, StationsError> { RailCatalogue.current.stations }
 
     public static func load(from bundle: Bundle) throws(StationsError) -> Stations {
         guard let url = bundle.url(forResource: "stations", withExtension: "json") else { throw .resourceMissing }

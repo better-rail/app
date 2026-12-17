@@ -66,7 +66,7 @@ struct StationHeader: View {
     }
 
     private func pill(_ stationId: String, role: String, action: @escaping () -> Void) -> some View {
-        let station = (try? Stations.bundled.get())?[stationId]
+        let station = (try? Stations.current.get())?[stationId]
         let name = station?.name(in: language) ?? ""
         let label = "\(Localized.string(role)): \(name)"
         return Button(action: action) {

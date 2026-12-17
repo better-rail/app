@@ -28,6 +28,8 @@ public final class RailwayNetwork: Sendable {
         let coordinates: [TrackCoordinate]
     }
 
+    /// The OSM extract's replication time, which the service lines built over these edges carry too
+    let timestamp: String?
     private let stations: [Int: Int]
     private let vertices: [TrackCoordinate]
     private let edges: [Edge]
@@ -55,12 +57,14 @@ public final class RailwayNetwork: Sendable {
                 var length: Double
                 var coordinates: [[Double]]
             }
+            var timestamp: String?
             var stations: [String: Int]
             var vertices: [[Double]]
             var edges: [Edge]
         }
         let file = try JSONDecoder().decode(File.self, from: data)
         let point = { (pair: [Double]) in TrackCoordinate(latitude: pair[0], longitude: pair[1]) }
+        timestamp = file.timestamp
         stations = Dictionary(uniqueKeysWithValues: file.stations.compactMap { key, value in Int(key).map { ($0, value) } })
         vertices = file.vertices.map(point)
         edges = file.edges.map { Edge(from: $0.from, to: $0.to, coordinates: $0.coordinates.map(point)) }
@@ -71,6 +75,11 @@ public final class RailwayNetwork: Sendable {
         }
         self.connections = connections
     }
+
+    var edgeCount: Int { edges.count }
+
+    /// Every point along one edge, in its stored direction
+    func coordinates(ofEdge index: Int) -> [TrackCoordinate] { edges[index].coordinates }
 
     /// Where the station sits on the track, or nil if the network doesn't cover it
     public func trackCoordinate(ofStation id: Int) -> TrackCoordinate? {

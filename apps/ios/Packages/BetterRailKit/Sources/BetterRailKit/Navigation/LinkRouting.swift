@@ -136,6 +136,12 @@ extension AppLink {
                         originId: origin, destinationId: destination, time: reminder.departureAt, deepLink: true)),
                 event: LinkEvent("recurring_ride_reminder_opened"))
 
+        case .stationAlert(let stationId):
+            guard let id = station(stationId) else { return LinkResolution(navigation: .none) }
+            return LinkResolution(
+                navigation: .open(.serviceStation(stationId: id)),
+                event: LinkEvent("station_alert_opened", ["stationId": id]))
+
         case .screen(let screen):
             return LinkResolution(navigation: .open(Route(screen)))
         }

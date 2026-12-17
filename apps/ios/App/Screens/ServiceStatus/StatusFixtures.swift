@@ -1,0 +1,92 @@
+#if DEBUG
+import BetterRailKit
+import Foundation
+
+/// What the service status previews show: a network with three disrupted lines, and a station's page with two
+/// entrances. Decoded from the server's JSON, as the screens get it.
+enum StatusFixtures {
+    static let snapshot: ServiceStatusSnapshot = decode(snapshotJSON)
+    static let stationInfo: StationInfo = decode(stationInfoJSON)
+
+    /// A station's card over the fixture's network, at ten on a Monday morning
+    static func card(_ stationId: String, info: Fetched<StationInfo> = .loaded(stationInfo)) -> StationCardStatus {
+        StationCardStatus(
+            snapshot: snapshot, stationId: stationId, dayType: .weekday, departures: .unavailable, info: info,
+            now: IsraelTime.date(fromAPI: "2026-09-14T10:00:00") ?? .now)
+    }
+
+    private static func decode<Value: Decodable>(_ json: String) -> Value {
+        do {
+            return try JSONDecoder().decode(Value.self, from: Data(json.utf8))
+        } catch {
+            fatalError("Preview fixture: \(error)")
+        }
+    }
+
+    private static func line(_ id: String, _ level: String, _ disruptions: String = "") -> String {
+        """
+        {"lineId": "\(id)", "level": "\(level)", "disruptions": [\(disruptions)],
+         "trains": {"active": 8, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}
+        """
+    }
+
+    private static let lateTrains = """
+        {"id": "1-delays", "kind": "delays", "level": "minorDelays", "section": null, "source": "realtime",
+         "trains": [
+           {"trainNumber": 114, "status": "delayed", "originStationId": "1600", "destinationStationId": "400",
+            "departureTime": "2026-09-14T09:43:00", "arrivalTime": "2026-09-14T11:13:00", "delayMinutes": 7},
+           {"trainNumber": 116, "status": "cancelled", "originStationId": "1600", "destinationStationId": "400",
+            "departureTime": "2026-09-14T10:13:00", "arrivalTime": "2026-09-14T11:43:00", "delayMinutes": 0}]}
+        """
+
+    private static let lateStretch = """
+        {"id": "5-delays", "kind": "delays", "level": "severeDelays", "source": "realtime", "trains": [],
+         "section": {"fromStationId": "5000", "toStationId": "6300", "stationIds": ["5000", "5010", "6300"]}}
+        """
+
+    private static let works = """
+        {"id": "6-works", "kind": "suspension", "level": "partSuspended", "source": "announcement", "trains": [],
+         "section": {"fromStationId": "9800", "toStationId": "5900", "stationIds": ["9800", "9000", "5800", "5900"]},
+         "reason": {"he": "עבודות תשתית בקו", "en": "Infrastructure works on the line", "ru": "", "ar": ""},
+         "alternatives": [{"mode": "shuttle", "free": true,
+           "description": {"he": "אוטובוסים בין יבנה מערב לאשקלון",
+                           "en": "Shuttle buses run between Yavne West and Ashkelon", "ru": "", "ar": ""}}],
+         "link": "https://www.rail.co.il/updates",
+         "validity": {"from": "2026-09-14T04:00:00", "to": "2026-09-20T04:00:00"}}
+        """
+
+    private static let lines = [
+        line("1", "minorDelays", lateTrains), line("2", "goodService"), line("3", "goodService"),
+        line("4", "goodService"), line("5", "severeDelays", lateStretch), line("6", "partSuspended", works),
+        line("7", "goodService"), line("8", "noService"),
+    ].joined(separator: ",")
+
+    private static let snapshotJSON = """
+        {"schemaVersion": 1, "generatedAt": "2026-09-14T07:00:00.000Z", "serviceDate": "2026-09-14",
+         "realtime": {"available": true, "updatedAt": "2026-09-14T07:00:00.000Z"},
+         "network": {"level": "partSuspended", "counts": {}}, "lines": [\(lines)]}
+        """
+
+    private static let stationInfoJSON = """
+        {"schemaVersion": 1, "stationId": "3700", "locale": "en", "name": "Tel Aviv Savidor Center", "closed": null,
+         "notices": [{"id": "n1", "date": "14.09.2026", "header": "Works on the northern entrance",
+                      "content": "The northern entrance is closed until further notice. Please use the main entrance.",
+                      "link": null, "type": "Special"}],
+         "parking": {"car": "350 spaces", "carCost": "Free for passengers", "bike": "40 racks", "bikeCost": null},
+         "entrances": [
+           {"id": 1, "name": "Main entrance", "address": "1 Station Road", "location": {"lat": 32.0842, "lon": 34.7985},
+            "hours": [
+              {"kind": "entrance", "days": [1, 2, 3, 4, 5], "opens": "05:00", "closes": "00:30", "allDay": false, "closed": false},
+              {"kind": "entrance", "days": [6], "opens": "05:00", "closes": "15:00", "allDay": false, "closed": false},
+              {"kind": "entrance", "days": [7], "opens": "20:30", "closes": "00:30", "allDay": false, "closed": false,
+               "note": "After Shabbat"}],
+            "services": ["Ticket machines", "Public toilets", "Kiosk"],
+            "inactiveElevators": "Elevator to platform 2 is out of service"},
+           {"id": 2, "name": "Northern entrance", "address": null, "location": null,
+            "hours": [
+              {"kind": "entrance", "days": [1, 2, 3, 4, 5], "opens": "06:00", "closes": "09:00", "allDay": false, "closed": false}],
+            "services": ["Ticket machines"], "inactiveElevators": null}],
+         "link": "https://www.rail.co.il/stations/3700", "fetchedAt": "2026-09-14T07:00:00.000Z"}
+        """
+}
+#endif

@@ -5,8 +5,8 @@ import Testing
 
 // Ported from packages/stations/src/search.test.ts, against the generated station list
 struct StationSearchTests {
-    let stations = try! Stations.bundled.get().all
-    let search = StationSearch.bundled
+    let stations = try! Stations.current.get().all
+    let search = StationSearch.current
 
     func topResult(_ query: String) -> String? { search.search(query).first?.id }
 

@@ -55,11 +55,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // MARK: Notifications
 
-    /// Only recurring ride reminders show while the app is open (`shouldPresentNotification`)
+    /// Only recurring ride reminders and station alerts show while the app is open (`shouldPresentNotification`,
+    /// `shouldPresentAlert`)
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        RecurringRideReminder.shouldPresent(payload: notification.request.content.userInfo)
+        let payload = notification.request.content.userInfo
+        return RecurringRideReminder.shouldPresent(payload: payload) || StationAlertPush.shouldPresent(payload: payload)
             ? [.banner, .list, .sound] : []
     }
 

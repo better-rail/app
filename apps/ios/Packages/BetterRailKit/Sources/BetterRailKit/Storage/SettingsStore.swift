@@ -30,6 +30,13 @@ public struct AppSettings: Sendable, Hashable {
     public var seenTrainInfoPrompt = false
     /// An `ArrivalAlarmSound` id
     public var arrivalAlarmSound = ArrivalAlarmSound.default.rawValue
+    /// The stations the rider wants pushes about, in the order they were added. Change them with the list's own
+    /// `follow`, `setLines`, `setDays` and `unfollow`.
+    public var stationAlerts: [StationAlert] = []
+    /// The push token the server holds this device's station alerts under (nil: none), so an emptied list, a revoked
+    /// permission or a new token can still be told to it. "" is a subscription an older RN build made without keeping
+    /// its token: the current one is assumed. Bookkeeping, set through `SettingsStore.setStationAlertsToken`.
+    public var stationAlertsToken: String?
 
     public init() {}
 
@@ -115,6 +122,9 @@ public final class SettingsStore: TipLedgerStore {
         public static let trainSearchCount = "trainSearchCount"
         public static let seenTrainInfoPrompt = "seenTrainInfoPrompt"
         public static let arrivalAlarmSound = "arrivalAlarmSound"
+        /// A list of `{stationId, lineIds?, dayTypes?}`; a missing choice is "every one"
+        public static let stationAlerts = "stationAlerts"
+        public static let stationAlertsToken = "stationAlertsToken"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
         /// `[originId, destinationId]` as strings, read by the `StationIntent` extension (`saveCurrentRoute`)
@@ -228,6 +238,15 @@ public final class SettingsStore: TipLedgerStore {
         try update { $0.trainSearchCount += 1 }
     }
 
+    /// Records the token the server holds the station alerts under (`setStationAlertsToken`). The sync's own
+    /// bookkeeping, not a change of the rider's: an import still brings RN's alerts.
+    public func setStationAlertsToken(_ token: String?) throws {
+        try requireDefaults()
+        var next = stored
+        next.stationAlertsToken = token
+        write(next)
+    }
+
     // MARK: Tips
 
     public func hasRecordedTip(_ transactionId: String) -> Bool { settings.tips.hasRecordedTip(transactionId) }
@@ -333,6 +352,9 @@ public final class SettingsStore: TipLedgerStore {
         keep(Key.hideSlowTrains, \.hideSlowTrains)
         keep(Key.maxChanges, \.maxChanges)
         keep(Key.arrivalAlarmSound, \.arrivalAlarmSound)
+        keep(Key.stationAlerts, \.stationAlerts)
+        // The server may hold RN's subscription even when the rider already made a native one
+        merged.stationAlertsToken = stored.stationAlertsToken ?? imported.stationAlertsToken
         merged.trainSearchCount = max(stored.trainSearchCount, imported.trainSearchCount)
         merged.seenTrainInfoPrompt = stored.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
         merged.seenUrgentMessagesIds =
@@ -504,6 +526,13 @@ public final class SettingsStore: TipLedgerStore {
             Key.trainSearchCount: settings.trainSearchCount,
             Key.seenTrainInfoPrompt: settings.seenTrainInfoPrompt,
             Key.arrivalAlarmSound: settings.arrivalAlarmSound,
+            Key.stationAlerts: settings.stationAlerts.map { alert in
+                var entry: [String: Any] = ["stationId": alert.stationId]
+                entry["lineIds"] = alert.lineIds
+                entry["dayTypes"] = alert.dayTypes?.map(\.rawValue)
+                return entry
+            },
+            Key.stationAlertsToken: settings.stationAlertsToken,
         ]
     }
 
@@ -536,6 +565,15 @@ public final class SettingsStore: TipLedgerStore {
         settings.arrivalAlarmSound =
             value(Key.arrivalAlarmSound, String.self).flatMap(ArrivalAlarmSound.init)?.rawValue
             ?? ArrivalAlarmSound.default.rawValue
+        settings.stationAlerts =
+            (value(Key.stationAlerts, [[String: Any]].self) ?? []).compactMap { entry -> StationAlert? in
+                guard let stationId = entry["stationId"] as? String else { return nil }
+                return StationAlert(
+                    stationId: stationId, lineIds: entry["lineIds"] as? [String],
+                    dayTypes: (entry["dayTypes"] as? [String])?.compactMap(DayType.init))
+            }
+            .normalized()
+        settings.stationAlertsToken = value(Key.stationAlertsToken)
         return settings
     }
 }

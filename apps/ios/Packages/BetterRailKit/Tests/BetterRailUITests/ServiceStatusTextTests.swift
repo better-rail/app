@@ -1,0 +1,208 @@
+import BetterRailKit
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import BetterRailUI
+
+/// `service-status-text.ts` and `service-status-theme.ts`, against the compiled String Catalog
+struct ServiceStatusTextTests {
+    private func text(_ language: AppLanguage = .english) throws -> ServiceStatusText {
+        ServiceStatusText(language: language, stations: try Stations.current.get())
+    }
+
+    private func decode<T: Decodable>(_ json: String, as type: T.Type = T.self) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
+    private func line(_ json: String) throws -> LineStatus { try decode(json) }
+
+    private func disruption(_ fields: String) throws -> Disruption {
+        try decode(#"{"id": "d", "trains": [], \#(fields)}"#)
+    }
+
+    private func train(_ fields: String) throws -> AffectedTrain {
+        try decode(
+            #"""
+            {"trainNumber": 221, "originStationId": "1600", "destinationStationId": "5900",
+             "departureTime": "2026-09-10T08:30:00", "arrivalTime": "2026-09-10T10:40:00", \#(fields)}
+            """#)
+    }
+
+    @Test func aLineGoesByItsNameAndAnUnknownOneByWhatTheServerSent() throws {
+        let known = try line(
+            #"{"lineId": "1", "level": "goodService", "disruptions": [], "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}"#
+        )
+        #expect(try text().lineName(known) == "Nahariya – Modi'in")
+        #expect(try text(.hebrew).lineName(known) == "נהריה – מודיעין")
+
+        let unknown = try line(
+            #"""
+            {"lineId": "99", "level": "minorDelays", "disruptions": [],
+             "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0},
+             "line": {"badge": "99", "color": "#123456", "name": {"he": "קו חדש", "en": "A new line"}, "stationIds": []}}
+            """#)
+        #expect(try text(.hebrew).lineName(unknown) == "קו חדש")
+        #expect(try text(.russian).lineName(unknown) == "A new line")
+        #expect(unknown.line?.fill == ThemeColor(argb: 0xFF12_3456))
+    }
+
+    @Test func whatIsWrongOnTheLineWorstFirstOrItsLevelAlone() throws {
+        let status = try line(
+            #"""
+            {"lineId": "2", "level": "partSuspended",
+             "trains": {"active": 4, "delayed": 1, "cancelled": 0, "maxDelayMinutes": 7},
+             "disruptions": [
+               {"id": "a", "kind": "suspension", "level": "partSuspended", "trains": [],
+                "section": {"fromStationId": "5800", "toStationId": "5900", "stationIds": ["5800", "5900"]}},
+               {"id": "b", "kind": "delays", "level": "minorDelays", "section": null, "trains": []},
+               {"id": "c", "kind": "delays", "level": "minorDelays", "section": null, "trains": []},
+               {"id": "d", "kind": "extraTrains", "level": "goodService", "section": null, "trains": []}]}
+            """#)
+        #expect(try text().lineLevels(status) == "Part suspended, Minor delays")
+        var quiet = status
+        quiet.disruptions = []
+        quiet.level = .goodService
+        #expect(try text().lineLevels(quiet) == "Good service")
+        #expect(try text().levelDescription(.suspended) == "No trains are running on this line")
+        #expect(try text(.hebrew).levelLabel(.unknown) == Localized.string("serviceStatus.levels.unknown", bundle: Localized.bundle(for: .hebrew)))
+    }
+
+    @Test func aDisruptionsTitleAndTheStretchItNames() throws {
+        let section = #""section": {"fromStationId": "5800", "toStationId": "5900", "stationIds": ["5800", "5900"]}"#
+        let suspension = try disruption(#""kind": "suspension", "level": "partSuspended", \#(section)"#)
+        let english = try text()
+        let (ashdod, ashkelon) = (english.stationName("5800"), english.stationName("5900"))
+        #expect(english.disruptionTitle(suspension) == "No service")
+        #expect(english.disruptionSummary(suspension) == "No service between \(ashdod) and \(ashkelon)")
+
+        let skipped = try disruption(#""kind": "skippedStops", "level": "minorDelays", \#(section)"#)
+        #expect(english.disruptionSummary(skipped) == "Trains are not calling at \(ashdod), \(ashkelon)")
+        let delays = try disruption(#""kind": "delays", "level": "minorDelays", \#(section)"#)
+        #expect(english.disruptionSummary(delays) == "Affected: \(ashdod) – \(ashkelon)")
+        #expect(english.disruptionSummary(try disruption(#""kind": "delays", "level": "minorDelays", "section": null"#)) == nil)
+
+        // A kind this build doesn't know goes by its level
+        let newer = try disruption(#""kind": "strike", "level": "suspended", "section": null"#)
+        #expect(english.disruptionTitle(newer) == "Suspended")
+        // A station this build doesn't know goes by its id
+        #expect(english.stationName("1234") == "1234")
+    }
+
+    @Test func whyUntilWhenAndTheWayAround() throws {
+        let works = try disruption(
+            #"""
+            "kind": "suspension", "level": "suspended", "section": null, "source": "announcement",
+            "reason": {"he": "עבודות תשתית", "en": "Infrastructure works", "ru": "", "ar": ""},
+            "validity": {"from": "2026-08-20T22:00:00", "to": "2026-08-23T04:00:00"},
+            "alternatives": [
+              {"mode": "shuttle", "free": true, "description": {"he": "אוטובוסים", "en": "", "ru": "", "ar": ""}},
+              {"mode": "hovercraft", "free": false, "description": {"he": "", "en": "By sea", "ru": "", "ar": ""}}]
+            """#)
+        #expect(try text().disruptionReason(works) == "Infrastructure works")
+        // English before Hebrew when the rider's language has none
+        #expect(try text(.russian).disruptionReason(works) == "Infrastructure works")
+        #expect(try text().disruptionUntil(works) == "Until Sun, 23 Aug 04:00")
+
+        let alternatives = try #require(works.alternatives)
+        #expect(try text().alternativeLabel(alternatives[0]) == "Shuttle buses · free of charge")
+        #expect(try text().alternativeDescription(alternatives[0]) == "אוטובוסים")
+        #expect(try text().alternativeLabel(alternatives[1]) == "Other")
+
+        let openEnded = try disruption(
+            #""kind": "suspension", "level": "suspended", "section": null, "validity": {"from": "2026-08-20T22:00:00", "to": null}"#)
+        #expect(try text().disruptionUntil(openEnded) == nil)
+        #expect(try text().disruptionReason(openEnded) == nil)
+    }
+
+    @Test func theOneLineConsequenceForATrain() throws {
+        let english = try text()
+        #expect(english.trainConsequence(try train(#""status": "delayed", "delayMinutes": 7"#)) == "7 min late")
+        #expect(english.trainConsequence(try train(#""status": "cancelled", "delayMinutes": 0"#)) == "Cancelled")
+        let curtailed = try train(#""status": "curtailed", "delayMinutes": 0, "actualDestinationStationId": "3700""#)
+        #expect(english.trainConsequence(curtailed) == "Terminates at \(english.stationName("3700"))")
+        let skipping = try train(#""status": "skippingStops", "delayMinutes": 0, "skippedStationIds": ["3500", "3600"]"#)
+        #expect(
+            english.trainConsequence(skipping)
+                == "Skips \(english.stationName("3500")), \(english.stationName("3600"))")
+        #expect(english.trainConsequence(try train(#""status": "added", "delayMinutes": 0"#)) == "Departs 08:30")
+        // A status this build doesn't know reads as its delay
+        #expect(english.trainConsequence(try train(#""status": "rerouted", "delayMinutes": 12"#)) == "12 min late")
+
+        #expect(ServiceStatusText.clockTime("2026-09-10T08:30:00") == "08:30")
+        // A time that isn't a wall-clock one still shows its hour and minute
+        #expect(ServiceStatusText.clockTime("2026-09-10T09:15") == "09:15")
+    }
+
+    @Test func theStationsHoursInWords() throws {
+        let english = try text()
+        let weekdays = StationHours(kind: .entrance, days: [1, 2, 3, 4, 5], opens: "04:45", closes: "00:15")
+        #expect(english.dayRangeLabel(weekdays) == "Sun–Thu")
+        #expect(english.hoursLabel(weekdays) == "\u{2066}04:45–00:15\u{2069}")
+        let allDay = StationHours(kind: .entrance, days: [6], allDay: true, note: "Holiday eves")
+        #expect(english.hoursLabel(allDay) == "24 hours · Holiday eves")
+        #expect(english.hoursLabel(StationHours(kind: .ticketOffice, days: [7], closed: true)) == "Closed")
+        #expect(english.hoursKindLabel(.ticketOffice) == "Ticket office")
+        #expect(english.hoursKindLabel(.other) == nil)
+        #expect(try text(.hebrew).dayName(7) == "שבת")
+
+        let noon = WallClock(day: 2, minutes: 12 * 60)
+        #expect(english.openStateDetail(.open(until: "22:30"), today: 2) == "until 22:30")
+        #expect(english.openStateDetail(.open(until: nil), today: 2) == nil)
+        #expect(english.openStateDetail(.closed(opensAt: OpenState.Opening(day: 2, time: "05:00")), today: 2) == "opens 05:00")
+        #expect(english.openStateDetail(.closed(opensAt: OpenState.Opening(day: 1, time: "05:00")), today: 2) == "opens Sun 05:00")
+        #expect(english.openStateDetail(.closed(opensAt: nil), today: 2) == nil)
+
+        #expect(english.openBadgeText(.open(until: "22:30"), at: noon) == "Open until 22:30")
+        #expect(english.openBadgeText(.open(until: nil), at: noon) == "Open now")
+        #expect(english.openBadgeText(.open(until: "12:20"), at: noon) == "Closing soon")
+        #expect(
+            english.openBadgeText(.closed(opensAt: OpenState.Opening(day: 3, time: "05:00")), at: noon)
+                == "Closed · opens Tue 05:00")
+        #expect(english.openBadgeText(.closed(opensAt: nil), at: noon) == "Closed")
+        #expect(english.openBadgeText(.unknown, at: noon) == nil)
+    }
+
+    @Test func everyLevelKindAndDayTypeHasItsWordsInEveryLanguage() throws {
+        for language in AppLanguage.allCases {
+            let text = try text(language)
+            for level in ServiceStatusLevel.allCases {
+                #expect(!text.levelLabel(level).hasPrefix("serviceStatus."))
+                #expect(!text.levelDescription(level).hasPrefix("serviceStatus."))
+            }
+            for kind in StationStatusKind.allCases { #expect(!text.kindLabel(kind).hasPrefix("serviceStatus.")) }
+            for dayType in DayType.allCases { #expect(!text.dayTypeLabel(dayType).hasPrefix("serviceStatus.")) }
+        }
+        #expect(try text().kindLabel(.planned) == "Planned works")
+        #expect(try text().dayTypeLabel(.weekend) == "Fri–Sat")
+    }
+
+    @Test func theStatusColoursAndTheirInks() {
+        #expect(ServiceStatusLevel.goodService.fill == DynamicColor(light: .argb(0xFF2E_9E4F), dark: .argb(0xFF4C_D964)))
+        // Text in a level's colour is darkened on light backgrounds only
+        #expect(ServiceStatusLevel.minorDelays.ink == DynamicColor(light: .argb(0xFF9C_6300), dark: .argb(0xFFFF_B020)))
+        #expect(ServiceStatusLevel.suspended.ink == ServiceStatusLevel.suspended.fill)
+        #expect(ServiceStatusLevel.unknown.fill == ServiceStatusLevel.noService.fill)
+
+        #expect(StationStatusKind.delays.fill == ServiceStatusLevel.minorDelays.fill)
+        #expect(StationStatusKind.cancellations.ink == ServiceStatusLevel.severeDelays.ink)
+        #expect(StationStatusKind.planned.fill == DynamicColor(light: .argb(0xFF3F_51B5), dark: .argb(0xFF8C_9EFF)))
+        #expect(StationStatusKind.planned.ink == StationStatusKind.planned.fill)
+        #expect(StationStatusKind.closed.fill == ServiceStatusLevel.noService.fill)
+        // A card still waiting on its headline is grey
+        #expect(StationStatusKind?.none.fill == StationStatusKind.unknown.fill)
+    }
+
+    @Test func aLinesColourAndTheTextThatReadsOnIt() throws {
+        #expect(ThemeColor(hex: "#E11B22") == ThemeColor(argb: 0xFFE1_1B22))
+        #expect(ThemeColor(hex: "#E11B2280") == ThemeColor(argb: 0x80E1_1B22))
+        #expect(ThemeColor(hex: "red") == nil)
+        #expect(ThemeColor(hex: "#12345") == nil)
+        #expect(ThemeColor(argb: 0xFFFF_E066).contrastingText == ThemeColor(argb: 0xFF1D_1D1F))
+        #expect(ThemeColor(argb: 0xFF7B_1FA2).contrastingText == ThemeColor(argb: 0xFFFF_FFFF))
+        for line in RailLines.all {
+            #expect(ThemeColor(hex: line.color) == line.fill)
+            #expect(ThemeColor(hex: line.textColor) == line.textOnFill)
+        }
+    }
+}

@@ -33,6 +33,9 @@ __pycache__/
 .claude/scheduled_tasks.lock
 .claude/worktrees/
 
+# Local scratch files (one-off scripts, notes, data dumps). Never committed.
+/scratch/
+
 # Build output
 **/dist/
 **/build/
@@ -133,3 +136,6 @@ web-build/
 /apps/ios/Packages/BetterRailKit/Sources/BetterRailUI/Fonts/Licensed/
 # The PostHog key for local builds (see apps/ios/Config/Telemetry.xcconfig)
 /apps/ios/Config/Telemetry.local.xcconfig
+
+# Scratch downloads and tools (the OSM extract for packages/railways)
+.context/

@@ -96,6 +96,10 @@ public struct LegacySettings: Sendable, Hashable {
     public var trainSearchCount = 0
     public var seenTrainInfoPrompt = false
     public var arrivalAlarmSound = ArrivalAlarmSound.default
+    /// The stations the rider is pushed about; the old per-station list (`stationsNotifications`) reads as every line
+    public var stationAlerts: [StationAlert] = []
+    /// The push token the server holds them under: nil for none, "" when an older build kept only that it registered
+    public var stationAlertsToken: String?
 }
 
 /// The live ride and its arrival alarm (`ride.ts`). Fire dates and route times are instants. The system alarm ids come

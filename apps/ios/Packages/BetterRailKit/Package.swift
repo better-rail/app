@@ -23,8 +23,13 @@ let package = Package(
             name: "BetterRailUI", dependencies: ["BetterRailKit"], resources: [.process("Resources"), .copy("Fonts")]
         ),
         .target(name: "LegacyImport", dependencies: ["BetterRailKit"]),
-        // Foundation only; the OSM track network (~450 KB) lives apart so only the app bundles it, not the extensions
-        .target(name: "BetterRailTracks", resources: [.copy("Resources/railway-network.json")]),
+        // Foundation only; the OSM track network (~480 KB) and the service lines over it live apart so only the app
+        // bundles them, not the extensions. Optimized in debug builds too: laying the lines out for a zoom is all
+        // arithmetic over arrays, 25 times slower unoptimized, which made the map's lines lag a pinch by seconds.
+        .target(
+            name: "BetterRailTracks",
+            resources: [.copy("Resources/railway-network.json"), .copy("Resources/service-lines.json")],
+            swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .testTarget(name: "BetterRailKitTests", dependencies: ["BetterRailKit"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailActivityTests", dependencies: ["BetterRailActivity"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BetterRailAlarmTests", dependencies: ["BetterRailAlarm"]),

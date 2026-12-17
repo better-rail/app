@@ -431,6 +431,8 @@ extension AppSettings {
         trainSearchCount = legacy.trainSearchCount
         seenTrainInfoPrompt = legacy.seenTrainInfoPrompt
         arrivalAlarmSound = legacy.arrivalAlarmSound.rawValue
+        stationAlerts = legacy.stationAlerts
+        stationAlertsToken = legacy.stationAlertsToken
     }
 }
 

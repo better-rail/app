@@ -1,0 +1,230 @@
+{
+  "night": {
+    "lines": ["1", "7"],
+    "patterns": {
+      "1": {
+        "irregular": {},
+        "skipped": {
+          "1220": 1,
+          "1300": 1,
+          "2200": 1,
+          "2500": 1,
+          "2820": 1,
+          "300": 1,
+          "3400": 1,
+          "3600": 1,
+          "4600": 1,
+          "4900": 1,
+          "700": 1
+        },
+        "terminals": {}
+      },
+      "7": {
+        "irregular": {
+          "4600": 0.88
+        },
+        "skipped": {
+          "3600": 1,
+          "4900": 1
+        },
+        "terminals": {
+          "3500": 1,
+          "8600": 0.17
+        }
+      }
+    }
+  },
+  "weekday": {
+    "lines": ["1", "10", "11", "12", "2", "25", "3", "3X", "4", "5", "6", "7", "8", "9"],
+    "patterns": {
+      "1": {
+        "irregular": {
+          "2500": 0.45
+        },
+        "skipped": {
+          "2820": 1,
+          "3100": 0.99,
+          "3300": 0.99,
+          "3400": 1,
+          "3500": 0.99
+        },
+        "terminals": {}
+      },
+      "10": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "11": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "12": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "2": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {
+          "5200": 0.34
+        }
+      },
+      "25": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "3": {
+        "irregular": {},
+        "skipped": {
+          "1300": 1,
+          "2500": 1,
+          "2800": 1,
+          "700": 1
+        },
+        "terminals": {
+          "3700": 0.47
+        }
+      },
+      "3X": {
+        "irregular": {
+          "8550": 0.83
+        },
+        "skipped": {},
+        "terminals": {
+          "3700": 0.11
+        }
+      },
+      "4": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {
+          "1220": 0.14
+        }
+      },
+      "5": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "6": {
+        "irregular": {
+          "4640": 0.27,
+          "4660": 0.21,
+          "4680": 0.21,
+          "4690": 0.27
+        },
+        "skipped": {},
+        "terminals": {
+          "5800": 0.19,
+          "5900": 0.1,
+          "9800": 0.2
+        }
+      },
+      "7": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {
+          "3300": 0.51
+        }
+      },
+      "8": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "9": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      }
+    }
+  },
+  "weekend": {
+    "lines": ["1", "10", "11", "2", "3", "4", "5", "6", "7", "8", "9"],
+    "patterns": {
+      "1": {
+        "irregular": {},
+        "skipped": {
+          "2820": 0.9,
+          "3100": 0.9,
+          "3300": 0.9,
+          "3400": 0.9,
+          "3500": 0.9,
+          "700": 1
+        },
+        "terminals": {
+          "3700": 0.63
+        }
+      },
+      "10": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "11": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "2": {
+        "irregular": {
+          "3310": 0.31
+        },
+        "skipped": {},
+        "terminals": {}
+      },
+      "3": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {
+          "3700": 0.44,
+          "7000": 0.29
+        }
+      },
+      "4": {
+        "irregular": {
+          "700": 0.32
+        },
+        "skipped": {},
+        "terminals": {}
+      },
+      "5": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "6": {
+        "irregular": {
+          "2960": 0.35,
+          "4640": 0.36,
+          "4690": 0.36
+        },
+        "skipped": {},
+        "terminals": {
+          "3700": 0.12
+        }
+      },
+      "7": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {
+          "3500": 0.13
+        }
+      },
+      "8": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      },
+      "9": {
+        "irregular": {},
+        "skipped": {},
+        "terminals": {}
+      }
+    }
+  }
+}

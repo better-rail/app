@@ -243,7 +243,7 @@ struct AlternativeRouteWarning: View {
 #if DEBUG
 /// HaShalom (4600) → Navon, at night: the trains leave from Savidor (3700) instead
 #Preview("Night trains") {
-    let stations = (try? Stations.bundled.get()) ?? Stations([])
+    let stations = (try? Stations.current.get()) ?? Stations([])
     let alternative = AlternativeStations(originId: "3700", destinationId: RouteFixtures.destinationId)
     let routes = [RouteFixtures.route(1, 1), RouteFixtures.route(2, 1, minutes: 52, legs: 2)].map { route -> RouteItem in
         var night = route

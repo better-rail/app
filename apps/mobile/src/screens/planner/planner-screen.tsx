@@ -29,6 +29,7 @@ import { useRouter, useIsFocused } from "expo-router"
 import { useObserve } from "expo-observe"
 import { useMountEffect } from "@/hooks"
 import { PlannerScreenHeader } from "./planner-screen-header"
+import { ServiceDisruptionBanner } from "./service-disruption-banner"
 import { FlingGestureWrapper } from "./planner-slider-wrapper"
 import { useStationSwap } from "./use-station-swap"
 import { ThemeBackground } from "@/components/theme-background/theme-background"
@@ -179,6 +180,7 @@ export function PlannerScreen() {
       <FlingGestureWrapper onFling={onSwitchPress}>
         <View style={styles.contentWrapper}>
           <PlannerScreenHeader />
+          <ServiceDisruptionBanner />
 
           <Text preset="header" tx="plan.title" style={styles.screenTitle} />
 

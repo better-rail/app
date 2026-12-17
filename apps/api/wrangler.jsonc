@@ -21,7 +21,8 @@
   "preview_urls": true,
   "triggers": {
     "crons": [
-      // Watchdog for the SIRI poller Durable Object (re-arms its alarm loop if it ever stopped).
+      // Watchdog for the poller Durable Objects: SIRI, the service-status gatherer and the alert
+      // watchers (re-arms their alarm loops if they ever stopped).
       "* * * * *",
       // Nightly GTFS ingest (the MOT feed regenerates overnight; 02:30 UTC = 04:30/05:30 Israel).
       "30 2 * * *",
@@ -63,12 +64,17 @@
       { "name": "APNS_TOKEN", "class_name": "ApnsTokenDO" },
       // One per device (anonymous id + secret): its push tokens and recurring rides.
       { "name": "DEVICES", "class_name": "DeviceDO" },
+      // Israel Railways' announcements (read by Claude) and their timetable vs the schedule, for the status screens.
+      { "name": "STATUS", "class_name": "ServiceStatusDO" },
+      // Station alert and Delay Notifications subscriptions, and the watchers that push about them.
+      { "name": "ALERTS", "class_name": "AlertsDO" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["RideDO", "SiriPollerDO", "IngestContainer"] },
     { "tag": "v2", "new_sqlite_classes": ["ApnsTokenDO"] },
     { "tag": "v3", "new_sqlite_classes": ["DeviceDO"] },
+    { "tag": "v4", "new_sqlite_classes": ["ServiceStatusDO", "AlertsDO"] },
   ],
   "containers": [
     {
@@ -87,15 +93,21 @@
   // bindings named in this block exist on it: without them `env.SIRI` is undefined and every call to an object throws.
   // D1 and KV are only isolated by binding them to separate resources, which is what this block does. Crons and
   // routes always target production. Previews do not inherit variables or secrets: the variables live here, and the
-  // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN) are set once on the Previews base config
+  // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN, and for live trains SIRI_URL, SIRI_KEY,
+  // EGRESS_PROXY_URL, EGRESS_PROXY_TOKEN) are set once on the Previews base config
   // (`bunx wrangler preview base-config secret put <NAME>`), which only new Previews read.
   "previews": {
     "vars": {
       "NODE_ENV": "preview",
-      // No push credentials on Previews, so ride tracking answers 503 rides_disabled instead of failing mid-ride. One
-      // Preview is given rides with the secret PREVIEW_RIDES beside the APPLE_* secrets (see the README).
+      // No push credentials on Previews, so ride tracking answers 503 rides_disabled instead of failing mid-ride,
+      // and the station alert / Delay Notifications subscriptions 503 station_alerts_disabled. One Preview is given
+      // rides with the secret PREVIEW_RIDES beside the APPLE_* secrets (see the README).
       "RIDES_ENABLED": "false",
+      "STATION_ALERTS_ENABLED": "false",
       "RAIL_DATA_SOURCE": "rail",
+      // No cron starts the SIRI poller on a Preview. A read of the snapshot does instead, and the poller stops
+      // after ten minutes without one, so only a Preview somebody is looking at polls MOT.
+      "SIRI_ON_DEMAND": "true",
     },
     "d1_databases": [
       {
@@ -112,13 +124,15 @@
       },
     ],
     // The same objects as production, each in the Preview's own namespace. INGEST is left out: its container would
-    // have to be declared (and built) for every Preview.
+    // have to be declared (and built) for every Preview, and a Preview's feed is loaded from outside instead.
     "durable_objects": {
       "bindings": [
         { "name": "RIDES", "class_name": "RideDO" },
         { "name": "SIRI", "class_name": "SiriPollerDO" },
         { "name": "APNS_TOKEN", "class_name": "ApnsTokenDO" },
         { "name": "DEVICES", "class_name": "DeviceDO" },
+        { "name": "STATUS", "class_name": "ServiceStatusDO" },
+        { "name": "ALERTS", "class_name": "AlertsDO" },
       ],
     },
   },

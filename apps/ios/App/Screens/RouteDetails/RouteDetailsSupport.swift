@@ -110,7 +110,7 @@ extension Stations {
         stationId.flatMap { name(of: $0, in: language) } ?? ""
     }
 
-    static let app = (try? Stations.bundled.get()) ?? Stations([])
+    static let app = (try? Stations.current.get()) ?? Stations([])
 }
 
 /// Clips only the top edge: the content may still draw past the other edges, into the safe area
