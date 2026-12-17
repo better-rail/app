@@ -24,9 +24,33 @@ describe("ridesEnabled", () => {
     process.env.RIDES_ENABLED = "false"
     process.env.PREVIEW_RIDES = "true"
     expect(config.ridesEnabled).toBe(true)
-    // Only the word itself switches it on
+    process.env.PREVIEW_RIDES = "test"
+    expect(config.ridesEnabled).toBe(true)
+    // Only the words themselves switch it on
     process.env.PREVIEW_RIDES = "1"
     expect(config.ridesEnabled).toBe(false)
+  })
+})
+
+describe("ridesByTheClock", () => {
+  const environment = process.env.NODE_ENV
+  afterEach(() => {
+    process.env.NODE_ENV = environment
+  })
+
+  it("is production's way, and a test ride's fifteen seconds anywhere else", () => {
+    process.env.NODE_ENV = "production"
+    expect(config.ridesByTheClock).toBe(true)
+    process.env.NODE_ENV = "preview"
+    expect(config.ridesByTheClock).toBe(false)
+  })
+
+  it("is a Preview's way too once it is given real rides, not test rides", () => {
+    process.env.NODE_ENV = "preview"
+    process.env.PREVIEW_RIDES = "true"
+    expect(config.ridesByTheClock).toBe(true)
+    process.env.PREVIEW_RIDES = "test"
+    expect(config.ridesByTheClock).toBe(false)
   })
 })
 
