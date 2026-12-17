@@ -209,10 +209,12 @@ bunx wrangler preview secret bulk rides.env --name <branch>   # APPLE_BUNDLE_ID,
                                                               # APPLE_KEY_CONTENT, PREVIEW_RIDES=true
 ```
 
-With `PREVIEW_RIDES=true` the Preview follows real trains, as production does: a ride starts only around its train's
-time and its Live Activity moves when the train does. Anywhere else outside production a ride is a test ride, which
-pushes its next state every 15 seconds whatever the time; `PREVIEW_RIDES=test` gives a Preview those, to see every
-state of the Live Activity in a couple of minutes. Delete `PREVIEW_RIDES` from the Preview to switch rides off again.
+Delete `PREVIEW_RIDES` from the Preview to switch rides off again.
+
+A ride follows its train by the clock on every deployment: it starts only around the train's time and its Live
+Activity moves when the train does. `TEST_RIDE_STATES=true` (a variable locally, a secret on a Preview) turns every
+ride into a test ride instead, which starts whatever the time and pushes its next state every 15 seconds, to see every
+state of the Live Activity in a couple of minutes. Never set it in production.
 
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
 `bunx wrangler preview delete` removes one. `wrangler versions upload` is not used: version preview URLs are not

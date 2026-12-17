@@ -1,5 +1,6 @@
 /**
- * ride-tracker.test.ts — a ride alert whose push failed is sent again (#1057).
+ * ride-tracker.test.ts — a ride alert whose push failed is sent again (#1057), and a ride follows the clock unless
+ * the server is asked for test rides (TEST_RIDE_STATES).
  */
 import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test"
 
@@ -8,7 +9,7 @@ import * as notify from "../../src/rides/notify"
 import { logger } from "../../src/logs"
 import { RideTracker } from "../../src/rides/tracker"
 import { LanguageCode } from "../../src/locales/i18n"
-import { NotificationPayload, Provider } from "../../src/types/notification"
+import { NotificationPayload, Provider, Status } from "../../src/types/notification"
 import { RouteItem } from "../../src/types/rail"
 import { Ride } from "../../src/types/ride"
 import { partiallyMock } from "./helpers/types"
@@ -50,8 +51,54 @@ const originalEnv = process.env.NODE_ENV
 
 afterEach(() => {
   process.env.NODE_ENV = originalEnv
+  delete process.env.TEST_RIDE_STATES
   setSystemTime()
   mock.restore()
+})
+
+/** A tracker for the ride, with its route and pushes stubbed; `sent` fills with what it pushes. */
+const track = async (now: Date) => {
+  for (const method of ["log", "info", "warn", "error"] as const) spyOn(console, method).mockImplementation(() => {})
+  spyOn(requests, "getRouteForRide").mockImplementation(async () => structuredClone(route))
+  const sent: NotificationPayload[] = []
+  spyOn(notify, "sendNotification").mockImplementation(async (payload) => {
+    sent.push(payload)
+    return "sent"
+  })
+  setSystemTime(now)
+  return { tracker: await RideTracker.create(ride, logger), sent }
+}
+
+test("a ride follows the clock wherever the server runs: no state goes out before it is due", async () => {
+  process.env.NODE_ENV = "preview"
+  const { tracker, sent } = await track(at(-20))
+
+  // Once a minute, and the get-on alert is twenty minutes away: until then the rider is waiting for the train
+  const next = tracker.nextTickAt(at(-20).getTime())
+  expect(next - at(-20).getTime()).toBeGreaterThan(0)
+  expect(next - at(-20).getTime()).toBeLessThanOrEqual(minutesInMs(1))
+  await tracker.tick(at(-19))
+  await tracker.tick(at(-18))
+  expect(sent.map((payload) => [payload.id, payload.state.status])).toEqual([
+    [0, Status.waitForTrain],
+    [0, Status.waitForTrain],
+  ])
+
+  // A train that left hours ago can't be ridden
+  setSystemTime(at(240))
+  expect(RideTracker.create(ride, logger)).rejects.toThrow()
+})
+
+test("asked for test rides, a ride sends its next state every fifteen seconds, whatever the time", async () => {
+  process.env.NODE_ENV = "production"
+  process.env.TEST_RIDE_STATES = "true"
+  // Four hours after the train arrived: a test ride starts all the same
+  const { tracker, sent } = await track(at(240))
+
+  expect(tracker.nextTickAt(at(240).getTime())).toBe(at(240).getTime() + 15_000)
+  await tracker.tick(at(240))
+  await tracker.tick(at(240.25))
+  expect(sent.map((payload) => payload.id)).toEqual([1, 2])
 })
 
 test("a get-on alert whose push failed is sent again, alert and all, on the next tick", async () => {
