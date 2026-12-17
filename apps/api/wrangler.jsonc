@@ -89,8 +89,9 @@
     },
   ],
   // Worker Previews (`wrangler preview`, what Workers Builds runs for non-production branches). A Preview gets its own
-  // Durable Object namespace and container app automatically, so rides and the SIRI poller never touch production
-  // state; D1 and KV are only isolated by binding them to separate resources, which is what this block does. Crons and
+  // Durable Object namespaces automatically, so rides and the SIRI poller never touch production state, but only the
+  // bindings named in this block exist on it: without them `env.SIRI` is undefined and every call to an object throws.
+  // D1 and KV are only isolated by binding them to separate resources, which is what this block does. Crons and
   // routes always target production. Previews do not inherit variables or secrets: the variables live here, and the
   // secrets a Preview needs (RAIL_URL, RAIL_API_KEY, SENTRY_DSN, and for live trains SIRI_URL, SIRI_KEY,
   // EGRESS_PROXY_URL, EGRESS_PROXY_TOKEN) are set once on the Previews base config
@@ -121,5 +122,17 @@
         "id": "63cd6bf30f6e42438e06e0d60c43285f",
       },
     ],
+    // The same objects as production, each in the Preview's own namespace. INGEST is left out: its container would
+    // have to be declared (and built) for every Preview, and a Preview's feed is loaded from outside instead.
+    "durable_objects": {
+      "bindings": [
+        { "name": "RIDES", "class_name": "RideDO" },
+        { "name": "SIRI", "class_name": "SiriPollerDO" },
+        { "name": "APNS_TOKEN", "class_name": "ApnsTokenDO" },
+        { "name": "DEVICES", "class_name": "DeviceDO" },
+        { "name": "STATUS", "class_name": "ServiceStatusDO" },
+        { "name": "ALERTS", "class_name": "AlertsDO" },
+      ],
+    },
   },
 }
