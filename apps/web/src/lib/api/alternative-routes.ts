@@ -56,7 +56,7 @@ export function mergeAlternativeRoutes(routes: RouteItem[], alternative: RouteIt
     (a, b) => a.departureTime - b.departureTime,
   )
   const merged: RouteItem[] = []
-  for (let index = 0; index < sorted.length; ) {
+  for (let index = 0; index < sorted.length;) {
     const stations = sorted[index].alternative
     if (!stations) {
       merged.push(sorted[index++])
