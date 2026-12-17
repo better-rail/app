@@ -109,6 +109,21 @@ extension RouteItem {
         return (train.departureTime.addingRideMinutes(delay), train.arrivalTime.addingRideMinutes(delay))
     }
 
+    /// Stops left until the ride's destination, change stations and the destination included. Native only (Siri's
+    /// current ride): while waiting for a train, its stops all count; at a change station, the onward train's.
+    public func stopsLeft(nextStationId: Int, status: RideStatus) -> Int {
+        let stops = trains.flatMap { $0.stopStations.map(\.stationId) + [$0.destinationStationId] }
+        switch status {
+        case .arrived: return 0
+        case .inExchange:
+            guard let index = stops.firstIndex(of: nextStationId) else { return stops.count }
+            return stops.count - index - 1
+        default:
+            guard let index = stops.firstIndex(of: nextStationId) else { return stops.count }
+            return stops.count - index
+        }
+    }
+
     /// RN's `rideProgress`: the next stop's index on its train and the train's stop count, the destination counting as
     /// the last; (0, 0) when the station isn't part of the route.
     public func stationProgress(nextStationId: Int) -> (index: Int, total: Int) {

@@ -20,6 +20,19 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
 - `project.yml`: XcodeGen spec. The `.xcodeproj` is gitignored.
 - `scripts/generate.ts`: generator; `scripts/slot.sh`: the build queue.
 
+## Siri
+
+`App/Intents` holds the App Intents Siri AI calls as tools (iOS 27.3+, built with Xcode 27.3): station, saved-route
+and train entities, Get Train Times, Track Train Ride and Stop Tracking Train Ride, plus a `train-trips` app skill in
+`Skills.skillsbundle`. Saved routes and stations are indexed in Spotlight, which is how Siri finds them. Siri AI doesn't
+speak Hebrew, Arabic or Russian yet, so `BetterRailShortcuts` keeps fixed phrases for classic Siri.
+
+- Strings: `App/Intents/Localizable.xcstrings` and `AppShortcuts.xcstrings`, edited by hand. Descriptions Siri's model
+  reads stay English only.
+- After changing an intent: build, then `xcrun sirimetadataanalyzer <BetterRail.app>` and fix what it reports.
+- `Tests/SiriEvaluations` (scheme `BetterRailSiriTests`) drives real Siri: an iPhone on iOS 27.3+ with Apple
+  Intelligence on, unlocked; simulators aren't supported.
+
 ## Generate
 
 Run from the repo root after changing a source below. Output is checked in and marked as generated; don't edit it.

@@ -1,3 +1,4 @@
+import AppIntents
 import BetterRailKit
 import TipKit
 import UIKit
@@ -6,6 +7,13 @@ import UserNotifications
 /// APNs, background pushes, notification taps and cold-launch quick actions, which SwiftUI's lifecycle doesn't deliver.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let environment = AppEnvironment.live()
+
+    override init() {
+        super.init()
+        // Before any intent runs: Siri can launch the app just to perform one
+        let environment = environment
+        AppDependencyManager.shared.add(dependency: environment)
+    }
 
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
