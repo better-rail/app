@@ -161,7 +161,7 @@ describe("levels", () => {
   test("minor delays once two trains are a few minutes late", () => {
     const status = lineStatus(
       table(line2Train(230), line2Train(232, "09:10")),
-      snapshot({ 230: { latestDelayMin: 7 }, 232: { latestDelayMin: 6 } }),
+      snapshot({ 230: { latestDelayMin: 7 }, 232: { latestDelayMin: 7 } }),
       "2",
     )
     expect(status.level).toBe("minorDelays")
@@ -191,7 +191,7 @@ describe("levels", () => {
     const trips = table(line2Train(230, "08:20"), line2Train(232, "08:40"), line2Train(234, "08:50"), line2Train(236, "09:05"))
     const status = lineStatus(
       trips,
-      snapshot({ 230: { latestDelayMin: 6 }, 232: { latestDelayMin: 6 }, 234: { latestDelayMin: 8 } }),
+      snapshot({ 230: { latestDelayMin: 7 }, 232: { latestDelayMin: 7 }, 234: { latestDelayMin: 8 } }),
       "2",
     )
     expect(status.level).toBe("severeDelays")
@@ -271,7 +271,7 @@ describe("levels", () => {
   test("disruptions are ordered worst first and the line takes the worst level", () => {
     const status = lineStatus(
       table(line2Train(230), line2Train(232, "08:40"), line2Train(234, "09:10")),
-      snapshot({ 230: { latestDelayMin: 6 }, 232: { liveDestRailId: 5800 }, 234: { latestDelayMin: 5 } }),
+      snapshot({ 230: { latestDelayMin: 7 }, 232: { liveDestRailId: 5800 }, 234: { latestDelayMin: 7 } }),
       "2",
     )
     expect(status.level).toBe("partSuspended")

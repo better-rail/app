@@ -62,7 +62,7 @@ export const AFFECTED_TRAIN_STATUSES = ["delayed", "cancelled", "curtailed", "sk
 export type AffectedTrainStatus = (typeof AFFECTED_TRAIN_STATUSES)[number]
 
 /** Delay thresholds (minutes), shared with the tests and mirrored in the app's copy. */
-export const MINOR_DELAY_MINUTES = 5
+export const MINOR_DELAY_MINUTES = 7
 export const SEVERE_DELAY_MINUTES = 15
 
 const StationId = z.string().regex(/^\d+$/)

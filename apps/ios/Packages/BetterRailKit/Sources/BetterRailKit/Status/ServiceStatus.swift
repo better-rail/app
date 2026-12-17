@@ -24,7 +24,7 @@ public enum ServiceStatusLevel: String, Sendable, Hashable, CaseIterable, Decoda
 
     /// The delay (minutes) the server counts as minor, and as severe; shown in the legend (`MINOR_DELAY_MINUTES`,
     /// `SEVERE_DELAY_MINUTES`)
-    public static let minorDelayMinutes = 5
+    public static let minorDelayMinutes = 7
     public static let severeDelayMinutes = 15
 
     /// The worst of `levels`; nil when there are none
