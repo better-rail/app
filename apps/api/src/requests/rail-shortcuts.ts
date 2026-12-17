@@ -22,6 +22,14 @@ import { searchViaOnRailApi } from "./rail-via"
  * HaHagana, 08:27) and then the 07:34 (09:02), when the 07:12 changes at Moshe
  * Dayan for 08:48. The same goes the other way, the local into Moshe Dayan and
  * the fast train south.
+ *
+ * Haifa-Hof HaCarmel: the Eastern Line (Hof HaCarmel - Hadera-East - Shomron-Tayyiba
+ * - Tira-Kokhav Ya'ir - Rosh Ha'Ayin-North) leaves Hof HaCarmel at xx:11, and every
+ * train from the north stops there first. The rail API never changes onto it: from
+ * Bat Galim to Hadera-East it offers the 08:28 by Tel Aviv University and Rosh
+ * Ha'Ayin-North, two changes and 10:32, when the 08:57 changes at Hof HaCarmel for
+ * 09:33. Coming back is worse: Hadera-East to Haifa Center at 09:33 arrives 12:00,
+ * and the 09:32 to Hof HaCarmel has the rider there at 10:14.
  */
 
 type Shortcut = {
@@ -66,7 +74,53 @@ const mosheDayan: Shortcut = {
     (BAT_YAM_HOLON.has(fromStation) && WESTERN_NEGEV_LINE.has(toStation)),
 }
 
-const SHORTCUTS = [paateModiin, mosheDayan]
+const HOF_HACARMEL = 2300
+// The stations the Eastern Line reaches only from Hof HaCarmel: nothing else stops there.
+const EASTERN_LINE = new Set([
+  3900, // Hadera-East
+  4300, // Shomron-Tayyiba
+  4310, // Tira-Kokhav Ya'ir
+])
+// Its last station, which the Tel Aviv trains reach too, so the change there only pays from some of the north.
+const ROSH_HAAYIN_NORTH = 8800
+// The stations whose trains reach Hof HaCarmel without a change, and gain from changing there (December 2026
+// timetable). Karmiel's trains run on through Haifa, but to Rosh Ha'Ayin-North they never beat the coastal line.
+const KARMIEL_LINE = new Set([
+  1820, // Ahihud
+  1840, // Karmiel
+])
+const TO_ROSH_HAAYIN_NORTH_BY_HOF_HACARMEL = new Set([
+  2200, // Haifa-Bat Galim
+  2100, // Haifa Center-HaShmona
+  1300, // Hutzot HaMifratz
+  1220, // HaMifrats Central Station
+  700, // Kiryat Hayim
+  1400, // Kiryat Motzkin
+  1500, // Akko
+  1600, // Nahariya
+  1240, // Yokne'am-Kfar Yehoshu'a
+  1250, // Migdal Ha'emek-Kfar Barukh
+  1260, // Afula R.Eitan
+  1280, // Beit She'an
+  2500, // Atlit
+])
+const TO_EASTERN_LINE_BY_HOF_HACARMEL = new Set([
+  ...TO_ROSH_HAAYIN_NORTH_BY_HOF_HACARMEL,
+  ...KARMIEL_LINE,
+  2800, // Binyamina
+])
+
+const changesAtHofHaCarmel = (a: number, b: number) =>
+  (TO_EASTERN_LINE_BY_HOF_HACARMEL.has(a) && EASTERN_LINE.has(b)) ||
+  (TO_ROSH_HAAYIN_NORTH_BY_HOF_HACARMEL.has(a) && b === ROSH_HAAYIN_NORTH)
+
+const hofHaCarmel: Shortcut = {
+  viaStation: HOF_HACARMEL,
+  appliesTo: ({ fromStation, toStation }) =>
+    changesAtHofHaCarmel(fromStation, toStation) || changesAtHofHaCarmel(toStation, fromStation),
+}
+
+const SHORTCUTS = [paateModiin, mosheDayan, hofHaCarmel]
 
 const shortcutFor = (search: RailTimetableSearch) => SHORTCUTS.find((shortcut) => shortcut.appliesTo(search))
 
@@ -92,9 +146,26 @@ const beats = (a: RailApiRouteItem, b: RailApiRouteItem) =>
   a.trains.length <= b.trains.length
 
 /**
+ * The added changes another added one doesn't beat, the rail API's own changes being listed that way: of the trains
+ * to the change station that make one connection, only the last. Seven trains an hour run from Haifa Center to Hof
+ * HaCarmel, all for the one Eastern Line train an hour; listed, each would be marked better to wait for the last of
+ * them. Of two alike, the first stays.
+ */
+const unbeaten = (travels: RailApiRouteItem[]) =>
+  travels.filter(
+    (travel, index) =>
+      !travels.some((other, otherIndex) => {
+        if (otherIndex === index || !beats(other, travel)) return false
+        const alike = beats(travel, other)
+        return !alike || otherIndex < index
+      }),
+  )
+
+/**
  * The rail API's travels with the changes at `viaStation` it missed. A change is
- * added only as one train there and one train on, and only when nothing the rail
- * API offers leaving at the same time already beats it.
+ * added only as one train there and one train on, only when nothing the rail
+ * API offers leaving at the same time already beats it, and only when no other
+ * added change beats it.
  *
  * A change that a later rail API journey beats is still added: it is another
  * train the rider can catch, and the apps mark it "better to wait" for the later
@@ -111,12 +182,14 @@ export const mergeShortcutTravels = (
   viaTravels: RailApiRouteItem[],
   viaStation: number,
 ): RailApiRouteItem[] => {
-  const added = viaTravels.filter(
-    (via) =>
-      via.trains.length === 2 &&
-      via.trains[0].destinationStation === viaStation &&
-      via.trains[1].orignStation === viaStation &&
-      !railTravels.some((travel) => epochMs(travel.departureTime) === epochMs(via.departureTime) && beats(travel, via)),
+  const added = unbeaten(
+    viaTravels.filter(
+      (via) =>
+        via.trains.length === 2 &&
+        via.trains[0].destinationStation === viaStation &&
+        via.trains[1].orignStation === viaStation &&
+        !railTravels.some((travel) => epochMs(travel.departureTime) === epochMs(via.departureTime) && beats(travel, via)),
+    ),
   )
   if (added.length === 0) return railTravels
 
@@ -129,6 +202,17 @@ export const mergeShortcutTravels = (
       epochMs(a.arrivalTime) - epochMs(b.arrivalTime) ||
       a.trains.length - b.trains.length,
   )
+}
+
+/**
+ * The later day the rail API lists instead of the asked one, if it does: asked for a
+ * day with no train between the two stations (a Friday or Saturday on the Eastern
+ * Line), it answers with the next day that has one.
+ */
+export const dayListedInstead = (travels: RailApiRouteItem[], date: string): string | undefined => {
+  if (travels.length === 0 || travels.some((travel) => travel.departureTime.startsWith(date))) return undefined
+  const listed = travels[0].departureTime.slice(0, 10)
+  return listed > date ? listed : undefined
 }
 
 /**
@@ -145,6 +229,12 @@ export const mergeShortcutTravels = (
  * the November 2026 timetable), and a change at Moshe Dayan after midnight is a
  * night train nobody is waiting to be offered.
  *
+ * When the rail API lists a later day than the one asked (`dayListedInstead`),
+ * the changes are looked for again on that day, within the same budget: the
+ * asked day's search can't find them. Asked on a Friday or a Saturday, the rail
+ * API lists Sunday from Haifa to Hadera-East, while the leg to Hof HaCarmel still
+ * lists Friday's trains and the Eastern Line's lists Sunday's, which never meet.
+ *
  * `addTo` returns `railResult` with the changes added. If finding them fails or
  * takes too long, `railResult` is returned as is: the extra options are never
  * worth failing the search over. Either way the search is stopped then, and
@@ -157,11 +247,17 @@ export const shortcutChanges = (
 ) => {
   const controller = new AbortController()
   const shortcut = shortcutFor(search)
-  const via = shortcut
-    ? searchViaOnRailApi(search, shortcut.viaStation, { pastMidnight: false, timing, signal: controller.signal, cached })
-    : undefined
-  // Left unawaited when the rail API's own search fails, so a failure here must not go unhandled.
-  via?.catch(() => {})
+  /** A via search `controller` stops, which `stop` stops on its own. */
+  const searchVia = (viaStation: number, asked: RailTimetableSearch) => {
+    const own = new AbortController()
+    const stop = () => own.abort()
+    controller.signal.addEventListener("abort", stop, { once: true })
+    const result = searchViaOnRailApi(asked, viaStation, { pastMidnight: false, timing, signal: own.signal, cached })
+    // Left unawaited when the rail API's own search fails, so a failure here must not go unhandled.
+    result.catch(() => {})
+    return { result, stop }
+  }
+  const via = shortcut ? searchVia(shortcut.viaStation, search) : undefined
 
   return {
     cancel: () => controller.abort(),
@@ -172,12 +268,20 @@ export const shortcutChanges = (
         return railResult
       }
 
+      const listedDay = dayListedInstead(travels, search.date)
+      let changes = via.result
+      if (listedDay) {
+        via.stop()
+        // The hour doesn't narrow the answer (the whole day is listed), and noon is the hour it is most likely cached at.
+        changes = searchVia(shortcut.viaStation, { ...search, date: listedDay, hour: "12:00" }).result
+      }
+
       let timer: ReturnType<typeof setTimeout> | undefined
       const outOfTime = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new DOMException("The change-station search ran out of time", "TimeoutError")), budgetMs)
       })
       try {
-        const viaResult = await Promise.race([via, outOfTime])
+        const viaResult = await Promise.race([changes, outOfTime])
         const merged = mergeShortcutTravels(travels, viaResult.result?.travels ?? [], shortcut.viaStation)
         if (merged === travels) return railResult
         // The added changes move the travels the rail API's `startFromIndex` counted.
