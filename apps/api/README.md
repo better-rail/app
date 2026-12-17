@@ -132,8 +132,8 @@ the next production deploy), and the web preview of the same branch calls it ins
 
 | Resource                              | In a Preview                                                                             |
 | ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Durable Objects (rides, SIRI, ingest) | Own namespace per Preview, provisioned by Cloudflare; empty on first deploy              |
-| Container (ingest)                    | Own container app per Preview                                                            |
+| Durable Objects (rides, SIRI)         | Own namespace per Preview, empty on first deploy; only the bindings in `previews.durable_objects` exist there |
+| Container (ingest)                    | None: the ingest container is not declared for Previews                                  |
 | D1                                    | `better-rail-preview` (empty schema), not the production database                        |
 | KV                                    | `api-KV-preview`, not the production namespace                                           |
 | Variables                             | Only `previews.vars`: `NODE_ENV=preview`, `RIDES_ENABLED=false`, `RAIL_DATA_SOURCE=rail` |
