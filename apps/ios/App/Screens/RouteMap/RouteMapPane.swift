@@ -39,9 +39,6 @@ struct RouteMapPane: View {
     /// The train the open route list starts on
     @State private var listedRoute: RouteItem?
     @State private var cachedJourney: RouteMapJourney?
-    /// The clock the stops behind the train are told by, moved on every few seconds while a ride is on the route
-    /// shown. The fill itself is drawn for every frame (`RideFillLine`).
-    @State private var rideClock = Date.now
     @State private var showsSatellite = false
     @State private var serviceMap = ServiceMapModel()
     /// A finger is on the map; back to false when it lifts or the system takes the touch away
@@ -95,9 +92,6 @@ struct RouteMapPane: View {
             route.map { RouteItem.isSameRoute(ride, $0) } == true
                 && RouteMapJourney.Key(ride, language: language).legs == journey?.key.legs ? ride : nil
         }
-        let fill = RouteColors.line(.inProgress, theme: theme).color
-        // The stops the ride has reached take the fill's colour, as the timeline's circles do
-        let reached = Set(ridden.flatMap { ride in ride.ridePosition(at: rideClock).map(ride.stationIds(reachedBy:)) } ?? [])
 
         MapReader { proxy in
         // A station being carried holds the map still under it
@@ -116,20 +110,12 @@ struct RouteMapPane: View {
                 model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), recedes: journey != nil,
                 isDark: isDark)
             if let journey {
-                // Drawn again with the lines, to stay over them: the map puts what's new on top
-                ForEach(journey.legs.indices.map { [serviceMap.generation, serviceMap.overlayStep, $0] }, id: \.self) { key in
-                    MapPolyline(coordinates: journey.legs[key[2]])
-                        .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                }
+                // The route's line, stops and names are drawn over the map (`RouteMapLine`). The map is only told
+                // where the names are, with nothing to show there, for it to keep its own names out from under them.
                 ForEach(journey.stops) { stop in
-                    let color = reached.contains(stop.id) ? fill : color
                     if stop.isMajor {
-                        Annotation(stop.name, coordinate: stop.coordinate) {
-                            StationDot(color: color, size: 14)
-                        }
-                    } else {
                         Annotation("", coordinate: stop.coordinate) {
-                            StationDot(color: color, size: 8)
+                            Color.clear.frame(width: RouteMapLine.nameRoom.width, height: RouteMapLine.nameRoom.height)
                         }
                         .annotationTitles(.hidden)
                     }
@@ -155,6 +141,7 @@ struct RouteMapPane: View {
             serviceMap.cameraChanged(proxy, visible: $0.rect)
             camera.latest = $0.camera
             camera.visible = $0.rect
+            camera.moves += 1
         }
         .onChange(of: isSheetLowered) { slide() }
         // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
@@ -193,8 +180,11 @@ struct RouteMapPane: View {
             if serviceMap.drag != nil { StationDragLine(model: serviceMap, proxy: proxy) }
         }
         .overlay {
-            if let ridden, let journey {
-                RideFillLine(route: ridden, journey: journey, model: serviceMap, camera: camera, proxy: proxy, color: fill)
+            if let journey {
+                RouteMapLine(
+                    journey: journey, ride: ridden, model: serviceMap, camera: camera, proxy: proxy, color: color,
+                    fill: RouteColors.line(.inProgress, theme: theme).color,
+                    isOnDark: colorScheme == .dark || showsSatellite)
             }
         }
         }
@@ -222,12 +212,6 @@ struct RouteMapPane: View {
         .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
         .task { await serviceMap.followStatus(environment) }
         .onChange(of: environment.catalogueRevision) { serviceMap.catalogueChanged() }
-        .task(id: ridden != nil) {
-            while ridden != nil, !Task.isCancelled {
-                rideClock = .now
-                try? await Task.sleep(for: .seconds(4))
-            }
-        }
         .task(id: listKey) { await loadListedRoute(listKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
         .task(id: key) {
@@ -427,14 +411,18 @@ struct RouteMapPane: View {
     }
 
     /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
+    @Observable
     fileprivate final class CameraBox {
-        var latest: MapCamera?
+        @ObservationIgnored var latest: MapCamera?
         /// What the map shows
-        var visible: MKMapRect?
+        @ObservationIgnored var visible: MKMapRect?
         /// The map is where it was last put, not where a finger has moved it since
-        var isFramed = true
+        @ObservationIgnored var isFramed = true
         /// Which of the two rects `reframe` last put in
-        var isNudged = false
+        @ObservationIgnored var isNudged = false
+        /// Counts the map's words of moving, for what is drawn over it to follow. Read by `RouteMapLine` alone: the
+        /// pane has no business drawing itself again for every frame of a pan.
+        var moves = 0
     }
 
     /// Puts what the card is about where the card doesn't cover it. Runs again when the card changes size.
@@ -629,71 +617,162 @@ private struct StartRideTooltip: View {
     }
 }
 
-private struct StationDot: View {
-    let color: Color
-    let size: CGFloat
 
-    var body: some View {
-        Circle()
-            .fill(color)
-            .stroke(.white, lineWidth: size > 10 ? 2.5 : 1.5)
-            .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.2), radius: 1.5, y: 0.5)
-    }
-}
-
-/// The ridden route's fill: the way from the boarding station to the train, drawn over the map for every frame, so
-/// it creeps along with the train and holds through a pinch. Not one of the map's own lines: the map takes a moment
-/// to draw a line that changes, and draws all of them again, tile by tile, whenever its zoom step changes, which
-/// blinked the route's own colour through. Only the pieces on screen are drawn, no finer than the map shows.
-private struct RideFillLine: View {
-    let route: RouteItem
+/// The route on the map: its line, its stops and the names of the ones the rider boards, changes and gets off at, drawn
+/// over the map and not by it. During a ride the line is in two
+/// colours, split where the train is: the way it has come in the timeline's colour for the stretch under way, with
+/// the stops it has reached, and the way ahead in the route's. The split moves for every frame.
+///
+/// The map can't draw this itself. It takes a moment to draw a line whose shape changed, it draws every line again,
+/// tile by tile, when its zoom step changes, and in a pinch it scales the picture of a line it has: a line of its own
+/// under one drawn over it shows at the edges. So all of the route is drawn here, in one pass, placed by the map
+/// anew each time. Only the pieces on screen are drawn, no finer than the map shows.
+private struct RouteMapLine: View {
     let journey: RouteMapJourney
+    /// The ride on this route, when there is one
+    let ride: RouteItem?
     let model: ServiceMapModel
     let camera: RouteMapPane.CameraBox
     let proxy: MapProxy
     let color: Color
+    let fill: Color
+    /// The map under it is dark: the names are light on a dark edge
+    let isOnDark: Bool
+
+    static let majorDot: CGFloat = 14
+    static let minorDot: CGFloat = 8
+    /// Around a stop with a name, the room the name can be in, whichever side of the dot it is put
+    static let nameRoom = CGSize(width: 250, height: 70)
+
+    /// The map moved a moment ago and may still be gliding to where it was sent
+    @State private var isFollowing = true
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        // Drawn for every frame while the map moves, and a while after its last word of moving: it says where it
+        // is going at the start of a glide, not as it gets there. And for every frame of a ride, which moves the
+        // split by itself. Otherwise it rests.
+        TimelineView(.animation(paused: ride == nil && !isFollowing)) { timeline in
             GeometryReader { geometry in
                 let frame = geometry.frame(in: .global)
-                let lines = lines(at: timeline.date).map { line in
-                    line.compactMap { proxy.convert($0, to: .global) }
-                        .map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
+                let position = ride?.ridePosition(at: timeline.date)
+                let lines = lines(split: position)
+                let reached = Set(position.flatMap { ride?.stationIds(reachedBy: $0) } ?? [])
+                Canvas { context, _ in
+                    func point(_ coordinate: CLLocationCoordinate2D) -> CGPoint? {
+                        proxy.convert(coordinate, to: .global).map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
+                    }
+                    func path(_ lines: [[CLLocationCoordinate2D]]) -> Path {
+                        Path { path in
+                            for line in lines {
+                                let points = line.compactMap(point)
+                                if points.count > 1 { path.addLines(points) }
+                            }
+                        }
+                    }
+                    let style = StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+                    context.stroke(path(lines.ahead), with: .color(color), style: style)
+                    context.stroke(path(lines.behind), with: .color(fill), style: style)
+                    let centers = journey.stops.map { point($0.coordinate) }
+                    for (index, stop) in journey.stops.enumerated() {
+                        guard let center = centers[index] else { continue }
+                        let size = stop.isMajor ? Self.majorDot : Self.minorDot
+                        if stop.isMajor {
+                            // Towards the stops before and after: the ways the line leaves this one
+                            let neighbours = [index - 1, index + 1].compactMap { centers.indices.contains($0) ? centers[$0] : nil }
+                            drawName(stop.name, at: center, awayFrom: neighbours, in: &context)
+                        }
+                        let dot = Path(
+                            ellipseIn: CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size))
+                        context.drawLayer { layer in
+                            layer.addFilter(.shadow(color: .black.opacity(0.2), radius: 1.5, y: 0.5))
+                            layer.fill(dot, with: .color(reached.contains(stop.id) ? fill : color))
+                            layer.stroke(dot, with: .color(.white), lineWidth: stop.isMajor ? 2.5 : 1.5)
+                        }
+                    }
+                    // The marks of trouble on the lines are the map's, and would be under the route where it runs
+                    // through one: where it matters most. They are drawn again here, over it.
+                    let focus = model.focusedLines
+                    let badge: CGFloat = model.drawnMetersPerPoint > 600 ? 15 : 20
+                    let mark = context.resolve(
+                        Text(Image(systemName: "exclamationmark")).font(.system(size: badge * 0.55, weight: .heavy))
+                            .foregroundStyle(.white))
+                    for trouble in model.badges where focus.map({ $0.contains(trouble.id) }) ?? true {
+                        guard let center = point(trouble.coordinate) else { continue }
+                        let circle = Path(
+                            ellipseIn: CGRect(x: center.x - badge / 2, y: center.y - badge / 2, width: badge, height: badge))
+                        context.fill(circle, with: .color(trouble.level.fill.color))
+                        context.stroke(circle, with: .color(.white), lineWidth: badge / 10)
+                        context.draw(mark, at: center)
+                    }
                 }
-                Path { path in
-                    for line in lines where line.count > 1 { path.addLines(line) }
-                }
-                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onChange(of: camera.moves) { isFollowing = true }
+        .task(id: camera.moves) {
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { isFollowing = false }
+        }
     }
 
-    /// The pieces behind the train that are on screen, and the one the train is on up to where it is
-    private func lines(at now: Date) -> [[CLLocationCoordinate2D]] {
-        guard let position = route.ridePosition(at: now) else { return [] }
+    /// A stop's name beside its dot, on the side the line doesn't leave it by, with an edge to read over the map
+    private func drawName(_ name: String, at center: CGPoint, awayFrom neighbours: [CGPoint], in context: inout GraphicsContext) {
+        let gap = Self.majorDot / 2 + 5
+        // Below, as the map names a place, unless the line runs that way; then beside it, or above
+        let sides: [(offset: CGSize, anchor: UnitPoint)] = [
+            (CGSize(width: 0, height: gap), .top), (CGSize(width: gap, height: 0), .leading),
+            (CGSize(width: -gap, height: 0), .trailing), (CGSize(width: 0, height: -gap), .bottom),
+        ]
+        func clearance(_ side: CGSize) -> Double {
+            neighbours.map { neighbour -> Double in
+                let (dx, dy) = (neighbour.x - center.x, neighbour.y - center.y)
+                let length = hypot(dx, dy) * hypot(side.width, side.height)
+                // The angle between the side and the way to the neighbour
+                guard length > 0 else { return Double.pi }
+                let cosine: Double = max(-1, min(1, (dx * side.width + dy * side.height) / length))
+                return acos(cosine)
+            }.min() ?? .pi
+        }
+        // The first side well clear of the line, else the clearest
+        let side = sides.first { clearance($0.offset) > .pi / 3 } ?? sides.max { clearance($0.offset) < clearance($1.offset) }!
+        let text = Text(name).font(.system(size: 11, weight: .semibold))
+        let room = CGSize(width: 120, height: 60)
+        let edge = context.resolve(text.foregroundStyle(isOnDark ? Color.black.opacity(0.75) : Color.white.opacity(0.9)))
+        let size = edge.measure(in: room)
+        let origin = CGPoint(
+            x: center.x + side.offset.width - size.width * side.anchor.x,
+            y: center.y + side.offset.height - size.height * side.anchor.y)
+        let rect = CGRect(origin: origin, size: size)
+        for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] as [(CGFloat, CGFloat)] {
+            context.draw(edge, in: rect.offsetBy(dx: dx, dy: dy))
+        }
+        context.draw(context.resolve(text.foregroundStyle(isOnDark ? Color.white : Color(white: 0.15))), in: rect)
+    }
+
+    /// The route's pieces that are on screen, split where the ride is: all of it ahead when there is no ride
+    private func lines(split position: RidePosition?) -> (behind: [[CLLocationCoordinate2D]], ahead: [[CLLocationCoordinate2D]]) {
         // A little more than the map shows: its word of where it is can be a frame old
         let visible = camera.visible.map { $0.insetBy(dx: -$0.width / 4, dy: -$0.height / 4) }
         let finest = model.metersPerPoint
-        var lines: [[CLLocationCoordinate2D]] = []
-        for chunk in journey.chunks {
-            let isOnScreen = visible.map { $0.intersects(chunk.bounds) } ?? true
+        var behind: [[CLLocationCoordinate2D]] = []
+        var ahead: [[CLLocationCoordinate2D]] = []
+        for chunk in journey.chunks where visible.map({ $0.intersects(chunk.bounds) }) ?? true {
+            guard let position else {
+                ahead.append(chunk.coordinates(noFinerThan: finest))
+                continue
+            }
             if chunk.isBehind(position) {
-                if isOnScreen { lines.append(chunk.coordinates(noFinerThan: finest)) }
+                behind.append(chunk.coordinates(noFinerThan: finest))
+            } else if chunk.leg == position.trainIndex, chunk.stretch == position.stretch, chunk.from < position.fraction {
+                // The piece the train is on
+                behind.append(journey.piece(leg: chunk.leg, stretch: chunk.stretch, from: chunk.from, to: position.fraction))
+                ahead.append(journey.piece(leg: chunk.leg, stretch: chunk.stretch, from: position.fraction, to: chunk.to))
             } else {
-                if isOnScreen, chunk.leg == position.trainIndex, chunk.stretch == position.stretch,
-                    chunk.from < position.fraction
-                {
-                    lines.append(
-                        journey.piece(leg: chunk.leg, stretch: chunk.stretch, from: chunk.from, to: position.fraction))
-                }
-                break
+                ahead.append(chunk.coordinates(noFinerThan: finest))
             }
         }
-        return lines
+        return (behind, ahead)
     }
 }
 
@@ -724,7 +803,8 @@ private struct RouteMapJourney: Sendable {
     var stretches: [[[CLLocationCoordinate2D]]] = []
     /// How far along its stretch each point of `stretches` is, in meters
     var lengths: [[[Double]]] = []
-    /// The route in pieces of a few kilometers, in the order a ride covers them: what its fill is made of
+    /// The route in pieces of a few kilometers, in the order a ride covers them: what `RouteMapLine` draws. Where a
+    /// call's station is unknown the stretches to and from it have no piece.
     var chunks: [Chunk] = []
 
     /// A piece of one stretch, between two fractions of its length
