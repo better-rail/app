@@ -5,8 +5,11 @@ import SwiftUI
 /// The `(main)` stack under the planner, with the router's modals presented over it.
 struct RootView: View {
     @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
     /// Held upright, the unfolded Duo is 669pt wide; on its side, 951pt
     @State private var isUpright = false
+    /// The scene as it was last laid out: wide enough for the map beside the app, and taller than wide
+    @State private var laidOut = (isWide: false, isUpright: false)
 
     var body: some View {
         Group {
@@ -18,8 +21,24 @@ struct RootView: View {
         }
         .headerTint()
         // Only the unfolded iPhone Duo is this wide, either way up
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: { router.setSplit($0) }
-        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isUpright = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: {
+            laidOut.isWide = $0
+            followLayout()
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: {
+            laidOut.isUpright = $0
+            followLayout()
+        }
+        .onChange(of: scenePhase) { followLayout() }
+    }
+
+    /// Takes up the shape the scene was laid out in, while the app is on screen. In the background the system lays the
+    /// scene out in other shapes for its snapshots, a phone's among them: following that one took the map away and
+    /// brought it back, and its sheet came back at the system's width in place of its own.
+    private func followLayout() {
+        guard UIApplication.shared.applicationState != .background else { return }
+        router.setSplit(laidOut.isWide)
+        isUpright = laidOut.isUpright
     }
 
     private var mainStack: some View {
