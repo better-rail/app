@@ -2,7 +2,7 @@
 
 `network.json` holds Israel's connected, active heavy-rail tracks from OpenStreetMap, downloaded through
 [Geofabrik](https://download.geofabrik.de/asia/israel-and-palestine.html), with every station in `packages/stations`
-projected onto its nearest track. The apps route on it to draw a train's line between its stops. The native iOS app
+projected onto its tracks. The apps route on it to draw a train's line between its stops. The native iOS app
 gets a copy through `bun apps/ios/scripts/generate.ts` (`BetterRailTracks`' `railway-network.json`).
 
 ## License
@@ -22,7 +22,9 @@ script keeps the repository's license.
 Tracks connect only where they share an OSM node, so bridges and tunnels don't join the lines they cross. Yard,
 siding, spur, industrial, military and test tracks are left out, and so is every track not connected to the main
 network. A station more than 350 m from a track gets no vertex: apps must not draw a straight line across land for
-it. The geometry is the physical alignment, not the train's platform track, live position or a diversion; between two
+it. A station is on every track that passes within 40 m of it, not only the nearest: its vertex is on the nearest, and
+"platform change" edges (straight, 300 m long so a route never takes one for a shortcut) join it to its spot on each of
+the others. Without them a train that ran through on another platform track had to double back to the station. The geometry is the physical alignment, not the train's platform track, live position or a diversion; between two
 stops a train is drawn on the shortest track. Israel Railways' GTFS trips have no `shape_id`, which is why this exists.
 
 ## Refresh
@@ -39,5 +41,4 @@ bun apps/ios/scripts/generate.ts
 ```
 
 The script prints each station's distance to its track and the stations it excluded. Refresh when a station or line
-opens; in December 2026 the Eastern Railway stations (Hadera - East, Shomron – Tayyiba, Tira - Kokhav Ya'ir) have no
-active track yet.
+opens.

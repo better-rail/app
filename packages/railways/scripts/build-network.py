@@ -19,6 +19,13 @@ OUTPUT = ROOT / "packages/railways/network.json"
 PRECISION = 6
 # A station farther than this from an active track gets no geometry
 MAX_SNAP_METERS = 350
+# Tracks this close to a station's spot on its nearest track are its other platform tracks
+PLATFORM_REACH_METERS = 40
+# Two projections of a station closer than this are on the same track (parallel tracks are 4 m or more apart)
+SAME_TRACK_METERS = 2.5
+# What stepping between a station's platform tracks costs a route: it takes a real crossover unless that is a detour
+# longer than this
+PLATFORM_CHANGE_METERS = 300
 
 
 def distance(a, b):
@@ -90,13 +97,11 @@ def main():
     graph = {node: graph[node] for node in mainline}
     coordinates = {node: coordinates[node] for node in mainline}
 
-    # Project each station onto its nearest track segment, splitting the segment there.
-    station_nodes = {}
-    for entry in load_stations():
-        station_id, name = entry["id"], entry["english"]
-        station = (entry["lat"], entry["lon"])
-        longitude_scale = math.cos(math.radians(station[0]))
-        best = None
+    def projections(origin, square_only=False):
+        """The spot nearest to `origin` on every track segment, nearest first: (gap, a, b, t, snapped). With
+        `square_only`, only where the segment passes abreast of `origin`, not where its end is merely the closest."""
+        longitude_scale = math.cos(math.radians(origin[0]))
+        found = []
         for a in graph:
             for b in graph[a]:
                 if a > b:
@@ -106,30 +111,50 @@ def main():
                 length_squared = dx * dx + dy * dy
                 if not length_squared:
                     continue
-                t = max(0, min(1, ((station[1] - start[1]) * longitude_scale * dx + (station[0] - start[0]) * dy) / length_squared))
+                along = ((origin[1] - start[1]) * longitude_scale * dx + (origin[0] - start[0]) * dy) / length_squared
+                if square_only and not 0 <= along <= 1:
+                    continue
+                t = max(0, min(1, along))
                 snapped = (start[0] + dy * t, start[1] + (end[1] - start[1]) * t)
-                gap = distance(station, snapped)
-                if best is None or gap < best[0]:
-                    best = (gap, a, b, t, snapped)
-        gap, a, b, t, snapped = best
+                found.append((distance(origin, snapped), a, b, t, snapped))
+        return sorted(found)
+
+    def split(a, b, t, snapped, node):
+        """The node at `snapped` on the segment a-b: an end of it, or `node` put between the two."""
+        if t == 0 or t == 1:
+            return a if t == 0 else b
+        coordinates[node] = snapped
+        graph[node] = {a, b}
+        graph[a].remove(b)
+        graph[b].remove(a)
+        graph[a].add(node)
+        graph[b].add(node)
+        return node
+
+    # Project each station onto its nearest track segment, splitting the segment there, and then onto the tracks
+    # beside that one: a station is on all its platform tracks, and a train can only be routed through the one it
+    # actually takes (the nearest alone sent trains for Lod up the Holon track at HaHagana and back).
+    station_nodes, platform_nodes = {}, {}
+    for entry in load_stations():
+        station_id, name = entry["id"], entry["english"]
+        gap, a, b, t, snapped = projections((entry["lat"], entry["lon"]))[0]
         if gap > MAX_SNAP_METERS:
             print(f"Excluded {station_id} {name}: no connected active railway within {MAX_SNAP_METERS}m ({gap:.0f}m)")
             continue
-        if t == 0 or t == 1:
-            station_nodes[station_id] = a if t == 0 else b
-        else:
-            node = -int(station_id)
-            coordinates[node] = snapped
-            graph[node] = {a, b}
-            graph[a].remove(b)
-            graph[b].remove(a)
-            graph[a].add(node)
-            graph[b].add(node)
-            station_nodes[station_id] = node
-        print(f"{station_id} {name}: snapped {gap:.0f}m")
+        station_nodes[station_id] = split(a, b, t, snapped, -int(station_id))
+        platforms = [station_nodes[station_id]]
+        for gap, a, b, t, spot in projections(snapped, square_only=True):
+            if gap > PLATFORM_REACH_METERS:
+                break
+            if any(distance(spot, coordinates[node]) < SAME_TRACK_METERS for node in platforms):
+                continue
+            platforms.append(split(a, b, t, spot, -(int(station_id) * 100 + len(platforms))))
+        platform_nodes[station_id] = platforms
+        print(f"{station_id} {name}: snapped {distance((entry['lat'], entry['lon']), snapped):.0f}m, {len(platforms)} tracks")
 
     # Collapse degree-two nodes into edges, retaining every OSM geometry point.
-    vertices = sorted({node for node in graph if len(graph[node]) != 2} | set(station_nodes.values()))
+    platform_vertices = {node for platforms in platform_nodes.values() for node in platforms}
+    vertices = sorted({node for node in graph if len(graph[node]) != 2} | platform_vertices)
     indices = {node: index for index, node in enumerate(vertices)}
     visited, edges = set(), []
     for start in vertices:
@@ -151,6 +176,16 @@ def main():
                 "from": indices[start], "to": indices[current], "length": round(length, 2),
                 "coordinates": [point(coordinate) for coordinate in shape],
             })
+
+    # A step between two platform tracks of a station. It stands for crossovers the route would otherwise only find
+    # far off, or not at all, and is drawn as the few meters straight across.
+    for platforms in platform_nodes.values():
+        for index, a in enumerate(platforms):
+            for b in platforms[index + 1:]:
+                edges.append({
+                    "from": indices[a], "to": indices[b], "length": PLATFORM_CHANGE_METERS,
+                    "coordinates": [point(coordinates[a]), point(coordinates[b])],
+                })
 
     output = {
         "source": "OpenStreetMap contributors / Geofabrik",
