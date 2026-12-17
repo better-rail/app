@@ -242,6 +242,38 @@ public final class LiveActivitiesController: Sendable {
         return try result.get()
     }
 
+    /// Starts the ride's activity through the server's push-to-start, for when iOS won't let the app start it from the
+    /// background (Siri). Returns once the activity is registered as a ride, all within `budget` seconds.
+    public func pushStartRide(
+        departureDate: String, originId: Int, destinationId: Int, trains: [Int], viaStationId: Int?, locale: String,
+        budget: TimeInterval
+    ) async throws(LiveActivityStartError) -> AutoStartedRide {
+        let deadline = Date().addingTimeInterval(budget)
+        guard system.areActivitiesEnabled else { throw .activitiesDisabled }
+        guard let token = await pushToStartToken(waitingAtMost: min(3, budget / 4)) else {
+            throw .activityRequest("No push-to-start token")
+        }
+        let scheduleId = UUID().uuidString.lowercased()
+        let request = PushStartRequest(
+            token: token, departureDate: departureDate, originId: originId, destinationId: destinationId, trains: trains,
+            locale: locale, viaStationId: viaStationId, scheduleId: scheduleId
+        )
+        do throws(RideStartFailure) {
+            try await rideAPI.pushStartRide(request, timeout: max(1, deadline.timeIntervalSinceNow))
+        } catch {
+            switch error {
+            case .noResponse(let code): throw .noResponse(urlErrorCode: code?.rawValue)
+            case .rejected(let status, let reason): throw .serverRejected(status: status, reason: reason)
+            }
+        }
+        // The push reaches the device, iOS shows the activity, and its update token registers the ride
+        while Date() < deadline, !Task.isCancelled {
+            if let ride = await autoStartedRide(scheduleId: scheduleId) { return ride }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        throw .serverTimedOut
+    }
+
     /// Requests the activity; returns its ID. Fails when the system refuses it, so the caller doesn't wait for a push
     /// token that never comes.
     private func startLiveActivity(route: ActivityRoute) async throws(LiveActivityStartError) -> String {
@@ -308,8 +340,9 @@ public final class LiveActivitiesController: Sendable {
     }
 
     /// The ride the server started with push-to-start, once it's registered. Nil when none runs.
-    public func autoStartedRide() async -> AutoStartedRide? {
+    public func autoStartedRide(scheduleId: String? = nil) async -> AutoStartedRide? {
         for activity in system.activities where activity.attributes.scheduleId != nil && activity.state == .active {
+            if let scheduleId, activity.attributes.scheduleId != scheduleId { continue }
             guard let rideId = await registry.rideId(activityId: activity.id) else { continue }
             let attributes = activity.attributes
             return AutoStartedRide(
@@ -323,9 +356,9 @@ public final class LiveActivitiesController: Sendable {
 
     /// The push-to-start token the server starts recurring rides with, or nil until iOS issues one. Waits a few seconds
     /// for the first one, which arrives shortly after `monitorLiveActivities`.
-    public func pushToStartToken() async -> String? {
+    public func pushToStartToken(waitingAtMost wait: TimeInterval = 5) async -> String? {
         guard system.areActivitiesEnabled else { return nil }
-        for _ in 0..<20 {
+        for _ in 0..<max(1, Int(wait / 0.25)) {
             if let token = defaults.string(forKey: Self.pushToStartTokenKey) { return token }
             try? await Task.sleep(for: .milliseconds(250))
         }

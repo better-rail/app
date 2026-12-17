@@ -326,9 +326,27 @@ final class AppEnvironment {
         await arrivalAlarms.refresh()
     }
 
+    /// Stores a ride Siri had the server push-start, whose route the intent already has. False when the store can't
+    /// take it (e.g. another ride is on), so the intent doesn't report a ride the app doesn't know.
+    func adoptPushStartedRide(rideId: String, route: RouteItem) async -> Bool {
+        await liveRide.load()
+        guard liveRide.status == .ready else { return false }
+        if liveRide.ride.id == rideId { return true }
+        guard liveRide.ride.id == nil else { return false }
+        do {
+            try liveRide.update {
+                $0.id = rideId
+                $0.route = route
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Shows a ride the server started with push-to-start, looking its route up again by its trains, since the push
     /// can't carry it (`adoptAutoStartedRide`)
-    private func adoptAutoStartedRide() async {
+    func adoptAutoStartedRide() async {
         guard liveRide.status == .ready, liveRide.ride.id == nil,
             let ride = await liveActivities.autoStartedRide(),
             let departure = IsraelTime.date(fromAPI: ride.departureTime)
@@ -379,6 +397,7 @@ final class AppEnvironment {
     private func publishFavorites() {
         QuickActions.publish(favorites.routes, stations: stations, language: settings.language)
         watch.publish(favorites.routes)
+        if #available(iOS 27.3, *) { SiriIndex.update(self) }
     }
 
     /// Starts telemetry once the opt-out and identity are read, then sends the launch's person properties

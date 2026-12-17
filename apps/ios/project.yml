@@ -5,6 +5,11 @@ options:
   developmentLanguage: en
   deploymentTarget:
     iOS: "26.0"
+  # Siri's app skills: one bundle, compiled by Xcode into the App Intents metadata
+  fileTypes:
+    skillsbundle:
+      file: true
+      buildPhase: resources
 
 # Generate with `xcodegen generate` in apps/ios; the .xcodeproj is gitignored.
 packages:
@@ -254,3 +259,20 @@ targets:
       base:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: "YES"
+
+  # Siri AI evaluations (Xcode's SiriEvaluations): run on an iPhone with iOS 27.3+ and Apple Intelligence, not a
+  # simulator. Drives the real Siri UI, so leave the phone unlocked and untouched.
+  BetterRailSiriTests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "27.3"
+    sources: [Tests/SiriEvaluations]
+    scheme:
+      testTargets: [BetterRailSiriTests]
+    dependencies:
+      - target: BetterRail
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: BetterRail

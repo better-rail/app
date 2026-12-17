@@ -74,7 +74,11 @@ const stationName = (stationId: number, locale: LanguageCode) => {
   return station[railApiLocales[locale].toLowerCase() as "hebrew" | "english" | "russian" | "arabic"]
 }
 
-export const buildAutoStartTexts = (ride: RecurringRide, travel: RailApiRouteItem, locale: LanguageCode) => ({
+export const buildAutoStartTexts = (
+  ride: Pick<RecurringRide, "destinationId">,
+  travel: RailApiRouteItem,
+  locale: LanguageCode,
+) => ({
   title: translate("notifications.autoStart.title", locale, { destination: stationName(ride.destinationId, locale) }),
   body: translate("notifications.autoStart.description", locale, {
     time: travel.departureTime.slice(11, 16),
@@ -92,7 +96,7 @@ const boardingDelay = (travel: RailApiRouteItem, stationForecasts: boolean) => {
 
 /** The push-to-start payload, or undefined when the route doesn't fit in one push. */
 export const buildActivityStartPayload = (
-  ride: RecurringRide,
+  ride: Pick<RecurringRide, "id" | "viaStationId">,
   travel: RailApiRouteItem,
   texts: { title: string; body: string },
   now: number,
@@ -201,6 +205,70 @@ export const autoStartRide = async (
       return "token-gone"
     }
     logger.error(logNames.devices.autoStart.failed, { error, platform: record.platform })
+    return "failed"
+  }
+}
+
+/** A ride the app asks the server to start by push, e.g. from Siri, where iOS won't let it start one itself. */
+export type PushStartRequest = {
+  /** The device's Live Activity push-to-start token */
+  token: string
+  /** The train's departure, the API's Israel wall-clock string */
+  departureDate: string
+  originId: number
+  destinationId: number
+  trains: number[]
+  locale: LanguageCode
+  viaStationId?: number
+  stationForecasts?: boolean
+  scheduleId?: string
+}
+
+export type PushStartResult = "sent" | "no-train" | "unsupported" | "token-gone" | "failed"
+
+const ridesOnTrains = (travel: RailApiRouteItem, trains: number[]) =>
+  travel.trains.length === trains.length && travel.trains.every((train, index) => train.trainNumber === trains[index])
+
+/**
+ * Starts the ride's Live Activity on the device with push-to-start, on the trains the app named. As with a recurring
+ * ride, iOS then wakes the app, which registers the activity's update token (`POST /ride`).
+ */
+export const pushStartRide = async (request: PushStartRequest, now = Date.now()): Promise<PushStartResult> => {
+  let travel: RailApiRouteItem | undefined
+  try {
+    const travels = await searchTravels(
+      request.originId,
+      request.destinationId,
+      new Date(israelEpoch(request.departureDate)),
+      request.locale,
+      { viaStation: request.viaStationId },
+    )
+    travel = travels.find((candidate) => ridesOnTrains(candidate, request.trains))
+  } catch (error) {
+    logger.error(logNames.devices.pushStart.failed, { error })
+    return "failed"
+  }
+  if (!travel) return "no-train"
+
+  // The app finds the activity it asked for by its schedule id, which here names no recurring ride
+  const ride = { id: request.scheduleId ?? crypto.randomUUID(), destinationId: request.destinationId, viaStationId: request.viaStationId }
+  const payload = buildActivityStartPayload(
+    ride,
+    travel,
+    buildAutoStartTexts(ride, travel, request.locale),
+    now,
+    request.stationForecasts === true,
+  )
+  if (!payload) return "unsupported"
+
+  try {
+    await sendApnNotification(request.token, payload.aps, "immediate")
+    logger.info(logNames.devices.pushStart.success)
+    return "sent"
+  } catch (error) {
+    const reason = (error as { reason?: string }).reason
+    if (reason && ["BadDeviceToken", "Unregistered", "ExpiredToken"].includes(reason)) return "token-gone"
+    logger.error(logNames.devices.pushStart.failed, { error })
     return "failed"
   }
 }
