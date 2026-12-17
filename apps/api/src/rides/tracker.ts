@@ -102,7 +102,7 @@ export class RideTracker {
     if (!route) throw new NotFoundRouteForRide(logNames.routeApi.getRoutes.failed)
 
     if (
-      config.env === "production" &&
+      config.ridesByTheClock &&
       dayjs(route.arrivalTime)
         .add(arrivalDelay(route.trains[route.trains.length - 1]), "minutes")
         .isBefore(dayjs())
@@ -116,7 +116,7 @@ export class RideTracker {
       throw new RideNotInTimeError(logNames.scheduler.rideInPast, "ride_in_past")
     }
 
-    if (config.env === "production" && isRideTooFarAhead(route, Date.now())) {
+    if (config.ridesByTheClock && isRideTooFarAhead(route, Date.now())) {
       logger.info(logNames.scheduler.rideInFuture, {
         date: ride.departureDate,
         origin: ride.originId,
@@ -146,7 +146,7 @@ export class RideTracker {
 
   /** The tick cadence, and when the next one is due. */
   nextTickAt(now: number): number {
-    if (config.env !== "production") return now + TEST_TICK_MS
+    if (!config.ridesByTheClock) return now + TEST_TICK_MS
     if (this.isResendPending(now)) return now + RESEND_TICK_MS
     // Once a minute at this ride's own second (rideUpdateSecond), so the route
     // refreshes of all rides are spread across the minute.
@@ -158,7 +158,7 @@ export class RideTracker {
 
   /** What `start()` did right away: tell the client its current state. */
   async startup() {
-    if (config.env !== "production") return
+    if (!config.ridesByTheClock) return
     this.logger.info(logNames.scheduler.updateDelay.register, { second: rideUpdateSecond(this.ride.rideId) })
     const notification = this.lastSentNotification
     if (!notification || notification.id <= 0) return
@@ -181,7 +181,7 @@ export class RideTracker {
    * whether the ride has ended — the last notification went out.
    */
   async tick(fireDate: Date): Promise<{ ended: boolean }> {
-    if (config.env !== "production") {
+    if (!config.ridesByTheClock) {
       const notificationToSendNow = head(this.notificationsToSend)
       if (notificationToSendNow) return this.sendNotification(notificationToSendNow)
       return { ended: false }
@@ -278,9 +278,9 @@ export class RideTracker {
     // while none went out yet (id 0): a tick rebuilds this list right before it looks for what is due, and
     // filtering by the clock there would drop a notification the moment it comes due, before it is ever sent.
     const lastNotificationId = isInitialRun ? undefined : (this.lastSentNotification?.id ?? this.ride.lastNotificationId)
-    const notifications = buildNotifications(this.route, this.ride, config.env === "production", lastNotificationId)
+    const notifications = buildNotifications(this.route, this.ride, config.ridesByTheClock, lastNotificationId)
 
-    if (config.env === "production") {
+    if (config.ridesByTheClock) {
       // If it's the first run of this function, get the last sent notification
       if (isInitialRun && !isEmpty(notifications)) {
         const lastNotificationId = notifications[0].id - 1
