@@ -1,17 +1,16 @@
 package com.betterrail.data.stations
 
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.io.IOException
@@ -20,30 +19,35 @@ import java.nio.file.Files
 class StationsCatalogueTest {
     private val directory: File = Files.createTempDirectory("catalogue").toFile()
     private val server = MockWebServer()
+    // What the app asked the server for, in order
     private val asked = mutableListOf<String>()
-    private var manifest = ""
-    private var stations: String? = PART
+    private val client = OkHttpClient.Builder().addInterceptor { chain ->
+        val url = chain.request().url
+        asked += url.encodedPath.removePrefix("/api/v1/") + (url.encodedQuery?.let { "?$it" } ?: "")
+        chain.proceed(chain.request())
+    }.build()
 
-    init {
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty().removePrefix("/api/v1/")
-                asked += path
-                val body = if (path == "catalogue") manifest else stations
-                return if (body == null) MockResponse().setResponseCode(404) else MockResponse().setBody(body)
-            }
-        }
+    @Before
+    fun setUp() {
+        server.start()
     }
 
     @After
     fun tearDown() {
-        server.shutdown()
+        server.close()
         directory.deleteRecursively()
+    }
+
+    /** The server's next answers, in order; null is a part it doesn't have. */
+    private fun serve(vararg bodies: String?) {
+        for (body in bodies) {
+            server.enqueue(if (body == null) MockResponse.Builder().code(404).build() else MockResponse.Builder().code(200).body(body).build())
+        }
     }
 
     private fun cache(shipped: String? = "s1") = StationsCache(File(directory, "catalogue"), shipped)
 
-    private fun refresher() = StationsRefresher(OkHttpClient(), server.url("/api/v1/").toString(), cache()) {
+    private fun refresher() = StationsRefresher(client, server.url("/api/v1/").toString(), cache()) {
         StationsCatalogue.stations(it, emptyMap()) != null
     }
 
@@ -95,35 +99,36 @@ class StationsCatalogueTest {
 
     @Test
     fun `refresh downloads the stations the server changed`() = runTest {
-        manifest = manifest("s1")
+        serve(manifest("s1"))
         assertFalse(refresher().refresh())
         assertEquals(listOf("catalogue"), asked)
 
-        manifest = manifest("s2")
+        serve(manifest("s2"), PART)
         assertTrue(refresher().refresh())
         assertEquals(listOf("catalogue", "catalogue", "catalogue/stations?v=s2"), asked)
         assertEquals(PART, cache().read())
 
         // Up to date
+        serve(manifest("s2"))
         assertFalse(refresher().refresh())
 
         // The server is back on what the app ships: the download goes
-        manifest = manifest("s1")
+        serve(manifest("s1"))
         assertTrue(refresher().refresh())
         assertNull(cache().read())
     }
 
     @Test
     fun `refresh leaves the list alone when it can't read the server's`() = runTest {
-        manifest = manifest("s2", schema = 2)
+        serve(manifest("s2", schema = 2))
         assertFalse(refresher().refresh())
+        assertEquals(listOf("catalogue"), asked)
 
-        manifest = manifest("s2")
-        stations = """{"stations":[]}"""
+        serve(manifest("s2"), """{"stations":[]}""")
         assertFalse(refresher().refresh())
         assertEquals("s1", cache().version())
 
-        stations = null
+        serve(manifest("s2"), null)
         assertThrows(IOException::class.java) { kotlinx.coroutines.runBlocking { refresher().refresh() } }
         assertEquals("s1", cache().version())
     }
