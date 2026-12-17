@@ -7,6 +7,27 @@ const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64")
 afterEach(() => {
   delete process.env.APPLE_KEY_CONTENT
   delete process.env.FIREBASE_ADMIN_AUTH
+  delete process.env.RIDES_ENABLED
+  delete process.env.PREVIEW_RIDES
+})
+
+describe("ridesEnabled", () => {
+  it("is on unless RIDES_ENABLED is false", () => {
+    expect(config.ridesEnabled).toBe(true)
+    process.env.RIDES_ENABLED = "true"
+    expect(config.ridesEnabled).toBe(true)
+    process.env.RIDES_ENABLED = "false"
+    expect(config.ridesEnabled).toBe(false)
+  })
+
+  it("is on for a Preview given PREVIEW_RIDES, whatever wrangler.jsonc gives every Preview", () => {
+    process.env.RIDES_ENABLED = "false"
+    process.env.PREVIEW_RIDES = "true"
+    expect(config.ridesEnabled).toBe(true)
+    // Only the word itself switches it on
+    process.env.PREVIEW_RIDES = "1"
+    expect(config.ridesEnabled).toBe(false)
+  })
 })
 
 describe("decodeSecret", () => {

@@ -69,8 +69,14 @@ export const config = {
    * are per-deployment (a local `wrangler dev` has its own), so the Bun
    * server's "is this the deployed service" guard is no longer needed: tracking
    * is on unless RIDES_ENABLED=false.
+   *
+   * Every Preview gets RIDES_ENABLED=false from wrangler.jsonc, since Previews
+   * have no push credentials. One that is given them, to try rides on a test
+   * device, is switched on with the secret PREVIEW_RIDES=true: a Preview's own
+   * secrets are the only setting it does not share with the others.
    */
   get ridesEnabled() {
+    if (variable("PREVIEW_RIDES") === "true") return true
     return variable("RIDES_ENABLED") !== "false"
   },
 

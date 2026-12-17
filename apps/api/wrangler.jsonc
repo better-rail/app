@@ -92,7 +92,8 @@
   "previews": {
     "vars": {
       "NODE_ENV": "preview",
-      // No push credentials on Previews, so ride tracking answers 503 rides_disabled instead of failing mid-ride.
+      // No push credentials on Previews, so ride tracking answers 503 rides_disabled instead of failing mid-ride. One
+      // Preview is given rides with the secret PREVIEW_RIDES=true beside the APPLE_* secrets (see the README).
       "RIDES_ENABLED": "false",
       "RAIL_DATA_SOURCE": "rail",
     },
