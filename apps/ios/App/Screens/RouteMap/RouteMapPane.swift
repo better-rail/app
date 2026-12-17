@@ -7,7 +7,8 @@ import SwiftUI
 /// The unfolded iPhone Duo's backdrop: Israel on Apple Maps with the railway's lines along their tracks, and over them
 /// the route whose details are open, the train the open list of trains starts on, or otherwise the ride under way.
 /// The lines are live: a tap opens a station or a line, a station dragged onto another plans the trip between them,
-/// and disruptions show where they are.
+/// and disruptions show where they are. With a list of trains or a route's details open, the route stands alone, with
+/// only the trouble on its own lines.
 struct RouteMapPane: View {
     /// The width the app's sheet covers on the leading edge, kept clear when framing a route
     var leadingInset: CGFloat = 0
@@ -86,6 +87,9 @@ struct RouteMapPane: View {
         let key = route.map { RouteMapJourney.Key($0, language: language) }
         let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
+        // With a list of trains or a route's details open, the map is about that route: the rest of the network goes,
+        // once there is a route to show. A card about some lines brings those back for as long as it is up.
+        let isRouteOnly = route != nil && (listKey != nil || router.path.contains(.routeDetails))
         // The ride is on the route drawn: its own copy of the route has the latest delays. The same calls as the
         // line was cut at, or the position would count other stretches.
         let ridden = environment.ride.route.flatMap { ride in
@@ -96,7 +100,8 @@ struct RouteMapPane: View {
         MapReader { proxy in
         // A station being carried holds the map still under it
         Map(position: $position, interactionModes: serviceMap.drag == nil ? .all : []) {
-            if !showsSatellite {
+            // With the lines gone there is nothing to set off, and the map fills it in tile by tile through a zoom
+            if !showsSatellite, !isRouteOnly || serviceMap.focusedLines != nil {
                 // Greyer still than the muted map, for the lines' colours to stand out. Drawn once, so it stays
                 // under everything that comes after.
                 MapPolygon(coordinates: Self.veil)
@@ -105,10 +110,10 @@ struct RouteMapPane: View {
                     .mapOverlayLevel(level: .aboveRoads)
             }
             let isDark = colorScheme == .dark && !showsSatellite
-            ServiceLinesLayer(model: serviceMap, recedes: journey != nil, isDark: isDark)
+            ServiceLinesLayer(model: serviceMap, recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
             StationMarksLayer(
                 model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), recedes: journey != nil,
-                isDark: isDark)
+                focusedOnly: isRouteOnly, isDark: isDark)
             if let journey {
                 // The route's line, stops and names are drawn over the map (`RouteMapLine`). The map is only told
                 // where the names are, with nothing to show there, for it to keep its own names out from under them.
@@ -120,10 +125,11 @@ struct RouteMapPane: View {
                         .annotationTitles(.hidden)
                     }
                 }
+                MapAnchorsLayer(camera: camera)
             }
             StationPinsLayer(
                 model: serviceMap, hidden: Set(journey?.stops.map(\.id) ?? []), highlighted: highlightedStations,
-                tint: color, name: { environment.stations.name(of: $0, in: language) ?? "" })
+                highlightedOnly: isRouteOnly, tint: color, name: { environment.stations.name(of: $0, in: language) ?? "" })
             DisruptionBadgesLayer(model: serviceMap)
         }
         .mapStyle(
@@ -142,8 +148,20 @@ struct RouteMapPane: View {
             camera.latest = $0.camera
             camera.visible = $0.rect
             camera.moves += 1
+            camera.anchor(to: journey)
         }
         .onChange(of: isSheetLowered) { slide() }
+        // A card about the network, left open from before, would keep lines on the map the route is alone on
+        .onChange(of: isRouteOnly) { if isRouteOnly { serviceMap.card = nil } }
+        .onChange(of: isRouteOnly ? journey?.key : nil, initial: true) {
+            serviceMap.show(
+                routeOnly: isRouteOnly
+                    ? journey.map { journey in
+                        ServiceMapModel.RouteScope(
+                            legs: zip(journey.key.legs, journey.stretches).map { .init(stops: $0, stretches: $1) })
+                    }
+                    : nil)
+        }
         // Turned, or the sheet across its foot drawn to another height: the map has other room, and what it was put
         // to show is framed again in it. A map a finger has moved since stays where it was moved to. Once the layout
         // has settled: partway through a turn the room is a sliver, and the map would zoom out to fit in it.
@@ -184,7 +202,7 @@ struct RouteMapPane: View {
                 RouteMapLine(
                     journey: journey, ride: ridden, model: serviceMap, camera: camera, proxy: proxy, color: color,
                     fill: RouteColors.line(.inProgress, theme: theme).color,
-                    isOnDark: colorScheme == .dark || showsSatellite)
+                    isOnDark: colorScheme == .dark || showsSatellite, clear: framedArea)
             }
         }
         }
@@ -248,7 +266,7 @@ struct RouteMapPane: View {
                         // Clear of Start Ride in the corner below
                         .padding(.bottom, sideStrip?.startRide == nil ? 0 : 96)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .top).combined(with: .opacity))
-                } else if let status = serviceMap.status {
+                } else if !isRouteOnly, let status = serviceMap.status {
                     LineStatusChip(status: status) {
                         serviceMap.card = .lineStatus
                         // The whole network, for the lines in trouble to show on
@@ -423,6 +441,84 @@ struct RouteMapPane: View {
         /// Counts the map's words of moving, for what is drawn over it to follow. Read by `RouteMapLine` alone: the
         /// pane has no business drawing itself again for every frame of a pan.
         var moves = 0
+
+        /// Two places on the route that the map shows, and the two before them while the map puts the new ones up:
+        /// where it has its views there tells what it is showing this frame (`correction`)
+        var anchors: [Anchor] = []
+        @ObservationIgnored private var anchorViews: [Int: WeakView] = [:]
+
+        struct Anchor: Identifiable {
+            /// Its place among the points of the route
+            let id: Int
+            let coordinate: CLLocationCoordinate2D
+        }
+
+        private struct WeakView {
+            weak var view: UIView?
+            let since: TimeInterval
+        }
+
+        /// Picks the anchors again when the map has moved off them, or has zoomed out until they stand too close
+        /// together to tell a zoom by
+        func anchor(to journey: RouteMapJourney?) {
+            guard let journey, let visible else {
+                if !anchors.isEmpty { anchors = [] }
+                return
+            }
+            let held = anchors.suffix(2).map { MKMapPoint($0.coordinate) }
+            let shown = journey.anchorPoints.filter { visible.contains($0.point) }
+            guard let first = shown.first, let last = shown.last, first.index != last.index else { return }
+            if held.count == 2, anchors.suffix(2).allSatisfy({ journey.isAnchor($0.id, at: $0.coordinate) }),
+                held.allSatisfy(visible.contains),
+                held[0].distance(to: held[1]) > first.point.distance(to: last.point) / 4
+            {
+                return
+            }
+            // Well inside, to last a while as the map zooms in
+            let inner = visible.insetBy(dx: visible.width * 0.2, dy: visible.height * 0.2)
+            let inside = shown.filter { inner.contains($0.point) }
+            let picked = inside.count > 1 ? [inside[0], inside[inside.count - 1]] : [first, last]
+            let next = picked.map { Anchor(id: $0.index, coordinate: $0.point.coordinate) }
+            anchors = anchors.suffix(2).filter { old in !next.contains { $0.id == old.id } } + next
+        }
+
+        func register(_ view: UIView, for id: Int) {
+            anchorViews = anchorViews.filter { $0.value.view != nil }
+            anchorViews[id] = WeakView(view: view, since: CACurrentMediaTime())
+        }
+
+        /// From where the map says places are to where it is showing them. It speaks of the camera it is about to
+        /// draw, a frame ahead of the picture on screen; its own views it moves along with the picture.
+        func correction(_ proxy: MapProxy) -> CGAffineTransform {
+            let now = CACurrentMediaTime()
+            let pairs = anchors.compactMap { anchor -> (said: CGPoint, shown: CGPoint)? in
+                // One put up this moment isn't in its place yet
+                guard let held = anchorViews[anchor.id], now - held.since > 0.05, let view = held.view,
+                    view.window != nil, let said = proxy.convert(anchor.coordinate, to: .global)
+                else { return nil }
+                return (said, view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+            }
+            guard let last = pairs.last else { return .identity }
+            guard pairs.contains(where: { hypot($0.said.x - $0.shown.x, $0.said.y - $0.shown.y) > 0.25 }) else {
+                return .identity
+            }
+            // The one farthest from it, for the turn and the zoom between the two
+            let first = pairs.max {
+                hypot($0.said.x - last.said.x, $0.said.y - last.said.y) < hypot($1.said.x - last.said.x, $1.said.y - last.said.y)
+            }!
+            let said = CGPoint(x: first.said.x - last.said.x, y: first.said.y - last.said.y)
+            let shown = CGPoint(x: first.shown.x - last.shown.x, y: first.shown.y - last.shown.y)
+            let length = said.x * said.x + said.y * said.y
+            guard length > 100 else {
+                return CGAffineTransform(translationX: last.shown.x - last.said.x, y: last.shown.y - last.said.y)
+            }
+            // Scale and turn as one complex number: shown / said
+            let a = (shown.x * said.x + shown.y * said.y) / length
+            let b = (shown.y * said.x - shown.x * said.y) / length
+            return CGAffineTransform(
+                a: a, b: b, c: -b, d: a, tx: last.shown.x - (a * last.said.x - b * last.said.y),
+                ty: last.shown.y - (b * last.said.x + a * last.said.y))
+        }
     }
 
     /// Puts what the card is about where the card doesn't cover it. Runs again when the card changes size.
@@ -618,6 +714,33 @@ private struct StartRideTooltip: View {
 }
 
 
+/// Nothing to see: views of the map's own on the route, for `RouteMapLine` to tell by where the map is showing it
+private struct MapAnchorsLayer: MapContent {
+    let camera: RouteMapPane.CameraBox
+
+    var body: some MapContent {
+        ForEach(camera.anchors) { anchor in
+            Annotation("", coordinate: anchor.coordinate, anchor: .center) {
+                AnchorView(id: anchor.id, camera: camera).frame(width: 2, height: 2)
+            }
+            .annotationTitles(.hidden)
+        }
+    }
+
+    private struct AnchorView: UIViewRepresentable {
+        let id: Int
+        let camera: RouteMapPane.CameraBox
+
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            return view
+        }
+
+        func updateUIView(_ view: UIView, context: Context) { camera.register(view, for: id) }
+    }
+}
+
 /// The route on the map: its line, its stops and the names of the ones the rider boards, changes and gets off at, drawn
 /// over the map and not by it. During a ride the line is in two
 /// colours, split where the train is: the way it has come in the timeline's colour for the stretch under way, with
@@ -638,6 +761,8 @@ private struct RouteMapLine: View {
     let fill: Color
     /// The map under it is dark: the names are light on a dark edge
     let isOnDark: Bool
+    /// The part of the screen the app's sheet leaves the map
+    let clear: CGRect
 
     static let majorDot: CGFloat = 14
     static let minorDot: CGFloat = 8
@@ -658,8 +783,11 @@ private struct RouteMapLine: View {
                 let lines = lines(split: position)
                 let reached = Set(position.flatMap { ride?.stationIds(reachedBy: $0) } ?? [])
                 Canvas { context, _ in
+                    // Where the map is showing its picture now, not where it says it will be
+                    let place = camera.correction(proxy).concatenating(
+                        CGAffineTransform(translationX: -frame.minX, y: -frame.minY))
                     func point(_ coordinate: CLLocationCoordinate2D) -> CGPoint? {
-                        proxy.convert(coordinate, to: .global).map { CGPoint(x: $0.x - frame.minX, y: $0.y - frame.minY) }
+                        proxy.convert(coordinate, to: .global)?.applying(place)
                     }
                     func path(_ lines: [[CLLocationCoordinate2D]]) -> Path {
                         Path { path in
@@ -679,7 +807,9 @@ private struct RouteMapLine: View {
                         if stop.isMajor {
                             // Towards the stops before and after: the ways the line leaves this one
                             let neighbours = [index - 1, index + 1].compactMap { centers.indices.contains($0) ? centers[$0] : nil }
-                            drawName(stop.name, at: center, awayFrom: neighbours, in: &context)
+                            drawName(
+                                stop.name, at: center, awayFrom: neighbours,
+                                within: clear.offsetBy(dx: -frame.minX, dy: -frame.minY), in: &context)
                         }
                         let dot = Path(
                             ellipseIn: CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size))
@@ -691,12 +821,11 @@ private struct RouteMapLine: View {
                     }
                     // The marks of trouble on the lines are the map's, and would be under the route where it runs
                     // through one: where it matters most. They are drawn again here, over it.
-                    let focus = model.focusedLines
                     let badge: CGFloat = model.drawnMetersPerPoint > 600 ? 15 : 20
                     let mark = context.resolve(
                         Text(Image(systemName: "exclamationmark")).font(.system(size: badge * 0.55, weight: .heavy))
                             .foregroundStyle(.white))
-                    for trouble in model.badges where focus.map({ $0.contains(trouble.id) }) ?? true {
+                    for trouble in model.badgesOverRoute {
                         guard let center = point(trouble.coordinate) else { continue }
                         let circle = Path(
                             ellipseIn: CGRect(x: center.x - badge / 2, y: center.y - badge / 2, width: badge, height: badge))
@@ -707,6 +836,8 @@ private struct RouteMapLine: View {
                 }
             }
         }
+        // To the edges of the screen, as the map goes
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: camera.moves) { isFollowing = true }
@@ -716,8 +847,12 @@ private struct RouteMapLine: View {
         }
     }
 
-    /// A stop's name beside its dot, on the side the line doesn't leave it by, with an edge to read over the map
-    private func drawName(_ name: String, at center: CGPoint, awayFrom neighbours: [CGPoint], in context: inout GraphicsContext) {
+    /// A stop's name beside its dot, on a side the line doesn't leave it by and the sheet doesn't cover, with an edge
+    /// to read over the map
+    private func drawName(
+        _ name: String, at center: CGPoint, awayFrom neighbours: [CGPoint], within clear: CGRect,
+        in context: inout GraphicsContext
+    ) {
         let gap = Self.majorDot / 2 + 5
         // Below, as the map names a place, unless the line runs that way; then beside it, or above
         let sides: [(offset: CGSize, anchor: UnitPoint)] = [
@@ -734,16 +869,20 @@ private struct RouteMapLine: View {
                 return acos(cosine)
             }.min() ?? .pi
         }
-        // The first side well clear of the line, else the clearest
-        let side = sides.first { clearance($0.offset) > .pi / 3 } ?? sides.max { clearance($0.offset) < clearance($1.offset) }!
         let text = Text(name).font(.system(size: 11, weight: .semibold))
-        let room = CGSize(width: 120, height: 60)
         let edge = context.resolve(text.foregroundStyle(isOnDark ? Color.black.opacity(0.75) : Color.white.opacity(0.9)))
-        let size = edge.measure(in: room)
-        let origin = CGPoint(
-            x: center.x + side.offset.width - size.width * side.anchor.x,
-            y: center.y + side.offset.height - size.height * side.anchor.y)
-        let rect = CGRect(origin: origin, size: size)
+        let size = edge.measure(in: CGSize(width: 120, height: 60))
+        func rect(_ side: (offset: CGSize, anchor: UnitPoint)) -> CGRect {
+            CGRect(
+                x: center.x + side.offset.width - size.width * side.anchor.x,
+                y: center.y + side.offset.height - size.height * side.anchor.y, width: size.width, height: size.height)
+        }
+        // With the dot itself under the sheet or off the map, any side will do
+        let open = clear.contains(center) ? sides.filter { clear.contains(rect($0)) } : sides
+        let room = open.isEmpty ? sides : open
+        // The first side well clear of the line, else the clearest
+        let side = room.first { clearance($0.offset) > .pi / 3 } ?? room.max { clearance($0.offset) < clearance($1.offset) }!
+        let rect = rect(side)
         for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] as [(CGFloat, CGFloat)] {
             context.draw(edge, in: rect.offsetBy(dx: dx, dy: dy))
         }
@@ -752,8 +891,8 @@ private struct RouteMapLine: View {
 
     /// The route's pieces that are on screen, split where the ride is: all of it ahead when there is no ride
     private func lines(split position: RidePosition?) -> (behind: [[CLLocationCoordinate2D]], ahead: [[CLLocationCoordinate2D]]) {
-        // A little more than the map shows: its word of where it is can be a frame old
-        let visible = camera.visible.map { $0.insetBy(dx: -$0.width / 4, dy: -$0.height / 4) }
+        // A little more than the map shows: its word of where it is is a frame off the picture
+        let visible = camera.visible.map { $0.insetBy(dx: -$0.width / 2, dy: -$0.height / 2) }
         let finest = model.metersPerPoint
         var behind: [[CLLocationCoordinate2D]] = []
         var ahead: [[CLLocationCoordinate2D]] = []
@@ -851,6 +990,14 @@ private struct RouteMapJourney: Sendable {
         }
     }
 
+    /// Points along the route about a hundred meters apart, for the map's anchors to be picked from
+    private(set) var anchorPoints: [(index: Int, point: MKMapPoint)] = []
+
+    /// Whether the anchor is one of this route's and not of the one before it
+    func isAnchor(_ index: Int, at coordinate: CLLocationCoordinate2D) -> Bool {
+        anchorPoints.indices.contains(index) && anchorPoints[index].point.distance(to: MKMapPoint(coordinate)) < 1
+    }
+
     /// Short enough that the ones off screen are most of them, close up
     private static let chunkMeters = 3000.0
     var stops: [Stop] = []
@@ -911,6 +1058,9 @@ private struct RouteMapJourney: Sendable {
                     }
                 }
             }
+        }
+        for coordinate in chunks.lazy.flatMap({ $0.coordinates(noFinerThan: 100) }) {
+            anchorPoints.append((anchorPoints.count, MKMapPoint(coordinate)))
         }
     }
 

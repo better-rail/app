@@ -146,6 +146,29 @@ final class ServiceMapModel {
     private(set) var closures: [Closure] = []
     private(set) var running: [Running] = []
     private(set) var badges: [Badge] = []
+    /// The marks of trouble in the way of the route the map shows alone
+    private(set) var routeBadges: [Badge] = []
+
+    /// The route of an open list of trains or an open route's details, which the map shows without the rest of the
+    /// network. What isn't shown isn't there for a finger either.
+    struct RouteScope {
+        struct Leg {
+            /// The stations the train calls at, in order
+            let stops: [Int]
+            /// The line from each to the next; empty where a station is unknown
+            let stretches: [[CLLocationCoordinate2D]]
+        }
+
+        let legs: [Leg]
+        let stops: Set<Int>
+
+        init(legs: [Leg]) {
+            self.legs = legs
+            stops = Set(legs.flatMap(\.stops))
+        }
+    }
+
+    private(set) var routeOnly: RouteScope?
     var card: ServiceMapCard?
     /// The cards one led to another through, for the way back. Good only while its last step ends at the card that's
     /// up: a tap on the map opens a card that no other led to.
@@ -175,6 +198,18 @@ final class ServiceMapModel {
         case .lineStatus: status.map { Set($0.disruptedLines.map(\.lineId)) }.flatMap { $0.isEmpty ? nil : $0 }
         case .station, nil: nil
         }
+    }
+
+    /// The marks the map draws: every line's, and beside a route shown alone, the ones of the lines a card is about
+    var badgesOnMap: [Badge] {
+        guard routeOnly != nil else { return badges }
+        return focusedLines.map { focus in badges.filter { focus.contains($0.id) } } ?? []
+    }
+
+    /// The marks drawn again over a route's line
+    var badgesOverRoute: [Badge] {
+        if let focus = focusedLines { return badges.filter { focus.contains($0.id) } }
+        return routeOnly == nil ? badges : routeBadges
     }
 
     @ObservationIgnored private(set) var metersPerPoint = 380.0
@@ -408,9 +443,10 @@ final class ServiceMapModel {
     /// The stations' marks. Each is across the lines that call there and no others, and when a card is about some
     /// lines, across those alone: a dot on the one line it is about. The stations of the other lines step back.
     /// None with the whole country on screen, where they would crowd the lines.
-    func stationBars(hidden: Set<Int>, recedes: Bool) -> [StationBar] {
+    func stationBars(hidden: Set<Int>, recedes: Bool, focusedOnly: Bool) -> [StationBar] {
         guard detail != .country else { return [] }
         let focus = focusedLines
+        if focusedOnly, focus == nil { return [] }
         // Lanes farther apart than this have another line between them
         let gap = stroke.pitch * drawnMetersPerPoint * 1.5
         // Never quite no length, which the round ends make a dot
@@ -419,7 +455,10 @@ final class ServiceMapModel {
             guard pin.isShown, !hidden.contains(pin.id), let mark = pin.mark else { return [] }
             var runs = mark.runs(of: focus, gap: gap)
             var isBack = recedes && focus == nil
-            if focus != nil, runs.isEmpty { (runs, isBack) = (mark.runs(gap: gap), true) }
+            if focus != nil, runs.isEmpty {
+                if focusedOnly { return [] }
+                (runs, isBack) = (mark.runs(gap: gap), true)
+            }
             return runs.map { run in
                 StationBar(
                     id: "\(pin.drawId)/\(overlayStep)/\(Int(run.lowerBound.rounded()))/\(Int(run.upperBound.rounded()))",
@@ -518,6 +557,7 @@ final class ServiceMapModel {
         if drawnAgain || closures.map(\.id) != self.closures.map(\.id) { overlayStep += 1 }
         self.closures = closures
         self.badges = badges
+        layRouteBadges()
         running = lines.flatMap { line -> [Running] in
             let pieces: [[CLLocationCoordinate2D]] =
                 switch closed[line.id] {
@@ -529,6 +569,38 @@ final class ServiceMapModel {
                 Running(id: "\(line.drawId)/\(overlayStep)/\(index)", line: line, coordinates: piece)
             }
         }
+    }
+
+    /// Shows a route without the rest of the network, or the network again
+    func show(routeOnly scope: RouteScope?) {
+        routeOnly = scope
+        layRouteBadges()
+    }
+
+    /// The trouble in the route's way, as the list of trains warns of it: on the lines its trains run on, where they
+    /// take the rider. A mark goes in the middle of the part of the way it is about.
+    private func layRouteBadges() {
+        guard let routeOnly, let status else { return routeBadges = [] }
+        var found: [Badge] = []
+        for leg in routeOnly.legs {
+            for trouble in UserLines.disruptions(in: status, calls: leg.stops.map(String.init)) {
+                let ids = trouble.disruption.section?.stationIds ?? []
+                // The calls inside the trouble's stretch; all of them when it isn't about a stretch
+                let inside = leg.stops.indices.filter { ids.contains(String(leg.stops[$0])) }
+                let first = min(inside.first ?? 0, leg.stretches.count - 1)
+                let last = max(inside.last ?? leg.stretches.count, first + 1)
+                let way = leg.stretches[max(first, 0)..<min(last, leg.stretches.count)].flatMap { $0 }
+                // Worst first, one to a line, and one where two lines' marks would be on top of each other
+                guard let middle = ServiceLines.middle(of: way.map(TrackCoordinate.init))?.location,
+                    !found.contains(where: {
+                        $0.id == trouble.status.lineId
+                            || MKMapPoint($0.coordinate).distance(to: MKMapPoint(middle)) < 100
+                    })
+                else { continue }
+                found.append(Badge(id: trouble.status.lineId, coordinate: middle, level: trouble.disruption.level))
+            }
+        }
+        routeBadges = found
     }
 
     // MARK: Touches
@@ -613,6 +685,7 @@ final class ServiceMapModel {
     /// Opens the card for what's under a tap, and says where that is; closes the card over empty map
     private func tap(at coordinate: CLLocationCoordinate2D) -> CLLocationCoordinate2D? {
         let place = MKMapPoint(coordinate)
+        let badges = routeOnly == nil ? badges : badgesOverRoute
         if let badge = badges.min(by: { distance($0.coordinate, place) < distance($1.coordinate, place) }),
             distance(badge.coordinate, place) < 20 * metersPerPoint
         {
@@ -634,6 +707,7 @@ final class ServiceMapModel {
     /// The station nearest a place, within so many points of it on screen
     private func station(near coordinate: CLLocationCoordinate2D, within points: Double) -> Int? {
         let place = MKMapPoint(coordinate)
+        let pins = routeOnly.map { route in pins.filter { route.stops.contains($0.id) } } ?? pins
         guard let nearest = pins.min(by: { distance($0.coordinate, place) < distance($1.coordinate, place) }),
             distance(nearest.coordinate, place) < points * metersPerPoint
         else { return nil }
@@ -642,6 +716,8 @@ final class ServiceMapModel {
 
     private func lineHit(at coordinate: CLLocationCoordinate2D) -> String? {
         let place = TrackCoordinate(coordinate)
+        let focus = focusedLines ?? []
+        let lines = routeOnly == nil ? lines : lines.filter { focus.contains($0.id) }
         let nearest = lines.map { (id: $0.id, distance: $0.path.distance(to: place)) }.min { $0.distance < $1.distance }
         guard let nearest, nearest.distance < 14 * metersPerPoint else { return nil }
         return nearest.id

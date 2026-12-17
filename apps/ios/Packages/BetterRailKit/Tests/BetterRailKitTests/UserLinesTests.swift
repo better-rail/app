@@ -94,6 +94,27 @@ struct UserLinesTests {
         #expect(found.first?.route == route("2100", "2800"))
     }
 
+    @Test func aTrainRunsOnTheLinesCallingAtAllItsStopsNotOnTheOthersAlongItsWay() {
+        // The stopping train by the coast, which the fast line to Be'er Sheva runs beside, and the fast one
+        #expect(UserLines.linesRunning(calls: ["2100", "2200", "2300", "2500", "2800", "3100"]).map(\.id) == ["1"])
+        #expect(UserLines.linesRunning(calls: ["2200", "3500", "3600", "3700", "7320"]).contains { $0.id == "3X" })
+        // Stops no line has together: the lines serving both ends
+        #expect(UserLines.linesRunning(calls: ["1600", "5800", "2100"]).map(\.id) == ["1", "3"])
+        #expect(UserLines.linesRunning(calls: []).isEmpty)
+    }
+
+    @Test func onlyTheTroubleOnATrainsOwnLinesAndWayConcernsIt() {
+        let ahead = disruption("ahead", .partSuspended, ["2500", "2800"])
+        let snapshot = Fix.snapshot([
+            lineStatus("1", [disruption("elsewhere", .severeDelays, ["300", "400"]), ahead]),
+            lineStatus("2", [disruption("beside", .suspended, ["2820", "3100"])]),
+            lineStatus("3", [disruption("fast", .suspended, nil)]),
+        ])
+        let found = UserLines.disruptions(in: snapshot, calls: ["2100", "2200", "2300", "2500", "2800", "3100"])
+        #expect(found.map(\.disruption.id) == ["ahead"])
+        #expect(found.first?.status.lineId == "1")
+    }
+
     @Test func nothingWithoutASnapshot() {
         #expect(UserLines.disruptions(in: nil, routes: [route("2100", "2800")]).isEmpty)
     }

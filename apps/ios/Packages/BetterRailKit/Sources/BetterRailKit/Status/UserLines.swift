@@ -43,6 +43,26 @@ public enum UserLines {
         RailLines.all.filter { $0.calls(at: route.originId) && $0.calls(at: route.destinationId) }
     }
 
+    /// The lines a train calling at these stations runs on: the ones calling at all of them, or else the ones serving
+    /// the first and the last. Only iOS draws a route on a map, so only it has this.
+    public static func linesRunning(calls: [String]) -> [RailLine] {
+        guard let first = calls.first, let last = calls.last else { return [] }
+        let all = RailLines.all.filter { line in calls.allSatisfy { line.calls(at: $0) } }
+        return all.isEmpty ? linesServing(UserRoute(originId: first, destinationId: last)) : all
+    }
+
+    /// The disruptions in the way of a train calling at these stations, worst first
+    public static func disruptions(in snapshot: ServiceStatusSnapshot, calls: [String]) -> [UserDisruption] {
+        guard let first = calls.first, let last = calls.last else { return [] }
+        let route = UserRoute(originId: first, destinationId: last)
+        return linesRunning(calls: calls).flatMap { line -> [UserDisruption] in
+            guard let status = snapshot.line(line.id) else { return [] }
+            return status.disruptions.filter { line.isConcerned(by: $0, on: route) }
+                .map { UserDisruption(status: status, disruption: $0, route: route) }
+        }
+        .worstFirst(\.disruption.level)
+    }
+
     /// The rider's lines, in the order of their routes, each once (`userLineIds`)
     public static func lineIds(for routes: [UserRoute]) -> [String] {
         var ids: [String] = []

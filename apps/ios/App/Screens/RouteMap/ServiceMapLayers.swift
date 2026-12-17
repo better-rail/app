@@ -9,6 +9,9 @@ struct ServiceLinesLayer: MapContent {
     let model: ServiceMapModel
     /// A route is drawn over the lines, which step back for it
     let recedes: Bool
+    /// A list of trains or a route's details is open, and the map shows that route alone: no lines but the ones a card
+    /// is about
+    let focusedOnly: Bool
     /// Over a dark map, where the lines take their quieter colours
     let isDark: Bool
 
@@ -17,15 +20,17 @@ struct ServiceLinesLayer: MapContent {
         let stroke = model.stroke
         // A card about lines brings them forward again, route or not
         let recedes = recedes && focus == nil
+        let running = focusedOnly ? model.running.filter { focus?.contains($0.line.id) ?? false } : model.running
+        let closures = focusedOnly ? model.closures.filter { focus?.contains($0.lineId) ?? false } : model.closures
         // Every piece keeps both its strokes whatever is in front, only their colours change: the map puts a stroke
         // added later over the ones it has, so an edge coming back would cover the lines
-        ForEach(model.running) { piece in
+        ForEach(running) { piece in
             MapPolyline(coordinates: piece.coordinates)
                 .stroke(
                     isInFront(piece.line.id, focus) && !recedes ? (isDark ? piece.line.nightEdge : piece.line.edge) : .clear,
                     style: StrokeStyle(lineWidth: stroke.width + 2 * stroke.edge, lineCap: .round, lineJoin: .round))
         }
-        ForEach(model.running) { piece in
+        ForEach(running) { piece in
             MapPolyline(coordinates: piece.coordinates)
                 .stroke(
                     (isDark ? piece.line.night : piece.line.color)
@@ -35,7 +40,7 @@ struct ServiceLinesLayer: MapContent {
         // No trains: the line goes on in a pale wash of its own colour, as wide as it was, with a broken white thread
         // down its middle once it is wide enough to hold one. It steps back with its line. The map draws a dashed
         // stroke about twice as wide and as long as it is given, so the thread is given by halves.
-        ForEach(model.closures) { closure in
+        ForEach(closures) { closure in
             if let line = model.line(closure.lineId) {
                 let fade = isInFront(closure.lineId, focus) ? (recedes ? 0.4 : 1) : 0.25
                 MapPolyline(coordinates: closure.coordinates)
@@ -65,10 +70,12 @@ struct StationMarksLayer: MapContent {
     let hidden: Set<Int>
     /// A route is in front: the stations step back with the lines
     let recedes: Bool
+    /// Only the stations of the lines a card is about, as in `ServiceLinesLayer`
+    let focusedOnly: Bool
     let isDark: Bool
 
     var body: some MapContent {
-        let bars = model.stationBars(hidden: hidden, recedes: recedes)
+        let bars = model.stationBars(hidden: hidden, recedes: recedes, focusedOnly: focusedOnly)
         let stroke = model.stroke
         ForEach(bars) { bar in
             MapPolyline(coordinates: bar.span)
@@ -90,11 +97,15 @@ struct StationPinsLayer: MapContent {
     let model: ServiceMapModel
     let hidden: Set<Int>
     let highlighted: Set<Int>
+    /// The map shows a route alone: no names but those
+    let highlightedOnly: Bool
     let tint: Color
     let name: (Int) -> String
 
     var body: some MapContent {
-        let named = model.pins.filter { !hidden.contains($0.id) && (highlighted.contains($0.id) || model.detail == .city) }
+        let named = model.pins.filter {
+            !hidden.contains($0.id) && (highlighted.contains($0.id) || (model.detail == .city && !highlightedOnly))
+        }
         ForEach(named) { pin in
             let isHighlighted = highlighted.contains(pin.id)
             Annotation(name(pin.id), coordinate: pin.coordinate, anchor: .center) {
@@ -129,7 +140,7 @@ struct DisruptionBadgesLayer: MapContent {
         let focus = model.focusedLines
         // Smaller with the country small on the map, where full-size marks would cover the lines they are about
         let size: CGFloat = model.drawnMetersPerPoint > 600 ? 15 : 20
-        ForEach(model.badges) { badge in
+        ForEach(model.badgesOnMap) { badge in
             // A card about other lines leaves this one's trouble greyed out behind them
             let isBack = focus.map { !$0.contains(badge.id) } ?? false
             Annotation("", coordinate: badge.coordinate, anchor: .center) {
