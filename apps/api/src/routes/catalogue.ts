@@ -16,9 +16,9 @@
  */
 import { Elysia } from "elysia"
 
-import lines from "../../../../packages/catalogue/dist/lines.json"
-import manifest from "../../../../packages/catalogue/dist/manifest.json"
-import stations from "../../../../packages/catalogue/dist/stations.json"
+import lines from "../../../../packages/catalogue/lines.json"
+import manifest from "../../../../packages/catalogue/manifest.json"
+import stations from "../../../../packages/catalogue/stations.json"
 import serviceLines from "../../../../packages/railways/lines.json"
 import network from "../../../../packages/railways/network.json"
 import { createRateLimiter } from "../utils/rate-limiter"

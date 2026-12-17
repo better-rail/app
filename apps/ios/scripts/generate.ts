@@ -28,9 +28,9 @@ function write(path: string, content: string) {
 // bundles them.
 function copyCatalogue() {
   for (const [source, target] of [
-    ["packages/catalogue/dist/stations.json", "BetterRailKit/Resources/stations.json"],
-    ["packages/catalogue/dist/lines.json", "BetterRailKit/Resources/lines.json"],
-    ["packages/catalogue/dist/manifest.json", "BetterRailKit/Resources/catalogue-manifest.json"],
+    ["packages/catalogue/stations.json", "BetterRailKit/Resources/stations.json"],
+    ["packages/catalogue/lines.json", "BetterRailKit/Resources/lines.json"],
+    ["packages/catalogue/manifest.json", "BetterRailKit/Resources/catalogue-manifest.json"],
     ["packages/railways/network.json", "BetterRailTracks/Resources/railway-network.json"],
     ["packages/railways/lines.json", "BetterRailTracks/Resources/service-lines.json"],
   ]) {

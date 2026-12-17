@@ -1,8 +1,8 @@
-// Builds packages/catalogue/dist: the railway catalogue the API serves and the apps bundle. See ../README.md.
+// Builds the railway catalogue the API serves and the apps bundle, into packages/catalogue. See ../README.md.
 // Run from the repository root, after the sources changed: `bun packages/catalogue/scripts/build.ts`
-// The API's tests fail while dist is not what this builds (apps/api/test/unit/catalogue.test.ts).
+// The API's tests fail while the files are not what this builds (apps/api/test/unit/catalogue.test.ts).
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { RAIL_LINES as SERVER_LINES, RETIRED_RAIL_LINES } from "../../../apps/api/src/status/lines"
 import { RAIL_LINES } from "../../../apps/mobile/src/data/rail-lines"
@@ -13,10 +13,11 @@ import { stations } from "../../stations/src/index"
 const SCHEMA_VERSION = 1
 
 const root = join(dirname(import.meta.path), "../../..")
-const dist = join(root, "packages/catalogue/dist")
+// Beside the README, not in a dist folder: the repository ignores those, and these files are committed
+const output = join(root, "packages/catalogue")
 const railways = join(root, "packages/railways")
 
-/** The files of dist, by name. */
+/** The built files, by name. */
 const files: Record<string, string> = {}
 const write = (name: string, content: string) => {
   files[name] = content
@@ -145,13 +146,12 @@ write(
   )}\n`,
 )
 
-/** What dist holds when it is up to date. */
+/** What packages/catalogue holds when it is up to date. */
 export const catalogueFiles: Readonly<Record<string, string>> = files
 
 if (import.meta.main) {
-  mkdirSync(dist, { recursive: true })
   for (const [name, content] of Object.entries(files)) {
-    writeFileSync(join(dist, name), content)
-    console.log(`wrote ${relative(root, join(dist, name))}`)
+    writeFileSync(join(output, name), content)
+    console.log(`wrote ${relative(root, join(output, name))}`)
   }
 }

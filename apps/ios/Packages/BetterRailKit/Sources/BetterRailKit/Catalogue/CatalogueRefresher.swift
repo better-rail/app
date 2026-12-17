@@ -30,8 +30,10 @@ public struct CatalogueRefresher: Sendable {
     /// build
     @discardableResult
     public func refresh() async throws -> Set<CataloguePart> {
-        let manifest = try await client.send(
-            client.makeRequest(method: "GET", path: "catalogue"), as: CatalogueManifest.self)
+        var asking = try client.makeRequest(method: "GET", path: "catalogue")
+        // Always the server's own word: a manifest out of the URL cache would hide a change for as long as it is fresh
+        asking.cachePolicy = .reloadIgnoringLocalCacheData
+        let manifest = try await client.send(asking, as: CatalogueManifest.self)
         guard manifest.schemaVersion <= CatalogueManifest.supportedSchema else { return [] }
 
         var downloads: [CataloguePart: (version: String, data: Data)] = [:]

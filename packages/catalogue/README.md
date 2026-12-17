@@ -4,19 +4,19 @@ The stations, the lines and the tracks, as one set of files the API serves and t
 changes them a few times a year (a line gets a new end, a station opens), and the apps learn of it from the server
 instead of from a store release.
 
-`bun packages/catalogue/scripts/build.ts` (from the repository root) writes `dist/`:
+`bun packages/catalogue/scripts/build.ts` (from the repository root) writes, beside this file:
 
 | Part           | File                             | From                                                                                         |
 | -------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `stations`     | `dist/stations.json`             | `packages/stations`                                                                          |
-| `lines`        | `dist/lines.json`                | `apps/mobile/src/data/rail-lines.ts`, `rail-service-patterns.ts`, the server's retired lines |
+| `stations`     | `stations.json`                  | `packages/stations`                                                                          |
+| `lines`        | `lines.json`                     | `apps/mobile/src/data/rail-lines.ts`, `rail-service-patterns.ts`, the server's retired lines |
 | `network`      | `packages/railways/network.json` | the tracks, as they are                                                                      |
 | `serviceLines` | `packages/railways/lines.json`   | the lines' paths over those tracks, as they are                                              |
 
-and `dist/manifest.json`: `{ schemaVersion, parts: { <part>: { version } } }`. A part's version is a hash of its
+and `manifest.json`: `{ schemaVersion, parts: { <part>: { version } } }`. A part's version is a hash of its
 content, and to an app nothing but a name: it downloads a part when the server's version differs from the one it holds.
 
-`dist/` is committed. The API's tests fail while it is behind its sources, or while an app's copy is behind it
+The three files are committed. The API's tests fail while they are behind their sources, or while an app's copy is behind them
 (`apps/api/test/unit/catalogue.test.ts`).
 
 ## How it reaches an app

@@ -9,11 +9,14 @@ private final class CatalogueTransport: HTTPTransport {
     let manifest = Mutex<String>("")
     let parts = Mutex<[String: String]>([:])
     let asked = Mutex<[String]>([])
+    /// The paths asked for past the URL cache
+    let uncached = Mutex<[String]>([])
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         let url = try #require(request.url)
         let name = url.lastPathComponent
         asked.withLock { $0.append(name + (url.query().map { "?\($0)" } ?? "")) }
+        if request.cachePolicy == .reloadIgnoringLocalCacheData { uncached.withLock { $0.append(name) } }
         let body: String? = name == "catalogue" ? manifest.withLock { $0 } : parts.withLock { $0[name] }
         let response = try #require(
             HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil))
@@ -181,6 +184,8 @@ private let linesPart = """
         let changed = try await refresher(transport).refresh()
         #expect(changed == [.stations, .lines])
         #expect(transport.asked.withLock { $0 } == ["catalogue", "stations?v=s2", "lines?v=l2"])
+        // The manifest is never a cached one; a part under its version never changes, so it may be
+        #expect(transport.uncached.withLock { $0 } == ["catalogue"])
         let catalogue = RailCatalogue.load(cache: cache())
         #expect(try catalogue.stations.get()["9000"]?.english == "New Station")
         #expect(catalogue.lines.lineInForce("5")?.id == "51")
