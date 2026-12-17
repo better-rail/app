@@ -362,6 +362,49 @@ export const RAIL_LINES: RailLineDefinition[] = [
 
 export const railLineById: ReadonlyMap<RailLineId, RailLineDefinition> = new Map(RAIL_LINES.map((line) => [line.id, line]))
 
+/**
+ * Lines that left the catalogue, each with the lines that took its trains over (none when nothing did). A line that
+ * only changes its route or its name keeps its id and is not listed here. Station alerts registered for a retired line
+ * follow its successors (`linesInForce`), and the apps do the same with the alerts they keep (the catalogue they
+ * download carries this table), so an entry stays for as long as an app that knew the line may still open.
+ */
+export const RETIRED_RAIL_LINES: Record<string, RailLineId[]> = {}
+
+type LineChoiceCatalogue = { lines: { id: string; stationIds: string[] }[]; retired: Record<string, string[]> }
+
+/**
+ * The lines a station's alerts are limited to, in today's catalogue: a retired line gives way to the lines that took
+ * over and call at the station, and a line the catalogue never had is dropped. Null, every line calling there, when
+ * that was the choice or when none of the chosen lines is left: the station is still followed, so it must not go quiet.
+ */
+export const linesInForce = (
+  lineIds: string[] | null,
+  stationId: string,
+  catalogue: LineChoiceCatalogue = { lines: RAIL_LINES, retired: RETIRED_RAIL_LINES },
+): string[] | null => {
+  if (lineIds === null) return null
+  const byId = new Map(catalogue.lines.map((line) => [line.id, line]))
+  const inForce: string[] = []
+  const add = (id: string) => {
+    if (!inForce.includes(id)) inForce.push(id)
+  }
+  const follow = (id: string, seen: Set<string>) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    const line = byId.get(id)
+    if (line) {
+      if (line.stationIds.includes(stationId)) add(id)
+      return
+    }
+    for (const successor of catalogue.retired[id] ?? []) follow(successor, seen)
+  }
+  for (const id of lineIds) {
+    if (byId.has(id)) add(id)
+    else follow(id, new Set())
+  }
+  return inForce.length ? inForce : null
+}
+
 /** One station of a line's track: called at, or run through without stopping. */
 export type CorridorStop = { stationId: string; calls: boolean }
 

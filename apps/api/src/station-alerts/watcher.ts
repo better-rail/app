@@ -14,6 +14,7 @@
 import { logNames, logger } from "../logs"
 import { naiveNowMs } from "../siri/correlate"
 import { getStationDepartures } from "../status/departures"
+import { linesInForce } from "../status/lines"
 import { getServiceStatus } from "../status/service-status"
 import type { StationDepartures } from "../types/station-departures"
 import { currentDayType } from "./day-type"
@@ -64,11 +65,13 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
         if (JSON.stringify(before ?? {}) !== JSON.stringify(next[choice.stationId])) changed = true
         continue
       }
+      // A line the device chose may have left the catalogue since it registered.
+      const lineIds = linesInForce(choice.lineIds, choice.stationId)
       const state = deriveStationAlertState({
         snapshot,
         departures: departures.get(choice.stationId) ?? null,
         stationId: choice.stationId,
-        lineIds: choice.lineIds,
+        lineIds,
         nowNaiveMs: nowNaive,
       })
       const decision = decideAlert(before, state, nowMs)
@@ -76,7 +79,7 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
       if (JSON.stringify(before ?? {}) !== JSON.stringify(decision.memory)) changed = true
       if (!decision.push || unregistered) continue
 
-      const message = alertMessage(decision.push, state, choice.stationId, subscription.locale, choice.lineIds !== null)
+      const message = alertMessage(decision.push, state, choice.stationId, subscription.locale, lineIds !== null)
       const result = await sendStationAlert(subscription.token, subscription.provider, choice.stationId, message)
       if (result === "sent") {
         summary.pushed += 1
