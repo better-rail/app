@@ -198,6 +198,19 @@ production, which is why an unwatched one must not poll. The live data also need
 which no Preview loads by itself: `INGEST_TOKEN=… bun run ingest --target https://<branch>-api.<account>.workers.dev`
 from a machine that can reach the MOT feed, with the same `INGEST_TOKEN` set on that Preview.
 
+Rides are off on every Preview (`RIDES_ENABLED=false` in `previews.vars`), and a Preview's variables are the same for
+all of them. To try rides from a test device against one Preview, give it the push credentials and the secret that
+switches it on. The pushes go to Apple's sandbox (`APN_ENV` is unset on a Preview), which is where a build installed
+from Xcode registers, and `APPLE_BUNDLE_ID` is that build's own (`il.co.better-rail.native` for the native app's Debug
+build), not the store app's:
+
+```sh
+bunx wrangler preview secret bulk rides.env --name <branch>   # APPLE_BUNDLE_ID, APPLE_TEAM_ID, APPLE_KEY_ID,
+                                                              # APPLE_KEY_CONTENT, PREVIEW_RIDES=true
+```
+
+Delete `PREVIEW_RIDES` from the Preview to switch it off again.
+
 `bunx wrangler preview` from `apps/api` deploys a Preview by hand (named after the current branch);
 `bunx wrangler preview delete` removes one. `wrangler versions upload` is not used: version preview URLs are not
 generated for Workers with Durable Objects or containers.
