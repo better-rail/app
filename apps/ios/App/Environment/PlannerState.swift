@@ -6,11 +6,33 @@ import Observation
 @MainActor
 @Observable
 final class PlannerState {
-    var date = Date.now
+    private var time = PlannerTime(now: .now)
+    /// The time searched ahead of Find Routes, and shown: the picked one, or a recent "now". Setting one that isn't
+    /// ahead means "now", which keeps moving.
+    var date: Date {
+        get { time.date }
+        set { time.pick(newValue, now: .now) }
+    }
     var dateType = DateType.departure
     /// The prefetch's latest result, so the list it opens draws its rows in the first frame, as RN's `useQuery` reads
     /// the cache synchronously
     @ObservationIgnored var prefetchedSearch: (key: RouteSearchKey, result: RouteSearchResult)?
+
+    /// "Now" goes on while the planner is open, and a picked time that has come becomes it
+    func followClock() { refresh(maxAge: PlannerTime.openAge) }
+
+    /// The time for a search the rider asks for: never an old "now", whatever the app was doing since
+    func searchTime() -> Date {
+        refresh(maxAge: PlannerTime.searchAge)
+        return time.date
+    }
+
+    private func refresh(maxAge: TimeInterval) {
+        var next = time
+        next.refresh(now: .now, maxAge: maxAge)
+        // Only a change is one to whoever reads it
+        if next != time { time = next }
+    }
 
     func prefetched(originId: String, destinationId: String, time: Date) -> RouteSearchResult? {
         guard let prefetchedSearch,
