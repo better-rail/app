@@ -71,8 +71,8 @@ struct DisruptionMap: View {
     }
 
     private var picture: Picture {
-        guard let stations = try? Stations.bundled.get() else { return Picture() }
-        let network = RailwayNetwork.bundled
+        guard let stations = try? Stations.current.get() else { return Picture() }
+        let network = RailwayNetwork.current
         func stop(_ id: String) -> (id: Int, coordinate: TrackCoordinate)? {
             guard let number = Int(id), let station = stations[id] else { return nil }
             return (number, TrackCoordinate(latitude: station.lat, longitude: station.lon))

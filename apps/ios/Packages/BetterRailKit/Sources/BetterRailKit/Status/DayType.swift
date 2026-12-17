@@ -7,13 +7,13 @@ public enum DayType: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// Where a line calls, runs through or ends short of its terminus
-public struct LineStation: Sendable, Hashable {
+public struct LineStation: Sendable, Hashable, Decodable {
     public var lineId: String
     public var stationId: String
 }
 
 /// What runs on one day type's timetable
-public struct ServicePattern: Sendable, Hashable {
+public struct ServicePattern: Sendable, Hashable, Decodable {
     /// The lines that run at all
     public var lines: [String]
     /// Stations a fifth or more of a line's passing trains run through
@@ -24,15 +24,10 @@ public struct ServicePattern: Sendable, Hashable {
     public var skipped: [LineStation]
 }
 
-/// The service patterns per day type, from the timetable (`SERVICE_PATTERNS`). The tables are generated into
-/// `Generated/ServicePatterns.swift`.
+/// The service patterns per day type, from the timetable (`SERVICE_PATTERNS`), as the catalogue in use has them
 public enum ServicePatterns {
     public static func pattern(for dayType: DayType) -> ServicePattern {
-        switch dayType {
-        case .weekday: weekday
-        case .weekend: weekend
-        case .night: night
-        }
+        RailCatalogue.current.lines.pattern(for: dayType)
     }
 }
 

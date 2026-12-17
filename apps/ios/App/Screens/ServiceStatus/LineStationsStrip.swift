@@ -17,7 +17,7 @@ struct LineStationsStrip: View {
     private static let rowHeight: CGFloat = 52
 
     var body: some View {
-        let text = ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+        let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         VStack(spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.stationId) { index, stop in
                 row(stop, isFirst: index == 0, isLast: index == stops.count - 1, text: text)

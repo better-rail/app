@@ -8,7 +8,7 @@ import Testing
 /// `service-status-text.ts` and `service-status-theme.ts`, against the compiled String Catalog
 struct ServiceStatusTextTests {
     private func text(_ language: AppLanguage = .english) throws -> ServiceStatusText {
-        ServiceStatusText(language: language, stations: try Stations.bundled.get())
+        ServiceStatusText(language: language, stations: try Stations.current.get())
     }
 
     private func decode<T: Decodable>(_ json: String, as type: T.Type = T.self) throws -> T {

@@ -80,7 +80,7 @@ struct NotificationsSetupContent: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
 
-    private var stations: Stations { (try? Stations.bundled.get()) ?? Stations([]) }
+    private var stations: Stations { (try? Stations.current.get()) ?? Stations([]) }
 
     var body: some View {
         let isAllowed = permission == .granted

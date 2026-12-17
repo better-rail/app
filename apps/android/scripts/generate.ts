@@ -42,6 +42,9 @@ function generateStations() {
     }
   })
   writeFileSync(join(app, "assets/stations.json"), JSON.stringify(out))
+  // The versions of the railway catalogue this build ships (run `bun packages/catalogue/scripts/build.ts` first): the
+  // app downloads the stations once the server has another version of them (StationsCatalogue.kt)
+  cpSync(join(root, "packages/catalogue/dist/manifest.json"), join(app, "assets/catalogue-manifest.json"))
   console.log(`stations: ${out.length}`)
 }
 

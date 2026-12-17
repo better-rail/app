@@ -37,8 +37,8 @@ public struct StationSearch: Sendable {
         }
     }
 
-    /// The bundled stations' search
-    public static let bundled = StationSearch(stations: (try? Stations.bundled.get().all) ?? [])
+    /// The search over the stations of the catalogue in use
+    public static var current: StationSearch { RailCatalogue.current.search }
 
     /// Matching stations, best first; an empty query matches none, as the picker shows no results until the rider types
     public func search(_ query: String) -> [Station] {

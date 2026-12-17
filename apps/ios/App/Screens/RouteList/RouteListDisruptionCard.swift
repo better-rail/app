@@ -18,7 +18,7 @@ struct RouteListDisruptionCard: View {
 
     var body: some View {
         if let first = disruptions.first {
-            let text = ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+            let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
             let title = "\(text.disruptionTitle(first.disruption)) · \(text.lineName(first.status))"
             let summary = text.disruptionSummary(first.disruption) ?? text.levelLabel(first.disruption.level)
             let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)

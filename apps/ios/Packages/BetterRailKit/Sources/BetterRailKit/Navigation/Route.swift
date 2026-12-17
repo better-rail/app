@@ -212,7 +212,7 @@ extension Route {
         case .serviceStatus: self = .serviceStatus
         // `line-screen.tsx` redirects to the list without a line it knows
         case .serviceLine(let lineId):
-            self = lineId.flatMap { RailLines.line($0) }.map { .serviceLine(lineId: $0.id) } ?? .serviceStatus
+            self = lineId.flatMap { RailLines.lineInForce($0) }.map { .serviceLine(lineId: $0.id) } ?? .serviceStatus
         case .serviceStation(let stationId): self = stationId.map { .serviceStation(stationId: $0) } ?? .serviceStatus
         case .station(let stationId): self = .station(stationId: stationId)
         case .stationAlertSettings(let stationId):

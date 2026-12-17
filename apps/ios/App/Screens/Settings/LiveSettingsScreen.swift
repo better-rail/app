@@ -266,7 +266,7 @@ extension View {
 
 #if DEBUG
 #Preview("Live") {
-    let stations = (try? Stations.bundled.get()) ?? Stations([])
+    let stations = (try? Stations.current.get()) ?? Stations([])
     NavigationStack {
         LiveSettingsContent(
             rides: [

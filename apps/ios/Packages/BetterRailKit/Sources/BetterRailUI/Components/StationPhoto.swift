@@ -1,5 +1,6 @@
 import BetterRailKit
 import SwiftUI
+import Synchronization
 
 #if canImport(UIKit)
 import UIKit
@@ -8,11 +9,27 @@ import UIKit
 /// The bundled station photos (`packages/stations/images`, generated into `Images.xcassets/Stations`), keyed by the
 /// station's `image`.
 public enum StationPhotos {
-    /// The photo's asset name, or nil when the station has none
+    /// The photo's asset name, or nil when the station has none. A station the catalogue added since this build may
+    /// name a photo the app doesn't ship: it has none until the next release.
     public static func assetName(for stationId: String) -> String? {
-        guard let key = (try? Stations.bundled.get())?[stationId]?.image else { return nil }
-        return "Stations/\(key)"
+        guard let key = (try? Stations.current.get())?[stationId]?.image else { return nil }
+        let name = "Stations/\(key)"
+        #if canImport(UIKit)
+        let shipped = known.withLock { known in
+            if let shipped = known[name] { return shipped }
+            let shipped = UIImage(named: name, in: .module, with: nil) != nil
+            known[name] = shipped
+            return shipped
+        }
+        guard shipped else { return nil }
+        #endif
+        return name
     }
+
+    #if canImport(UIKit)
+    /// Whether the bundle has each asset asked for so far
+    private static let known = Mutex<[String: Bool]>([:])
+    #endif
 
     public static func image(for stationId: String) -> Image? {
         assetName(for: stationId).map { Image(decorative: $0, bundle: .module) }

@@ -59,6 +59,7 @@ mkdir -p .context/railway-osm
 curl -L https://download.geofabrik.de/asia/israel-and-palestine-latest.osm.pbf -o .context/railway-osm/israel-and-palestine.osm.pbf
 .context/railway-tools/bin/python -I packages/railways/scripts/build-network.py .context/railway-osm/israel-and-palestine.osm.pbf
 bun packages/railways/scripts/build-lines.ts
+bun packages/catalogue/scripts/build.ts
 bun apps/ios/scripts/generate.ts
 ```
 

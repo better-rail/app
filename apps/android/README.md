@@ -78,6 +78,7 @@ AAB/APK on disk.
 | Source | Output |
 | --- | --- |
 | `packages/stations` (+ photos) | `app/src/main/assets/stations.json`, `assets/stations/*` |
+| `packages/catalogue/dist/manifest.json` | `app/src/main/assets/catalogue-manifest.json`: the version of the stations the app ships, which it then keeps up to date from the server (`packages/catalogue/README.md`) |
 | `apps/mobile/src/i18n/{en,he,ar,ru}.json` | `res/values{,-iw,-ar,-ru}/strings_generated.xml` (`plan.leaveAt` → `R.string.plan_leaveAt`, `%{x}` → positional args in English order, `one`/`other` → plurals) |
 | `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `java/com/betterrail/generated/AccentThemes.kt` |
 | `apps/mobile/src/data/island-platforms.ts` | `java/com/betterrail/generated/IslandPlatforms.kt` |

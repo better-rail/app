@@ -167,7 +167,7 @@ private struct ScreenHeightReader: ViewModifier {
 }
 
 #Preview("Station cards") {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     ScrollView {
         VStack(spacing: Spacing[4]) {
             StationCard(station: stations["3700"])

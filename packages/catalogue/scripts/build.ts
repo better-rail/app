@@ -1,5 +1,6 @@
 // Builds packages/catalogue/dist: the railway catalogue the API serves and the apps bundle. See ../README.md.
 // Run from the repository root, after the sources changed: `bun packages/catalogue/scripts/build.ts`
+// The API's tests fail while dist is not what this builds (apps/api/test/unit/catalogue.test.ts).
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
@@ -15,10 +16,10 @@ const root = join(dirname(import.meta.path), "../../..")
 const dist = join(root, "packages/catalogue/dist")
 const railways = join(root, "packages/railways")
 
+/** The files of dist, by name. */
+const files: Record<string, string> = {}
 const write = (name: string, content: string) => {
-  mkdirSync(dist, { recursive: true })
-  writeFileSync(join(dist, name), content)
-  console.log(`wrote ${relative(root, join(dist, name))}`)
+  files[name] = content
   return content
 }
 
@@ -143,3 +144,14 @@ write(
     2,
   )}\n`,
 )
+
+/** What dist holds when it is up to date. */
+export const catalogueFiles: Readonly<Record<string, string>> = files
+
+if (import.meta.main) {
+  mkdirSync(dist, { recursive: true })
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(dist, name), content)
+    console.log(`wrote ${relative(root, join(dist, name))}`)
+  }
+}

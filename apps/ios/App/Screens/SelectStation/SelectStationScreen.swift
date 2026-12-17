@@ -28,7 +28,7 @@ struct SelectStationScreen: View {
         let allowed = allowedStations(stations)
         SelectStationContent(
             searchTerm: $searchTerm,
-            results: allowed ?? StationSearch.bundled.search(searchTerm),
+            results: allowed ?? StationSearch.current.search(searchTerm),
             isChangeStation: allowed != nil,
             recents: recents(stations),
             favorites: environment.favorites.routes.filter { stations[$0.originId] != nil && stations[$0.destinationId] != nil },

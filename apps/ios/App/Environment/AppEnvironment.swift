@@ -1,6 +1,7 @@
 import BetterRailActivity
 import BetterRailAlarm
 import BetterRailKit
+import BetterRailTracks
 import BetterRailUI
 import Foundation
 import LegacyImport
@@ -24,7 +25,10 @@ final class AppEnvironment {
     @ObservationIgnored let bookkeeping: AppBookkeeping
     @ObservationIgnored let planner = PlannerState()
     @ObservationIgnored let navigationParams = NavigationParams()
-    @ObservationIgnored let stations: Stations
+    /// The stations of the railway catalogue in use; replaced when a refresh downloads newer ones
+    private(set) var stations: Stations
+    /// Goes up when a refresh changed the catalogue's stations, lines or tracks: what was drawn from them is redrawn
+    private(set) var catalogueRevision = 0
 
     // Services
     @ObservationIgnored let api: APIClient
@@ -57,6 +61,8 @@ final class AppEnvironment {
     @ObservationIgnored private var rideReady = false
     @ObservationIgnored private var deviceSyncStarted = false
     @ObservationIgnored private var stationAlertsStarted = false
+    @ObservationIgnored private let catalogueCache = CatalogueCache.appGroup()
+    @ObservationIgnored private var catalogueRefresh: Task<Void, Never>?
     @ObservationIgnored private let networkMonitor = NetworkMonitor()
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -76,7 +82,8 @@ final class AppEnvironment {
         let telemetry = Telemetry(analytics: analytics, crashes: crashes, bookkeeping: bookkeeping)
         self.telemetry = telemetry
         self.api = api
-        let stations = (try? Stations.bundled.get()) ?? Stations([])
+        Self.useDownloadedTracks(catalogueCache)
+        let stations = (try? Stations.current.get()) ?? Stations([])
         self.stations = stations
         let pushTokens = PushTokens()
         self.pushTokens = pushTokens
@@ -228,6 +235,7 @@ final class AppEnvironment {
         Task { await followStationAlerts(after: gates.tips) }
         Task { await followNetwork() }
         Task { await followLanguage() }
+        refreshCatalogue()
 
         let center = NotificationCenter.default
         observers = [
@@ -300,6 +308,7 @@ final class AppEnvironment {
 
     private func willEnterForeground() {
         runImport()
+        refreshCatalogue()
         if rideReady {
             Task {
                 await adoptAutoStartedRide()
@@ -339,12 +348,59 @@ final class AppEnvironment {
     private func followStationAlerts(after gate: ImportGate) async {
         guard (try? await gate.wait()) != nil else { return }
         stationAlertsStarted = true
+        migrateStationAlerts()
         stationAlerts.syncIfWanted()
         var known = settings.settings.stationAlerts
         for await alerts in Observations({ self.settings.settings.stationAlerts }) where alerts != known {
             known = alerts
             stationAlerts.alertsChanged()
         }
+    }
+
+    // MARK: Railway catalogue
+
+    /// Asks the server for a newer catalogue of stations, lines and tracks than the one in use, at launch and on every
+    /// return to the app. Offline, or with nothing new, the catalogue stays as it is.
+    private func refreshCatalogue() {
+        guard catalogueRefresh == nil, let cache = catalogueCache else { return }
+        let refresher = CatalogueRefresher(
+            client: api, cache: cache,
+            tracksRead: { TracksCatalogue.reads(network: $0, serviceLines: $1) },
+            shippedTracks: { part in
+                switch part {
+                case .network: TracksCatalogue.shipped("railway-network")
+                case .serviceLines: TracksCatalogue.shipped("service-lines")
+                case .stations, .lines: nil
+                }
+            })
+        catalogueRefresh = Task {
+            let changed = (try? await refresher.refresh()) ?? []
+            catalogueRefresh = nil
+            if !changed.isEmpty { catalogueChanged(cache) }
+        }
+    }
+
+    /// Puts a downloaded catalogue in use while the app runs
+    private func catalogueChanged(_ cache: CatalogueCache) {
+        RailCatalogue.reload(from: cache)
+        Self.useDownloadedTracks(cache)
+        stations = (try? Stations.current.get()) ?? stations
+        catalogueRevision += 1
+        if stationAlertsStarted { migrateStationAlerts() }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private static func useDownloadedTracks(_ cache: CatalogueCache?) {
+        TracksCatalogue.use(network: cache?.url(of: .network), serviceLines: cache?.url(of: .serviceLines))
+    }
+
+    /// A followed station limited to a line the railway has since retired follows the lines that took over
+    /// (`LineCatalogue.linesInForce`). The change reaches the server as any other change to the list does.
+    private func migrateStationAlerts() {
+        let alerts = settings.settings.stationAlerts
+        let inForce = alerts.inForce(in: RailCatalogue.current.lines)
+        guard inForce != alerts else { return }
+        try? settings.update { $0.stationAlerts = inForce }
     }
 
     /// Back online: a sync that failed for want of a network goes through now

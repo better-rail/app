@@ -233,7 +233,7 @@ struct PlannerDateField: View {
 }
 
 #Preview("Planner") {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     NavigationStack {
         PlannerContent(
             origin: stations["3700"], destination: stations["680"], dateTypeTitle: "Leave At", dateLabel: nil)
@@ -243,7 +243,7 @@ struct PlannerDateField: View {
 }
 
 #Preview("Planner, Hebrew, later") {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     NavigationStack {
         PlannerContent(origin: stations["3700"], destination: nil, dateTypeTitle: "שעת יציאה", dateLabel: "מחר בשעה 9:00")
     }

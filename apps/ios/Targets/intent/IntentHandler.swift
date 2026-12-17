@@ -4,7 +4,7 @@ import Intents
 
 /// The widget's origin and destination options and defaults (`RouteIntent`), in the app's language
 final class IntentHandler: INExtension, RouteIntentHandling {
-    private static let stations: Stations = (try? Stations.bundled.get()) ?? Stations([])
+    private static let stations: Stations = (try? Stations.current.get()) ?? Stations([])
     private static var language: AppLanguage { AppLanguage(languageCode: Bundle.main.preferredLocalizations.first) }
 
     /// Every station, by name

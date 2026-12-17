@@ -49,7 +49,7 @@ struct NotificationsSelectStationsScreen: View {
     /// Every station by name, or the ones the search finds
     private var stations: [Station] {
         let term = searchTerm.trimmingCharacters(in: .whitespaces)
-        if !term.isEmpty { return StationSearch.bundled.search(term) }
+        if !term.isEmpty { return StationSearch.current.search(term) }
         return environment.stations.all.sorted {
             $0.name(in: language).compare($1.name(in: language), locale: language.locale) == .orderedAscending
         }

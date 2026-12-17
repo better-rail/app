@@ -49,7 +49,7 @@ struct DayTypeTests {
     }
 
     @Test func theCatalogueNamesEveryLineAndKnowsItsStations() throws {
-        let stations = try Stations.bundled.get()
+        let stations = try Stations.current.get()
         #expect(RailLines.all.count == 14)
         #expect(Set(RailLines.ids).count == RailLines.all.count)
         for line in RailLines.all {

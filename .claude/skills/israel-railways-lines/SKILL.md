@@ -113,11 +113,17 @@ train numbers no line lists. To bring it up to date, in this order:
    ends or runs through.
 3. The generators, as `apps/mobile/scripts/rail-service-patterns/README.md`
    gives them (`through-stations.ts`, then `service-patterns.ts` on a fresh
-   `bun run ingest --out feed.json`), `bun packages/railways/scripts/build-lines.ts`
-   and `bun apps/ios/scripts/generate.ts`.
+   `bun run ingest --out feed.json`), `bun packages/railways/scripts/build-lines.ts`,
+   `bun packages/catalogue/scripts/build.ts` and `bun apps/ios/scripts/generate.ts`.
 4. The tests that name a station's pattern (`station-status.test.ts`,
    `rail-map-model.test.ts`, `announcements.test.ts`, and the Swift
    `StationStatusTests`, `LineStopsTests`, `DayTypeTests`).
+
+Deploying the API publishes the new catalogue to the apps already installed
+(`packages/catalogue/README.md`); they need no release for it. A line that
+changes its route or name keeps its id. A line that goes away is listed in
+`RETIRED_RAIL_LINES` (`apps/api/src/status/lines.ts`) with the lines that took
+over, so station alerts limited to it move to them.
 
 ## GTFS traps (from the reference)
 

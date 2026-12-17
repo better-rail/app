@@ -15,7 +15,8 @@ struct LinePanel: View {
     @State private var taps = 0
 
     init(lineId: String, density: StatusDensity, openStation: @escaping (String) -> Void) {
-        self.lineId = lineId
+        // A line the railway has since replaced opens the line that took over
+        self.lineId = RailLines.lineInForce(lineId)?.id ?? lineId
         self.density = density
         self.openStation = openStation
     }
@@ -28,6 +29,8 @@ struct LinePanel: View {
             onSelectStation: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
+        // A newer catalogue of lines and stations is a new picture
+        .id(environment.catalogueRevision)
         .haptic(.impactLight, trigger: taps)
         .task {
             for await state in await environment.observeServiceStatus() { status = state }
@@ -70,7 +73,7 @@ struct LineContent: View {
 
     var body: some View {
         let palette = StatusPalette(theme: theme, density: density)
-        let text = ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+        let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let line = RailLines.line(lineId)
         VStack(alignment: .leading, spacing: density == .full ? Spacing[5] : Spacing[3]) {
             band(line: line, text: text)

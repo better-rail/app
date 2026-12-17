@@ -20,7 +20,7 @@ struct DisruptionCard: View {
     private static let maxTrainsShown = 12
 
     private var text: ServiceStatusText {
-        ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+        ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
     }
 
     var body: some View {

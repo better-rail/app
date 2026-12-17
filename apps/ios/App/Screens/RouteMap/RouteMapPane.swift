@@ -187,6 +187,7 @@ struct RouteMapPane: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: serviceMap.drag?.originId) { _, picked in picked != nil }
         .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
         .task { await serviceMap.followStatus(environment) }
+        .onChange(of: environment.catalogueRevision) { serviceMap.catalogueChanged() }
         .task(id: listKey) { await loadListedRoute(listKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
         .task(id: key) {
@@ -615,7 +616,7 @@ private struct RouteMapJourney: Sendable {
 
     private init(_ key: Key, stations: Stations) {
         self.key = key
-        let tracks = RailwayNetwork.bundled
+        let tracks = RailwayNetwork.current
         var seen = Set<Int>()
         for ids in key.legs {
             let points = ids.compactMap { id -> (Int, Station)? in stations[id].map { (id, $0) } }

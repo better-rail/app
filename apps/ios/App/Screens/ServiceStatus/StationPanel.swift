@@ -44,6 +44,8 @@ struct StationPanel: View {
                 openLine(lineId)
             }
         )
+        // A newer catalogue of lines and stations is a new picture
+        .id(environment.catalogueRevision)
         .haptic(.impactLight, trigger: follows)
         .haptic(.impactLight, trigger: taps)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
@@ -127,11 +129,11 @@ struct StationContent: View {
     @Environment(\.showStationSection) private var showSection
 
     private var text: ServiceStatusText {
-        ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+        ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
     }
 
     var body: some View {
-        let station = (try? Stations.bundled.get())?[stationId]
+        let station = (try? Stations.current.get())?[stationId]
         // RN draws nothing for a station it doesn't know
         if let station {
             Group {

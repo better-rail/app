@@ -251,6 +251,8 @@ final class ServiceMapModel {
     /// The steps laid out already, for a pinch to find each one ready as it gets there, and the ones being laid out
     @ObservationIgnored private var drawings: [Int: Drawing] = [:]
     @ObservationIgnored private var underway: Set<Int> = []
+    /// Goes up when the catalogue's lines or tracks change: a step laid out before that is of the old ones
+    @ObservationIgnored private var catalogueEpoch = 0
     @ObservationIgnored private var touch: Touch?
     @ObservationIgnored private var pickup: Task<Void, Never>?
 
@@ -284,6 +286,16 @@ final class ServiceMapModel {
         if wanted == nil { draw(metersPerPoint: metersPerPoint) }
     }
 
+    /// The app downloaded newer lines or tracks: every step is laid out again, and the map's own goes up when ready
+    func catalogueChanged() {
+        catalogueEpoch += 1
+        drawings = [:]
+        underway = []
+        guard wanted != nil else { return }
+        wanted = nil
+        draw(metersPerPoint: metersPerPoint)
+    }
+
     /// The steps there are: from a meter to a point, closer than which the lanes just spread with the map, out to
     /// the whole region around the country
     private static let steps = 0...84
@@ -311,8 +323,10 @@ final class ServiceMapModel {
     /// Lays a step out off the main thread, unless it is there or on its way
     private func prepare(_ step: Int, priority: TaskPriority) {
         guard Self.steps.contains(step), drawings[step] == nil, underway.insert(step).inserted else { return }
+        let epoch = catalogueEpoch
         Task(priority: priority) {
             let drawing = await Self.build(step: step)
+            guard epoch == catalogueEpoch else { return }
             underway.remove(step)
             guard let drawing else { return }
             drawings[step] = drawing
@@ -339,7 +353,7 @@ final class ServiceMapModel {
         let metersPerPoint = pow(2, Double(step) / 6)
         let stroke = Stroke(metersPerPoint: metersPerPoint)
         let laneWidth = stroke.pitch
-        guard let source = ServiceLines.bundled else { return nil }
+        guard let source = ServiceLines.current else { return nil }
         let stations = Dictionary(uniqueKeysWithValues: source.lines.map { ($0.id, $0.stations) })
         let paths = source.paths(metersPerPoint: metersPerPoint, laneWidth: laneWidth)
         let lines = paths.map { path in
@@ -614,7 +628,7 @@ final class ServiceMapModel {
 
     /// The way along the tracks between two stations; nil when the network doesn't join them
     private static func tracks(from originId: Int, to targetId: Int) -> [CLLocationCoordinate2D]? {
-        guard let network = RailwayNetwork.bundled, let origin = network.trackCoordinate(ofStation: originId),
+        guard let network = RailwayNetwork.current, let origin = network.trackCoordinate(ofStation: originId),
             let target = network.trackCoordinate(ofStation: targetId)
         else { return nil }
         let line = network.line(through: [(originId, origin), (targetId, target)])

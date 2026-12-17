@@ -11,13 +11,13 @@ struct StationsTests {
         (.arabic, "تل ابيب – ساڤيدور المركز"),
     ])
     func nameFollowsTheLanguage(language: AppLanguage, expected: String) throws {
-        let stations = try Stations.bundled.get()
+        let stations = try Stations.current.get()
         #expect(stations.name(of: 3700, in: language) == expected)
         #expect(stations["3700"]?.alias == ["ארלוזרוב"])
     }
 
     @Test func shortNameFallsBackToTheFullName() throws {
-        let stations = try Stations.bundled.get()
+        let stations = try Stations.current.get()
         #expect(stations["8700"]?.shortName(in: .english) == "Kfar Sava")
         #expect(stations["3700"]?.shortName(in: .english) == "Tel Aviv - Savidor Center")
         let partial = Station(
@@ -37,13 +37,13 @@ struct StationsTests {
     }
 
     @Test func unknownIdsAreMissingNotFatal() throws {
-        let stations = try Stations.bundled.get()
+        let stations = try Stations.current.get()
         #expect(stations[99999] == nil)
         #expect(stations.name(of: 99999, in: .hebrew) == nil)
     }
 
     @Test func headingFollowsTheWholeRun() throws {
-        let stations = try Stations.bundled.get()
+        let stations = try Stations.current.get()
         // Be'er Sheva → Lod → Tel Aviv → Haifa: north, whatever the stops between
         #expect(stations.heading(ofRun: [7300, 5000, 3700, 2300]) == .north)
         #expect(stations.heading(ofRun: [2300, 3700]) == .south)

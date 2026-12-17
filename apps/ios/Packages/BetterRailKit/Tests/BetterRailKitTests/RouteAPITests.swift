@@ -54,7 +54,7 @@ struct RouteAPITests {
     @Test func getRoutesPostsTheSearchAndNormalizes() async throws {
         let transport = StubTransport(body: try Fixture.data("search-train-response"))
         let client = APIClient(configuration: .init(baseURL: try #require(URL(string: "https://example.test/api/v1"))), transport: transport)
-        let api = RouteAPI(client: client, stations: try Stations.bundled.get())
+        let api = RouteAPI(client: client, stations: try Stations.current.get())
 
         let routes = try await api.getRoutes(originId: "1600", destinationId: "7320", date: "2026-12-13", hour: "07:00")
 
@@ -69,7 +69,7 @@ struct RouteAPITests {
 
     @Test func serverErrorIsAnHTTPStatus() async throws {
         let client = APIClient(transport: StubTransport(status: 502, body: Data()))
-        let api = RouteAPI(client: client, stations: try Stations.bundled.get())
+        let api = RouteAPI(client: client, stations: try Stations.current.get())
         let error = await #expect(throws: APIError.self) {
             try await api.getRoutes(originId: "1600", destinationId: "7320", date: "2026-12-13", hour: "07:00")
         }

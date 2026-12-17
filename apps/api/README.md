@@ -50,6 +50,11 @@ answers a request without one with an HTML challenge page, verified from the dep
   timetable laid over with the SIRI snapshot, Israel Railways' announced works and closures (read into the status
   schema by Claude) and their timetable compared with the schedule (`src/status/service-status.ts`; the contract is
   the zod schema in `src/types/service-status.ts`, mirrored in the app). 503 without an active feed.
+- `GET /api/v1/catalogue`, `GET /api/v1/catalogue/:part?v=<version>` — the railway catalogue the apps keep a copy of
+  (`packages/catalogue`): the manifest of the parts' versions, and the parts (`stations`, `lines`, `network`,
+  `serviceLines`). A part asked for under its current version is cached for good. The parts are built into the Worker,
+  so a deploy is what publishes a change: the build's watch paths must include `packages/catalogue` and
+  `packages/railways`.
 - `GET /api/v1/stations/:id/departures` — the station's next trains per line and direction (`src/status/departures.ts`).
 - `GET /api/v1/stations/:id/info?locale=he` — the station's page from the Israel Railways API (entrances and their hours,
   facilities, notices), cached in KV for six hours and served stale for a day; 503 while the rail API is unset.

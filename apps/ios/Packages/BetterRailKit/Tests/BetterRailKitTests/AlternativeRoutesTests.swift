@@ -75,7 +75,7 @@ struct AlternativeRoutesTests {
     private func mapped(_ result: RailAPI.SearchResult, withAlternative: Bool) throws -> [RouteItem] {
         RouteNormalization.routes(
             from: try #require(result.travels), alternative: result.alternative, withAlternative: withAlternative,
-            requestDay: try fixtureDay("2026-12-09"), stations: try Stations.bundled.get())
+            requestDay: try fixtureDay("2026-12-09"), stations: try Stations.current.get())
     }
 
     @Test func theAlternativeTravelsAreParsedMarkedWithTheirStationsAndMergedByDeparture() throws {
@@ -349,7 +349,7 @@ struct AlternativeLabelNameTests {
     let stations: Stations
 
     init() throws {
-        stations = try Stations.bundled.get()
+        stations = try Stations.current.get()
     }
 
     private func name(_ open: String, _ picked: String, _ language: AppLanguage) -> String? {

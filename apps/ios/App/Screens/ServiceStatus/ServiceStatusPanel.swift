@@ -26,6 +26,8 @@ struct ServiceStatusPanel: View {
             onSelectLine: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
+        // A newer catalogue of lines and stations is a new picture
+        .id(environment.catalogueRevision)
         .haptic(.impactLight, trigger: taps)
         .task {
             for await state in await environment.observeServiceStatus() { status = state }
@@ -65,7 +67,7 @@ struct LineListContent: View {
     @State private var showsOthers = false
 
     private var text: ServiceStatusText {
-        ServiceStatusText(language: language, stations: (try? Stations.bundled.get()) ?? Stations([]))
+        ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
     }
 
     var body: some View {
