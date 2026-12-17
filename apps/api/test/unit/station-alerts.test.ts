@@ -128,9 +128,13 @@ describe("a station's alert state", () => {
     const delays = disruption("delays", "delays", "minorDelays", [])
     const snap = snapshot([line("2", "minorDelays", [delays])])
     // One train a few minutes late is nothing.
-    expect(derive(snap, departures({ "2": [train("09:10", { delayMinutes: 6 }), train("09:30")] })).kind).toBe("good")
+    expect(derive(snap, departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30")] })).kind).toBe("good")
+    // Nor are two under seven minutes late: that is not late enough to count.
+    expect(
+      derive(snap, departures({ "2": [train("09:10", { delayMinutes: 6 }), train("09:30", { delayMinutes: 6 })] })).kind,
+    ).toBe("good")
     // Two late trains are delays.
-    const late = derive(snap, departures({ "2": [train("09:10", { delayMinutes: 6 }), train("09:30", { delayMinutes: 8 })] }))
+    const late = derive(snap, departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30", { delayMinutes: 8 })] }))
     expect(late.kind).toBe("delays")
     expect(late.level).toBe("minorDelays")
     expect(late.trains.maxDelayMinutes).toBe(8)
@@ -331,7 +335,7 @@ describe("the alert's words", () => {
   })
 
   test("says how late the station's own trains are", () => {
-    const deps = departures({ "2": [train("09:10", { delayMinutes: 6 }), train("09:30", { delayMinutes: 12 })] })
+    const deps = departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30", { delayMinutes: 12 })] })
     const s = derive(snapshot([line("2", "minorDelays")]), deps)
     expect(alertMessage("disruption", s, HERZLIYA, "en", false).body).toBe("Trains are running up to 12 minutes late")
     const cancelled = derive(snapshot([line("2", "severeDelays")]), departures({ "2": [train("09:10", { cancelled: true })] }))

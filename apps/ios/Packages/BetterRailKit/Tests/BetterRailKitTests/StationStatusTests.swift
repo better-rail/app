@@ -79,7 +79,9 @@ struct StationStatusTests {
         #expect(level([Fix.departure(103, 25)]) == .goodService)
 
         // Two late trains in the next hour are delays; one badly late, or one cancelled, is enough alone
-        #expect(level([Fix.departure(101, 10, delay: 7), Fix.departure(103, 25, delay: 6)]) == .minorDelays)
+        #expect(level([Fix.departure(101, 10, delay: 7), Fix.departure(103, 25, delay: 8)]) == .minorDelays)
+        // Under seven minutes is not late enough to count
+        #expect(level([Fix.departure(101, 10, delay: 6), Fix.departure(103, 25, delay: 6)]) == .goodService)
         #expect(level([Fix.departure(101, 10, delay: 18)]) == .severeDelays)
         #expect(level([Fix.departure(101, 10, cancelled: true)]) == .severeDelays)
 
@@ -111,7 +113,7 @@ struct StationStatusTests {
         // Ashdod: the works name it, whatever its board says
         #expect(status(lines, "5800", .weekday, .loading).level == .partSuspended)
         // A cancellation on a stretch naming the station beats a minor delay on the board
-        let twoLate = Fix.board("2800", [Fix.departure(221, 10, delay: 7), Fix.departure(223, 25, delay: 6)])
+        let twoLate = Fix.board("2800", [Fix.departure(221, 10, delay: 7), Fix.departure(223, 25, delay: 8)])
         let named = [
             Fix.lineStatus(
                 "2", .partSuspended, [Fix.disruption("cancellations:2800-3100", .partSuspended, ["2800", "3100"])])
