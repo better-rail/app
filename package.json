@@ -44,7 +44,10 @@
     "protobufjs"
   ],
   "overrides": {
+    "fast-xml-parser": "^4.5.7",
     "sharp": "^0.35.5",
+    "shell-quote": "^1.12.0",
+    "tinypool": "^2.1.2",
     "zod": "^4.6.7"
   },
   "patchedDependencies": {
