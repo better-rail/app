@@ -16,6 +16,7 @@ import { exchangeWaitMinutes } from "@/lib/api/route-format"
 import { formatClock } from "@/lib/time"
 import { formatDuration } from "@/lib/format"
 import { stationNameById } from "@/data/stations"
+import { alternativeHeader } from "@/lib/api/alternative-routes"
 import { useLocale, useT } from "@/i18n"
 import { cn } from "@/lib/cn"
 import { CancelledBadge, DelayBadge, useChangesText } from "./route-badges"
@@ -28,12 +29,15 @@ export function RouteDetails({
   route,
   originId,
   destinationId,
+  asked,
   shareUrl,
   className,
 }: {
   route: RouteItem
   originId: string
   destinationId: string
+  /** Another station's trip: the stations searched, which have no trains at its hours */
+  asked?: { originId: string; destinationId: string }
   shareUrl: string
   className?: string
 }) {
@@ -89,6 +93,7 @@ export function RouteDetails({
       </header>
 
       <div className="flex flex-col gap-3 px-3 py-4 sm:px-4">
+        {asked && <AlternativeBanner asked={asked} stations={{ originId, destinationId }} />}
         {route.overtakenBy ? (
           <Callout
             icon="⏳"
@@ -491,4 +496,26 @@ function shiftClock(clock: string, minutes: number): string {
   const [h, m] = clock.split(":").map(Number)
   const total = (((h * 60 + m + minutes) % 1440) + 1440) % 1440
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
+}
+
+/** Another station's trip: the list's orange banner over its group, atop the details. Dark brown passes AA on it. */
+function AlternativeBanner({
+  asked,
+  stations,
+}: {
+  asked: { originId: string; destinationId: string }
+  stations: { originId: string; destinationId: string }
+}) {
+  const locale = useLocale()
+  const { title, subtitle } = alternativeHeader(locale, asked, stations)
+  return (
+    <div role="note" className="flex items-center gap-3 rounded-[12px] bg-warning px-4 py-3 text-[#4d3400]">
+      {/* In the text's color: the ⚠️ emoji's yellow barely shows on the orange */}
+      <AlertTriangle aria-hidden="true" className="size-7 shrink-0" strokeWidth={2.5} />
+      <div className="min-w-0">
+        <p className="text-[18px] font-bold leading-6">{title}</p>
+        <p className="mt-0.5 text-[14px] leading-[19px]">{subtitle}</p>
+      </div>
+    </div>
+  )
 }

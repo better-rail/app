@@ -4,6 +4,7 @@ import { getStationById } from "@/data/stations"
 import { isValidClock, isValidDateKey, naiveFromParts, addDays, dateKey } from "@/lib/time"
 import { resolveApiBase } from "./api-base"
 import { TimetableApiError } from "./errors"
+import { formatAlternativeTravels, mergeAlternativeRoutes } from "./alternative-routes"
 import { formatTravels } from "./route-format"
 import type { ApiSearchResult, ResultType, RoutesResult, RoutesSearch } from "./types"
 
@@ -75,7 +76,8 @@ async function searchDay(
     if (!response.ok) throw new TimetableApiError(response.status)
     const payload = (await response.json()) as ApiSearchResult
     if (!payload.result) throw new Error(payload.message ?? "Timetable API returned no result")
-    return formatTravels(payload.result.travels, date)
+    const routes = formatTravels(payload.result.travels, date)
+    return mergeAlternativeRoutes(routes, formatAlternativeTravels(payload.result.alternative, search, date))
   } finally {
     clearTimeout(timeout)
   }

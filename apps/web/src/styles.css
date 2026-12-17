@@ -170,6 +170,9 @@ html:active-view-transition-type(page)::view-transition-new(root) {
   --color-warning: #ff9500;
   --color-warning-soft: #fff3df;
   --color-warning-text: #a85700;
+  /* An alternative-station run's train rows and the hairlines between them: surface + 8% / 45% warning */
+  --color-warning-tint: #fff7eb;
+  --color-warning-line: #ffcf8c;
   --color-overlay: rgb(0 0 0 / 0.45);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 18px rgb(0 0 0 / 0.05);
   --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.05), 0 10px 26px rgb(0 0 0 / 0.09);
@@ -205,6 +208,9 @@ html:active-view-transition-type(page)::view-transition-new(root) {
   --color-warning: #ffb340;
   --color-warning-soft: #3a2d12;
   --color-warning-text: #ffb340;
+  /* surface + 10% / 30% warning */
+  --color-warning-tint: #332b21;
+  --color-warning-line: #604928;
   --color-overlay: rgb(0 0 0 / 0.65);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-card-hover: 0 4px 16px rgb(0 0 0 / 0.5);
@@ -243,6 +249,8 @@ html:active-view-transition-type(page)::view-transition-new(root) {
   --color-warning: var(--color-warning);
   --color-warning-soft: var(--color-warning-soft);
   --color-warning-text: var(--color-warning-text);
+  --color-warning-tint: var(--color-warning-tint);
+  --color-warning-line: var(--color-warning-line);
   --color-overlay: var(--color-overlay);
 
   --shadow-card: var(--shadow-card);

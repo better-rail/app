@@ -53,13 +53,17 @@ struct RouteDetailsScreen: View {
         var route: RouteItem
         var originId: String
         var destinationId: String
+        var askedOriginId: String?
+        var askedDestinationId: String?
     }
 
     private var params: Params? {
         switch kind {
         case .routeDetails:
             guard let params = environment.navigationParams.routeDetails else { return nil }
-            return Params(route: params.route, originId: params.originId, destinationId: params.destinationId)
+            return Params(
+                route: params.route, originId: params.originId, destinationId: params.destinationId,
+                askedOriginId: params.askedOriginId, askedDestinationId: params.askedDestinationId)
         case .activeRide:
             guard let route = environment.liveRide.ride.route ?? lastRideRoute, let first = route.trains.first,
                 let last = route.trains.last
@@ -70,6 +74,17 @@ struct RouteDetailsScreen: View {
     }
 
     private var rideRoute: RouteItem? { environment.liveRide.ride.route }
+
+    /// Another station's train: the list's banner texts, naming the open stations and the searched ones
+    private func alternativeTexts(_ params: Params) -> AlternativeRunTexts? {
+        guard let askedOriginId = params.askedOriginId, let askedDestinationId = params.askedDestinationId else {
+            return nil
+        }
+        return AlternativeRunTexts(
+            AlternativeStations(originId: params.originId, destinationId: params.destinationId),
+            originId: askedOriginId, destinationId: askedDestinationId, stations: environment.stations,
+            language: language)
+    }
 
     private static let stripFade = Animation.easeInOut(duration: 0.28)
 
@@ -105,6 +120,7 @@ struct RouteDetailsScreen: View {
 
         return RouteDetailsView(
             route: route, originId: params.originId, destinationId: params.destinationId,
+            alternativeTexts: alternativeTexts(params),
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
             showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
@@ -489,7 +505,8 @@ struct RouteDetailsScreen: View {
         guard var next else { return }
         next.viaStationId = route.viaStationId
         environment.navigationParams.routeDetails = RouteDetailsParams(
-            route: next, originId: params.originId, destinationId: params.destinationId)
+            route: next, originId: params.originId, destinationId: params.destinationId,
+            askedOriginId: params.askedOriginId, askedDestinationId: params.askedDestinationId)
     }
 
     // MARK: Menu

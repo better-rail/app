@@ -58,6 +58,21 @@ test("adds the Pa'ate Modi'in change and keeps the rail API journey it beats", (
   expect(trainNumbers(mergeShortcutTravels(rail, viaPaateModiin, PAATE_MODIIN))).toEqual(["728-110", "558-110"])
 })
 
+test("adds a Pa'ate Modi'in change a later direct train beats, for the apps to mark better to wait", () => {
+  // December 2026: the peak-hour 18:33 to Modi'in reaches Tel Aviv-HaShalom after the 18:41 direct train.
+  const HASHALOM = 4600
+  const rail = [travel(train(814, JERUSALEM, HASHALOM, "18:41", "19:17"))]
+  const via = [travel(train(586, JERUSALEM, PAATE_MODIIN, "18:33", "18:48"), train(188, PAATE_MODIIN, HASHALOM, "18:55", "19:22"))]
+  expect(trainNumbers(mergeShortcutTravels(rail, via, PAATE_MODIIN))).toEqual(["586-188", "814"])
+})
+
+test("leaves out a change the rail API already offers, or beats leaving at the same time", () => {
+  const same = travel(train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"), train(110, PAATE_MODIIN, HOF_HACARMEL, "10:25", "11:49"))
+  expect(mergeShortcutTravels([same], viaPaateModiin, PAATE_MODIIN)).toEqual([same])
+  const faster = travel(train(558, JERUSALEM, PAATE_MODIIN, "10:03", "10:18"), train(112, PAATE_MODIIN, HOF_HACARMEL, "10:20", "11:40"))
+  expect(mergeShortcutTravels([faster], viaPaateModiin, PAATE_MODIIN)).toEqual([faster])
+})
+
 test("returns the rail API's answer as is when the extra search runs out of time", async () => {
   globalThis.fetch = mock(() => new Promise<Response>(() => {})) as unknown as typeof fetch
   expect(await shortcutChanges(search, { budgetMs: 50 }).addTo(railResult)).toBe(railResult)

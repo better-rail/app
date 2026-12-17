@@ -15,6 +15,7 @@ import com.betterrail.data.routes.RouteRepository
 import com.betterrail.data.routes.RouteSearchResult
 import com.betterrail.data.routes.RoutesNotFoundException
 import com.betterrail.data.routes.filterRouteData
+import com.betterrail.data.routes.groupAlternativeRoutes
 import com.betterrail.data.routes.organizeRouteResults
 import com.betterrail.data.routes.routeListWarning
 import com.betterrail.data.routes.upsertRouteResult
@@ -126,7 +127,8 @@ class RouteListViewModel @AssistedInject constructor(
         states.mapNotNull { it.data }.fold(emptyList<RouteSearchResult>(), ::upsertRouteResult)
 
     private fun uiFor(o: Organized, settings: AppSettings, favorites: Favorites) = RouteListUi(
-        data = filterRouteData(o.all, settings.hideSlowTrains, settings.maxChanges),
+        // Grouped after filtering, so a hidden train between two runs of another station's trains joins them
+        data = groupAlternativeRoutes(filterRouteData(o.all, settings.hideSlowTrains, settings.maxChanges)),
         allData = o.all,
         status = status(o.results, o.first),
         settings = settings,

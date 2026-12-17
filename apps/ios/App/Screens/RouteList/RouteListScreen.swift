@@ -207,7 +207,9 @@ private struct RouteListResults: View {
     var body: some View {
         let settings = environment.settings.settings
         let data = model.data
-        let display = RouteList.filter(data, hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges)
+        // Grouped after filtering, so a hidden train between two runs of another station's night trains joins them
+        let display = RouteList.groupAlternatives(
+            RouteList.filter(data, hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges))
         let allHiddenByFilter = data.contains { $0.route != nil } && display.isEmpty
         let warning = RouteList.warning(for: model.results)
         let disruptions = UserLines.disruptions(
@@ -299,7 +301,8 @@ private struct RouteListResults: View {
         let vouchers = environment.vouchers.vouchers
         let voucherTitle = Localized.string(VoucherHelpers.titleKey(fromStationId: Int(originId)))
         return RouteListView(
-            data: display, time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
+            data: display, originId: originId, destinationId: destinationId, stations: environment.stations,
+            time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
             hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges,
             hourIndexEnabled: settings.showHourIndex,
             // One card without room for them takes them off every card
@@ -317,8 +320,10 @@ private struct RouteListResults: View {
             onOpen: open,
             onAddToCalendar: addToCalendar,
             onShare: { route in
+                // Another station's night train is shared with the stations it runs between
                 shareRequest = RouteShareRequest(
-                    route: route, originId: originId, destinationId: destinationId, language: language,
+                    route: route, originId: route.alternative?.originId ?? originId,
+                    destinationId: route.alternative?.destinationId ?? destinationId, language: language,
                     stations: environment.stations)
             },
             onTopDayChange: { topDay = $0 })
@@ -335,8 +340,12 @@ private struct RouteListResults: View {
     }
 
     private func open(_ route: RouteItem) {
+        // Another station's night train opens between its own stations, which its details then show
+        let isAlternative = route.alternative != nil
         environment.navigationParams.routeDetails = RouteDetailsParams(
-            route: route, originId: originId, destinationId: destinationId)
+            route: route, originId: route.alternative?.originId ?? originId,
+            destinationId: route.alternative?.destinationId ?? destinationId,
+            askedOriginId: isAlternative ? originId : nil, askedDestinationId: isAlternative ? destinationId : nil)
         router.open(.routeDetails)
     }
 

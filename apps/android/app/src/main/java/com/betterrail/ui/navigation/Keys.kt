@@ -65,6 +65,9 @@ data class RouteDetailsKey(
     val departureTime: String,
     val trainNumbers: List<Int>,
     val viaStationId: String? = null,
+    /** Another station's train: the stations the rider searched, which have no trains at its hours */
+    val askedOriginId: String? = null,
+    val askedDestinationId: String? = null,
 ) : NavKey
 
 @Serializable

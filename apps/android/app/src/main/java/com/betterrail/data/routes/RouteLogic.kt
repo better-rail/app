@@ -177,11 +177,13 @@ private suspend fun searchDays(
     for (dayOffset in 0 until 4) {
         val resolvedTime = requestedTime.plusDays(dayOffset.toLong())
         val routes = getRoutes(resolvedTime)
-        if (routes.isEmpty()) continue
+        // The open station's trains only fill gaps between the asked ones; alone, they aren't this day's answer
+        if (routes.none { it.alternative == null }) continue
         val resultType = when {
             dayOffset > 0 -> ResultType.DifferentDate
             else -> {
                 val closest = routes.minByOrNull { abs(IsraelTime.between(requestedTime, it.departureTime).toMillis()) }
+                // Another station's train at the asked time is a train at that time: its card says where it leaves from
                 if (closest != null && abs(IsraelTime.between(requestedTime, closest.departureTime).toMinutes()) >= 90) {
                     ResultType.DifferentHour
                 } else {
@@ -202,6 +204,48 @@ private suspend fun searchDays(
 sealed interface RouteListItem {
     data class DateHeader(val date: LocalDate) : RouteListItem
     data class Route(val route: RouteItem) : RouteListItem
+
+    /** Opens a run of another station's trains (see [groupAlternativeRoutes]) */
+    data class AlternativeHeader(val stations: AlternativeStations) : RouteListItem
+}
+
+/** The open station's trains go in among the asked ones by departure, each run of them in one piece ([inListOrder]). */
+fun mergeAlternativeRoutes(routes: List<RouteItem>, alternative: List<RouteItem>): List<RouteItem> =
+    if (alternative.isEmpty()) routes else inListOrder(routes + alternative)
+
+/**
+ * Routes by departure, with each run of another station's trains in one piece. A route between the asked stations can
+ * ride one of those trains and wait long for its connection: the 04:01 from Hadera West is at Savidor at 04:32, and the
+ * route to HaShalom on it leaves Savidor at 05:10. By departure alone it would cut the run in two before its last train,
+ * so it follows the run instead. Any other asked route ends a run: the asked station has a train of its own then. A day
+ * ends a run too, as its date header does in the list.
+ */
+fun inListOrder(routes: List<RouteItem>): List<RouteItem> {
+    val (alternative, asked) = routes.partition { it.alternative != null }
+    if (alternative.isEmpty()) return routes.sortedBy { it.departureTime }
+    // The open station's train goes first on a tie, so a route that rides it comes after
+    val sorted = (alternative + asked).sortedBy { it.departureTime }
+    val result = ArrayList<RouteItem>(sorted.size)
+    var index = 0
+    while (index < sorted.size) {
+        val stations = sorted[index].alternative
+        if (stations == null) {
+            result += sorted[index++]
+            continue
+        }
+        val day = sorted[index].trains[0].departureTime.toLocalDate()
+        val sameDay = sorted.subList(index, sorted.size).takeWhile { it.trains[0].departureTime.toLocalDate() == day }
+        val runTrains = sameDay.filter { it.alternative == stations }.flatMapTo(HashSet()) { it.trainNumbers }
+        val riders = ArrayList<RouteItem>()
+        for (route in sameDay) {
+            if (route.alternative == stations) result += route
+            else if (route.alternative == null && route.trainNumbers.any { it in runTrains }) riders += route
+            else break
+            index++
+        }
+        result += riders
+    }
+    return result
 }
 
 fun upsertRouteResult(results: List<RouteSearchResult>, result: RouteSearchResult): List<RouteSearchResult> =
@@ -211,8 +255,10 @@ fun organizeRouteResults(results: List<RouteSearchResult>): List<RouteListItem> 
     // Adjacent service days can both include the same after-midnight departure
     val byId = LinkedHashMap<String, RouteItem>()
     results.flatMap { it.routes }.forEach { byId[it.id] = it }
-    // Each day's flags only saw that day's routes; after-midnight trains need the evening before too
-    val routes = withDurationFlags(withoutSlowerAlternatives(byId.values.toList())).sortedBy { it.departureTime }
+    // Each day's flags only saw that day's routes; after-midnight trains need the evening before too. Another
+    // station's trains are neither flagged nor compared with the asked ones.
+    val (alternative, asked) = byId.values.partition { it.alternative != null }
+    val routes = inListOrder(withDurationFlags(withoutSlowerAlternatives(asked)) + alternative)
     val data = ArrayList<RouteListItem>()
     var previous: LocalDate? = null
     for (route in routes) {
@@ -268,7 +314,10 @@ class OrganizedLists(
     val size: Int get() = synchronized(entries) { entries.size }
 }
 
-/** Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. */
+/**
+ * Drops routes the filters hide and date headers left empty. Slow trains include ones a later train beats. Runs before
+ * [groupAlternativeRoutes]: a hidden train between two runs of another station's trains joins them into one.
+ */
 fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChanges: Int?): List<RouteListItem> {
     if (!hideSlowTrains && maxChanges == null) return data
     val result = ArrayList<RouteListItem>()
@@ -276,6 +325,8 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
     for (item in data) {
         when (item) {
             is RouteListItem.DateHeader -> pendingHeader = item
+            // Grouping after filtering puts them back where they belong
+            is RouteListItem.AlternativeHeader -> Unit
             is RouteListItem.Route -> {
                 val route = item.route
                 val slow = hideSlowTrains && (route.isMuchLonger || route.overtakenBy != null)
@@ -291,6 +342,89 @@ fun filterRouteData(data: List<RouteListItem>, hideSlowTrains: Boolean, maxChang
     return result
 }
 
+/**
+ * Starts each run of consecutive trains from the same alternative stations with an [RouteListItem.AlternativeHeader],
+ * so the list draws the run in one container that names the station. A date header ends a run.
+ */
+fun groupAlternativeRoutes(data: List<RouteListItem>): List<RouteListItem> {
+    if (data.none { it is RouteListItem.Route && it.route.alternative != null }) return data
+    val result = ArrayList<RouteListItem>(data.size + 4)
+    var previous: AlternativeStations? = null
+    for (item in data) {
+        if (item is RouteListItem.AlternativeHeader) continue
+        val stations = (item as? RouteListItem.Route)?.route?.alternative
+        if (stations != null && stations != previous) result += RouteListItem.AlternativeHeader(stations)
+        result += item
+        previous = stations
+    }
+    return result
+}
+
+/** The row at `index` is the last of its run of another station's trains, where the container closes. */
+fun endsAlternativeGroup(data: List<RouteListItem>, index: Int): Boolean {
+    val stations = (data.getOrNull(index) as? RouteListItem.Route)?.route?.alternative ?: return false
+    return (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.alternative != stations
+}
+
+/** Which of the picked stations the alternative ones replace, for the run's title and subtitle. */
+enum class ReplacedStations { Origin, Destination, Both }
+
+fun replacedStations(originId: String, destinationId: String, alternative: AlternativeStations): ReplacedStations {
+    val origin = alternative.originId != originId
+    val destination = alternative.destinationId != destinationId
+    return when {
+        origin && destination -> ReplacedStations.Both
+        origin -> ReplacedStations.Origin
+        else -> ReplacedStations.Destination
+    }
+}
+
+// " - " or " – " between a station's city and its name within the city
+private val STATION_NAME_SEPARATOR = Regex(" [-–] ")
+private val WHITESPACE = Regex("\\s+")
+
+/**
+ * How an open station's train card names it beside the picked (closed) station it stands in for, both in the display
+ * language: just the part after the city when both names start with the same city ("סבידור מרכז" for HaShalom), since
+ * the rider already knows the city; the full name otherwise. A single word after the city ("חדרה - מערב") reads too
+ * bare alone, so it keeps the full name too. Same rule on every platform.
+ */
+fun alternativeLabelName(openName: String, pickedName: String): String {
+    val open = STATION_NAME_SEPARATOR.find(openName) ?: return openName
+    val picked = STATION_NAME_SEPARATOR.find(pickedName) ?: return openName
+    val sameCity = openName.substring(0, open.range.first).trim() == pickedName.substring(0, picked.range.first).trim()
+    val place = openName.substring(open.range.last + 1).trim()
+    return if (sameCity && place.split(WHITESPACE).count { it.isNotEmpty() } >= 2) place else openName
+}
+
+/** The station names an open station's train shows above its times: only on the sides it replaces, else null. */
+data class AlternativeLabels(val departure: String?, val arrival: String?)
+
+/** [name] gives a station's name in the display language, or null for an unknown station (which gets no label). */
+fun alternativeLabels(originId: String, destinationId: String, alternative: AlternativeStations, name: (String) -> String?): AlternativeLabels {
+    fun label(openId: String, pickedId: String): String? {
+        val open = name(openId) ?: return null
+        return name(pickedId)?.let { alternativeLabelName(open, it) } ?: open
+    }
+    val replaced = replacedStations(originId, destinationId, alternative)
+    return AlternativeLabels(
+        departure = if (replaced != ReplacedStations.Destination) label(alternative.originId, originId) else null,
+        arrival = if (replaced != ReplacedStations.Origin) label(alternative.destinationId, destinationId) else null,
+    )
+}
+
+/**
+ * Where to scroll to show the route at `index`: the header of the run of another station's trains it opens, and the
+ * date header of a day it's the first of, stay in view above it.
+ */
+fun scrollAnchor(data: List<RouteListItem>, index: Int): Int {
+    var anchor = index
+    if (anchor > 0 && data[anchor - 1] is RouteListItem.AlternativeHeader) anchor--
+    // The first train of a later day must never hide the date that tells it apart from today
+    if (anchor > 0 && data[anchor - 1] is RouteListItem.DateHeader) anchor--
+    return anchor
+}
+
 /** More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines. */
 fun isCrowded(route: RouteItem, hideSlowTrains: Boolean): Boolean {
     if (route.isCancelled) return false
@@ -302,7 +436,7 @@ fun isCrowded(route: RouteItem, hideSlowTrains: Boolean): Boolean {
 fun showsDashedLines(data: List<RouteListItem>, hideSlowTrains: Boolean): Boolean =
     data.none { it is RouteListItem.Route && isCrowded(it.route, hideSlowTrains) }
 
-/** The row to open the list on: the train closest to the requested time, or its date header when it's the day's first. */
+/** The row to open the list on: the train closest to the requested time, with the headers above it ([scrollAnchor]). */
 fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {
     val routes = data.filterIsInstance<RouteListItem.Route>()
     if (routes.isEmpty()) return null
@@ -314,9 +448,7 @@ fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType:
         val t = if (dateType == DateType.Departure) item.route.trains.first().departureTime else item.route.trains.last().arrivalTime
         abs(IsraelTime.between(time, t).toMillis())
     } ?: return null
-    val index = data.indexOf(closest)
-    // The first train of a later day must never hide the date that tells it apart from today
-    return if (index > 0 && data[index - 1] is RouteListItem.DateHeader) index - 1 else index
+    return scrollAnchor(data, data.indexOf(closest))
 }
 
 data class RouteListWarning(val requestedTime: LocalDateTime, val routesDate: LocalDateTime, val type: ResultType)
