@@ -46,4 +46,20 @@ struct NextDeparturesTests {
         let found = try await NextDepartures.find(after: try fixtureTime("2026-12-13T10:00:00")) { _, _ in [] }
         #expect(found.isEmpty)
     }
+
+    @Test func rollsOverPastDaysWithOnlyCancelledTrains() async throws {
+        var first = try route("2026-12-13T12:00:00", train: 1)
+        first.isCancelled = true
+        var second = try route("2026-12-14T12:00:00", train: 2)
+        second.isCancelled = true
+        let running = try route("2026-12-15T12:00:00", train: 3)
+        let found = try await NextDepartures.find(after: try fixtureTime("2026-12-13T10:00:00")) { [first, second] date, _ in
+            switch date {
+            case "2026-12-13": [first]
+            case "2026-12-14": [second]
+            default: [running]
+            }
+        }
+        #expect(found.map(\.trainNumbers) == [[3]])
+    }
 }

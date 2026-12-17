@@ -3,20 +3,26 @@ import Foundation
 /// The next trains from a time, for Siri. Native only: RN has no equivalent.
 public enum NextDepartures {
     /// The routes still to leave at `time` by their expected departure, until `limit` running ones; cancelled ones in
-    /// between are kept, so they can be reported. Rolls over to the next service day when the searched day has no
-    /// running train left; empty when the next days have none either.
+    /// between are kept, so they can be reported. Rolls over to the following service days while a day has no running
+    /// train left, for up to `days` days; empty when none of them has trains.
     public static func find(
-        after time: Date, limit: Int = 3, getRoutes: RouteSearch.GetRoutes
+        after time: Date, limit: Int = 3, days: Int = 4, getRoutes: RouteSearch.GetRoutes
     ) async throws -> [RouteItem] {
-        guard let first = try await search(time, getRoutes: getRoutes) else { return [] }
-        let found = upcoming(first.routes, after: time, limit: limit)
-        guard !found.contains(where: { !$0.isCancelled }),
-            let nextDay = IsraelTime.calendar.date(
-                byAdding: .day, value: 1, to: IsraelTime.calendar.startOfDay(for: first.resolvedTime)
-            ),
-            let next = try await search(nextDay, getRoutes: getRoutes)
-        else { return found }
-        return upcoming(next.routes, after: time, limit: limit)
+        var searchTime = time
+        var found: [RouteItem] = []
+        for _ in 0..<days {
+            guard let result = try await search(searchTime, getRoutes: getRoutes) else { return found }
+            let upcoming = upcoming(result.routes, after: time, limit: limit)
+            if upcoming.contains(where: { !$0.isCancelled }) { return upcoming }
+            // Only cancelled trains: keep them to report, unless a later day runs
+            if found.isEmpty { found = upcoming }
+            guard
+                let nextDay = IsraelTime.calendar.date(
+                    byAdding: .day, value: 1, to: IsraelTime.calendar.startOfDay(for: result.resolvedTime))
+            else { break }
+            searchTime = nextDay
+        }
+        return found
     }
 
     /// When the route's first train is expected to leave its boarding station

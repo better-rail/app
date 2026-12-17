@@ -266,12 +266,22 @@ public final class LiveActivitiesController: Sendable {
             case .rejected(let status, let reason): throw .serverRejected(status: status, reason: reason)
             }
         }
-        // The push reaches the device, iOS shows the activity, and its update token registers the ride
-        while Date() < deadline, !Task.isCancelled {
-            if let ride = await autoStartedRide(scheduleId: scheduleId) { return ride }
-            try? await Task.sleep(for: .milliseconds(500))
+        // The push reaches the device and iOS shows the activity; then its update token registers the ride
+        var activityId: String?
+        while activityId == nil, Date() < deadline, !Task.isCancelled {
+            activityId = system.activities.first { $0.attributes.scheduleId == scheduleId && $0.state == .active }?.id
+            if activityId == nil { try? await Task.sleep(for: .milliseconds(250)) }
         }
-        throw .serverTimedOut
+        // Not shown in time: nothing to clean up. A late one registers as usual and is adopted on the next launch.
+        guard let activityId else { throw .serverTimedOut }
+
+        await registry.track(activityId: activityId)
+        let registration = await registry.awaitRideId(
+            activityId: activityId, timeout: max(0, deadline.timeIntervalSinceNow))
+        if case .registered = registration, let ride = await autoStartedRide(scheduleId: scheduleId) { return ride }
+        // Don't leave an activity on screen that no ride updates; a late registration then ends its server ride
+        await endLiveActivity(activityId: activityId)
+        throw LiveActivityStartError(registration)
     }
 
     /// Requests the activity; returns its ID. Fails when the system refuses it, so the caller doesn't wait for a push
