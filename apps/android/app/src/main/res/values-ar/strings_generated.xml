@@ -439,6 +439,35 @@
     <string name="alarmSound_names_morning" formatted="false">صباح الخير</string>
     <string name="alarmSound_names_cancan" formatted="false">بيانو</string>
     <string name="alarmSound_names_squeaky" formatted="false">ضرطات</string>
+    <string name="buses_addLine">إضافة الخط %1$s إلى خطوطي</string>
+    <string name="buses_allLines" formatted="false">كل الخطوط</string>
+    <string name="buses_app_busNearby" formatted="false">Bus Nearby</string>
+    <string name="buses_app_egg" formatted="false">egg (إيجد)</string>
+    <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
+    <string name="buses_app_moovit" formatted="false">Moovit</string>
+    <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
+    <string name="buses_around">حوالي %1$s</string>
+    <string name="buses_choose" formatted="false">اختيار خطوط الحافلات</string>
+    <string name="buses_distance">%1$s م</string>
+    <string name="buses_line">الخط %1$s</string>
+    <string name="buses_live" formatted="false">مباشر</string>
+    <string name="buses_myLines" formatted="false">خطوطي</string>
+    <string name="buses_myLinesHint" formatted="false">ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار</string>
+    <string name="buses_navigate" formatted="false">الاتجاهات إلى المحطة</string>
+    <string name="buses_noBuses" formatted="false">لا توجد حافلات من المحطة في هذا الوقت تقريبًا</string>
+    <string name="buses_noDepartures">لا توجد رحلات لخطوطكم حوالي %1$s</string>
+    <string name="buses_noResults" formatted="false">لا توجد خطوط مطابقة</string>
+    <string name="buses_noUpcoming" formatted="false">لا رحلات قريبًا</string>
+    <string name="buses_openLineIn">فتح الخط %1$s في</string>
+    <string name="buses_openStopIn" formatted="false">فتح المحطة في</string>
+    <string name="buses_removeLine">إزالة الخط %1$s من خطوطي</string>
+    <string name="buses_search" formatted="false">البحث عن خط</string>
+    <string name="buses_settingsApp" formatted="false">فتح الحافلات في</string>
+    <string name="buses_settingsAsk" formatted="false">السؤال في كل مرة</string>
+    <string name="buses_stopActions" formatted="false">الاتجاهات وتطبيقات أخرى</string>
+    <string name="buses_stopCode">رقم المحطة %1$s</string>
+    <string name="buses_title" formatted="false">حافلات من المحطة</string>
+    <string name="buses_unavailable" formatted="false">أوقات الحافلات غير متاحة حاليًا</string>
     <string name="common_allow" formatted="false">السماح</string>
     <string name="common_close" formatted="false">إغلاق</string>
     <string name="ride_arrivingAt">الوصول في %1$s</string>

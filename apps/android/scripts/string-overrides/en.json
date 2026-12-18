@@ -1,4 +1,37 @@
 {
+  "buses": {
+    "addLine": "Add line %{line} to my lines",
+    "allLines": "All lines",
+    "app": {
+      "busNearby": "Bus Nearby",
+      "egg": "egg (Egged)",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn Rav-Pass"
+    },
+    "around": "Around %{time}",
+    "choose": "Choose bus lines",
+    "distance": "%{meters} m",
+    "line": "Line %{line}",
+    "live": "Live",
+    "myLines": "My lines",
+    "myLinesHint": "Star a line and it waits for you here and in the route details",
+    "navigate": "Directions to the stop",
+    "noBuses": "No buses leave the station around this time",
+    "noDepartures": "No departures for your lines around %{time}",
+    "noResults": "No matching lines",
+    "noUpcoming": "No departures soon",
+    "openLineIn": "Open line %{line} in",
+    "openStopIn": "Open the stop in",
+    "removeLine": "Remove line %{line} from my lines",
+    "search": "Search for a line",
+    "settingsApp": "Open buses in",
+    "settingsAsk": "Ask every time",
+    "stopActions": "Directions and other apps",
+    "stopCode": "Stop no. %{code}",
+    "title": "Buses from this station",
+    "unavailable": "Bus times aren't available right now"
+  },
   "routes": {
     "alternativeNoTrainsBetween": "No trains between your stations at these hours",
     "alternativeNoTrainsFrom": "No trains from %{station} at these hours",

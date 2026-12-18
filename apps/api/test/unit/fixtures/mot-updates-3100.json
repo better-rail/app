@@ -1,0 +1,476 @@
+{
+  "creationDate": "2026-12-18T13:36:56.2304792+02:00",
+  "version": "4.2.0",
+  "successStatus": 1,
+  "statusCode": 200,
+  "errorMessages": null,
+  "result": {
+    "motResponse": {
+      "siri": {
+        "serviceDelivery": {
+          "responseTimestamp": "2026-12-18T13:36:56+02:00",
+          "producerRef": "Moran",
+          "responseMessageIdentifier": "e3de71bd-3641-44de-a64c-081005065cc1",
+          "requestMessageRef": "1797593816157",
+          "status": "true",
+          "stopMonitoringDelivery": [
+            {
+              "version": null,
+              "responseTimestamp": "2026-12-18T13:36:56+02:00",
+              "status": "true",
+              "monitoredStopVisit": [
+                {
+                  "recordedAtTime": "2026-12-18T07:44:44+02:00",
+                  "itemIdentifier": "1334258527",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "12240",
+                    "directionRef": "1",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "585183658"
+                    },
+                    "publishedLineName": "60א",
+                    "operatorRef": "18",
+                    "destinationRef": "43484",
+                    "originAimedDepartureTime": "2026-12-18T14:30:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "31681703",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "1",
+                      "expectedArrivalTime": "2026-12-18T14:30:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:30:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:12:02+02:00",
+                  "itemIdentifier": "1334258528",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "12226",
+                    "directionRef": "2",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "585181479"
+                    },
+                    "publishedLineName": "52",
+                    "operatorRef": "18",
+                    "destinationRef": "41737",
+                    "originAimedDepartureTime": "2026-12-18T14:30:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "72870102",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "3",
+                      "expectedArrivalTime": "2026-12-18T14:36:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:36:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:00:19+02:00",
+                  "itemIdentifier": "1334258529",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "27980",
+                    "directionRef": "2",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "586187124"
+                    },
+                    "publishedLineName": "20",
+                    "operatorRef": "3",
+                    "destinationRef": "43206",
+                    "originAimedDepartureTime": "2026-12-18T14:23:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": {
+                      "longitude": "34.91",
+                      "latitude": "32.44"
+                    },
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "23343802",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "21",
+                      "expectedArrivalTime": "2026-12-18T14:42:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:40:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:11:51+02:00",
+                  "itemIdentifier": "1334258530",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "12239",
+                    "directionRef": "2",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "586277473"
+                    },
+                    "publishedLineName": "63",
+                    "operatorRef": "18",
+                    "destinationRef": "43897",
+                    "originAimedDepartureTime": "2026-12-18T14:45:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "67416301",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "1",
+                      "expectedArrivalTime": "2026-12-18T14:45:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "0001-01-01T00:00:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:00:18+02:00",
+                  "itemIdentifier": "1334258531",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "44072",
+                    "directionRef": "2",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "586181761"
+                    },
+                    "publishedLineName": "8א",
+                    "operatorRef": "3",
+                    "destinationRef": "47381",
+                    "originAimedDepartureTime": "2026-12-18T14:30:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "23328102",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "15",
+                      "expectedArrivalTime": "2026-12-18T14:46:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:46:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:00:16+02:00",
+                  "itemIdentifier": "1334258532",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "44071",
+                    "directionRef": "1",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "586181587"
+                    },
+                    "publishedLineName": "8",
+                    "operatorRef": "3",
+                    "destinationRef": "47308",
+                    "originAimedDepartureTime": "2026-12-18T14:30:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "23287502",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "18",
+                      "expectedArrivalTime": "2026-12-18T14:51:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:51:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T11:20:47+02:00",
+                  "itemIdentifier": "1334258533",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "37684",
+                    "directionRef": "1",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "585402110"
+                    },
+                    "publishedLineName": "15",
+                    "operatorRef": "3",
+                    "destinationRef": "42559",
+                    "originAimedDepartureTime": "2026-12-18T14:40:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "23343402",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "13",
+                      "expectedArrivalTime": "2026-12-18T14:52:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:52:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T09:54:16+02:00",
+                  "itemIdentifier": "1334258534",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "37684",
+                    "directionRef": "1",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "585402110"
+                    },
+                    "publishedLineName": "15",
+                    "operatorRef": "3",
+                    "destinationRef": "42559",
+                    "originAimedDepartureTime": "2026-12-18T14:40:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "7760669",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "13",
+                      "expectedArrivalTime": "2026-12-18T14:52:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:52:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                },
+                {
+                  "recordedAtTime": "2026-12-18T04:00:13+02:00",
+                  "itemIdentifier": "1334258535",
+                  "monitoringRef": "42220",
+                  "monitoredVehicleJourney": {
+                    "lineRef": "27978",
+                    "directionRef": "2",
+                    "framedVehicleJourneyRef": {
+                      "dataFrameRef": "2026-12-18",
+                      "datedVehicleJourneyRef": "53622661"
+                    },
+                    "publishedLineName": "22",
+                    "operatorRef": "3",
+                    "destinationRef": "49977",
+                    "originAimedDepartureTime": "2026-12-18T14:45:00+02:00",
+                    "confidenceLevel": "probablyReliable",
+                    "vehicleLocation": null,
+                    "bearing": "0",
+                    "velocity": "0",
+                    "vehicleRef": "7808369",
+                    "monitoredCall": {
+                      "stopPointRef": "42220",
+                      "order": "10",
+                      "expectedArrivalTime": "2026-12-18T14:53:00+02:00",
+                      "distanceFromStop": "0",
+                      "aimedArrivalTime": "2026-12-18T14:53:00+02:00",
+                      "vehicleAtStop": false
+                    },
+                    "onwardCalls": null
+                  }
+                }
+              ]
+            }
+          ],
+          "errorCondition": null
+        }
+      }
+    },
+    "motStations": [
+      {
+        "code": 41737,
+        "nameHe": "קופ''ח כללית",
+        "nameAr": "صندوق مرضى كلليت",
+        "nameEn": "Clalit HMO",
+        "nameRu": "",
+        "latitude": 32.396669,
+        "longitude": 35.042081
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42559,
+        "nameHe": "קניון גני הדרים/הפרדס",
+        "nameAr": "كنيون چني هَدَريم/هَبرديس",
+        "nameEn": "Gane Hadarim Mall/HaPardes",
+        "nameRu": "",
+        "latitude": 32.415714,
+        "longitude": 34.951186
+      },
+      {
+        "code": 47308,
+        "nameHe": "חפציבה מרכז/מבצע יונתן",
+        "nameAr": "حفتسيڤا مركز/مڤتساع يونتان",
+        "nameEn": "Heftsiva Center/Mivtsa Yonatan",
+        "nameRu": "",
+        "latitude": 32.459947,
+        "longitude": 34.898398
+      },
+      {
+        "code": 47381,
+        "nameHe": "ת. מרכזית חדרה",
+        "nameAr": "محطة مركزية حَدِرا",
+        "nameEn": "Hadera Central Bus Station",
+        "nameRu": "",
+        "latitude": 32.435381,
+        "longitude": 34.914408
+      },
+      {
+        "code": 49977,
+        "nameHe": "משמר הגבול/שניר",
+        "nameAr": "مشمر هجفول/ سنير",
+        "nameEn": "Mishmar HaGvul/Snir",
+        "nameRu": "",
+        "latitude": 32.427633,
+        "longitude": 34.933375
+      },
+      {
+        "code": 43206,
+        "nameHe": "מתחם אנרג'י",
+        "nameAr": "مجمّع إنيرجي",
+        "nameEn": "Energy Site",
+        "nameRu": "",
+        "latitude": 32.441333,
+        "longitude": 34.89632
+      },
+      {
+        "code": 43484,
+        "nameHe": "קידמה/התמדה",
+        "nameAr": "كيدما/هتمادا",
+        "nameEn": "Kidma/Hatmada",
+        "nameRu": "",
+        "latitude": 32.462767,
+        "longitude": 35.058217
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 42220,
+        "nameHe": "ת.רכבת חדרה מערב/רציפים",
+        "nameAr": "محطة قطار الخضيرة غرب/الأرصفة",
+        "nameEn": "Hadera West Rail Station/Platforms",
+        "nameRu": "",
+        "latitude": 32.438802,
+        "longitude": 34.900417
+      },
+      {
+        "code": 43897,
+        "nameHe": "מסוף חריש/הורדה",
+        "nameAr": "محطة حريش/إنزال",
+        "nameEn": "Harish Terminal/Dismounting",
+        "nameRu": "",
+        "latitude": 32.471023,
+        "longitude": 35.038527
+      },
+      {
+        "code": 43897,
+        "nameHe": "מסוף חריש/הורדה",
+        "nameAr": "محطة حريش/إنزال",
+        "nameEn": "Harish Terminal/Dismounting",
+        "nameRu": "",
+        "latitude": 32.471023,
+        "longitude": 35.038527
+      }
+    ]
+  }
+}

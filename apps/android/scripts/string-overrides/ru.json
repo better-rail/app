@@ -1,4 +1,37 @@
 {
+  "buses": {
+    "addLine": "Добавить маршрут %{line} в мои",
+    "allLines": "Все маршруты",
+    "app": {
+      "busNearby": "Bus Nearby",
+      "egg": "egg (Эгед)",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn Rav-Pass"
+    },
+    "around": "Около %{time}",
+    "choose": "Выбрать автобусные маршруты",
+    "distance": "%{meters} м",
+    "line": "Маршрут %{line}",
+    "live": "В реальном времени",
+    "myLines": "Мои маршруты",
+    "myLinesHint": "Отметьте маршрут звёздочкой — он будет ждать вас здесь и в деталях поездки",
+    "navigate": "Маршрут до остановки",
+    "noBuses": "В это время автобусов от станции нет",
+    "noDepartures": "Нет отправлений ваших маршрутов около %{time}",
+    "noResults": "Маршруты не найдены",
+    "noUpcoming": "Нет ближайших отправлений",
+    "openLineIn": "Открыть маршрут %{line} в",
+    "openStopIn": "Открыть остановку в",
+    "removeLine": "Убрать маршрут %{line} из моих",
+    "search": "Поиск маршрута",
+    "settingsApp": "Открывать автобусы в",
+    "settingsAsk": "Спрашивать каждый раз",
+    "stopActions": "Маршрут и другие приложения",
+    "stopCode": "Остановка № %{code}",
+    "title": "Автобусы от станции",
+    "unavailable": "Расписание автобусов сейчас недоступно"
+  },
   "common": {
     "allow": "Разрешить"
   },

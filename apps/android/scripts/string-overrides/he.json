@@ -1,4 +1,37 @@
 {
+  "buses": {
+    "addLine": "הוספת קו %{line} לקווים שלי",
+    "allLines": "כל הקווים",
+    "app": {
+      "busNearby": "אוטובוס קרוב",
+      "egg": "egg (אגד)",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn רב-פס"
+    },
+    "around": "בסביבות %{time}",
+    "choose": "בחירת קווי אוטובוס",
+    "distance": "%{meters} מ׳",
+    "line": "קו %{line}",
+    "live": "זמן אמת",
+    "myLines": "הקווים שלי",
+    "myLinesHint": "סמנו קו בכוכב, והוא יחכה לכם כאן ובפרטי המסלול",
+    "navigate": "ניווט לתחנה",
+    "noBuses": "אין אוטובוסים מהתחנה בסביבות השעה הזו",
+    "noDepartures": "אין יציאות לקווים שלכם בסביבות %{time}",
+    "noResults": "לא נמצאו קווים מתאימים",
+    "noUpcoming": "אין יציאות בקרוב",
+    "openLineIn": "פתיחת קו %{line} ב…",
+    "openStopIn": "פתיחת התחנה ב…",
+    "removeLine": "הסרת קו %{line} מהקווים שלי",
+    "search": "חיפוש קו",
+    "settingsApp": "פתיחת אוטובוסים ב…",
+    "settingsAsk": "לשאול בכל פעם",
+    "stopActions": "ניווט ואפליקציות נוספות",
+    "stopCode": "מס׳ תחנה %{code}",
+    "title": "אוטובוסים מהתחנה",
+    "unavailable": "זמני האוטובוסים אינם זמינים כרגע"
+  },
   "routes": {
     "alternativeNoTrainsBetween": "אין רכבות בין התחנות שבחרת בשעות אלה",
     "alternativeNoTrainsFrom": "אין רכבות מ%{station} בשעות אלה",

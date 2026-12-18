@@ -1,4 +1,37 @@
 {
+  "buses": {
+    "addLine": "إضافة الخط %{line} إلى خطوطي",
+    "allLines": "كل الخطوط",
+    "app": {
+      "busNearby": "Bus Nearby",
+      "egg": "egg (إيجد)",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn Rav-Pass"
+    },
+    "around": "حوالي %{time}",
+    "choose": "اختيار خطوط الحافلات",
+    "distance": "%{meters} م",
+    "line": "الخط %{line}",
+    "live": "مباشر",
+    "myLines": "خطوطي",
+    "myLinesHint": "ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار",
+    "navigate": "الاتجاهات إلى المحطة",
+    "noBuses": "لا توجد حافلات من المحطة في هذا الوقت تقريبًا",
+    "noDepartures": "لا توجد رحلات لخطوطكم حوالي %{time}",
+    "noResults": "لا توجد خطوط مطابقة",
+    "noUpcoming": "لا رحلات قريبًا",
+    "openLineIn": "فتح الخط %{line} في",
+    "openStopIn": "فتح المحطة في",
+    "removeLine": "إزالة الخط %{line} من خطوطي",
+    "search": "البحث عن خط",
+    "settingsApp": "فتح الحافلات في",
+    "settingsAsk": "السؤال في كل مرة",
+    "stopActions": "الاتجاهات وتطبيقات أخرى",
+    "stopCode": "رقم المحطة %{code}",
+    "title": "حافلات من المحطة",
+    "unavailable": "أوقات الحافلات غير متاحة حاليًا"
+  },
   "common": {
     "allow": "السماح",
     "close": "إغلاق"

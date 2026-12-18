@@ -26,6 +26,8 @@ data class AppSettings(
     /** Route details opens with a change station to pick, capped at 2: the tooltip waits for the second */
     val changeStationRouteOpens: Int = 0,
     val arrivalAlarmSound: String = "default",
+    /** The app bus lines and stops open in (a `TransitApp` id); null asks every time. Native only: RN has none. */
+    val transitApp: String? = null,
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
 }
@@ -134,6 +136,14 @@ data class RecurringRide(
 
 @Serializable
 data class RecurringRidesData(val rides: List<RecurringRide> = emptyList())
+
+/** A bus line the rider chose to see in route details (`BusDeparture.lineId`), with what names it when it isn't running. */
+@Serializable
+data class SavedBusLine(val id: String, val line: String, val destination: String = "")
+
+/** The rider's bus lines by the train station they leave from (its id), each in the order chosen. Native only: RN has none. */
+@Serializable
+data class BusLinesData(val stations: Map<String, List<SavedBusLine>> = emptyMap())
 
 /** Loose AsyncStorage keys and the RN native module's SharedPreferences. */
 @Serializable
