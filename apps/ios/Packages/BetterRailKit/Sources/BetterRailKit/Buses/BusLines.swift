@@ -1,15 +1,15 @@
 import Foundation
 
-/// A line's departures from the station's stops, as the buses sheet lists it.
+/// A line's departures from one stop, by time. The board's rows open it in other apps.
 public struct BusLine: Sendable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
     public var line: String
     public var `operator`: String?
-    /// The operator's brand colour, "#RRGGBB"; nil when unknown, and for a saved line without departures
+    /// The operator's brand colour, "#RRGGBB"; nil when unknown
     public var color: String?
     public var destination: String
-    /// The stop its departures leave from; empty for a saved line without one
+    /// The stop its departures leave from
     public var stopCode: String
     /// By time
     public var departures: [BusDeparture]
@@ -28,15 +28,31 @@ public struct BusLine: Sendable, Hashable, Identifiable {
     }
 
     fileprivate init(_ departures: [BusDeparture]) {
-        let sorted = departures.sorted { $0.time < $1.time }
-        let first = sorted[0]
+        let first = departures[0]
         self.init(
             id: first.lineId, line: first.line, operator: first.operator, color: first.color,
-            destination: first.destination, stopCode: first.stopCode, departures: sorted)
+            destination: first.destination, stopCode: first.stopCode, departures: departures)
     }
 }
 
-/// One of the rider's lines in route details: only its number and next departure.
+/// One row of the departure board: a departure, and the same line's next ones from the same stop.
+public struct BoardRow: Sendable, Hashable, Identifiable {
+    /// The row's departure first
+    public var line: BusLine
+    /// Nil when the server didn't list the stop
+    public var stop: BusStop?
+    /// Whole minutes from the board's start (the train's arrival, or now once it arrived) to the departure
+    public var minutes: Int
+    /// The walk to the stop is shorter than the wait, so the rider makes it
+    public var isCatchable: Bool
+
+    public var id: String { "\(line.id)|\(line.stopCode)|\(Int64(departure.time))" }
+    public var departure: BusDeparture { line.departures[0] }
+    /// The same line's next departures from the stop
+    public var later: [BusDeparture] { Array(line.departures.dropFirst()) }
+}
+
+/// One of the rider's recent lines on route details' buses row: its number and next departure.
 public struct BusChip: Sendable, Hashable, Identifiable {
     public var id: String
     public var line: String
@@ -54,57 +70,81 @@ public struct BusChip: Sendable, Hashable, Identifiable {
     }
 }
 
-/// What route details shows under the destination station.
-public enum InlineBuses: Sendable, Hashable {
-    /// Nothing to show: still loading, failed, or the server lists no bus around then
+/// What route details says under the destination station.
+public enum BusSummary: Sendable, Hashable {
+    /// Nothing worth a row: still loading, failed, or the train arrived long ago
     case hidden
-    /// Buses leave, and the rider hasn't chosen lines yet: asks them to, rather than listing every line
-    case prompt
-    case lines([BusChip])
-    /// Buses leave in the window, but none of the rider's lines
-    case noDepartures
+    /// The train is further ahead than the server has bus times for
+    case later
+    /// The server has times then, and no bus leaves in the window
+    case none
+    /// `lines` lines leave in the window, the first catchable at `first`; the rider's recent lines among them
+    case departures(lines: Int, first: Date, recents: [BusChip])
 }
 
-/// Grouping the server's departures into lines, and the rider's own lines among them. The Android app has the same
-/// logic in `data/buses/BusLines.kt`.
+/// The departure board from the server's departures, and route details' summary of it. The Android app's older
+/// version of this logic is in `data/buses/BusLines.kt`.
 public enum BusLines {
-    /// How many of the rider's lines route details lists, two to a row
-    public static let inlineLimit = 6
     /// A train that arrived longer ago than this has no buses worth showing
     public static let pastLimit: TimeInterval = 30 * 60
     /// The server has nothing further ahead than this
     public static let horizon: TimeInterval = 24 * 60 * 60
+    /// SIRI, the live feed behind the times, sees a few hours ahead: an empty answer for an arrival further than this
+    /// says the times aren't out yet, not that no bus runs
+    public static let liveHorizon: TimeInterval = 90 * 60
+    /// How many of the rider's recent lines the row names
+    public static let recentsShown = 2
+    /// How many recent lines a station keeps
+    public static let recentsKept = 6
+    /// How many of a line's next departures a row adds after its own
+    public static let laterShown = 2
 
-    /// Each stop with a departure, in the server's order (nearest first), and its lines by their next departure.
-    public static func stopSections(_ buses: StationBuses) -> [(stop: BusStop, lines: [BusLine])] {
-        buses.stops.compactMap { stop in
-            let lines = lines(of: buses.departures.filter { $0.stopCode == stop.code })
-            return lines.isEmpty ? nil : (stop, lines)
+    /// The board, by departure time. A line that calls at several of the station's stops is listed from the nearest one: the same bus passes them minutes apart, and would
+    /// otherwise show twice. A line's departures the rider can't walk to in time each get a row of their own, and the
+    /// rest one row together, so a missed bus doesn't hide the next one.
+    public static func board(_ buses: StationBuses) -> [BoardRow] {
+        let stops = Dictionary(buses.stops.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+        let start = buses.time
+        var rows: [(row: BoardRow, order: Int)] = []
+        for (order, line) in lines(buses).enumerated() {
+            let stop = stops[line.stopCode]
+            let walk = Double(stop?.walkMinutes ?? 0) * 60_000
+            func row(_ departures: [BusDeparture], catchable: Bool) -> BoardRow {
+                var line = line
+                line.departures = departures
+                let minutes = max(0, Int(((departures[0].time - start) / 60_000).rounded(.down)))
+                return BoardRow(line: line, stop: stop, minutes: minutes, isCatchable: catchable)
+            }
+            let missed = line.departures.filter { $0.time - start < walk }
+            let catchable = line.departures.filter { $0.time - start >= walk }
+            rows += missed.map { (row([$0], catchable: false), order) }
+            if !catchable.isEmpty { rows.append((row(Array(catchable.prefix(1 + laterShown)), catchable: true), order)) }
         }
+        // Two leaving the same minute keep the server's order
+        return rows.sorted { ($0.row.departure.time, $0.order) < ($1.row.departure.time, $1.order) }.map(\.row)
     }
 
-    /// The rider's saved lines: the ones leaving in the window by their next departure, then the rest in the order
-    /// saved, without departures. A line that calls at several of the station's stops is listed from the nearest one:
-    /// the same bus passes them a minute apart, and would otherwise count as two departures.
-    public static func myLines(_ buses: StationBuses?, saved: [SavedBusLine]) -> [BusLine] {
-        let savedOrder = Dictionary(saved.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let stopOrder = Dictionary(
-            (buses?.stops ?? []).enumerated().map { ($1.code, $0) }, uniquingKeysWith: { first, _ in first })
-        var byLine: [String: [BusDeparture]] = [:]
-        for departure in buses?.departures ?? [] where savedOrder[departure.lineId] != nil {
-            byLine[departure.lineId, default: []].append(departure)
+    /// Route details' row for the destination station. `buses` is nil until the answer is in, and after it failed.
+    public static func summary(
+        _ buses: StationBuses?, arrival: Date, now: Date, recents: [RecentBusLine] = []
+    ) -> BusSummary {
+        let ahead = arrival.timeIntervalSince(now)
+        if ahead > horizon { return .later }
+        guard ahead >= -pastLimit, let buses else { return .hidden }
+        let rows = board(buses)
+        guard let first = rows.first(where: \.isCatchable) ?? rows.first else {
+            return ahead > liveHorizon ? .later : .none
         }
-        let running = byLine.values.map { departures in
-            // The stops come nearest first; one the server didn't list counts as the farthest
-            let nearest = departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
-            return BusLine(departures.filter { $0.stopCode == nearest })
+        let next = Dictionary(
+            rows.filter(\.isCatchable).map { ($0.line.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let chips = recents.compactMap { next[$0.id] }.prefix(recentsShown).map { row in
+            BusChip(
+                id: row.line.id, line: row.line.line, color: row.line.color, time: row.departure.date,
+                live: row.departure.live)
         }
-        // Two lines leaving the same minute keep the order the rider saved them in
-        .sorted { ($0.departures[0].time, savedOrder[$0.id] ?? 0) < ($1.departures[0].time, savedOrder[$1.id] ?? 0) }
-        let idle = saved.filter { byLine[$0.id] == nil }.map {
-            BusLine(id: $0.id, line: $0.line, destination: $0.destination, stopCode: "", departures: [])
-        }
-        return running + idle
+        return .departures(
+            lines: Set(rows.map(\.line.id)).count, first: first.departure.date,
+            recents: chips.sorted { $0.time < $1.time })
     }
 
     /// The answer narrowed to what the rider typed: lines whose number starts with it, or whose destination or operator
@@ -121,10 +161,10 @@ public enum BusLines {
         return found
     }
 
-    /// Removes the line when it's saved, else adds it at the end.
-    public static func toggle(_ saved: [SavedBusLine], line: BusLine) -> [SavedBusLine] {
-        if saved.contains(where: { $0.id == line.id }) { return saved.filter { $0.id != line.id } }
-        return saved + [SavedBusLine(id: line.id, line: line.line, destination: line.destination)]
+    /// Puts the line first among the station's recent ones, keeping `recentsKept`.
+    public static func remember(_ recents: [RecentBusLine], line: BusLine) -> [RecentBusLine] {
+        let recent = RecentBusLine(id: line.id, line: line.line)
+        return Array(([recent] + recents.filter { $0.id != line.id }).prefix(recentsKept))
     }
 
     /// The time to ask the server for: the train's arrival, or nil when buses then aren't worth asking about.
@@ -133,29 +173,21 @@ public enum BusLines {
         return ahead < -pastLimit || ahead > horizon ? nil : arrival
     }
 
-    public static func inline(_ buses: StationBuses?, saved: [SavedBusLine]) -> InlineBuses {
-        // An empty answer says nothing about the rider's lines: the server has no times that far ahead
-        guard let buses, !buses.departures.isEmpty else { return .hidden }
-        if saved.isEmpty { return .prompt }
-        let chips = myLines(buses, saved: saved).prefix(inlineLimit).compactMap { line in
-            line.departures.first.map {
-                BusChip(id: line.id, line: line.line, color: line.color, time: $0.date, live: $0.live)
-            }
-        }
-        return chips.isEmpty ? .noDepartures : .lines(chips)
-    }
-
-    /// The departures as lines, ordered by each line's next departure, in the order the server listed them on a tie
-    private static func lines(of departures: [BusDeparture]) -> [BusLine] {
+    /// Each line's departures from one stop, in the order the server first listed the line
+    private static func lines(_ buses: StationBuses) -> [BusLine] {
+        // The stops come nearest first; one the server didn't list counts as the farthest
+        let stopOrder = Dictionary(
+            buses.stops.enumerated().map { ($1.code, $0) }, uniquingKeysWith: { first, _ in first })
         var order: [String] = []
         var byLine: [String: [BusDeparture]] = [:]
-        for departure in departures {
+        for departure in buses.departures {
             if byLine[departure.lineId] == nil { order.append(departure.lineId) }
             byLine[departure.lineId, default: []].append(departure)
         }
-        return order.compactMap { byLine[$0].map(BusLine.init) }
-            .enumerated()
-            .sorted { ($0.element.departures[0].time, $0.offset) < ($1.element.departures[0].time, $1.offset) }
-            .map(\.element)
+        return order.compactMap { id in
+            guard let departures = byLine[id] else { return nil }
+            let nearest = departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
+            return BusLine(departures.filter { $0.stopCode == nearest }.sorted { $0.time < $1.time })
+        }
     }
 }
