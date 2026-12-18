@@ -144,7 +144,7 @@ export const en: Record<TranslationKey, string> = {
   "buses.choose": "Choose bus lines",
   "buses.noDepartures": "No departures for your lines around {time}",
   "buses.myLines": "My lines",
-  "buses.myLinesHint": "Click the star next to a line to keep it here and in the route details.",
+  "buses.myLinesHint": "Star a line and it waits for you here and in the trip details",
   "buses.allLines": "All lines",
   "buses.noBuses": "No buses leave the station around this time",
   "buses.unavailable": "Bus times aren't available right now",

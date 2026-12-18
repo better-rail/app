@@ -140,7 +140,7 @@ export const he = {
   "buses.choose": "בחירת קווי אוטובוס",
   "buses.noDepartures": "אין יציאות לקווים שלכם בסביבות {time}",
   "buses.myLines": "הקווים שלי",
-  "buses.myLinesHint": "לחצו על הכוכב ליד קו כדי לראות אותו כאן ובפרטי המסלול.",
+  "buses.myLinesHint": "סמנו קו בכוכב, והוא יחכה לכם כאן ובפרטי המסלול",
   "buses.allLines": "כל הקווים",
   "buses.noBuses": "אין אוטובוסים מהתחנה בסביבות השעה הזו",
   "buses.unavailable": "זמני האוטובוסים אינם זמינים כרגע",

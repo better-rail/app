@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -38,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +47,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +80,7 @@ import com.betterrail.ui.components.SettingsGroupTitle
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.formSheet
+import kotlinx.coroutines.delay
 
 /** The app's name, as its makers write it */
 @get:StringRes
@@ -181,7 +188,7 @@ private fun ColumnScope.BusesList(
     if (!searching) {
         SettingsGroupTitle(stringResource(R.string.buses_myLines))
         if (saved.isEmpty()) {
-            Hint(stringResource(R.string.buses_myLinesHint))
+            MyLinesSlot()
         } else {
             val mine = remember(buses, saved) { BusLines.myLines(buses, saved) }
             SettingsGroup {
@@ -423,14 +430,75 @@ private fun Message(text: String) {
     )
 }
 
+/**
+ * Where the rider's lines will be, before they chose any (iOS `MyLinesSlot`): an empty line row, dashed, whose star
+ * sits where the rows' stars are and fills now and then, which shows the tap better than a sentence explains it.
+ */
 @Composable
-private fun Hint(text: String) {
-    Text(
-        text,
-        style = BetterRailTheme.skin.label(14f),
-        color = BetterRailTheme.colors.text,
-        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp).alpha(0.8f),
-    )
+private fun MyLinesSlot() {
+    val colors = BetterRailTheme.colors
+    val outline = colors.dim.copy(alpha = 0.55f)
+    var filled by remember { mutableStateOf(false) }
+    // The star fills, holds and empties, every few seconds. With animations off in the system's settings the scale
+    // snaps instead of springing, and the star still shows what to tap.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_500)
+            filled = true
+            delay(900)
+            filled = false
+        }
+    }
+    val scale by animateFloatAsState(if (filled) 1.25f else 1f, label = "myLinesStar")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .heightIn(min = 60.dp)
+            .drawBehind {
+                drawRoundRect(
+                    outline,
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
+                )
+            }
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // A line badge's place, empty
+        Box(
+            Modifier
+                .size(width = 46.dp, height = 26.dp)
+                .drawBehind {
+                    drawRoundRect(
+                        outline,
+                        cornerRadius = CornerRadius(6.dp.toPx()),
+                        style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(R.drawable.ic_bus, colors.dim, 14.dp)
+        }
+        Text(
+            stringResource(R.string.buses_myLinesHint),
+            style = BetterRailTheme.skin.label(15f),
+            color = colors.text.copy(alpha = 0.8f),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        // Where a row's star is; decoration, so it says nothing to a screen reader
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            val star = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            if (filled) {
+                TintedIcon(Icons.Filled.Star, colors.yellow, 24.dp, star)
+            } else {
+                TintedIcon(R.drawable.ic_star_outline, colors.yellow, 24.dp, star)
+            }
+        }
+    }
 }
 
 /**

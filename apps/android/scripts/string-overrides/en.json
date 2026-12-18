@@ -15,7 +15,7 @@
     "line": "Line %{line}",
     "live": "Live",
     "myLines": "My lines",
-    "myLinesHint": "Tap the star next to a line to keep it here and in the route details.",
+    "myLinesHint": "Star a line and it waits for you here and in the route details",
     "navigate": "Directions to the stop",
     "noBuses": "No buses leave the station around this time",
     "noDepartures": "No departures for your lines around %{time}",

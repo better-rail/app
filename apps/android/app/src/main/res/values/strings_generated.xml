@@ -486,7 +486,7 @@
     <string name="buses_line">Line %1$s</string>
     <string name="buses_live" formatted="false">Live</string>
     <string name="buses_myLines" formatted="false">My lines</string>
-    <string name="buses_myLinesHint" formatted="false">Tap the star next to a line to keep it here and in the route details.</string>
+    <string name="buses_myLinesHint" formatted="false">Star a line and it waits for you here and in the route details</string>
     <string name="buses_navigate" formatted="false">Directions to the stop</string>
     <string name="buses_noBuses" formatted="false">No buses leave the station around this time</string>
     <string name="buses_noDepartures">No departures for your lines around %1$s</string>

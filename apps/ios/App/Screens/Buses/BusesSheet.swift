@@ -201,13 +201,7 @@ struct BusesSheetContent: View {
     @ViewBuilder private var myLines: some View {
         sectionTitle("buses.myLines")
         if saved.isEmpty {
-            Text(NativeStrings.string("buses.myLinesHint"))
-                .font(.heebo(14))
-                .foregroundStyle(theme.colors.text)
-                .opacity(0.8)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, Spacing[3])
-                .padding(.bottom, Spacing[4])
+            MyLinesSlot().padding(.bottom, Spacing[4])
         } else {
             let stops = Dictionary(
                 (buses?.stops ?? []).map { ($0.code, $0.name) }, uniquingKeysWith: { first, _ in first })

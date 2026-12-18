@@ -488,7 +488,7 @@
     <string name="buses_line">קו %1$s</string>
     <string name="buses_live" formatted="false">זמן אמת</string>
     <string name="buses_myLines" formatted="false">הקווים שלי</string>
-    <string name="buses_myLinesHint" formatted="false">הקישו על הכוכב ליד קו כדי לראות אותו כאן ובפרטי המסלול.</string>
+    <string name="buses_myLinesHint" formatted="false">סמנו קו בכוכב, והוא יחכה לכם כאן ובפרטי המסלול</string>
     <string name="buses_navigate" formatted="false">ניווט לתחנה</string>
     <string name="buses_noBuses" formatted="false">אין אוטובוסים מהתחנה בסביבות השעה הזו</string>
     <string name="buses_noDepartures">אין יציאות לקווים שלכם בסביבות %1$s</string>

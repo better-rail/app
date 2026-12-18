@@ -413,25 +413,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap the star next to a line to keep it here and in the route details."
+            "value" : "Star a line and it waits for you here and in the route details"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הקישו על הכוכב ליד קו כדי לראות אותו כאן ובפרטי המסלול."
+            "value" : "סמנו קו בכוכב, והוא יחכה לכם כאן ובפרטי המסלול"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اضغطوا على النجمة بجانب الخط لعرضه هنا وفي تفاصيل المسار."
+            "value" : "ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажмите на звёздочку рядом с маршрутом, чтобы видеть его здесь и в деталях поездки."
+            "value" : "Отметьте маршрут звёздочкой — он будет ждать вас здесь и в деталях поездки"
           }
         }
       }

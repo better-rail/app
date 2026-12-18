@@ -452,7 +452,7 @@
     <string name="buses_line">الخط %1$s</string>
     <string name="buses_live" formatted="false">مباشر</string>
     <string name="buses_myLines" formatted="false">خطوطي</string>
-    <string name="buses_myLinesHint" formatted="false">اضغطوا على النجمة بجانب الخط لعرضه هنا وفي تفاصيل المسار.</string>
+    <string name="buses_myLinesHint" formatted="false">ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار</string>
     <string name="buses_navigate" formatted="false">الاتجاهات إلى المحطة</string>
     <string name="buses_noBuses" formatted="false">لا توجد حافلات من المحطة في هذا الوقت تقريبًا</string>
     <string name="buses_noDepartures">لا توجد رحلات لخطوطكم حوالي %1$s</string>

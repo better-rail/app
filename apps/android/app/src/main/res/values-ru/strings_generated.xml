@@ -451,7 +451,7 @@
     <string name="buses_line">Маршрут %1$s</string>
     <string name="buses_live" formatted="false">В реальном времени</string>
     <string name="buses_myLines" formatted="false">Мои маршруты</string>
-    <string name="buses_myLinesHint" formatted="false">Нажмите на звёздочку рядом с маршрутом, чтобы видеть его здесь и в деталях поездки.</string>
+    <string name="buses_myLinesHint" formatted="false">Отметьте маршрут звёздочкой — он будет ждать вас здесь и в деталях поездки</string>
     <string name="buses_navigate" formatted="false">Маршрут до остановки</string>
     <string name="buses_noBuses" formatted="false">В это время автобусов от станции нет</string>
     <string name="buses_noDepartures">Нет отправлений ваших маршрутов около %1$s</string>

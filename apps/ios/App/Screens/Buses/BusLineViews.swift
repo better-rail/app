@@ -88,6 +88,57 @@ struct BusChipView: View {
     }
 }
 
+/// Where the rider's lines will be, before they chose any: an empty line row, dashed, whose star sits where the rows'
+/// stars are and fills now and then, which shows the tap better than a sentence explains it.
+struct MyLinesSlot: View {
+    @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isFilled = false
+
+    var body: some View {
+        let dash = StrokeStyle(lineWidth: 1, dash: [5, 4])
+        HStack(spacing: Spacing[3]) {
+            Image(systemName: "bus.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(theme.colors.dim)
+                .frame(width: BusLineBadge.width(size: 16), height: 26)
+                .overlay { RoundedRectangle(cornerRadius: 6.4, style: .continuous).strokeBorder(theme.colors.dim.color.opacity(0.6), style: dash) }
+                .accessibilityHidden(true)
+            Text(NativeStrings.string("buses.myLinesHint"))
+                .font(.heebo(15))
+                .foregroundStyle(theme.colors.text.color.opacity(0.8))
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: isFilled ? "star.fill" : "star")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Palette.orangeMuted.color)
+                .contentTransition(.symbolEffect(.replace))
+                .scaleEffect(isFilled ? 1.25 : 1)
+                .frame(width: 40, height: 44)
+                .accessibilityHidden(true)
+        }
+        .padding(.leading, Spacing[3])
+        .padding(.trailing, Spacing[1])
+        .padding(.vertical, Spacing[2])
+        .frame(minHeight: 60)
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(theme.colors.dim.color.opacity(0.5), style: dash)
+        }
+        .dynamicTypeSize(...Typography.maxDynamicTypeSize)
+        .task {
+            guard !reduceMotion else { return }
+            // The star fills, holds and empties, every few seconds
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(.spring(duration: 0.35, bounce: 0.5)) { isFilled = true }
+                try? await Task.sleep(for: .seconds(0.9))
+                withAnimation(.easeOut(duration: 0.3)) { isFilled = false }
+            }
+        }
+    }
+}
+
 /// The dot before a departure that follows the bus's position
 struct LiveDot: View {
     @Environment(\.appTheme) private var theme

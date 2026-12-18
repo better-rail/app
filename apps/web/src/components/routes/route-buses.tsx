@@ -258,7 +258,7 @@ function BusesDialog({
             <section>
               <SectionTitle>{t("buses.myLines")}</SectionTitle>
               {saved.length === 0 ? (
-                <p className="px-1 pb-2 text-[14px] text-text-2">{t("buses.myLinesHint")}</p>
+                <MyLinesSlot />
               ) : (
                 <LineList>
                   {mine.map((line) => (
@@ -298,6 +298,28 @@ function BusesDialog({
         </div>
       </div>
     </dialog>
+  )
+}
+
+/**
+ * Where the rider's lines will be, before they chose any: an empty line row, dashed, whose star sits where the rows'
+ * stars are and fills now and then, which shows the tap better than a sentence explains it.
+ */
+function MyLinesSlot() {
+  const t = useT()
+  return (
+    <div className="mb-2 flex items-center gap-3 rounded-xl border border-dashed border-line-strong py-2 pe-1 ps-3">
+      <span
+        aria-hidden="true"
+        className="inline-flex h-[26px] w-[46px] shrink-0 items-center justify-center rounded-md border border-dashed border-line-strong text-dim"
+      >
+        <Bus className="size-4" />
+      </span>
+      <p className="min-w-0 flex-1 text-[14.5px] leading-snug text-text-2">{t("buses.myLinesHint")}</p>
+      <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center">
+        <Star className="animate-star-hint size-5 text-warning" />
+      </span>
+    </div>
   )
 }
 
