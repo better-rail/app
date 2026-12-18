@@ -35,19 +35,6 @@
         "wrangler": "4.151.3",
       },
     },
-    "apps/conductor": {
-      "name": "@better-rail/conductor",
-      "version": "1.0.0",
-      "dependencies": {
-        "@sentry/cloudflare": "11.8.0",
-      },
-      "devDependencies": {
-        "@cloudflare/workers-types": "5.20261019.1",
-        "@types/bun": "1.4.0",
-        "typescript": "5.9.3",
-        "wrangler": "4.151.3",
-      },
-    },
     "apps/egress-proxy": {
       "name": "@better-rail/egress-proxy",
       "version": "1.0.0",
@@ -459,8 +446,6 @@
     "@bacons/xcode": ["@bacons/xcode@1.0.0-alpha.32", "", { "dependencies": { "@expo/plist": "^0.0.18", "debug": "^4.3.4", "uuid": "^8.3.2" } }, "sha512-OGpH7+yMbWC2cgYZon5B+VVadH9HsB2V/abtEiplA65XnSuV4GAYAVixOCDc5k182WkfoakfdM0zW6U9cbcsbw=="],
 
     "@better-rail/api": ["@better-rail/api@workspace:apps/api"],
-
-    "@better-rail/conductor": ["@better-rail/conductor@workspace:apps/conductor"],
 
     "@better-rail/egress-proxy": ["@better-rail/egress-proxy@workspace:apps/egress-proxy"],
 

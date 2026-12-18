@@ -19,7 +19,6 @@ The repository is a Bun workspaces monorepo:
 | `apps/mobile`       | The React Native / Expo app ([README](apps/mobile/README.md))                                     |
 | `apps/api`          | The API on Cloudflare Workers: timetable, live rides, fares ([README](apps/api/README.md))        |
 | `apps/egress-proxy` | Fixed-IP relay for the two upstreams a Worker can't reach ([README](apps/egress-proxy/README.md)) |
-| `apps/conductor`    | Discord bot + email bridge, a Cloudflare Worker ([README](apps/conductor/README.md))              |
 | `apps/web`          | better-rail.co.il — TanStack Start site & web timetable ([README](apps/web/README.md))            |
 | `packages/stations` | Station list + photos shared by every app                                                         |
 
@@ -60,7 +59,7 @@ bun run mobile:e2e:android # Maestro on an installed Android E2E build
 bun run api:dev        # the API in a local workerd (wrangler dev)
 bun run web:dev        # website + web app on :3000
 bun run lint           # oxlint + oxfmt across the repo
-bun run test           # mobile + api + egress-proxy + conductor + web tests
+bun run test           # mobile + api + egress-proxy + web tests
 ```
 
 EAS commands run from `apps/mobile`.
