@@ -20,10 +20,10 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// The "Background Pattern" setting
     var showsThemeBackground = false
     var now = Date.now
-    /// The buses leaving the destination station, shown under it (`RouteBusesBlock`)
-    var buses = InlineBuses.hidden
-    /// The start of the window those buses leave in
-    var busesTime = Date.now
+    /// The buses leaving the destination station, shown under it (`RouteBusesRow`)
+    var buses = BusSummary.hidden
+    /// The train is yet to arrive there, so the buses' minutes count from its arrival
+    var busesBeforeArrival = true
     var onOpenBuses: () -> Void = {}
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
@@ -197,11 +197,11 @@ struct RouteDetailsView<BottomBar: View>: View {
             // The stops sit in a recessed well between the two stations, as the phone's grey between its white bands
             .background(theme.colors.background.color.opacity(0.55))
             destinationCard(train)
-            busesBlock(after: index)
         }
         .background(theme.colors.secondaryBackground)
         .clipShape(.rect(cornerRadius: 20, style: .continuous))
         .padding(.horizontal, Spacing[4])
+        busesBlock(after: index)
         if let run {
             ForEach(Array(run.after.enumerated()), id: \.element.stationId) { offset, station in
                 runStop(train, station, top: .idle, bottom: offset == run.after.count - 1 ? .hidden : .idle)
@@ -265,7 +265,7 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// Under the route's last station only: a change station's buses aren't the rider's
     @ViewBuilder private func busesBlock(after index: Int) -> some View {
         if index == route.trains.count - 1 {
-            RouteBusesBlock(buses: buses, time: busesTime, onOpen: onOpenBuses)
+            RouteBusesRow(summary: buses, isBeforeArrival: busesBeforeArrival, onOpen: onOpenBuses)
         }
     }
 

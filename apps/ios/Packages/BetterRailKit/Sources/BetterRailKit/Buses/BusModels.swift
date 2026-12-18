@@ -25,6 +25,19 @@ public struct BusStop: Sendable, Codable, Hashable, Identifiable {
 
     /// The server sends 0, 0 for a stop it couldn't place
     public var hasLocation: Bool { lat != 0 || lon != 0 }
+
+    /// Whole minutes on foot from the station, at `BusWalk.metresPerMinute`; nil when the server has no distance
+    public var walkMinutes: Int? { distance.map(BusWalk.minutes) }
+}
+
+public enum BusWalk {
+    /// An unhurried walk with a bag, through a station's exits; the distances are in a straight line
+    public static let metresPerMinute = 80.0
+
+    /// At least a minute, rounded up
+    public static func minutes(distance: Int) -> Int {
+        max(1, Int((Double(distance) / metresPerMinute).rounded(.up)))
+    }
 }
 
 public struct BusDeparture: Sendable, Codable, Hashable {
@@ -91,17 +104,16 @@ public struct StationBuses: Sendable, Codable, Hashable {
     public var windowStart: Date { Date(timeIntervalSince1970: time / 1000) }
 }
 
-/// A line the rider keeps for a station: enough to show it when it has no departure in the window.
-public struct SavedBusLine: Sendable, Codable, Hashable, Identifiable {
+/// A line the rider opened lately at a station, shown with route details' buses row: enough to find it among the
+/// departures, and to name it in the meantime.
+public struct RecentBusLine: Sendable, Codable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
     public var line: String
-    public var destination: String
 
-    public init(id: String, line: String, destination: String) {
+    public init(id: String, line: String) {
         self.id = id
         self.line = line
-        self.destination = destination
     }
 }
 

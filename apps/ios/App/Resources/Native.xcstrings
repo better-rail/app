@@ -1,60 +1,31 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "buses.addLine" : {
+    "buses.afterArrival" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add line %@ to my lines"
+            "value" : "%@ min after you arrive"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הוספת קו %@ לקווים שלי"
+            "value" : "%@ דקות אחרי ההגעה"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إضافة الخط %@ إلى خطوطي"
+            "value" : "بعد %@ دقيقة من الوصول"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавить маршрут %@ в мои"
-          }
-        }
-      }
-    },
-    "buses.allLines" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All lines"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "כל הקווים"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "كل الخطوط"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все маршруты"
+            "value" : "через %@ мин после прибытия"
           }
         }
       }
@@ -233,89 +204,205 @@
         }
       }
     },
-    "buses.around" : {
+    "buses.board.afterArrival" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Around %@"
+            "value" : "Next 30 min after you arrive at %@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בסביבות %@"
+            "value" : "30 הדקות שאחרי ההגעה ב־%@"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "حوالي %@"
+            "value" : "30 دقيقة بعد الوصول الساعة %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Около %@"
+            "value" : "30 минут после прибытия в %@"
           }
         }
       }
     },
-    "buses.choose" : {
+    "buses.board.next" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose bus lines"
+            "value" : "Next 30 min"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "בחירת קווי אוטובוס"
+            "value" : "30 הדקות הקרובות"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اختيار خطوط الحافلات"
+            "value" : "الدقائق الـ30 القادمة"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выбрать автобусные маршруты"
+            "value" : "Ближайшие 30 минут"
           }
         }
       }
     },
-    "buses.distance" : {
+    "buses.board.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ m"
+            "value" : "Buses from %@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ מ׳"
+            "value" : "אוטובוסים מ%@"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ م"
+            "value" : "حافلات من %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ м"
+            "value" : "Автобусы от станции %@"
+          }
+        }
+      }
+    },
+    "buses.directions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Walking directions"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הוראות הליכה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتجاهات السير"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как дойти"
+          }
+        }
+      }
+    },
+    "buses.expandHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows walking directions and apps"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מציג הוראות הליכה ואפליקציות"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعرض اتجاهات السير والتطبيقات"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает, как дойти, и приложения"
+          }
+        }
+      }
+    },
+    "buses.hardToCatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hard to catch"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "קשה להספיק"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يصعب اللحاق به"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сложно успеть"
+          }
+        }
+      }
+    },
+    "buses.inMinutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %@ min"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בעוד %@ דקות"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بعد %@ دقيقة"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "через %@ мин"
           }
         }
       }
@@ -378,60 +465,60 @@
         }
       }
     },
-    "buses.myLines" : {
+    "buses.minShort" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "My lines"
+            "value" : "min"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הקווים שלי"
+            "value" : "דק׳"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "خطوطي"
+            "value" : "د"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мои маршруты"
+            "value" : "мин"
           }
         }
       }
     },
-    "buses.myLinesHint" : {
+    "buses.minutes" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Star a line and it waits for you here and in the route details"
+            "value" : "%@ min"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "סמנו קו בכוכב, והוא יחכה לכם כאן ובפרטי המסלול"
+            "value" : "%@ דק׳"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار"
+            "value" : "%@ د"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отметьте маршрут звёздочкой — он будет ждать вас здесь и в деталях поездки"
+            "value" : "%@ мин"
           }
         }
       }
@@ -494,35 +581,6 @@
         }
       }
     },
-    "buses.noDepartures" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No departures for your lines around %@"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "אין יציאות לקווים שלכם בסביבות %@"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا توجد رحلات لخطوطكم حوالي %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет отправлений ваших маршрутов около %@"
-          }
-        }
-      }
-    },
     "buses.noResults" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -552,31 +610,89 @@
         }
       }
     },
-    "buses.noUpcoming" : {
+    "buses.now" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No departures soon"
+            "value" : "Now"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "אין יציאות בקרוב"
+            "value" : "עכשיו"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا رحلات قريبًا"
+            "value" : "الآن"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет ближайших отправлений"
+            "value" : "Сейчас"
+          }
+        }
+      }
+    },
+    "buses.openIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחה ב־%@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح في %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в %@"
+          }
+        }
+      }
+    },
+    "buses.openInApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in app"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פתיחה באפליקציה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح في تطبيق"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в приложении"
           }
         }
       }
@@ -610,60 +726,266 @@
         }
       }
     },
-    "buses.openStopIn" : {
+    "buses.row.afterArrival" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open the stop in"
+            "value" : "minutes after you arrive"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "פתיחת התחנה ב…"
+            "value" : "דקות אחרי ההגעה"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "فتح المحطة في"
+            "value" : "دقائق بعد الوصول"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открыть остановку в"
+            "value" : "минут после прибытия"
           }
         }
       }
     },
-    "buses.removeLine" : {
+    "buses.row.fromNow" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove line %@ from my lines"
+            "value" : "minutes from now"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הסרת קו %@ מהקווים שלי"
+            "value" : "דקות מעכשיו"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إزالة الخط %@ من خطوطي"
+            "value" : "دقائق من الآن"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Убрать маршрут %@ из моих"
+            "value" : "минут от текущего момента"
+          }
+        }
+      }
+    },
+    "buses.row.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the departure board"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח את לוח היציאות"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح لوحة المغادرة"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает табло отправлений"
+          }
+        }
+      }
+    },
+    "buses.row.later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bus times appear closer to arrival"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זמני האוטובוסים יופיעו קרוב יותר להגעה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تظهر مواعيد الحافلات قرب موعد الوصول"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время автобусов появится ближе к прибытию"
+          }
+        }
+      }
+    },
+    "buses.row.lines" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bus line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bus lines"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "קו אחד"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld קווים"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld קווים"
+                }
+              }
+            }
+          }
+        },
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "الخطوط: %lld"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld маршрут"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld маршрута"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld маршрутов"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld маршрута"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "buses.row.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No buses in the 30 min after arrival"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין אוטובוסים ב־30 הדקות שאחרי ההגעה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا حافلات خلال 30 دقيقة بعد الوصول"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет автобусов в течение 30 минут после прибытия"
           }
         }
       }
@@ -842,35 +1164,6 @@
         }
       }
     },
-    "buses.stopActions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Directions and other apps"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ניווט ואפליקציות נוספות"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الاتجاهات وتطبيقات أخرى"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Маршрут и другие приложения"
-          }
-        }
-      }
-    },
     "buses.stopCode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -896,6 +1189,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Остановка № %@"
+          }
+        }
+      }
+    },
+    "buses.then" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "then %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ואז %@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ثم %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "затем %@"
           }
         }
       }
@@ -954,6 +1276,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Расписание автобусов сейчас недоступно"
+          }
+        }
+      }
+    },
+    "buses.walk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ min walk"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ דק׳ הליכה"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ د سيرًا"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ мин пешком"
           }
         }
       }

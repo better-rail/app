@@ -119,7 +119,8 @@ struct RouteDetailsScreen: View {
         let route =
             isRide ? (rideRoute ?? params.route) : (fresh?.key == key ? fresh?.details.route : nil) ?? params.route
         let progress = route.rideProgress(at: now, enabled: isRide)
-        let busesKey = stationBusesKey(route)
+        let busesArrival = destinationArrival(route)
+        let busesKey = busesArrival.flatMap(stationBusesKey)
         let stationBuses = buses?.key == busesKey ? buses?.state.data : nil
 
         return RouteDetailsView(
@@ -128,9 +129,11 @@ struct RouteDetailsScreen: View {
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
             showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
-            buses: busesKey.map { BusLines.inline(stationBuses, saved: environment.busLines.lines(stationId: $0.stationId)) }
-                ?? .hidden,
-            busesTime: stationBuses?.windowStart ?? max(busesKey?.time ?? now, now),
+            buses: busesArrival.map {
+                BusLines.summary(
+                    stationBuses, arrival: $0.time, now: now, recents: environment.busRecents.lines(stationId: $0.stationId))
+            } ?? .hidden,
+            busesBeforeArrival: busesArrival.map { $0.time > now } ?? true,
             onOpenBuses: { if let busesKey { openBuses(busesKey) } },
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
@@ -232,14 +235,18 @@ struct RouteDetailsScreen: View {
 
     // MARK: Buses
 
-    /// What to ask the server for the destination station's buses: around the last train's arrival there, delay
-    /// included. Nil for a train that arrived long ago or is days away, which has no buses to show.
-    private func stationBusesKey(_ route: RouteItem) -> StationBusesKey? {
+    /// The last train's arrival at the destination station, delay included
+    private func destinationArrival(_ route: RouteItem) -> (stationId: Int, time: Date)? {
         guard let train = route.trains.last else { return nil }
         let delay = train.displayedStationDelay(at: train.destinationStationId)
-        let arrival = train.arrivalTime.addingTimeInterval(TimeInterval(delay) * 60)
-        guard let time = BusLines.askTime(arrival: arrival, now: now) else { return nil }
-        return StationBusesKey(stationId: train.destinationStationId, time: time, language: language)
+        return (train.destinationStationId, train.arrivalTime.addingTimeInterval(TimeInterval(delay) * 60))
+    }
+
+    /// What to ask the server for the destination station's buses: from the arrival there. Nil for a train that
+    /// arrived long ago or is days away, which has no buses to show.
+    private func stationBusesKey(_ arrival: (stationId: Int, time: Date)) -> StationBusesKey? {
+        guard let time = BusLines.askTime(arrival: arrival.time, now: now) else { return nil }
+        return StationBusesKey(stationId: arrival.stationId, time: time, language: language)
     }
 
     /// Follows the buses while the screen shows, refreshed every minute
