@@ -52,20 +52,23 @@ public struct BoardRow: Sendable, Hashable, Identifiable {
     public var later: [BusDeparture] { Array(line.departures.dropFirst()) }
 }
 
-/// One of the rider's recent lines on route details' buses row: its number and next departure.
+/// A line's next departure as a tile in route details: its number, colour and how soon it leaves.
 public struct BusChip: Sendable, Hashable, Identifiable {
     public var id: String
     public var line: String
     /// The operator's brand colour, "#RRGGBB"
     public var color: String?
     public var time: Date
+    /// Whole minutes from the board's start, as `BoardRow.minutes`
+    public var minutes: Int
     public var live: Bool
 
-    public init(id: String, line: String, color: String? = nil, time: Date, live: Bool = false) {
+    public init(id: String, line: String, color: String? = nil, time: Date, minutes: Int = 0, live: Bool = false) {
         self.id = id
         self.line = line
         self.color = color
         self.time = time
+        self.minutes = minutes
         self.live = live
     }
 }
@@ -78,8 +81,9 @@ public enum BusSummary: Sendable, Hashable {
     case later
     /// The server has times then, and no bus leaves in the window
     case none
-    /// `lines` lines leave in the window, the first catchable at `first`; the rider's recent lines among them
-    case departures(lines: Int, first: Date, recents: [BusChip])
+    /// `lines` lines leave in the window; `next` is each one's next catchable departure, the rider's recent lines
+    /// first, then by time
+    case departures(lines: Int, next: [BusChip])
 }
 
 /// The departure board from the server's departures, and route details' summary of it. The Android app's older
@@ -92,8 +96,8 @@ public enum BusLines {
     /// SIRI, the live feed behind the times, sees a few hours ahead: an empty answer for an arrival further than this
     /// says the times aren't out yet, not that no bus runs
     public static let liveHorizon: TimeInterval = 90 * 60
-    /// How many of the rider's recent lines the row names
-    public static let recentsShown = 2
+    /// How many lines route details shows as tiles
+    public static let tilesShown = 6
     /// How many recent lines a station keeps
     public static let recentsKept = 6
     /// How many of a line's next departures a row adds after its own
@@ -132,19 +136,20 @@ public enum BusLines {
         if ahead > horizon { return .later }
         guard ahead >= -pastLimit, let buses else { return .hidden }
         let rows = board(buses)
-        guard let first = rows.first(where: \.isCatchable) ?? rows.first else {
-            return ahead > liveHorizon ? .later : .none
+        guard !rows.isEmpty else { return ahead > liveHorizon ? .later : .none }
+        var next: [BoardRow] = []
+        for row in rows where row.isCatchable && !next.contains(where: { $0.line.id == row.line.id }) {
+            next.append(row)
         }
-        let next = Dictionary(
-            rows.filter(\.isCatchable).map { ($0.line.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let chips = recents.compactMap { next[$0.id] }.prefix(recentsShown).map { row in
+        let recent = Set(recents.map(\.id))
+        // Stable: each group keeps its time order
+        let ordered = next.filter { recent.contains($0.line.id) } + next.filter { !recent.contains($0.line.id) }
+        let tiles = ordered.prefix(tilesShown).map { row in
             BusChip(
                 id: row.line.id, line: row.line.line, color: row.line.color, time: row.departure.date,
-                live: row.departure.live)
+                minutes: row.minutes, live: row.departure.live)
         }
-        return .departures(
-            lines: Set(rows.map(\.line.id)).count, first: first.departure.date,
-            recents: chips.sorted { $0.time < $1.time })
+        return .departures(lines: Set(rows.map(\.line.id)).count, next: Array(tiles))
     }
 
     /// The answer narrowed to what the rider typed: lines whose number starts with it, or whose destination or operator

@@ -15,17 +15,17 @@ struct BusLineBadge: View {
     var body: some View {
         let fill = BusBadgeColor(hex: color)
         Text(verbatim: NativeStrings.ltr(line))
-            .font(.system(size: size, weight: .bold))
+            .font(.system(size: size, weight: .heavy, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .foregroundStyle(fill.text)
             .padding(.horizontal, size * 0.2)
             .frame(width: Self.width(size: size), height: (size * 1.6).rounded())
-            .background(fill.background, in: .rect(cornerRadius: size * 0.4, style: .continuous))
+            .background(fill.background, in: .rect(cornerRadius: size * 0.5, style: .continuous))
             // A hairline keeps a dark brand colour apart from a dark ground, and a pale one from a light ground
             .overlay {
-                RoundedRectangle(cornerRadius: size * 0.4, style: .continuous)
+                RoundedRectangle(cornerRadius: size * 0.5, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
             }
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
@@ -53,51 +53,6 @@ struct BusBadgeColor {
         background = Color(red: red, green: green, blue: blue)
         // Perceived brightness: dark text on a yellow, white on the rest
         text = 0.299 * red + 0.587 * green + 0.114 * blue > 0.68 ? .black : .white
-    }
-}
-
-/// One of the rider's recent lines on route details' buses row: only the number and the next departure, the time in
-/// the passing stops' type.
-struct BusChipView: View {
-    let chip: BusChip
-
-    @Environment(\.appTheme) private var theme
-    @Environment(\.uses12HourClock) private var uses12HourClock
-
-    var body: some View {
-        HStack(spacing: 5) {
-            BusLineBadge(line: chip.line, color: chip.color, size: 13)
-            time
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .foregroundStyle(theme.colors.text)
-                .layoutPriority(1)
-                // As the station's time: half a tray has no room to grow into
-                .maxFontScale(1.1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var time: some View {
-        let label = Text(verbatim: NativeStrings.ltr(ClockFormat.time(chip.time, use12Hour: uses12HourClock)))
-        if let timeFont = theme.timeFont {
-            label.font(theme.routeTimeFont(size: 24 * 0.62)).tracking(timeFont.letterSpacing)
-        } else {
-            label.systemFont(size: 15, weight: .semibold)
-        }
-    }
-}
-
-/// The dot before a departure that follows the bus's position
-struct LiveDot: View {
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        Circle()
-            .fill(theme.colors.success)
-            .frame(width: 7, height: 7)
-            .accessibilityLabel(NativeStrings.string("buses.live"))
     }
 }
 

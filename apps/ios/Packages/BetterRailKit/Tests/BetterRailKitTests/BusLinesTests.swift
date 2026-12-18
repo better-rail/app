@@ -97,23 +97,24 @@ struct BusLinesTests {
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(24 * 3600 + 1), now: now) == nil)
     }
 
-    @Test func theSummaryCountsLinesAndNamesTheRidersRecentOnesLeavingSoon() throws {
+    @Test func theSummaryPutsTheRidersRecentLinesFirstThenTheNextByTime() throws {
         let buses = try fixture()
         let recents = [
             RecentBusLine(id: "18:63:2", line: "63"), RecentBusLine(id: "3:99:1", line: "99"),
-            RecentBusLine(id: "3:20:2", line: "20"), RecentBusLine(id: "18:60א:1", line: "60א"),
+            RecentBusLine(id: "3:20:2", line: "20"),
         ]
         let summary = BusLines.summary(buses, arrival: start, now: start.addingTimeInterval(-3600), recents: recents)
-        #expect(
-            summary
-                == .departures(
-                    lines: 8, first: Date(timeIntervalSince1970: 1_797_597_000),
-                    recents: [
-                        BusChip(
-                            id: "3:20:2", line: "20", color: color("3:20:2"),
-                            time: Date(timeIntervalSince1970: 1_797_597_720), live: true),
-                        BusChip(id: "18:63:2", line: "63", color: color("18:63:2"), time: Date(timeIntervalSince1970: 1_797_597_900)),
-                    ]))
+        guard case .departures(let lines, let next) = summary else {
+            Issue.record("Expected departures")
+            return
+        }
+        #expect(lines == 8)
+        // 20 and 63 first, by time; then the rest by time, six in all
+        #expect(next.map(\.line) == ["20", "63", "60א", "52", "8א", "8"])
+        #expect(next.map(\.minutes) == [19, 22, 7, 13, 23, 28])
+        #expect(next[0] == BusChip(
+            id: "3:20:2", line: "20", color: color("3:20:2"), time: Date(timeIntervalSince1970: 1_797_597_720),
+            minutes: 19, live: true))
     }
 
     @Test func theSummarySaysWhyThereAreNoBuses() {

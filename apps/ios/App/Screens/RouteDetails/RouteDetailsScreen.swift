@@ -133,6 +133,7 @@ struct RouteDetailsScreen: View {
                 BusLines.summary(
                     stationBuses, arrival: $0.time, now: now, recents: environment.busRecents.lines(stationId: $0.stationId))
             } ?? .hidden,
+            busesBeforeArrival: busesArrival.map { $0.time > now } ?? true,
             onOpenBuses: { if let busesKey { openBuses(busesKey) } },
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }

@@ -465,6 +465,35 @@
         }
       }
     },
+    "buses.minShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "min"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דק׳"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "د"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "мин"
+          }
+        }
+      }
+    },
     "buses.minutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -697,31 +726,60 @@
         }
       }
     },
-    "buses.row.from" : {
+    "buses.row.afterArrival" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "from %@"
+            "value" : "minutes after you arrive"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מ־%@"
+            "value" : "דקות אחרי ההגעה"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "من %@"
+            "value" : "دقائق بعد الوصول"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "с %@"
+            "value" : "минут после прибытия"
+          }
+        }
+      }
+    },
+    "buses.row.fromNow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes from now"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "דקות מעכשיו"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دقائق من الآن"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "минут от текущего момента"
           }
         }
       }

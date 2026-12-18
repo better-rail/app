@@ -214,11 +214,10 @@ struct BusesSheetContent: View {
         if rows.isEmpty {
             message(query.trimmingCharacters(in: .whitespaces).isEmpty ? "buses.noBuses" : "buses.noResults")
         } else {
-            SheetSettingsGroup {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            VStack(spacing: 10) {
+                ForEach(rows) { row in
                     BusBoardRow(
-                        row: row, isBeforeArrival: isBeforeArrival,
-                        isFirst: index == 0, isExpanded: expandedRow == row.id,
+                        row: row, isBeforeArrival: isBeforeArrival, isExpanded: expandedRow == row.id,
                         onToggle: { toggle(row) }, transitApp: transitApp, mapsApp: mapsApp,
                         onNavigate: onNavigate, onOpen: { onOpenLine(row.line, row.stop, $0) }
                     )
