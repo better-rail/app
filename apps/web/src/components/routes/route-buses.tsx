@@ -180,6 +180,7 @@ function BusesDialog({
 }) {
   const t = useT()
   const ref = useRef<HTMLDialogElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   const [query, setQuery] = useState("")
   const searching = query.trim() !== ""
@@ -187,6 +188,9 @@ function BusesDialog({
   useEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
+    // The browser would put focus on the first control, the close button, and draw its focus ring round it as the
+    // panel opens. The title takes it instead: read out by a screen reader, with Tab going on to the controls.
+    titleRef.current?.focus({ preventScroll: true })
     // The page behind stays put while the panel scrolls
     const previous = document.body.style.overflow
     document.body.style.overflow = "hidden"
@@ -209,13 +213,13 @@ function BusesDialog({
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close()
       }}
-      className="animate-sheet-up m-0 mt-auto h-[88dvh] max-h-none w-full max-w-none rounded-t-[24px] bg-surface p-0 text-text shadow-pop backdrop:bg-overlay sm:animate-pop sm:m-auto sm:h-[min(80dvh,44rem)] sm:w-[30rem] sm:rounded-[24px]"
+      className="animate-sheet-up m-0 mt-auto outline-none h-[88dvh] max-h-none w-full max-w-none rounded-t-[24px] bg-surface p-0 text-text shadow-pop backdrop:bg-overlay sm:animate-pop sm:m-auto sm:h-[min(80dvh,44rem)] sm:w-[30rem] sm:rounded-[24px]"
     >
       <div className="flex h-full flex-col">
         <header className="shrink-0 px-4 pb-3 pt-4 sm:px-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 id={titleId} className="text-[22px] font-bold leading-tight">
+              <h2 ref={titleRef} id={titleId} tabIndex={-1} className="text-[22px] font-bold leading-tight outline-none">
                 {t("buses.title")}
               </h2>
               <p className="mt-0.5 text-[14.5px] text-muted">
