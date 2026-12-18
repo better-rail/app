@@ -475,6 +475,35 @@
     <string name="alarmSound_names_morning" formatted="false">בוקר טוב</string>
     <string name="alarmSound_names_cancan" formatted="false">פסנתר</string>
     <string name="alarmSound_names_squeaky" formatted="false">פלוצים</string>
+    <string name="buses_addLine">הוספת קו %1$s לקווים שלי</string>
+    <string name="buses_allLines" formatted="false">כל הקווים</string>
+    <string name="buses_app_busNearby" formatted="false">אוטובוס קרוב</string>
+    <string name="buses_app_egg" formatted="false">egg (אגד)</string>
+    <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
+    <string name="buses_app_moovit" formatted="false">Moovit</string>
+    <string name="buses_app_ravPass" formatted="false">HopOn רב-פס</string>
+    <string name="buses_around">בסביבות %1$s</string>
+    <string name="buses_choose" formatted="false">בחירת קווי אוטובוס</string>
+    <string name="buses_distance">%1$s מ׳</string>
+    <string name="buses_line">קו %1$s</string>
+    <string name="buses_live" formatted="false">זמן אמת</string>
+    <string name="buses_myLines" formatted="false">הקווים שלי</string>
+    <string name="buses_myLinesHint" formatted="false">הקישו על הכוכב ליד קו כדי לראות אותו כאן ובפרטי המסלול.</string>
+    <string name="buses_navigate" formatted="false">ניווט לתחנה</string>
+    <string name="buses_noBuses" formatted="false">אין אוטובוסים מהתחנה בסביבות השעה הזו</string>
+    <string name="buses_noDepartures">אין יציאות לקווים שלכם בסביבות %1$s</string>
+    <string name="buses_noResults" formatted="false">לא נמצאו קווים מתאימים</string>
+    <string name="buses_noUpcoming" formatted="false">אין יציאות בקרוב</string>
+    <string name="buses_openLineIn">פתיחת קו %1$s ב…</string>
+    <string name="buses_openStopIn" formatted="false">פתיחת התחנה ב…</string>
+    <string name="buses_removeLine">הסרת קו %1$s מהקווים שלי</string>
+    <string name="buses_search" formatted="false">חיפוש קו</string>
+    <string name="buses_settingsApp" formatted="false">פתיחת אוטובוסים ב…</string>
+    <string name="buses_settingsAsk" formatted="false">לשאול בכל פעם</string>
+    <string name="buses_stopActions" formatted="false">ניווט ואפליקציות נוספות</string>
+    <string name="buses_stopCode">מס׳ תחנה %1$s</string>
+    <string name="buses_title" formatted="false">אוטובוסים מהתחנה</string>
+    <string name="buses_unavailable" formatted="false">זמני האוטובוסים אינם זמינים כרגע</string>
     <string name="routes_alternativeNoTrainsBetween" formatted="false">אין רכבות בין התחנות שבחרת בשעות אלה</string>
     <string name="routes_alternativeNoTrainsFrom">אין רכבות מ%1$s בשעות אלה</string>
     <string name="routes_alternativeNoTrainsTo">אין רכבות ל%1$s בשעות אלה</string>

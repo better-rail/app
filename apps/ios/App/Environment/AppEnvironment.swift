@@ -21,6 +21,7 @@ final class AppEnvironment {
     @ObservationIgnored let recurringRides: RecurringRidesStore
     @ObservationIgnored let vouchers: VouchersStore
     @ObservationIgnored let liveRide: LiveRideStore
+    @ObservationIgnored let busLines: BusLinesStore
     @ObservationIgnored let bookkeeping: AppBookkeeping
     @ObservationIgnored let planner = PlannerState()
     @ObservationIgnored let navigationParams = NavigationParams()
@@ -84,6 +85,8 @@ final class AppEnvironment {
         let recurringRides = RecurringRidesStore(directory: directory)
         let vouchers = VouchersStore(directory: directory)
         let liveRide = LiveRideStore(directory: directory)
+        let busLines = BusLinesStore(directory: directory)
+        self.busLines = busLines
         self.settings = settings
         self.favorites = favorites
         self.recentSearches = recentSearches
@@ -144,7 +147,7 @@ final class AppEnvironment {
         self.ride = ride
         // RN's `resetRideStore`: the alarm (and the server's copy) goes before the ride, which then ends
         dataReset = DataReset(
-            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide], settings: settings,
+            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide, busLines], settings: settings,
             bookkeeping: bookkeeping, directory: directory,
             cancelPendingImport: { await importer.cancel() },
             didFinish: { try await importer.resetDidFinish() },
@@ -234,7 +237,7 @@ final class AppEnvironment {
     private func runImport() {
         Task {
             await settings.load()
-            for store in [favorites, recentSearches, recurringRides, vouchers, liveRide] as [any PersistentStore] {
+            for store in [favorites, recentSearches, recurringRides, vouchers, liveRide, busLines] as [any PersistentStore] {
                 await store.load()
             }
             guard await finishInterruptedReset() else { return }

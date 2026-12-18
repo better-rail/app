@@ -473,6 +473,35 @@
     <string name="alarmSound_names_morning" formatted="false">Good Morning</string>
     <string name="alarmSound_names_cancan" formatted="false">Piano</string>
     <string name="alarmSound_names_squeaky" formatted="false">Farts</string>
+    <string name="buses_addLine">Add line %1$s to my lines</string>
+    <string name="buses_allLines" formatted="false">All lines</string>
+    <string name="buses_app_busNearby" formatted="false">Bus Nearby</string>
+    <string name="buses_app_egg" formatted="false">egg (Egged)</string>
+    <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
+    <string name="buses_app_moovit" formatted="false">Moovit</string>
+    <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
+    <string name="buses_around">Around %1$s</string>
+    <string name="buses_choose" formatted="false">Choose bus lines</string>
+    <string name="buses_distance">%1$s m</string>
+    <string name="buses_line">Line %1$s</string>
+    <string name="buses_live" formatted="false">Live</string>
+    <string name="buses_myLines" formatted="false">My lines</string>
+    <string name="buses_myLinesHint" formatted="false">Tap the star next to a line to keep it here and in the route details.</string>
+    <string name="buses_navigate" formatted="false">Directions to the stop</string>
+    <string name="buses_noBuses" formatted="false">No buses leave the station around this time</string>
+    <string name="buses_noDepartures">No departures for your lines around %1$s</string>
+    <string name="buses_noResults" formatted="false">No matching lines</string>
+    <string name="buses_noUpcoming" formatted="false">No departures soon</string>
+    <string name="buses_openLineIn">Open line %1$s in</string>
+    <string name="buses_openStopIn" formatted="false">Open the stop in</string>
+    <string name="buses_removeLine">Remove line %1$s from my lines</string>
+    <string name="buses_search" formatted="false">Search for a line</string>
+    <string name="buses_settingsApp" formatted="false">Open buses in</string>
+    <string name="buses_settingsAsk" formatted="false">Ask every time</string>
+    <string name="buses_stopActions" formatted="false">Directions and other apps</string>
+    <string name="buses_stopCode">Stop no. %1$s</string>
+    <string name="buses_title" formatted="false">Buses from this station</string>
+    <string name="buses_unavailable" formatted="false">Bus times aren\'t available right now</string>
     <string name="routes_alternativeNoTrainsBetween" formatted="false">No trains between your stations at these hours</string>
     <string name="routes_alternativeNoTrainsFrom">No trains from %1$s at these hours</string>
     <string name="routes_alternativeNoTrainsTo">No trains to %1$s at these hours</string>

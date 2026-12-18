@@ -8,6 +8,7 @@ extension SettingsIcon {
     static let appearance = SettingsIcon(symbol: "paintpalette.fill", color: .indigo)
     static let live = SettingsIcon(symbol: "train.side.front.car", color: .green)
     static let alarmSound = SettingsIcon(symbol: "alarm.fill", color: .orange)
+    static let buses = SettingsIcon(symbol: "bus.fill", color: .mint)
     static let widget = SettingsIcon(symbol: "widget.small", color: .cyan)
     static let tipJar = SettingsIcon(symbol: "heart.fill", color: .pink)
     static let share = SettingsIcon(symbol: "square.and.arrow.up", color: .teal)
@@ -23,6 +24,7 @@ extension AppScreen.Settings {
         switch self {
         case .about: .about
         case .alarmSound: .alarmSound
+        case .buses: .buses
         case .language: .language
         case .live: .live
         case .privacy: .privacy
@@ -35,6 +37,7 @@ extension AppScreen.Settings {
         switch self {
         case .about: Localized.string("settings.about")
         case .alarmSound: Localized.string("alarmSound.title")
+        case .buses: NativeStrings.string("buses.settings.title")
         case .language: Localized.string("settings.language")
         case .live: Localized.string("settings.live")
         case .privacy: Localized.string("settings.privacy")
