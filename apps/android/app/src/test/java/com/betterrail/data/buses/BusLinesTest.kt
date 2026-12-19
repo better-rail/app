@@ -210,9 +210,9 @@ class BusLinesTest {
         assertEquals(BusSummary.Loading(2), BusLines.summary(null, arrival = start, now = start - 20 * minute, favorites = starred))
         assertEquals(BusSummary.Loading(0), BusLines.summary(null, arrival = start, now = start - 20 * minute))
         assertEquals(BusSummary.Unavailable, BusLines.summary(null, arrival = start, now = start - 20 * minute, failed = true))
-        // No bus at all in the hour: each starred line still has its row
+        // No bus at all in the hour: one answer for the station, not a row per starred line
         val none = BusLines.summary(StationBuses(3100, start), arrival = start, now = start - 20 * minute, favorites = starred)
-        assertEquals(BusSummary.Departures(emptyList(), 2, starred), none)
+        assertEquals(BusSummary.None, none)
     }
 
     @Test

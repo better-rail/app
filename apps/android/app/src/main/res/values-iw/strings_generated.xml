@@ -500,7 +500,7 @@
     <string name="buses_row_later" formatted="false">זמני האוטובוסים יופיעו קרוב יותר להגעה</string>
     <string name="buses_row_loading" formatted="false">טוען זמני אוטובוסים</string>
     <string name="buses_row_none" formatted="false">אין אוטובוסים בשעה שאחרי ההגעה</string>
-    <string name="buses_row_quiet" formatted="false">אין יציאות בשעה הקרובה</string>
+    <string name="buses_row_quiet" formatted="false">אין יציאות בשעה שאחרי ההגעה</string>
     <string name="buses_stopCode">מס׳ תחנה %1$s</string>
     <string name="buses_title" formatted="false">אוטובוסים מהתחנה</string>
     <string name="buses_unavailable" formatted="false">זמני האוטובוסים אינם זמינים כרגע</string>

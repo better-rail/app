@@ -30,7 +30,7 @@
       "later": "Bus times appear closer to arrival",
       "loading": "Loading bus times",
       "none": "No buses in the hour after arrival",
-      "quiet": "No departures in the upcoming hour"
+      "quiet": "No departures in the hour after arrival"
     },
     "stopCode": "Stop no. %{code}",
     "title": "Buses from this station",

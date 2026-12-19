@@ -498,7 +498,7 @@
     <string name="buses_row_later" formatted="false">Bus times appear closer to arrival</string>
     <string name="buses_row_loading" formatted="false">Loading bus times</string>
     <string name="buses_row_none" formatted="false">No buses in the hour after arrival</string>
-    <string name="buses_row_quiet" formatted="false">No departures in the upcoming hour</string>
+    <string name="buses_row_quiet" formatted="false">No departures in the hour after arrival</string>
     <string name="buses_stopCode">Stop no. %1$s</string>
     <string name="buses_title" formatted="false">Buses from this station</string>
     <string name="buses_unavailable" formatted="false">Bus times aren\'t available right now</string>

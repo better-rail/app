@@ -116,7 +116,8 @@ public enum BusLines {
         guard ahead >= -pastLimit else { return .hidden }
         guard let buses else { return failed ? .unavailable : .loading(favorites: favorites.count) }
         let rows = board(buses)
-        if rows.isEmpty, favorites.isEmpty || ahead > liveHorizon { return ahead > liveHorizon ? .later : .none }
+        // No bus at all from the station says more than a row per starred line without one
+        if rows.isEmpty { return ahead > liveHorizon ? .later : .none }
         let starred = Set(favorites.map(\.id))
         // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing. In
         // the board's order, its own between departures at the same time (as the Android app's grouping keeps it).

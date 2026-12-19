@@ -463,7 +463,7 @@
     <string name="buses_row_later" formatted="false">Время автобусов появится ближе к прибытию</string>
     <string name="buses_row_loading" formatted="false">Загрузка расписания автобусов</string>
     <string name="buses_row_none" formatted="false">Нет автобусов в течение часа после прибытия</string>
-    <string name="buses_row_quiet" formatted="false">В ближайший час рейсов нет</string>
+    <string name="buses_row_quiet" formatted="false">Нет рейсов в течение часа после прибытия</string>
     <string name="buses_stopCode">Остановка № %1$s</string>
     <string name="buses_title" formatted="false">Автобусы от станции</string>
     <string name="buses_unavailable" formatted="false">Расписание автобусов сейчас недоступно</string>

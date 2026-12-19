@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,7 +54,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -349,7 +347,10 @@ private fun BusesHeader(onOpenBoard: (() -> Unit)?) {
     }
 }
 
-/** A starred line that doesn't leave in the hour: its badge, and that it doesn't, at least as tall as a departure's row */
+/**
+ * A starred line that doesn't leave in the hour, while others do: its row as a departure's, dimmed, with a dash where
+ * the time goes. TalkBack says why.
+ */
 @Composable
 private fun QuietRow(line: FavoriteBusLine) {
     val colors = BetterRailTheme.colors
@@ -360,16 +361,18 @@ private fun QuietRow(line: FavoriteBusLine) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(rowGap),
     ) {
-        Box(Modifier.alpha(0.45f)) { LineBadge(line.line, line.color, size = ROW_BADGE) }
-        // The whole width the time would take, wrapping rather than cut short in a longer language
-        Text(quiet, style = BetterRailTheme.skin.label(15f), color = colors.label, modifier = Modifier.weight(1f))
-        // A departure row's height without its width
-        ClockSpace(
-            Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-                layout(0, placeable.height) {}
-            },
+        Box(Modifier.heightIn(min = rowLine).alpha(0.45f), contentAlignment = Alignment.Center) {
+            LineBadge(line.line, line.color, size = ROW_BADGE)
+        }
+        Text(
+            line.destination,
+            style = BetterRailTheme.skin.label(16.5f),
+            color = colors.label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        Text("—", style = busClockStyle(), color = colors.label, maxLines = 1)
     }
 }
 

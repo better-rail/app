@@ -464,7 +464,7 @@
     <string name="buses_row_later" formatted="false">تظهر مواعيد الحافلات قرب موعد الوصول</string>
     <string name="buses_row_loading" formatted="false">جارٍ تحميل مواعيد الحافلات</string>
     <string name="buses_row_none" formatted="false">لا حافلات خلال الساعة التي تلي الوصول</string>
-    <string name="buses_row_quiet" formatted="false">لا رحلات خلال الساعة القادمة</string>
+    <string name="buses_row_quiet" formatted="false">لا رحلات في الساعة بعد الوصول</string>
     <string name="buses_stopCode">رقم المحطة %1$s</string>
     <string name="buses_title" formatted="false">حافلات من المحطة</string>
     <string name="buses_unavailable" formatted="false">أوقات الحافلات غير متاحة حاليًا</string>

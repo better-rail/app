@@ -120,11 +120,9 @@ struct BusLinesTests {
         #expect(BusLines.summary(nil, arrival: start, now: now, favorites: starred) == .loading(favorites: 2))
         #expect(BusLines.summary(nil, arrival: start, now: now) == .loading(favorites: 0))
         #expect(BusLines.summary(nil, arrival: start, now: now, failed: true) == .unavailable)
-        // No bus at all in the hour: each starred line still has its row
+        // No bus at all in the hour: one answer for the station, not a row per starred line
         let empty = StationBuses(stationId: 3100, time: start.timeIntervalSince1970 * 1000)
-        #expect(
-            BusLines.summary(empty, arrival: start, now: now, favorites: starred)
-                == .departures(next: [], favorites: 2, quiet: starred))
+        #expect(BusLines.summary(empty, arrival: start, now: now, favorites: starred) == .none)
     }
 
     @Test func aDestinationLosesItsDropOffSuffixInEveryLanguage() {

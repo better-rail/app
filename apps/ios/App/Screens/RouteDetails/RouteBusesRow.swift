@@ -195,8 +195,8 @@ struct RouteBusesActions {
     var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void = { _, _, _ in }
 }
 
-/// A starred line that doesn't leave in the hour: its badge, and that it doesn't, at least as tall as a departure's
-/// row. The message takes the width the time would, wrapping rather than cut short in a longer language.
+/// A starred line that doesn't leave in the hour, while others do: its row as a departure's, dimmed, with a dash where
+/// the time goes. VoiceOver says why.
 private struct BusQuietRow: View {
     let line: FavoriteBusLine
 
@@ -207,11 +207,13 @@ private struct BusQuietRow: View {
         HStack(spacing: 12) {
             BusLineBadge(line: line.line, color: line.color, size: 15)
                 .opacity(0.45)
-            Text(quiet)
-                .font(theme.labelFont(size: 15))
+            Text(verbatim: line.destination)
+                .font(theme.labelFont(size: 16.5))
                 .foregroundStyle(theme.colors.label)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .maxFontScale(1.25)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            dash
         }
         .frame(minHeight: BusRow.lineHeight)
         .padding(.vertical, Spacing[3])
@@ -220,6 +222,16 @@ private struct BusQuietRow: View {
         .accessibilityLabel(
             [NativeStrings.string("buses.line", line.line), line.destination.isEmpty ? nil : line.destination]
                 .compactMap { $0 }.joined(separator: ", ") + ". " + quiet)
+    }
+
+    /// In the time's face (`BusClock`), dimmed
+    @ViewBuilder private var dash: some View {
+        let dash = Text(verbatim: "—").foregroundStyle(theme.colors.label)
+        if theme.timeFont != nil {
+            dash.font(theme.routeTimeFont(size: 18, weight: .bold))
+        } else {
+            dash.systemFont(size: 18, weight: .bold)
+        }
     }
 }
 

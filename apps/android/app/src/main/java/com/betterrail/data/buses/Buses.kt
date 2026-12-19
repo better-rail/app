@@ -206,9 +206,8 @@ object BusLines {
         if (ahead < -PAST_LIMIT_MS) return BusSummary.Hidden
         if (buses == null) return if (failed) BusSummary.Unavailable else BusSummary.Loading(favorites.size)
         val rows = board(buses)
-        if (rows.isEmpty() && (favorites.isEmpty() || ahead > LIVE_HORIZON_MS)) {
-            return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
-        }
+        // No bus at all from the station says more than a row per starred line without one
+        if (rows.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
         val starred = favorites.map { it.id }.toSet()
         // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing
         val next = rows.filter { it.line.id in starred }.groupBy { it.line.id }.values
