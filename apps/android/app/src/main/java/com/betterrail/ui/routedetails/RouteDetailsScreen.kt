@@ -7,8 +7,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
@@ -27,8 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +70,8 @@ import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.components.ChangeDirectionButton
+import com.betterrail.ui.components.FloatingDropdownMenu
+import com.betterrail.ui.components.FloatingMenuItem
 import com.betterrail.ui.components.HeaderGlyph
 import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.RouteHeader
@@ -152,6 +154,15 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.betterrail.ui.map.BarAction
+import com.betterrail.ui.map.LocalMapLayout
+import com.betterrail.ui.map.StripStartRide
+import com.betterrail.ui.traininfo.TrainInfoSheet
+import com.betterrail.ui.traininfo.currentTrainIndex
 
 @Composable
 fun RouteDetailsScreen(
@@ -213,6 +224,16 @@ fun RouteDetailsScreen(
     }
     val progress = remember(route, now, isRideOnThisRoute) { if (isRideOnThisRoute && route != null) rideProgressAt(route, now) else null }
 
+    // In the map layout the map draws this route, and route details hand it their actions for the strip over it. The
+    // live ride, opened over them, keeps its own buttons.
+    val mapLayout = LocalMapLayout.current
+    val inStrip = !activeRide && mapLayout?.showsStrip == true
+    var showTrainInfo by rememberSaveable { mutableStateOf(false) }
+    if (mapLayout != null) {
+        DisposableEffect(mapLayout, key) { onDispose { mapLayout.routes.remove(key) } }
+        LaunchedEffect(mapLayout, key, route) { if (route != null) mapLayout.routes[key] = route }
+    }
+
     // The route is gone (e.g. the timetable changed after process death): back to the list
     LaunchedEffect(state.failed) { if (state.failed && route == null) onBack() }
     LaunchedEffect(Unit) {
@@ -249,43 +270,131 @@ fun RouteDetailsScreen(
         }
     }
 
+    // A one-time ride whose train left is done, though not pruned yet
+    val hasRecurringRide = route != null &&
+        findRecurringRide(recurringRides.filterNot { isPastOneTimeRide(it) }, tripOf(key, route), route.departureTime.toLocalDate().toString()) != null
+
+    if (mapLayout != null) {
+        val owner = remember { Any() }
+        val begin by rememberUpdatedState(beginRide)
+        val blocked = route?.let { startBlockedReason(it, epochToIsrael(now)) }
+        val permitted = canStartRide(ride.permissions)
+        val titles = listOf(
+            stringResource(R.string.menu_share),
+            stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations),
+            stringResource(R.string.routeDetails_trainInformation),
+            stringResource(R.string.routes_routeActions),
+            stringResource(R.string.routeDetails_addToCalendar),
+            stringResource(R.string.fares_title),
+            stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction),
+        )
+        DisposableEffect(mapLayout, inStrip, route, titles, isRideOnThisRoute, ride.loading, blocked, permitted) {
+            if (!inStrip) {
+                mapLayout.clearActions(owner)
+                return@DisposableEffect onDispose { }
+            }
+            val hasWagonData = route?.trains?.any { it.composition?.wagons?.isNotEmpty() == true } == true
+            val actions = listOfNotNull(
+                BarAction("share", titles[0], Icons.Outlined.Share, enabled = route != null) {
+                    shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
+                },
+                BarAction("allStations", titles[1], iconRes = if (showEntireRoute) R.drawable.symbol_unfold_less else R.drawable.symbol_unfold_more) {
+                    showEntireRoute = !showEntireRoute
+                },
+                BarAction("trainInfo", titles[2], Icons.Outlined.Info) {
+                    Analytics.track("train_info_sheet_opened")
+                    haptics.perform(HapticFeedbackType.ContextClick)
+                    showTrainInfo = true
+                }.takeIf { hasWagonData },
+                BarAction(
+                    "more", titles[3], Icons.Filled.MoreVert,
+                    menu = listOf(
+                        BarAction("calendar", titles[4], Icons.Filled.DateRange, enabled = route != null) { route?.let { ExternalActions.addRouteToCalendar(context, it, stations) } },
+                        BarAction("fares", titles[5], iconRes = R.drawable.symbol_shekel) {
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            showFares = true
+                        },
+                        BarAction("recurring", titles[6], iconRes = R.drawable.symbol_repeat, enabled = route != null) {
+                            Analytics.track("recurring_ride_sheet_opened")
+                            showRecurringRide = true
+                        },
+                    ),
+                ),
+            )
+            // While riding this route, the live bar takes Start Ride's place
+            val startRide = route?.takeUnless { isRideOnThisRoute }?.let { target ->
+                StripStartRide(
+                    routeId = target.id,
+                    loading = ride.loading,
+                    enabled = blocked == null && permitted,
+                    onStart = { begin(target) },
+                    onDisabledTap = {
+                        Analytics.track(
+                            "start_live_ride_disabled_press",
+                            mapOf("reason" to if (!permitted) "Notifications disabled" else if (blocked == R.string.ride_rideInPastAlert) "Route in past" else "Route in future"),
+                        )
+                        if (!permitted) showPermissions = true
+                        blocked?.takeIf { permitted }?.let(context::getString)
+                    },
+                )
+            }
+            mapLayout.setActions(owner, actions, startRide)
+            onDispose { }
+        }
+        DisposableEffect(mapLayout) { onDispose { mapLayout.clearActions(owner) } }
+    }
+
     Box(Modifier.fillMaxSize().background(colors.background)) {
         ThemeBackground(fade = ThemeBackgroundFade.Uniform)
         val contentScroll = rememberScrollState()
         val headerScroll = rememberRouteHeaderScrollBehavior { contentScroll.canScrollForward || contentScroll.canScrollBackward }
         Column(Modifier.fillMaxSize().nestedScroll(headerScroll.nestedScrollConnection)) {
             RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide, scrollBehavior = headerScroll) {
-                if (activeRide) return@RouteHeader
+                // The map layout has them in the strip over the map
+                if (activeRide || inStrip) return@RouteHeader
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.routes_routeActions), tint = HeaderGlyph)
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_share)) }, enabled = route != null, onClick = {
-                            menuOpen = false
-                            shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.routeDetails_addToCalendar)) }, enabled = route != null, onClick = {
-                            menuOpen = false
-                            route?.let { ExternalActions.addRouteToCalendar(context, it, stations) }
-                        })
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations)) },
+                    FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        FloatingMenuItem(
+                            label = stringResource(R.string.menu_share),
+                            icon = Icons.Filled.Share,
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(R.string.routeDetails_addToCalendar),
+                            icon = Icons.Filled.DateRange,
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                route?.let { ExternalActions.addRouteToCalendar(context, it, stations) }
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations),
+                            iconRes = if (showEntireRoute) R.drawable.symbol_unfold_less else R.drawable.symbol_unfold_more,
                             onClick = {
                                 menuOpen = false
                                 showEntireRoute = !showEntireRoute
                             },
                         )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.fares_title)) }, onClick = {
-                            menuOpen = false
-                            haptics.perform(HapticFeedbackType.ContextClick)
-                            showFares = true
-                        })
-                        // A one-time ride whose train left is done, though not pruned yet
-                        val hasRecurringRide = route != null &&
-                            findRecurringRide(recurringRides.filterNot { isPastOneTimeRide(it) }, tripOf(key, route), route.departureTime.toLocalDate().toString()) != null
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction)) },
+                        FloatingMenuItem(
+                            label = stringResource(R.string.fares_title),
+                            iconRes = R.drawable.symbol_shekel,
+                            onClick = {
+                                menuOpen = false
+                                haptics.perform(HapticFeedbackType.ContextClick)
+                                showFares = true
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction),
+                            iconRes = R.drawable.symbol_repeat,
                             enabled = route != null,
                             onClick = {
                                 menuOpen = false
@@ -405,7 +514,7 @@ fun RouteDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 ) {
                     voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
-                    TrainInfoButton(shown, stations)
+                    if (!inStrip) TrainInfoButton(shown, stations)
                 }
             }
             LiveRideSheet(
@@ -438,6 +547,8 @@ fun RouteDetailsScreen(
             val permitted = canStartRide(ride.permissions)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
+                // In the map layout train information is in the strip, and Start Ride floats over the map
+                if (inStrip) return@Row
                 TrainInfoButton(shown, stations)
                 StartRideButton(
                     loading = ride.loading,
@@ -480,6 +591,7 @@ fun RouteDetailsScreen(
         )
     }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
+    if (showTrainInfo && route != null) TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showTrainInfo = false }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showRecurringRide && route != null) {
         RecurringRideSheet(

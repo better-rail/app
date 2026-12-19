@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Surface
@@ -68,7 +67,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -108,7 +106,11 @@ import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.FilterActiveAmber
+import com.betterrail.ui.components.FloatingDropdownMenu
+import com.betterrail.ui.components.FloatingMenuItem
 import com.betterrail.ui.components.HeaderGlyph
+import com.betterrail.ui.components.rememberFloatingMenuColors
 import com.betterrail.ui.components.RouteCard
 import com.betterrail.ui.components.alternativeRowDivider
 import com.betterrail.ui.components.alternativeRowSurface
@@ -227,20 +229,24 @@ fun RouteListScreen(
                     Icon(
                         Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.routes_routeActions),
-                        tint = if (filterCount > 0) Color(0xFFFBA928) else HeaderGlyph,
+                        tint = if (filterCount > 0) FilterActiveAmber else HeaderGlyph,
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.fares_title)) },
+                FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    FloatingMenuItem(
+                        label = stringResource(R.string.fares_title),
+                        iconRes = R.drawable.symbol_shekel,
                         onClick = {
                             menuOpen = false
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (filterCount > 0) "${stringResource(R.string.routes_filter)} ($filterCount)" else stringResource(R.string.routes_filter)) },
+                    FloatingMenuItem(
+                        label = stringResource(R.string.routes_filter),
+                        iconRes = R.drawable.symbol_filter_list,
+                        iconTint = if (filterCount > 0) colors.voucherText else null,
+                        badge = filterCount.takeIf { it > 0 }?.toString(),
                         onClick = {
                             menuOpen = false
                             showFilter = true
@@ -462,34 +468,24 @@ private fun RouteActionPillMenu(
     onShare: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
-    val containerColor = if (colors.isDark) {
-        lerp(colors.inputPlaceholderBackground, colors.primary, 0.18f)
-    } else {
-        lerp(colors.secondaryBackground, colors.primary, 0.06f)
-    }
-    val borderColor = if (colors.isDark) {
-        lerp(colors.separator, colors.primary, 0.35f)
-    } else {
-        lerp(colors.separator, colors.primary, 0.2f)
-    }
-    val iconTint = if (colors.isDark) colors.primaryLighter else colors.primary
+    val style = rememberFloatingMenuColors()
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         offset = offset,
         shape = CircleShape,
-        containerColor = containerColor,
+        containerColor = style.container,
         shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, style.border),
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), iconTint, onAddToCalendar)
+            PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), style.iconTint, onAddToCalendar)
             VerticalDivider(Modifier.height(22.dp), color = colors.separator)
-            PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), iconTint, onShare)
+            PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), style.iconTint, onShare)
         }
     }
 }

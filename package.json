@@ -23,18 +23,16 @@
     "api:rail:pull": "bun run --filter @better-rail/api rail:pull",
     "egress-proxy:dev": "bun run --filter @better-rail/egress-proxy dev",
     "egress-proxy:test": "bun run --filter @better-rail/egress-proxy test",
-    "conductor:dev": "bun run --filter @better-rail/conductor dev",
-    "conductor:test": "bun run --filter @better-rail/conductor test",
     "web:dev": "bun run --filter @better-rail/web dev",
     "web:build": "bun run --filter @better-rail/web build",
     "web:compile": "bun run --filter @better-rail/web compile",
     "web:test": "bun run --filter @better-rail/web test",
-    "test": "bun run mobile:test && bun run api:test && bun run egress-proxy:test && bun run conductor:test && bun run web:test",
+    "test": "bun run mobile:test && bun run api:test && bun run egress-proxy:test && bun run web:test",
     "lint": "oxlint && oxfmt --check",
     "lint:fix": "oxlint --fix && oxfmt"
   },
   "devDependencies": {
-    "oxfmt": "0.57.0",
+    "oxfmt": "0.83.0",
     "oxlint": "1.72.0"
   },
   "engines": {
@@ -44,7 +42,9 @@
     "protobufjs"
   ],
   "overrides": {
+    "fast-xml-parser": "^4.5.7",
     "sharp": "^0.35.5",
+    "shell-quote": "^1.12.0",
     "zod": "^4.6.7"
   },
   "patchedDependencies": {
