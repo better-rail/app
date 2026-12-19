@@ -19,6 +19,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,7 +95,16 @@ class SelectStationViewModel @AssistedInject constructor(
      * takes that list's stations with the pick; returns the stations picked.
      */
     suspend fun pick(station: Station): Pair<String, String>? = coroutineScope {
-        val saveRecent = async { userData.saveRecentSearch(station.id) }
+        // Recent history is best-effort so a secondary store error can't cancel picking the station
+        val saveRecent = async {
+            try {
+                userData.saveRecentSearch(station.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Leave recent history unchanged on a recoverable storage error
+            }
+        }
         val list = key.list
         val picked = if (list == null) {
             if (key.selection == SelectionType.Origin) userData.setOrigin(station.id) else userData.setDestination(station.id)
