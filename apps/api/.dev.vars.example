@@ -43,4 +43,5 @@ ANNOUNCEMENTS_POLL_SECONDS=
 TIMETABLE_CHECK_SECONDS=
 TIMETABLE_WINDOW_MINUTES=
 TIMETABLE_STALE_SECONDS=
+# test turns the rate limiter off; any other value (production, preview) turns it on.
 NODE_ENV=test

@@ -228,6 +228,10 @@ export const logNames = {
       success: "Auto-started a recurring ride",
       failed: "Failed to auto-start a recurring ride",
     },
+    pushStart: {
+      success: "Push-started a ride the app asked for",
+      failed: "Failed to push-start a ride the app asked for",
+    },
   },
   gtfs: {
     noActiveFeed: "No active GTFS feed in the database",

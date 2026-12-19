@@ -12,14 +12,12 @@ const ts = (clock: string) =>
 const trip = (tripId: string, trainNumber: number, stops: [number, string, number][]): TripData => ({
   tripKey: `${DATE}#${tripId}`,
   trainNumber,
-  stops: stops.map(
-    ([railId, clock, platform]): StopNode => ({
-      railId,
-      platform,
-      arrTs: ts(clock),
-      depTs: ts(clock),
-    }),
-  ),
+  stops: stops.map(([railId, clock, platform]): StopNode => ({
+    railId,
+    platform,
+    arrTs: ts(clock),
+    depTs: ts(clock),
+  })),
 })
 
 const table = (...trips: TripData[]): DayTrips => new Map(trips.map((t) => [t.tripKey, t]))

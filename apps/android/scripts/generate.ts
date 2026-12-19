@@ -1,6 +1,6 @@
 // Generates the native app's data, strings, theme tokens and assets from the React Native sources.
 // Run from the repo root: `bun apps/android/scripts/generate.ts`. Output is checked in.
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs"
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs"
 import { join, dirname, extname, basename } from "node:path"
 import { stations } from "../../../packages/stations/src/index"
 import { accentThemeIds, getThemeDefinition } from "../../mobile/src/theme/accent-themes"
@@ -37,8 +37,9 @@ function generateStations() {
       shortName: station.shortName,
       image: file,
       alias: station.alias ?? [],
-      // The train info sheet tells north from south by latitude
+      // The train info sheet tells north from south by latitude; the route map places the station by both
       lat: station.lat,
+      lon: station.lon,
     }
   })
   writeFileSync(join(app, "assets/stations.json"), JSON.stringify(out))
@@ -46,6 +47,15 @@ function generateStations() {
   // app downloads the stations once the server has another version of them (StationsCatalogue.kt)
   cpSync(join(root, "packages/catalogue/manifest.json"), join(app, "assets/catalogue-manifest.json"))
   console.log(`stations: ${out.length}`)
+}
+
+// ---------------------------------------------------------------------------
+// Railway tracks (OpenStreetMap, ODbL) → asset
+// ---------------------------------------------------------------------------
+// A verbatim copy of packages/railways/network.json, which the route map draws a train's line along
+function copyRailwayNetwork() {
+  copyFileSync(join(root, "packages/railways/network.json"), join(app, "assets/railway-network.json"))
+  console.log("railway network: copied")
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +423,7 @@ function numberFormats(text: string): string {
 }
 
 generateStations()
+copyRailwayNetwork()
 generateStrings()
 generateThemes()
 generateIslandPlatforms()

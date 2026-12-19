@@ -27,6 +27,14 @@ export const RideRequestSchema = z.object({
 
 export type RideRequest = z.infer<typeof RideRequestSchema>
 
+/** `POST /ride/push-start`: the ride's trains and the device's push-to-start token, which `token` carries */
+export const PushStartRequestSchema = RideRequestSchema.omit({ provider: true }).extend({
+  // APNs tokens are hex
+  token: z.string().regex(/^[0-9a-f]{32,512}$/i),
+  /** Names the started activity, so the app knows the activity its request started */
+  scheduleId: z.uuid().optional(),
+})
+
 export const RideAlarmRequestSchema = z.object({
   // The app's own APNs token: the ride token belongs to the Live Activity, whose pushes never reach app code.
   token: z.string().min(1),

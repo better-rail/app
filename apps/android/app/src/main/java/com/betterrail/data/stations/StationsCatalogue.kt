@@ -13,7 +13,8 @@ import java.io.File
  * needs no release of the app: `GET catalogue` lists the parts' versions and `GET catalogue/stations` is the list.
  * The app ships the list it was built with (assets/stations.json) and keeps a newer one it downloaded.
  *
- * The catalogue also has the lines and the tracks, which this app doesn't draw yet.
+ * The catalogue also has the lines and the tracks, which this app doesn't download yet: the route map draws the tracks
+ * the app ships (assets/railway-network.json).
  */
 object StationsCatalogue {
     /** The shape of the parts this build reads; a server that moved on answers with a higher number */

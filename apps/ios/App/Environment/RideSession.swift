@@ -65,26 +65,39 @@ final class RideSession {
 
     /// Starts the route's Live Activity; the server's ride id arrives once it tracks the ride. One start at a time.
     func start(_ route: RouteItem) {
-        guard canRunLiveActivities else { return }
-        let start: RideStarter.Start
+        guard let start = begin(route) else { return }
+        Task { _ = await finish(start) }
+    }
+
+    /// `start`, waiting for the Live Activity; throws why it didn't start
+    func startAndWait(_ route: RouteItem) async throws(LiveActivityStartError) {
+        guard let start = begin(route) else { throw .activityRequest("Another ride is starting") }
+        try await finish(start).get()
+    }
+
+    private func begin(_ route: RouteItem) -> RideStarter.Start? {
+        guard canRunLiveActivities else { return nil }
         do {
-            guard let begun = try starter.begin(route) else { return }
-            start = begun
+            return try starter.begin(route)
         } catch {
             startFailures += 1
-            return
+            return nil
         }
-        Task {
-            do throws(LiveActivityStartError) {
-                let rideId = try await activities.startRide(route: ActivityRoute(route))
-                // A reset or an adopted ride replaced it meanwhile: don't leave its activity running
-                if starter.finish(start, rideId: rideId) == .superseded, store.ride.id != rideId {
-                    await activities.endRide(rideId: rideId)
-                }
-            } catch {
-                report(error, route: route)
-                if starter.fail(start) { startFailures += 1 }
+    }
+
+    private func finish(_ start: RideStarter.Start) async -> Result<Void, LiveActivityStartError> {
+        do throws(LiveActivityStartError) {
+            let rideId = try await activities.startRide(route: ActivityRoute(start.route))
+            // A reset or an adopted ride replaced it meanwhile: don't leave its activity running
+            if starter.finish(start, rideId: rideId) == .superseded, store.ride.id != rideId {
+                await activities.endRide(rideId: rideId)
+                return .failure(.ended)
             }
+            return .success(())
+        } catch {
+            report(error, route: start.route)
+            if starter.fail(start) { startFailures += 1 }
+            return .failure(error)
         }
     }
 

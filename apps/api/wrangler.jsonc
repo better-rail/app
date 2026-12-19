@@ -98,6 +98,8 @@
   // (`bunx wrangler preview base-config secret put <NAME>`), which only new Previews read.
   "previews": {
     "vars": {
+      // The rate limiter is on for every NODE_ENV but "test", so a Preview is limited like production: it is public
+      // on workers.dev and holds RAIL_API_KEY.
       "NODE_ENV": "preview",
       // No push credentials on Previews, so ride tracking answers 503 rides_disabled instead of failing mid-ride,
       // and the station alert / Delay Notifications subscriptions 503 station_alerts_disabled. One Preview is given

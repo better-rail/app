@@ -44,6 +44,7 @@ data class Station(
     val image: String? = null,
     val alias: List<String> = emptyList(),
     val lat: Double? = null,
+    val lon: Double? = null,
 ) {
     fun name(language: AppLanguage) = when (language) {
         AppLanguage.Hebrew -> hebrew

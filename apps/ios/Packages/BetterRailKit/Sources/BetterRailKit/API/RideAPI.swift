@@ -30,6 +30,34 @@ public struct RideStartRequest: Encodable, Sendable, Hashable {
     }
 }
 
+/// `POST /ride/push-start`: the ride's trains and the device's push-to-start token
+public struct PushStartRequest: Encodable, Sendable, Hashable {
+    public var token: String
+    public var departureDate: String
+    public var originId: Int
+    public var destinationId: Int
+    public var trains: [Int]
+    public var locale: String
+    public var viaStationId: Int?
+    public let stationForecasts = true
+    /// Names the activity the push starts
+    public var scheduleId: String
+
+    public init(
+        token: String, departureDate: String, originId: Int, destinationId: Int, trains: [Int], locale: String,
+        viaStationId: Int?, scheduleId: String
+    ) {
+        self.token = token
+        self.departureDate = departureDate
+        self.originId = originId
+        self.destinationId = destinationId
+        self.trains = trains
+        self.locale = locale
+        self.viaStationId = viaStationId
+        self.scheduleId = scheduleId
+    }
+}
+
 /// Why the server didn't return a ride ID.
 public enum RideStartFailure: Error, Sendable, Hashable {
     /// No answer: the device is offline, the request timed out, or the app was suspended mid-request.
@@ -42,6 +70,7 @@ public enum RideStartFailure: Error, Sendable, Hashable {
 public struct RideAPI: Sendable {
     public static let ridePath = "ride"
     public static let updateTokenPath = "ride/updateToken"
+    public static let pushStartPath = "ride/push-start"
     /// Leaves room within the Live Activity's 30 s start wait for the push token to arrive first
     public static let startTimeout: TimeInterval = 15
 
@@ -73,6 +102,34 @@ public struct RideAPI: Sendable {
         let result = try? JSONDecoder().decode(StartResult.self, from: data)
         if result?.success == true, let rideId = result?.rideId { return rideId }
         throw .rejected(status: (response as? HTTPURLResponse)?.statusCode ?? 0, reason: result?.reason)
+    }
+
+    /// Asks the server to start the ride's Live Activity with push-to-start, `ride.token` being the device's
+    /// push-to-start token. For Siri, where iOS won't let the app start one from the background.
+    public func pushStartRide(_ ride: PushStartRequest, timeout: TimeInterval) async throws(RideStartFailure) {
+        var request: URLRequest
+        do {
+            request = try client.makeRequest(method: "POST", path: Self.pushStartPath, body: ride)
+        } catch {
+            throw .noResponse(nil)
+        }
+        request.timeoutInterval = timeout
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await client.transport.data(for: request)
+        } catch {
+            throw .noResponse((error as? URLError)?.code)
+        }
+        let result = try? JSONDecoder().decode(PushStartResult.self, from: data)
+        guard result?.success != true else { return }
+        throw .rejected(status: (response as? HTTPURLResponse)?.statusCode ?? 0, reason: result?.result)
+    }
+
+    private struct PushStartResult: Decodable {
+        var success: Bool
+        var result: String?
     }
 
     /// Stops the server's updates for the ride. Returns the server's `success`.

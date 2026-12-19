@@ -8,6 +8,7 @@ import com.betterrail.data.routes.DateType
 import com.betterrail.data.stations.Station
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.map.MapSearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +66,14 @@ class PlannerViewModel @Inject constructor(
         userData.lastRoutePlan?.let { PlannerState(stations[it.origin?.id], stations[it.destination?.id], date.value, dateType.value, loaded = true) }
             ?: PlannerState(),
     )
+
+    /** The search Find would run, which the map layout draws the next train of: the prefetch's own key */
+    val plannedSearch: StateFlow<MapSearch?> = combine(userData.routePlan, date, nowAnchor, dateType) { plan, picked, now, type ->
+        val origin = plan.origin?.id
+        val destination = plan.destination?.id
+        if (origin == null || destination == null || origin == destination) null else MapSearch(origin, destination, picked ?: now, type)
+        // Kept current while another screen covers the planner, so coming back doesn't blank the map for a moment
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch { date.collect { savedState[KEY_DATE] = it?.toString() } }

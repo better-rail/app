@@ -264,7 +264,9 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
 - Times: the Bun server relied on `TZ=Asia/Jerusalem`; Workers run in UTC, so the ride tracker converts the timetable's
   naive wall-clock strings explicitly (`src/utils/israel-time.ts`). Everything the clients receive is byte-identical.
 - The rate limiter keeps its counters per isolate rather than per process (`src/utils/rate-limiter.ts`); the limits are
-  generous enough that this is the same protection in practice.
+  generous enough that this is the same protection in practice. It is on for every deployment, Previews included, and
+  off only when `NODE_ENV` is `test` or unset: the unit tests, and a local `wrangler dev` whose `.dev.vars` came from
+  `.dev.vars.example`. Without a `.dev.vars`, `wrangler dev` takes `NODE_ENV=production` from `wrangler.jsonc` and limits.
 - Elysia runs in dynamic mode (`aot: false`): Workers forbid `new Function`, which its ahead-of-time route compiler uses.
 - Rides survive deploys and evictions through Durable Object storage, so the boot-time "reschedule every ride" pass and
   the local-run guard around it are gone.
