@@ -40,6 +40,6 @@
     "@types/unzipper": "^0.10.10",
     "typescript": "^5.9.3",
     "vitest": "4.1.12",
-    "wrangler": "4.151.3"
+    "wrangler": "4.173.1"
   }
 }

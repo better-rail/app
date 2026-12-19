@@ -14,4 +14,8 @@
   "upload_source_maps": true,
   // Keep variables set in the dashboard (e.g. RAIL_API_BASE for a staging API) across deploys.
   "keep_vars": true,
+  // Worker Previews (`wrangler preview`, what Workers Builds runs for non-production branches). Wrangler refuses to
+  // create one without this block. Previews don't inherit dashboard variables such as RAIL_API_BASE, so they pick their
+  // API the way src/lib/api/api-base.ts describes.
+  "previews": {},
 }
