@@ -1,5 +1,6 @@
 package com.betterrail.ui.map
 
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -18,6 +19,7 @@ class BarAction(
     val id: String,
     val title: String,
     val icon: ImageVector? = null,
+    @param:DrawableRes val iconRes: Int? = null,
     val enabled: Boolean = true,
     val menu: List<BarAction> = emptyList(),
     val onClick: () -> Unit = {},

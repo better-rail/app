@@ -7,8 +7,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
@@ -27,8 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +70,8 @@ import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.components.ChangeDirectionButton
+import com.betterrail.ui.components.FloatingDropdownMenu
+import com.betterrail.ui.components.FloatingMenuItem
 import com.betterrail.ui.components.HeaderGlyph
 import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.RouteHeader
@@ -151,7 +153,6 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.runtime.DisposableEffect
@@ -296,7 +297,9 @@ fun RouteDetailsScreen(
                 BarAction("share", titles[0], Icons.Outlined.Share, enabled = route != null) {
                     shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
                 },
-                BarAction("allStations", titles[1], Icons.AutoMirrored.Filled.List) { showEntireRoute = !showEntireRoute },
+                BarAction("allStations", titles[1], iconRes = if (showEntireRoute) R.drawable.symbol_unfold_less else R.drawable.symbol_unfold_more) {
+                    showEntireRoute = !showEntireRoute
+                },
                 BarAction("trainInfo", titles[2], Icons.Outlined.Info) {
                     Analytics.track("train_info_sheet_opened")
                     haptics.perform(HapticFeedbackType.ContextClick)
@@ -305,12 +308,12 @@ fun RouteDetailsScreen(
                 BarAction(
                     "more", titles[3], Icons.Filled.MoreVert,
                     menu = listOf(
-                        BarAction("calendar", titles[4], enabled = route != null) { route?.let { ExternalActions.addRouteToCalendar(context, it, stations) } },
-                        BarAction("fares", titles[5]) {
+                        BarAction("calendar", titles[4], Icons.Filled.DateRange, enabled = route != null) { route?.let { ExternalActions.addRouteToCalendar(context, it, stations) } },
+                        BarAction("fares", titles[5], iconRes = R.drawable.symbol_shekel) {
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
                         },
-                        BarAction("recurring", titles[6], enabled = route != null) {
+                        BarAction("recurring", titles[6], iconRes = R.drawable.symbol_repeat, enabled = route != null) {
                             Analytics.track("recurring_ride_sheet_opened")
                             showRecurringRide = true
                         },
@@ -352,29 +355,45 @@ fun RouteDetailsScreen(
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.routes_routeActions), tint = HeaderGlyph)
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.menu_share)) }, enabled = route != null, onClick = {
-                            menuOpen = false
-                            shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.routeDetails_addToCalendar)) }, enabled = route != null, onClick = {
-                            menuOpen = false
-                            route?.let { ExternalActions.addRouteToCalendar(context, it, stations) }
-                        })
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations)) },
+                    FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        FloatingMenuItem(
+                            label = stringResource(R.string.menu_share),
+                            icon = Icons.Filled.Share,
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(R.string.routeDetails_addToCalendar),
+                            icon = Icons.Filled.DateRange,
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                route?.let { ExternalActions.addRouteToCalendar(context, it, stations) }
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(if (showEntireRoute) R.string.routeDetails_hideAllStations else R.string.routeDetails_showAllStations),
+                            iconRes = if (showEntireRoute) R.drawable.symbol_unfold_less else R.drawable.symbol_unfold_more,
                             onClick = {
                                 menuOpen = false
                                 showEntireRoute = !showEntireRoute
                             },
                         )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.fares_title)) }, onClick = {
-                            menuOpen = false
-                            haptics.perform(HapticFeedbackType.ContextClick)
-                            showFares = true
-                        })
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction)) },
+                        FloatingMenuItem(
+                            label = stringResource(R.string.fares_title),
+                            iconRes = R.drawable.symbol_shekel,
+                            onClick = {
+                                menuOpen = false
+                                haptics.perform(HapticFeedbackType.ContextClick)
+                                showFares = true
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction),
+                            iconRes = R.drawable.symbol_repeat,
                             enabled = route != null,
                             onClick = {
                                 menuOpen = false
