@@ -11,8 +11,10 @@ const fridayRoutes = getE2ERoutes("1600", "3100", "2026-10-09", "09:11")
 const sundayRoutes = getE2ERoutes("1600", "3100", "2026-10-11", "04:40")
 const queryKey = routeListDayQueryKey("1600", "3100", friday.getTime())
 const post = mock()
-// Bun resolves the web batching host; the app uses React Native's equivalent.
-mock.module("react-dom", () => ({ default: { unstable_batchedUpdates: (callback: () => void) => callback() } }))
+// Bun resolves the web batching host; the app uses React Native's equivalent. react-query reads it through Babel's
+// interop default, which since Bun 1.5 can be the mock's whole namespace, so expose it at the top level as well.
+const unstable_batchedUpdates = (callback: () => void) => callback()
+mock.module("react-dom", () => ({ default: { unstable_batchedUpdates }, unstable_batchedUpdates }))
 const { QueryClientProvider }: typeof import("react-query") = require("react-query")
 
 // Replace native hosts and unrelated screen features; keep the screen, stores,
