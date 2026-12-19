@@ -473,35 +473,47 @@
     <string name="alarmSound_names_morning" formatted="false">Good Morning</string>
     <string name="alarmSound_names_cancan" formatted="false">Piano</string>
     <string name="alarmSound_names_squeaky" formatted="false">Farts</string>
-    <string name="buses_addLine">Add line %1$s to my lines</string>
-    <string name="buses_allLines" formatted="false">All lines</string>
+    <string name="buses_afterArrival">%1$s min after you arrive</string>
     <string name="buses_app_busNearby" formatted="false">Bus Nearby</string>
     <string name="buses_app_egg" formatted="false">egg (Egged)</string>
     <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
-    <string name="buses_around">Around %1$s</string>
-    <string name="buses_choose" formatted="false">Choose bus lines</string>
-    <string name="buses_distance">%1$s m</string>
+    <string name="buses_board_afterArrival">Next 30 min after you arrive at %1$s</string>
+    <string name="buses_board_next" formatted="false">Next 30 min</string>
+    <string name="buses_board_title">Buses from %1$s</string>
+    <string name="buses_directions" formatted="false">Walking directions</string>
+    <string name="buses_expandHint" formatted="false">Shows walking directions and apps</string>
+    <string name="buses_hardToCatch" formatted="false">Hard to catch</string>
+    <string name="buses_inMinutes">in %1$s min</string>
     <string name="buses_line">Line %1$s</string>
     <string name="buses_live" formatted="false">Live</string>
-    <string name="buses_myLines" formatted="false">My lines</string>
-    <string name="buses_myLinesHint" formatted="false">Star a line and it waits for you here and in the route details</string>
+    <string name="buses_minShort" formatted="false">min</string>
+    <string name="buses_minutes">%1$s min</string>
     <string name="buses_navigate" formatted="false">Directions to the stop</string>
     <string name="buses_noBuses" formatted="false">No buses leave the station around this time</string>
-    <string name="buses_noDepartures">No departures for your lines around %1$s</string>
     <string name="buses_noResults" formatted="false">No matching lines</string>
-    <string name="buses_noUpcoming" formatted="false">No departures soon</string>
+    <string name="buses_now" formatted="false">Now</string>
+    <string name="buses_openIn">Open in %1$s</string>
+    <string name="buses_openInApp" formatted="false">Open in app</string>
     <string name="buses_openLineIn">Open line %1$s in</string>
-    <string name="buses_openStopIn" formatted="false">Open the stop in</string>
-    <string name="buses_removeLine">Remove line %1$s from my lines</string>
+    <string name="buses_row_afterArrival" formatted="false">minutes after you arrive</string>
+    <string name="buses_row_fromNow" formatted="false">minutes from now</string>
+    <string name="buses_row_hint" formatted="false">Opens the departure board</string>
+    <string name="buses_row_later" formatted="false">Bus times appear closer to arrival</string>
+    <plurals name="buses_row_lines">
+        <item quantity="one">%1$s bus line</item>
+        <item quantity="other">%1$s bus lines</item>
+    </plurals>
+    <string name="buses_row_none" formatted="false">No buses in the 30 min after arrival</string>
     <string name="buses_search" formatted="false">Search for a line</string>
     <string name="buses_settingsApp" formatted="false">Open buses in</string>
     <string name="buses_settingsAsk" formatted="false">Ask every time</string>
-    <string name="buses_stopActions" formatted="false">Directions and other apps</string>
     <string name="buses_stopCode">Stop no. %1$s</string>
+    <string name="buses_then">then %1$s</string>
     <string name="buses_title" formatted="false">Buses from this station</string>
     <string name="buses_unavailable" formatted="false">Bus times aren\'t available right now</string>
+    <string name="buses_walk">%1$s min walk</string>
     <string name="routes_alternativeNoTrainsBetween" formatted="false">No trains between your stations at these hours</string>
     <string name="routes_alternativeNoTrainsFrom">No trains from %1$s at these hours</string>
     <string name="routes_alternativeNoTrainsTo">No trains to %1$s at these hours</string>

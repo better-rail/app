@@ -5,8 +5,8 @@ import com.betterrail.data.cache.QueryKey
 import com.betterrail.data.cache.QueryOptions
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.prefs.AppStores
-import com.betterrail.data.prefs.BusLinesData
-import com.betterrail.data.prefs.SavedBusLine
+import com.betterrail.data.prefs.BusRecentsData
+import com.betterrail.data.prefs.RecentBusLine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -32,6 +32,17 @@ data class BusStop(
 ) {
     /** The server sends 0, 0 for a stop it couldn't place */
     val hasLocation: Boolean get() = lat != 0.0 || lon != 0.0
+
+    /** Whole minutes on foot from the station, at [BusWalk.METRES_PER_MINUTE]; null when the server has no distance */
+    val walkMinutes: Int? get() = distance?.let(BusWalk::minutes)
+}
+
+object BusWalk {
+    /** An unhurried walk with a bag, through a station's exits; the distances are in a straight line */
+    const val METRES_PER_MINUTE = 80.0
+
+    /** At least a minute, rounded up */
+    fun minutes(distance: Int): Int = maxOf(1, kotlin.math.ceil(distance / METRES_PER_MINUTE).toInt())
 }
 
 @Serializable
@@ -80,74 +91,132 @@ data class StationBusesKey(val stationId: Int, val time: Long, val locale: Strin
     override val queryName get() = "stationBuses"
 }
 
-/** A line at one of the station's stops, with its departures there in the window, by time. */
+/** A line's departures from one stop, by time. The board's rows open it in other apps. */
 data class BusLine(
+    /** `BusDeparture.lineId` */
     val id: String,
     val line: String,
     val operator: String?,
     val destination: String,
-    /** The stop its departures leave from; empty for a saved line with none */
+    /** The stop its departures leave from */
     val stopCode: String,
+    /** By time, not empty */
     val departures: List<BusDeparture>,
-    /** The operator's brand colour, "#RRGGBB"; null when unknown, and for a saved line without departures */
+    /** The operator's brand colour, "#RRGGBB"; null when unknown */
     val color: String? = null,
 )
 
-data class BusStopSection(val stop: BusStop, val lines: List<BusLine>)
+/** One row of the departure board: a departure, and the same line's next ones from the same stop. */
+data class BoardRow(
+    /** The row's departure first */
+    val line: BusLine,
+    /** Null when the server didn't list the stop */
+    val stop: BusStop?,
+    /** Whole minutes from the board's start (the train's arrival, or now once it arrived) to the departure */
+    val minutes: Int,
+    /** The walk to the stop is shorter than the wait, so the rider makes it */
+    val isCatchable: Boolean,
+) {
+    val id: String get() = "${line.id}|${line.stopCode}|${departure.time}"
+    val departure: BusDeparture get() = line.departures.first()
 
-/** One of the rider's lines in route details: only its number and next departure. */
-data class BusChip(val lineId: String, val line: String, val time: Long, val live: Boolean, val color: String? = null)
-
-/** What route details shows under the destination station. */
-sealed interface InlineBuses {
-    /** Nothing: no answer yet, or an answer without any departure */
-    data object Hidden : InlineBuses
-
-    /** Buses leave the station, and the rider hasn't chosen lines: they're asked to, rather than listing every line */
-    data object Prompt : InlineBuses
-
-    data class Lines(val chips: List<BusChip>) : InlineBuses
-
-    /** Buses leave in the window, but none of the rider's lines */
-    data object NoDepartures : InlineBuses
+    /** The same line's next departures from the stop */
+    val later: List<BusDeparture> get() = line.departures.drop(1)
 }
 
-/** The bus lines' logic, the same as iOS's `BusLines`. */
+/** A line's next departure as a tile in route details: its number, colour and how soon it leaves. */
+data class BusChip(
+    val id: String,
+    val line: String,
+    /** The operator's brand colour, "#RRGGBB" */
+    val color: String?,
+    val time: Long,
+    /** Whole minutes from the board's start, as [BoardRow.minutes] */
+    val minutes: Int,
+    val live: Boolean,
+)
+
+/** What route details says under the destination station. */
+sealed interface BusSummary {
+    /** Nothing worth a row: still loading, failed, or the train arrived long ago */
+    data object Hidden : BusSummary
+
+    /** The train is further ahead than the server has bus times for */
+    data object Later : BusSummary
+
+    /** The server has times then, and no bus leaves in the window */
+    data object None : BusSummary
+
+    /** [lines] lines leave in the window; [next] is each one's next catchable departure, the rider's recent lines first, then by time */
+    data class Departures(val lines: Int, val next: List<BusChip>) : BusSummary
+}
+
+/** The departure board from the server's departures, and route details' summary of it: iOS's `BusLines`. */
 object BusLines {
-    const val MAX_CHIPS = 6
+    /** How many lines route details shows as tiles */
+    const val TILES_SHOWN = 6
+
+    /** How many recent lines a station keeps */
+    const val RECENTS_KEPT = 6
+
+    /** How many of a line's next departures a row adds after its own */
+    const val LATER_SHOWN = 2
+
+    /** A train that arrived longer ago than this has no buses worth showing */
     private const val PAST_LIMIT_MS = 30 * 60_000L
+
+    /** The server has nothing further ahead than this */
     private const val HORIZON_MS = 24 * 60 * 60_000L
 
-    /** Each stop with a departure, in the server's order (nearest first), and its lines by their first departure. */
-    fun stopSections(buses: StationBuses): List<BusStopSection> = buses.stops.mapNotNull { stop ->
-        val departures = buses.departures.filter { it.stopCode == stop.code }.sortedBy { it.time }
-        if (departures.isEmpty()) return@mapNotNull null
-        // groupBy keeps the order lines first appear in, which is by first departure
-        BusStopSection(stop, departures.groupBy { it.lineId }.values.map { lineOf(it) })
+    /**
+     * SIRI, the live feed behind the times, sees a few hours ahead: an empty answer for an arrival further than this says
+     * the times aren't out yet, not that no bus runs
+     */
+    private const val LIVE_HORIZON_MS = 90 * 60_000L
+
+    /**
+     * The board, by departure time. A line that calls at several of the station's stops is listed from the nearest one:
+     * the same bus passes them minutes apart, and would otherwise show twice. A line's departures the rider can't walk
+     * to in time each get a row of their own, and the rest one row together, so a missed bus doesn't hide the next one.
+     */
+    fun board(buses: StationBuses): List<BoardRow> {
+        val stops = HashMap<String, BusStop>()
+        buses.stops.forEach { stops.putIfAbsent(it.code, it) }
+        val start = buses.time
+        val rows = ArrayList<Pair<BoardRow, Int>>()
+        lines(buses).forEachIndexed { order, line ->
+            val stop = stops[line.stopCode]
+            val walk = (stop?.walkMinutes ?: 0) * 60_000L
+            fun row(departures: List<BusDeparture>, catchable: Boolean): BoardRow {
+                val minutes = maxOf(0, Math.floorDiv(departures.first().time - start, 60_000L).toInt())
+                return BoardRow(line.copy(departures = departures), stop, minutes, catchable)
+            }
+            val (catchable, missed) = line.departures.partition { it.time - start >= walk }
+            missed.forEach { rows += row(listOf(it), catchable = false) to order }
+            if (catchable.isNotEmpty()) rows += row(catchable.take(1 + LATER_SHOWN), catchable = true) to order
+        }
+        // Two leaving the same minute keep the server's order
+        return rows.sortedWith(compareBy({ it.first.departure.time }, { it.second })).map { it.first }
     }
 
     /**
-     * The rider's lines: those with a departure in the window first, by their next departure, then the others in the
-     * order they were saved, as saved. A line that calls at several of the station's stops is listed from the nearest
-     * one: the same bus passes them a minute apart, and would otherwise count as two departures. Two lines leaving the
-     * same minute keep the order they were saved in.
+     * Route details' row for the destination station, given the train's [arrival] and [now] (epoch ms). [buses] is null
+     * until the answer is in, and after it failed.
      */
-    fun myLines(buses: StationBuses, saved: List<SavedBusLine>): List<BusLine> {
-        val stopOrder = HashMap<String, Int>()
-        buses.stops.forEachIndexed { index, stop -> stopOrder.putIfAbsent(stop.code, index) }
-        val leaving = ArrayList<BusLine>()
-        val idle = ArrayList<BusLine>()
-        for (line in saved) {
-            val departures = buses.departures.filter { it.lineId == line.id }
-            // The stops come nearest first; one the server didn't list counts as the farthest
-            val nearest = departures.minByOrNull { stopOrder[it.stopCode] ?: Int.MAX_VALUE }?.stopCode
-            if (nearest == null) {
-                idle += BusLine(line.id, line.line, null, line.destination, "", emptyList())
-            } else {
-                leaving += lineOf(departures.filter { it.stopCode == nearest }.sortedBy { it.time })
-            }
+    fun summary(buses: StationBuses?, arrival: Long, now: Long, recents: List<RecentBusLine> = emptyList()): BusSummary {
+        val ahead = arrival - now
+        if (ahead > HORIZON_MS) return BusSummary.Later
+        if (ahead < -PAST_LIMIT_MS || buses == null) return BusSummary.Hidden
+        val rows = board(buses)
+        if (rows.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
+        val next = rows.filter { it.isCatchable }.distinctBy { it.line.id }
+        val recent = recents.map { it.id }.toSet()
+        // Stable: each group keeps its time order
+        val (mine, rest) = next.partition { it.line.id in recent }
+        val tiles = (mine + rest).take(TILES_SHOWN).map {
+            BusChip(it.line.id, it.line.line, it.line.color, it.departure.time, it.minutes, it.departure.live)
         }
-        return leaving.sortedBy { it.departures.first().time } + idle
+        return BusSummary.Departures(rows.map { it.line.id }.toSet().size, tiles)
     }
 
     /**
@@ -166,9 +235,9 @@ object BusLines {
         )
     }
 
-    /** Removes the line when it's saved, else adds it at the end. */
-    fun toggle(saved: List<SavedBusLine>, line: BusLine): List<SavedBusLine> =
-        if (saved.any { it.id == line.id }) saved.filter { it.id != line.id } else saved + SavedBusLine(line.id, line.line, line.destination)
+    /** Puts the line first among the station's recent ones, keeping [RECENTS_KEPT]. */
+    fun remember(recents: List<RecentBusLine>, line: BusLine): List<RecentBusLine> =
+        (listOf(RecentBusLine(line.id, line.line)) + recents.filter { it.id != line.id }).take(RECENTS_KEPT)
 
     /**
      * The time to ask the server for, given the train's arrival (both epoch ms): null when the train arrived more than
@@ -180,24 +249,18 @@ object BusLines {
         else -> arrival
     }
 
-    /**
-     * [buses] is null while loading or after a failure. An answer without departures hides the block whatever the rider
-     * saved: it means the server has no times that far ahead, so "no departures for your lines" would mislead.
-     */
-    fun inline(buses: StationBuses?, saved: List<SavedBusLine>): InlineBuses {
-        if (buses == null || buses.departures.isEmpty()) return InlineBuses.Hidden
-        if (saved.isEmpty()) return InlineBuses.Prompt
-        val chips = myLines(buses, saved).filter { it.departures.isNotEmpty() }.take(MAX_CHIPS).map {
-            val next = it.departures.first()
-            BusChip(it.id, it.line, next.time, next.live, it.color)
+    /** Each line's departures from its nearest stop, in the order the server first listed the line */
+    private fun lines(buses: StationBuses): List<BusLine> {
+        val stopOrder = HashMap<String, Int>()
+        buses.stops.forEachIndexed { index, stop -> stopOrder.putIfAbsent(stop.code, index) }
+        // groupBy keeps the order lines first appear in
+        return buses.departures.groupBy { it.lineId }.values.map { departures ->
+            // The stops come nearest first; one the server didn't list counts as the farthest
+            val nearest = departures.minBy { stopOrder[it.stopCode] ?: Int.MAX_VALUE }.stopCode
+            val sorted = departures.filter { it.stopCode == nearest }.sortedBy { it.time }
+            val first = sorted.first()
+            BusLine(first.lineId, first.line, first.operator, first.destination, first.stopCode, sorted, first.color)
         }
-        return if (chips.isEmpty()) InlineBuses.NoDepartures else InlineBuses.Lines(chips)
-    }
-
-    /** [departures] of one line, by time and not empty */
-    private fun lineOf(departures: List<BusDeparture>): BusLine {
-        val first = departures.first()
-        return BusLine(first.lineId, first.line, first.operator, first.destination, first.stopCode, departures, first.color)
     }
 }
 
@@ -220,7 +283,7 @@ object BusBadge {
     }
 }
 
-/** A station's bus departures and the lines the rider chose there. */
+/** A station's bus departures and the lines the rider opened there lately. */
 @Singleton
 class BusesRepository @Inject constructor(
     private val service: BusesService,
@@ -233,18 +296,16 @@ class BusesRepository @Inject constructor(
 
     fun retry() = client.invalidate { it is StationBusesKey }
 
-    /** The lines the rider chose at this train station, in the order chosen. */
-    fun saved(stationId: Int): Flow<List<SavedBusLine>> =
-        stores.busLines.data.catch { emit(BusLinesData()) }.map { it.stations[stationId.toString()].orEmpty() }
+    /** The lines the rider opened lately at this train station, most recent first. */
+    fun recents(stationId: Int): Flow<List<RecentBusLine>> =
+        stores.busRecents.data.catch { emit(BusRecentsData()) }.map { it.stations[stationId.toString()].orEmpty() }
 
-    /** Saves the line for this station, or removes it when it's saved. Returns whether it's saved now. */
-    suspend fun toggle(stationId: Int, line: BusLine): Boolean {
+    /** Puts the line first among the station's recent ones */
+    suspend fun remember(stationId: Int, line: BusLine) {
         val key = stationId.toString()
-        val updated = stores.busLines.updateData { current ->
-            val lines = BusLines.toggle(current.stations[key].orEmpty(), line)
-            current.copy(stations = if (lines.isEmpty()) current.stations - key else current.stations + (key to lines))
+        stores.busRecents.updateData { current ->
+            current.copy(stations = current.stations + (key to BusLines.remember(current.stations[key].orEmpty(), line)))
         }
-        return updated.stations[key].orEmpty().any { it.id == line.id }
     }
 
     private companion object {

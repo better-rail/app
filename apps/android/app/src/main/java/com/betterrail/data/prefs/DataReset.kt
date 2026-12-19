@@ -164,7 +164,7 @@ class DataReset @Inject constructor(
                 stores.user.updateData { UserData(disableTelemetry = it.disableTelemetry) }
                 stores.vouchers.updateData { VouchersData() }
                 stores.recurringRides.updateData { RecurringRidesData() }
-                stores.busLines.updateData { BusLinesData() }
+                stores.busRecents.updateData { BusRecentsData() }
                 // Only the telemetry choice and the language stay; the RN app's PostHog id and person properties go
                 stores.appFlags.updateData { AppFlags(appLanguage = it.appLanguage, telemetryDisabled = it.telemetryDisabled) }
             }

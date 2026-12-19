@@ -1,7 +1,6 @@
 {
   "buses": {
-    "addLine": "إضافة الخط %{line} إلى خطوطي",
-    "allLines": "كل الخطوط",
+    "afterArrival": "بعد %{minutes} دقيقة من الوصول",
     "app": {
       "busNearby": "Bus Nearby",
       "egg": "egg (إيجد)",
@@ -9,28 +8,44 @@
       "moovit": "Moovit",
       "ravPass": "HopOn Rav-Pass"
     },
-    "around": "حوالي %{time}",
-    "choose": "اختيار خطوط الحافلات",
-    "distance": "%{meters} م",
+    "board": {
+      "afterArrival": "30 دقيقة بعد الوصول الساعة %{time}",
+      "next": "الدقائق الـ30 القادمة",
+      "title": "حافلات من %{station}"
+    },
+    "directions": "اتجاهات السير",
+    "expandHint": "يعرض اتجاهات السير والتطبيقات",
+    "hardToCatch": "يصعب اللحاق به",
+    "inMinutes": "بعد %{minutes} دقيقة",
     "line": "الخط %{line}",
     "live": "مباشر",
-    "myLines": "خطوطي",
-    "myLinesHint": "ضعوا نجمة على خط لينتظركم هنا وفي تفاصيل المسار",
+    "minShort": "د",
+    "minutes": "%{minutes} د",
     "navigate": "الاتجاهات إلى المحطة",
     "noBuses": "لا توجد حافلات من المحطة في هذا الوقت تقريبًا",
-    "noDepartures": "لا توجد رحلات لخطوطكم حوالي %{time}",
     "noResults": "لا توجد خطوط مطابقة",
-    "noUpcoming": "لا رحلات قريبًا",
+    "now": "الآن",
+    "openIn": "فتح في %{app}",
+    "openInApp": "فتح في تطبيق",
     "openLineIn": "فتح الخط %{line} في",
-    "openStopIn": "فتح المحطة في",
-    "removeLine": "إزالة الخط %{line} من خطوطي",
+    "row": {
+      "afterArrival": "دقائق بعد الوصول",
+      "fromNow": "دقائق من الآن",
+      "hint": "يفتح لوحة المغادرة",
+      "later": "تظهر مواعيد الحافلات قرب موعد الوصول",
+      "lines": {
+        "other": "الخطوط: %{count}"
+      },
+      "none": "لا حافلات خلال 30 دقيقة بعد الوصول"
+    },
     "search": "البحث عن خط",
     "settingsApp": "فتح الحافلات في",
     "settingsAsk": "السؤال في كل مرة",
-    "stopActions": "الاتجاهات وتطبيقات أخرى",
     "stopCode": "رقم المحطة %{code}",
+    "then": "ثم %{time}",
     "title": "حافلات من المحطة",
-    "unavailable": "أوقات الحافلات غير متاحة حاليًا"
+    "unavailable": "أوقات الحافلات غير متاحة حاليًا",
+    "walk": "%{minutes} د سيرًا"
   },
   "common": {
     "allow": "السماح",
