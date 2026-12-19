@@ -309,6 +309,7 @@ dependencies {
     implementation(libs.play.services.auth.api.phone)
     implementation(libs.play.review)
     implementation(libs.zxing.core)
+    implementation(libs.maplibre.android)
     implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
