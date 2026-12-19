@@ -73,12 +73,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.betterrail.R
 import com.betterrail.data.buses.BoardRow
 import com.betterrail.data.buses.BusLines
 import com.betterrail.data.buses.BusLinks
 import com.betterrail.data.buses.StationBuses
 import com.betterrail.data.buses.TransitApp
+import com.betterrail.data.buses.TransitAppPicker
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.TintedIcon
@@ -291,7 +293,10 @@ internal fun BusRowDetails(row: BoardRow, preferred: TransitApp?, time: (Long) -
             if (row.line.destination.isEmpty()) null else row.line.operator,
         ).filter { it.isNotEmpty() }.joinToString(" · ")
         if (stopLine.isNotEmpty()) Text(stopLine, style = skin.label(14f), color = colors.label, modifier = Modifier.padding(end = 12.dp, bottom = 12.dp))
-        OpenLinePill(preferred, Modifier.padding(end = 12.dp, bottom = 12.dp)) { app, chosen -> actions.openLine(row, app, chosen) }
+        val picker = TransitAppPicker.resolve(actions.installedApps, preferred)
+        if (picker != TransitAppPicker.Hidden) {
+            OpenLinePill(picker, Modifier.padding(end = 12.dp, bottom = 12.dp)) { app, chosen -> actions.openLine(row, app, chosen) }
+        }
     }
 }
 
@@ -364,58 +369,74 @@ private fun PillSegment(label: String, @DrawableRes icon: Int, modifier: Modifie
 }
 
 /**
- * The line in the rider's transit app, as a split pill: once they picked an app, its name opens the line there and the
- * chevron shows the apps, theirs checked, to pick another; until then, the whole pill shows them.
+ * The line in the rider's transit app: hidden if none are installed, a direct button if only one is, and a split pill
+ * (or picker menu until they choose) when several are installed.
  */
 @Composable
 private fun OpenLinePill(
-    preferred: TransitApp?,
+    picker: TransitAppPicker,
     modifier: Modifier = Modifier,
     onOpen: (TransitApp, Boolean) -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val style = rememberFloatingMenuColors()
-    val choose = stringResource(R.string.buses_openInApp)
-    val label = preferred?.let { stringResource(R.string.buses_openIn, stringResource(it.title)) } ?: choose
-    Box(modifier) {
-        ActionPill {
-            // The label gives way first, so the chevron always keeps its width
-            PillSegment(label, R.drawable.ic_open_in_app, Modifier.weight(1f, fill = false)) {
-                // Straight into the rider's app; before they chose one, the menu asks
-                if (preferred != null) onOpen(preferred, false) else menuOpen = true
-            }
-            if (preferred != null) {
-                Box(Modifier.width(1.dp).height(20.dp).background(style.border))
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .clickable(onClickLabel = choose, role = Role.DropdownList) { menuOpen = true }
-                        .semantics { contentDescription = choose }
-                        .padding(start = 6.dp, end = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = style.iconTint, modifier = Modifier.size(20.dp))
+    when (picker) {
+        TransitAppPicker.Hidden -> Unit
+        is TransitAppPicker.Direct -> {
+            val label = stringResource(R.string.buses_openIn, stringResource(picker.app.title))
+            Box(modifier) {
+                ActionPill {
+                    PillSegment(label, R.drawable.ic_open_in_app) { onOpen(picker.app, false) }
                 }
             }
         }
-        FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            TransitApp.entries.forEach { app ->
-                FloatingMenuItem(
-                    label = stringResource(app.title),
-                    onClick = {
-                        menuOpen = false
-                        onOpen(app, true)
-                    },
-                    modifier = Modifier.semantics { selected = app == preferred },
-                    icon = if (app == preferred) Icons.Filled.Check else null,
-                )
+        is TransitAppPicker.Menu -> {
+            var menuOpen by remember { mutableStateOf(false) }
+            val style = rememberFloatingMenuColors()
+            val choose = stringResource(R.string.buses_openInApp)
+            val preferred = picker.preferred
+            val label = preferred?.let { stringResource(R.string.buses_openIn, stringResource(it.title)) } ?: choose
+            Box(modifier) {
+                ActionPill {
+                    // The label gives way first, so the chevron always keeps its width
+                    PillSegment(label, R.drawable.ic_open_in_app, Modifier.weight(1f, fill = false)) {
+                        // Straight into the rider's app; before they chose one, the menu asks
+                        if (preferred != null) onOpen(preferred, false) else menuOpen = true
+                    }
+                    if (preferred != null) {
+                        Box(Modifier.width(1.dp).height(20.dp).background(style.border))
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .clickable(onClickLabel = choose, role = Role.DropdownList) { menuOpen = true }
+                                .semantics { contentDescription = choose }
+                                .padding(start = 6.dp, end = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = style.iconTint, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    picker.apps.forEach { app ->
+                        FloatingMenuItem(
+                            label = stringResource(app.title),
+                            onClick = {
+                                menuOpen = false
+                                onOpen(app, true)
+                            },
+                            modifier = Modifier.semantics { selected = app == preferred },
+                            icon = if (app == preferred) Icons.Filled.Check else null,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** What a departure's details open: the line in a transit app */
+/** What a departure's details open: the line in an installed transit app */
 internal class BusActions(
+    /** The transit apps currently installed on this phone, in menu order */
+    val installedApps: List<TransitApp>,
     /** The row's line, in the app; `chosen` is a pick from the menu, which becomes the rider's app */
     val openLine: (BoardRow, TransitApp, Boolean) -> Unit,
 )
@@ -424,8 +445,14 @@ internal class BusActions(
 internal fun rememberBusActions(language: AppLanguage, onChooseApp: (TransitApp) -> Unit): BusActions {
     val context = LocalContext.current
     val choose by rememberUpdatedState(onChooseApp)
-    return remember(context, language) {
+    var installedApps by remember(context) { mutableStateOf(installedTransitApps(context)) }
+    LifecycleResumeEffect(context) {
+        installedApps = installedTransitApps(context)
+        onPauseOrDispose {}
+    }
+    return remember(context, language, installedApps) {
         BusActions(
+            installedApps = installedApps,
             openLine = { row, app, chosen ->
                 if (chosen) choose(app)
                 Analytics.track("bus_opened_in_app", mapOf("app" to app.id, "kind" to "line"))
@@ -436,6 +463,9 @@ internal fun rememberBusActions(language: AppLanguage, onChooseApp: (TransitApp)
         )
     }
 }
+
+private fun installedTransitApps(context: Context): List<TransitApp> =
+    TransitApp.entries.filter { context.packageManager.getLaunchIntentForPackage(it.packageName) != null }
 
 @Composable
 private fun Message(text: String) {

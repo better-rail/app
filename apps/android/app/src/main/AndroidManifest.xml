@@ -28,6 +28,12 @@
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="smsto" />
         </intent>
+        <!-- The buses sheet's transit apps, offered only when installed -->
+        <package android:name="com.tranzmate" />
+        <package android:name="com.mosko.bus" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.egged.egg" />
+        <package android:name="co.hopon.client" />
     </queries>
 
     <application

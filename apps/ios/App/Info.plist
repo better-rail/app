@@ -37,11 +37,16 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The route share sheet offers these apps when they're installed -->
+	<!-- The route share sheet and buses sheet offer these apps only when they're installed -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>whatsapp</string>
 		<string>tg</string>
+		<string>moovit</string>
+		<string>busnearby</string>
+		<string>comgooglemaps</string>
+		<string>egg</string>
+		<string>hopon</string>
 	</array>
 	<key>NSUserActivityTypes</key>
 	<array>

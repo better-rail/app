@@ -15,8 +15,10 @@ struct BusesSheet: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
+    @Environment(\.scenePhase) private var scenePhase
     @State private var buses = QueryState<StationBuses>()
     @State private var expansions = 0
+    @State private var installedTransitApps = BusOpener.installedApps()
 
     private var key: StationBusesKey { StationBusesKey(stationId: stationId, time: time, language: language) }
     private var opener: BusOpener { BusOpener(environment: environment, language: language) }
@@ -25,7 +27,7 @@ struct BusesSheet: View {
         let settings = environment.settings.settings
         BusesSheetContent(
             stationName: environment.stations.name(stationId, language), state: state,
-            transitApp: settings.busTransitApp,
+            transitApp: settings.busTransitApp, installedTransitApps: installedTransitApps,
             favorites: Set(environment.busFavorites.lines(stationId: stationId).map(\.id)), openLine: openLine,
             onExpand: expand, onFavorite: favorite, onRetry: { Task { await refresh() } },
             onOpenLine: opener.open
@@ -35,6 +37,9 @@ struct BusesSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task(id: key) { await observe() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { installedTransitApps = BusOpener.installedApps() }
+        }
         // Station ids aren't sent, as on Android
         .onAppear { environment.telemetry.track("buses_sheet_opened") }
     }
@@ -76,6 +81,14 @@ struct BusOpener {
     let environment: AppEnvironment
     let language: AppLanguage
 
+    /// The transit apps currently installed on this phone, in menu order, via `LSApplicationQueriesSchemes`.
+    static func installedApps() -> [TransitApp] {
+        TransitApp.allCases.filter { app in
+            guard let url = URL(string: "\(app.urlScheme)://") else { return false }
+            return UIApplication.shared.canOpenURL(url)
+        }
+    }
+
     func open(_ line: BusLine, _ stop: BusStop?, _ app: TransitApp) {
         try? environment.settings.update { $0.busTransitApp = app }
         track(app.rawValue, "line")
@@ -112,6 +125,8 @@ struct BusesSheetContent: View {
     let state: State
     /// The app the rider opens lines in; nil until they pick
     var transitApp: TransitApp?
+    /// The transit apps installed on this phone; defaults to all for previews
+    var installedTransitApps: [TransitApp] = TransitApp.allCases
     /// The ids of the lines the rider starred at the station
     var favorites: Set<String> = []
     var openLine: String?
@@ -198,7 +213,7 @@ struct BusesSheetContent: View {
                     BusBoardRow(
                         row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
                         isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
-                        transitApp: transitApp,
+                        transitApp: transitApp, installedTransitApps: installedTransitApps,
                         onOpen: { onOpenLine(row.line, row.stop, $0) }
                     )
                     .overlay(alignment: .top) {

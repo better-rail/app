@@ -3,6 +3,36 @@ import Foundation
 /// A transit app a stop or a line can be opened in.
 public enum TransitApp: String, Sendable, CaseIterable {
     case moovit, busNearby, googleMaps, egg, ravPass
+
+    /// Custom URL scheme declared by the iOS app, listed in `LSApplicationQueriesSchemes` to detect whether it's
+    /// installed.
+    public var urlScheme: String {
+        switch self {
+        case .moovit: "moovit"
+        case .busNearby: "busnearby"
+        case .googleMaps: "comgooglemaps"
+        case .egg: "egg"
+        case .ravPass: "hopon"
+        }
+    }
+}
+
+/// How the "open in transit app" pill presents itself for the apps installed on the phone.
+public enum TransitAppPicker: Equatable, Sendable {
+    /// None of the supported apps are installed: hide the pill.
+    case hidden
+    /// Exactly one app is installed: a direct button with no dropdown menu.
+    case direct(TransitApp)
+    /// Multiple apps are installed, with the rider's preferred one (if still installed) ready on the button.
+    case menu(preferred: TransitApp?, apps: [TransitApp])
+
+    public static func resolve(installed: [TransitApp], preferred: TransitApp?) -> Self {
+        switch installed.count {
+        case 0: .hidden
+        case 1: .direct(installed[0])
+        default: .menu(preferred: preferred.flatMap { installed.contains($0) ? $0 : nil }, apps: installed)
+        }
+    }
 }
 
 /// Links that open a bus stop or a line in other apps, as far as each app allows (checked December 2026):

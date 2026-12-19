@@ -19,6 +19,26 @@ enum class TransitApp(val id: String, val packageName: String) {
     }
 }
 
+/** How the "open in transit app" pill presents itself for the apps installed on the phone (iOS: `TransitAppPicker`). */
+sealed interface TransitAppPicker {
+    /** None of the supported apps are installed: hide the pill. */
+    data object Hidden : TransitAppPicker
+
+    /** Exactly one app is installed: a direct button with no dropdown menu. */
+    data class Direct(val app: TransitApp) : TransitAppPicker
+
+    /** Multiple apps are installed, with the rider's preferred one (if still installed) ready on the button. */
+    data class Menu(val preferred: TransitApp?, val apps: List<TransitApp>) : TransitAppPicker
+
+    companion object {
+        fun resolve(installed: List<TransitApp>, preferred: TransitApp?): TransitAppPicker = when (installed.size) {
+            0 -> Hidden
+            1 -> Direct(installed[0])
+            else -> Menu(preferred?.takeIf { it in installed }, installed)
+        }
+    }
+}
+
 /**
  * Links that open a bus stop or a line in other apps, as far as each app allows (checked December 2026):
  * - Bus Nearby opens a line by the Ministry of Transport's route id. Its stop pages go by GTFS `stop_id`, which the

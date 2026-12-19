@@ -40,6 +40,7 @@ struct RouteDetailsScreen: View {
     @State private var haptics = HapticTriggers()
     /// The buses leaving the destination station, for the arrival they were asked for
     @State private var buses: (key: StationBusesKey, state: QueryState<StationBuses>)?
+    @State private var installedTransitApps = BusOpener.installedApps()
 
     var body: some View {
         if let params {
@@ -212,6 +213,7 @@ struct RouteDetailsScreen: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             now = .now
+            installedTransitApps = BusOpener.installedApps()
             environment.ride.refreshAuthorization()
         }
         .onChange(of: environment.ride.startFailures) {
@@ -273,6 +275,7 @@ struct RouteDetailsScreen: View {
         let opener = BusOpener(environment: environment, language: language)
         return RouteBusesActions(
             transitApp: settings.busTransitApp,
+            installedTransitApps: installedTransitApps,
             onOpenBoard: { if let key { openBuses(key) } },
             onExpand: {
                 haptics.impactLight += 1

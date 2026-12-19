@@ -87,4 +87,27 @@ class BusLinksTest {
         assertNull(TransitApp.fromId(null))
         assertNull(TransitApp.fromId("waze"))
     }
+
+    @Test
+    fun `picker matches installed transit apps`() {
+        assertEquals(TransitAppPicker.Hidden, TransitAppPicker.resolve(emptyList(), TransitApp.Moovit))
+        assertEquals(TransitAppPicker.Direct(TransitApp.BusNearby), TransitAppPicker.resolve(listOf(TransitApp.BusNearby), null))
+        assertEquals(
+            TransitAppPicker.Direct(TransitApp.BusNearby),
+            TransitAppPicker.resolve(listOf(TransitApp.BusNearby), TransitApp.Moovit),
+        )
+        assertEquals(
+            TransitAppPicker.Menu(null, listOf(TransitApp.BusNearby, TransitApp.GoogleMaps)),
+            TransitAppPicker.resolve(listOf(TransitApp.BusNearby, TransitApp.GoogleMaps), null),
+        )
+        assertEquals(
+            TransitAppPicker.Menu(TransitApp.GoogleMaps, listOf(TransitApp.BusNearby, TransitApp.GoogleMaps)),
+            TransitAppPicker.resolve(listOf(TransitApp.BusNearby, TransitApp.GoogleMaps), TransitApp.GoogleMaps),
+        )
+        // A saved choice that was uninstalled is ignored until the rider picks again
+        assertEquals(
+            TransitAppPicker.Menu(null, listOf(TransitApp.BusNearby, TransitApp.GoogleMaps)),
+            TransitAppPicker.resolve(listOf(TransitApp.BusNearby, TransitApp.GoogleMaps), TransitApp.Moovit),
+        )
+    }
 }

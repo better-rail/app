@@ -65,4 +65,25 @@ struct BusLinksTests {
         #expect(links(BusLinks.line(idle, from: nil, in: .busNearby, language: .hebrew)) == ["https://busnearby.co.il/"])
         #expect(links(BusLinks.line(idle, from: nil, in: .moovit, language: .hebrew)) == ["https://moovit.com/"])
     }
+
+    @Test func pickerMatchesInstalledTransitApps() {
+        #expect(TransitAppPicker.resolve(installed: [], preferred: .moovit) == .hidden)
+        #expect(TransitAppPicker.resolve(installed: [.busNearby], preferred: nil) == .direct(.busNearby))
+        #expect(TransitAppPicker.resolve(installed: [.busNearby], preferred: .moovit) == .direct(.busNearby))
+        #expect(
+            TransitAppPicker.resolve(installed: [.busNearby, .googleMaps], preferred: nil)
+                == .menu(preferred: nil, apps: [.busNearby, .googleMaps]))
+        #expect(
+            TransitAppPicker.resolve(installed: [.busNearby, .googleMaps], preferred: .googleMaps)
+                == .menu(preferred: .googleMaps, apps: [.busNearby, .googleMaps]))
+        // A saved choice that was uninstalled is ignored until the rider picks again
+        #expect(
+            TransitAppPicker.resolve(installed: [.busNearby, .googleMaps], preferred: .moovit)
+                == .menu(preferred: nil, apps: [.busNearby, .googleMaps]))
+    }
+
+    @Test func everyAppHasItsQueryScheme() {
+        #expect(
+            TransitApp.allCases.map(\.urlScheme) == ["moovit", "busnearby", "comgooglemaps", "egg", "hopon"])
+    }
 }

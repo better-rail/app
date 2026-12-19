@@ -13,6 +13,7 @@ struct RouteBusesRow: View {
     var actions = RouteBusesActions()
 
     private var transitApp: TransitApp? { actions.transitApp }
+    private var installedTransitApps: [TransitApp] { actions.installedTransitApps }
     private var onOpenBoard: () -> Void { actions.onOpenBoard }
     private var onExpand: () -> Void { actions.onExpand }
     private var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void { actions.onOpenLine }
@@ -102,8 +103,11 @@ struct RouteBusesRow: View {
             .accessibilityHint(isExpanded ? "" : NativeStrings.string("buses.expandHint"))
             .accessibilityIdentifier("route-bus-\(row.line.id)")
             if isExpanded {
-                BusRowDetails(row: row, transitApp: transitApp, onOpen: { onOpenLine(row.line, row.stop, $0) })
-                    .transition(.opacity)
+                BusRowDetails(
+                    row: row, transitApp: transitApp, installedTransitApps: installedTransitApps,
+                    onOpen: { onOpenLine(row.line, row.stop, $0) }
+                )
+                .transition(.opacity)
             }
         }
     }
@@ -187,6 +191,8 @@ struct RouteBusesRow: View {
 struct RouteBusesActions {
     /// The app the rider opens lines in; nil until they pick
     var transitApp: TransitApp?
+    /// The transit apps installed on this phone; defaults to all for previews
+    var installedTransitApps: [TransitApp] = TransitApp.allCases
     /// Opens the departure board
     var onOpenBoard: () -> Void = {}
     /// A line opened in place

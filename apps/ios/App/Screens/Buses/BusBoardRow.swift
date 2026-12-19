@@ -13,6 +13,7 @@ struct BusBoardRow: View {
     var isFavorite = false
     var onFavorite: () -> Void = {}
     var transitApp: TransitApp?
+    var installedTransitApps: [TransitApp] = TransitApp.allCases
     let onOpen: (TransitApp) -> Void
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
@@ -35,7 +36,8 @@ struct BusBoardRow: View {
                 star
             }
             if isExpanded {
-                BusRowDetails(row: row, transitApp: transitApp, onOpen: onOpen)
+                BusRowDetails(
+                    row: row, transitApp: transitApp, installedTransitApps: installedTransitApps, onOpen: onOpen)
                     .transition(.opacity)
             }
         }
@@ -65,10 +67,15 @@ struct BusBoardRow: View {
 struct BusRowDetails: View {
     let row: BoardRow
     var transitApp: TransitApp?
+    var installedTransitApps: [TransitApp] = TransitApp.allCases
     let onOpen: (TransitApp) -> Void
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
+
+    private var picker: TransitAppPicker {
+        TransitAppPicker.resolve(installed: installedTransitApps, preferred: transitApp)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -84,9 +91,11 @@ struct BusRowDetails: View {
                 .multilineTextAlignment(.leading)
                 .padding(.trailing, Spacing[3])
                 .padding(.bottom, Spacing[3])
-            openPill
-                .padding(.trailing, Spacing[3])
-                .padding(.bottom, Spacing[3])
+            if picker != .hidden {
+                openPill(picker)
+                    .padding(.trailing, Spacing[3])
+                    .padding(.bottom, Spacing[3])
+            }
         }
         .padding(.leading, BusRow.textInset + Spacing[3])
     }
@@ -117,33 +126,45 @@ struct BusRowDetails: View {
         }
     }
 
-    /// The line in the rider's transit app, as a split pill: once they picked an app, its name opens the line there and
-    /// the chevron shows the menu; until then, the whole pill shows it.
-    private var openPill: some View {
+    /// The line in the rider's transit app: hidden if none are installed, a direct button if only one is, and a split
+    /// pill (or picker menu until they choose) when several are installed.
+    private func openPill(_ picker: TransitAppPicker) -> some View {
         HStack(spacing: 0) {
-            if let transitApp {
-                Button { onOpen(transitApp) } label: {
-                    pillLabel(NativeStrings.string("buses.openIn", transitApp.title))
+            switch picker {
+            case .hidden:
+                EmptyView()
+            case .direct(let app):
+                Button { onOpen(app) } label: {
+                    pillLabel(NativeStrings.string("buses.openIn", app.title))
                 }
                 .accessibilityIdentifier("bus-open-\(row.line.id)")
-                Rectangle()
-                    .fill(theme.colors.accentText.color.opacity(0.3))
-                    .frame(width: 1, height: 20)
-                    .accessibilityHidden(true)
-                Menu { menuItems } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.colors.accentText)
-                        .padding(.leading, 8)
-                        .padding(.trailing, 12)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(.rect)
-                }
-                .accessibilityLabel(NativeStrings.string("buses.openInApp"))
-                .accessibilityIdentifier("bus-apps-\(row.line.id)")
-            } else {
-                Menu { menuItems } label: { pillLabel(NativeStrings.string("buses.openInApp")) }
+            case .menu(let preferred, let apps):
+                if let preferred {
+                    Button { onOpen(preferred) } label: {
+                        pillLabel(NativeStrings.string("buses.openIn", preferred.title))
+                    }
                     .accessibilityIdentifier("bus-open-\(row.line.id)")
+                    Rectangle()
+                        .fill(theme.colors.accentText.color.opacity(0.3))
+                        .frame(width: 1, height: 20)
+                        .accessibilityHidden(true)
+                    Menu { menuItems(apps: apps, selected: preferred) } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(theme.colors.accentText)
+                            .padding(.leading, 8)
+                            .padding(.trailing, 12)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel(NativeStrings.string("buses.openInApp"))
+                    .accessibilityIdentifier("bus-apps-\(row.line.id)")
+                } else {
+                    Menu { menuItems(apps: apps, selected: nil) } label: {
+                        pillLabel(NativeStrings.string("buses.openInApp"))
+                    }
+                    .accessibilityIdentifier("bus-open-\(row.line.id)")
+                }
             }
         }
         .menuStyle(.button)
@@ -170,11 +191,11 @@ struct BusRowDetails: View {
         .contentShape(.rect)
     }
 
-    /// The transit apps, the rider's checked, to pick another
-    @ViewBuilder private var menuItems: some View {
-        ForEach(TransitApp.allCases, id: \.self) { app in
+    /// The installed transit apps, the rider's checked, to pick another
+    @ViewBuilder private func menuItems(apps: [TransitApp], selected: TransitApp?) -> some View {
+        ForEach(apps, id: \.self) { app in
             Button { onOpen(app) } label: {
-                if app == transitApp { Label(app.title, systemImage: "checkmark") } else { Text(app.title) }
+                if app == selected { Label(app.title, systemImage: "checkmark") } else { Text(app.title) }
             }
         }
     }
