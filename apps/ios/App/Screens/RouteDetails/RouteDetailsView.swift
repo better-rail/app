@@ -22,9 +22,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     var now = Date.now
     /// The buses leaving the destination station, shown under it (`RouteBusesRow`)
     var buses = BusSummary.hidden
-    /// The train is yet to arrive there, so the buses' minutes count from its arrival
-    var busesBeforeArrival = true
-    var onOpenBuses: () -> Void = {}
+    /// With the line to open on the board, if one was tapped
+    var onOpenBuses: (String?) -> Void = { _ in }
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
     var onChangeStation: (_ index: Int, _ tipShown: Bool) -> Void = { _, _ in }
@@ -265,7 +264,7 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// Under the route's last station only: a change station's buses aren't the rider's
     @ViewBuilder private func busesBlock(after index: Int) -> some View {
         if index == route.trains.count - 1 {
-            RouteBusesRow(summary: buses, isBeforeArrival: busesBeforeArrival, onOpen: onOpenBuses)
+            RouteBusesRow(summary: buses, onOpen: onOpenBuses)
         }
     }
 

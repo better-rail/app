@@ -15,17 +15,17 @@ struct BusLineBadge: View {
     var body: some View {
         let fill = BusBadgeColor(hex: color)
         Text(verbatim: NativeStrings.ltr(line))
-            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .font(.system(size: size, weight: .bold))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .foregroundStyle(fill.text)
             .padding(.horizontal, size * 0.2)
             .frame(width: Self.width(size: size), height: (size * 1.6).rounded())
-            .background(fill.background, in: .rect(cornerRadius: size * 0.5, style: .continuous))
+            .background(fill.background, in: .rect(cornerRadius: size * 0.4, style: .continuous))
             // A hairline keeps a dark brand colour apart from a dark ground, and a pale one from a light ground
             .overlay {
-                RoundedRectangle(cornerRadius: size * 0.5, style: .continuous)
+                RoundedRectangle(cornerRadius: size * 0.4, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
             }
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
@@ -50,16 +50,30 @@ struct BusBadgeColor {
         let red = Double((rgb >> 16) & 0xFF) / 255
         let green = Double((rgb >> 8) & 0xFF) / 255
         let blue = Double(rgb & 0xFF) / 255
-        background = Color(red: red, green: green, blue: blue)
-        // Perceived brightness: dark text on a yellow, white on the rest
-        text = 0.299 * red + 0.587 * green + 0.114 * blue > 0.68 ? .black : .white
+        let luminance = Self.luminance(red, green, blue)
+        // A pale colour (yellow) keeps black text; any other gets white, deepened until it reads at 4.5:1 (WCAG AA)
+        if luminance >= 0.4 {
+            background = Color(red: red, green: green, blue: blue)
+            text = .black
+            return
+        }
+        var scale = 1.0
+        while Self.luminance(red * scale, green * scale, blue * scale) > 0.183 { scale -= 0.02 }
+        background = Color(red: red * scale, green: green * scale, blue: blue * scale)
+        text = .white
+    }
+
+    /// WCAG relative luminance of an sRGB colour
+    private static func luminance(_ red: Double, _ green: Double, _ blue: Double) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 }
 
 /// A menu of apps to open something in. Until the rider picked one, a tap shows the menu; after, a tap opens in their
 /// app and a touch-and-hold shows the menu, their app checked, to pick another.
 struct AppMenu<App: Hashable, Label: View>: View {
-    let title: String
+    var title: String?
     let apps: [App]
     let preferred: App?
     let name: (App) -> String
@@ -74,14 +88,13 @@ struct AppMenu<App: Hashable, Label: View>: View {
         }
     }
 
-    private var items: some View {
-        Section(title) {
-            ForEach(apps, id: \.self) { app in
-                Button { onPick(app) } label: {
-                    if app == preferred { SwiftUI.Label(name(app), systemImage: "checkmark") } else { Text(name(app)) }
-                }
+    @ViewBuilder private var items: some View {
+        let buttons = ForEach(apps, id: \.self) { app in
+            Button { onPick(app) } label: {
+                if app == preferred { SwiftUI.Label(name(app), systemImage: "checkmark") } else { Text(name(app)) }
             }
         }
+        if let title { Section(title) { buttons } } else { buttons }
     }
 }
 

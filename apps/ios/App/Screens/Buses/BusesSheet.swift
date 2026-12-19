@@ -3,13 +3,15 @@ import BetterRailUI
 import SwiftUI
 
 /// The buses leaving a train station's stops in the 30 minutes after a train's arrival there, from the server's
-/// `/stations/:id/buses` (Israel Railways' onward transport): a departure board by time. A line the
-/// rider opens joins the station's recent lines, which route details names. RN has no such screen; the Android app's
+/// `/stations/:id/buses` (Israel Railways' onward transport): a departure board by time. Lines the rider
+/// stars here are the ones route details shows. RN has no such screen; the Android app's
 /// older one is `ui/buses/BusesSheet.kt`.
 struct BusesSheet: View {
     let stationId: Int
     /// The train's arrival at the station
     let time: Date
+    /// The line to open on the board, as route details' card for it was tapped
+    var openLine: String?
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
@@ -21,9 +23,10 @@ struct BusesSheet: View {
     var body: some View {
         let settings = environment.settings.settings
         BusesSheetContent(
-            stationName: environment.stations.name(stationId, language), arrival: time, state: state,
+            stationName: environment.stations.name(stationId, language), state: state,
             transitApp: settings.busTransitApp, mapsApp: settings.busMapsApp,
-            onExpand: expand, onRetry: { Task { await refresh() } },
+            favorites: Set(environment.busFavorites.lines(stationId: stationId).map(\.id)), openLine: openLine,
+            onExpand: expand, onFavorite: favorite, onRetry: { Task { await refresh() } },
             onNavigate: { stop, app in
                 // The rider's pick is kept; the Buses settings change it
                 try? environment.settings.update { $0.busMapsApp = app }
@@ -38,7 +41,7 @@ struct BusesSheet: View {
         )
         .refreshable { await refresh() }
         .haptic(.selection, trigger: expansions)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .task(id: key) { await observe() }
         // Station ids aren't sent, as on Android
@@ -64,11 +67,14 @@ struct BusesSheet: View {
         await environment.queryClient.invalidate(StationBusesKey.self) { $0 == key }
     }
 
-    /// An opened row's line is one the rider looks at here: route details names it next time
     private func expand(_ line: BusLine) {
         expansions += 1
-        try? environment.busRecents.remember(line, stationId: stationId)
         environment.telemetry.track("bus_row_expanded")
+    }
+
+    private func favorite(_ line: BusLine) {
+        guard let starred = try? environment.busFavorites.toggle(line, stationId: stationId) else { return }
+        environment.telemetry.track(starred ? "bus_line_starred" : "bus_line_unstarred")
     }
 
     /// Opens the first link an app on the phone takes: an app's own scheme, or a universal link its app claims. Only
@@ -98,29 +104,26 @@ struct BusesSheetContent: View {
     }
 
     let stationName: String
-    /// The train's arrival at the station
-    let arrival: Date
     let state: State
     /// The apps the rider opens lines in, and walking directions in; nil until they pick
     var transitApp: TransitApp?
     var mapsApp: MapsApp?
+    /// The ids of the lines the rider starred at the station
+    var favorites: Set<String> = []
+    var openLine: String?
     /// A row opened, with its line
     let onExpand: (BusLine) -> Void
+    var onFavorite: (BusLine) -> Void = { _ in }
     let onRetry: () -> Void
     /// Walking directions to a stop, in the maps app the rider picked
     let onNavigate: (BusStop, MapsApp) -> Void
     /// The line, from the stop it leaves from
     let onOpenLine: (BusLine, BusStop?, TransitApp) -> Void
-    var now = Date.now
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var query = ""
-    @State private var isSearching = false
-    @FocusState private var isSearchFocused: Bool
     @State private var expandedRow: String?
+    @State private var didOpenLine = false
 
     private var buses: StationBuses? {
         if case .loaded(let buses) = state { buses } else { nil }
@@ -130,13 +133,14 @@ struct BusesSheetContent: View {
         ScrollViewReader { proxy in
             content
                 // An opened row near the sheet's edge scrolls its actions into view
-                .onChange(of: expandedRow) { _, row in
-                    guard let row else { return }
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(260))
-                        withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(row) }
-                    }
+                .task(id: expandedRow) {
+                    guard let row = expandedRow else { return }
+                    try? await Task.sleep(for: .milliseconds(260))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(row) }
                 }
+                // The line route details opened the board for, open once its departures are in
+                .task(id: buses?.time) { openRequestedLine() }
         }
     }
 
@@ -144,7 +148,6 @@ struct BusesSheetContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 heading
-                if isSearching { searchField.padding(.bottom, Spacing[3]) }
                 switch state {
                 case .loading:
                     ProgressView()
@@ -175,80 +178,49 @@ struct BusesSheetContent: View {
         }
         .background(theme.colors.background.color.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .snappy) { isSearching.toggle() }
-                    if isSearching { isSearchFocused = true } else { query = "" }
-                } label: {
-                    Image(systemName: isSearching ? "xmark.circle" : "magnifyingglass")
-                        .foregroundStyle(Color.primary)
-                }
-                .accessibilityLabel(isSearching ? Localized.string("common.close") : NativeStrings.string("buses.search"))
-                .accessibilityIdentifier("bus-search-button")
-            }
-        }
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
     }
 
-    private var isBeforeArrival: Bool { arrival > now }
-
     private var heading: some View {
-        let start = buses?.windowStart ?? max(arrival, now)
-        let window =
-            isBeforeArrival
-            ? NativeStrings.string(
-                "buses.board.afterArrival", NativeStrings.ltr(ClockFormat.time(start, use12Hour: uses12HourClock)))
-            : NativeStrings.string("buses.board.next")
-        return VStack(alignment: .leading, spacing: 2) {
-            SheetTitle(text: NativeStrings.string("buses.board.title", stationName))
-            Text(verbatim: window)
-                .font(.heebo(15))
-                .foregroundStyle(theme.colors.dim)
-        }
-        .padding(.bottom, Spacing[3])
+        SheetTitle(text: NativeStrings.string("buses.board.title", stationName))
+            .padding(.bottom, Spacing[3])
     }
 
     @ViewBuilder private func board(_ buses: StationBuses) -> some View {
-        let rows = BusLines.board(BusLines.search(buses, query: query))
+        let rows = BusLines.board(buses)
         if rows.isEmpty {
-            message(query.trimmingCharacters(in: .whitespaces).isEmpty ? "buses.noBuses" : "buses.noResults")
+            message("buses.noBuses")
         } else {
-            VStack(spacing: 10) {
-                ForEach(rows) { row in
+            LazyVStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     BusBoardRow(
-                        row: row, isBeforeArrival: isBeforeArrival, isExpanded: expandedRow == row.id,
-                        onToggle: { toggle(row) }, transitApp: transitApp, mapsApp: mapsApp,
-                        onNavigate: onNavigate, onOpen: { onOpenLine(row.line, row.stop, $0) }
+                        row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
+                        isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
+                        transitApp: transitApp, mapsApp: mapsApp, onNavigate: onNavigate,
+                        onOpen: { onOpenLine(row.line, row.stop, $0) }
                     )
+                    .overlay(alignment: .top) {
+                        if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
+                    }
                     .id(row.id)
                 }
             }
+            .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 16, style: .continuous))
         }
+    }
+
+    private func openRequestedLine() {
+        guard let openLine, !didOpenLine, let buses else { return }
+        let rows = BusLines.board(buses).filter { $0.line.id == openLine }
+        guard let row = rows.first(where: \.isCatchable) ?? rows.first else { return }
+        didOpenLine = true
+        expandedRow = row.id
     }
 
     private func toggle(_ row: BoardRow) {
         let opens = expandedRow != row.id
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { expandedRow = opens ? row.id : nil }
         if opens { onExpand(row.line) }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: Spacing[2]) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(theme.colors.label)
-                .accessibilityHidden(true)
-            TextField(NativeStrings.string("buses.search"), text: $query)
-                .font(.heebo(16))
-                .focused($isSearchFocused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("bus-search-field")
-        }
-        .padding(.horizontal, Spacing[3])
-        .frame(minHeight: 40)
-        .background(theme.colors.secondaryBackground, in: .capsule)
-        .transition(.opacity)
     }
 
     private func message(_ key: String) -> some View {
@@ -281,7 +253,7 @@ struct BusesSheetContent: View {
         ])
     return NavigationStack {
         BusesSheetContent(
-            stationName: "חדרה - מערב", arrival: start, state: .loaded(buses), onExpand: { _ in }, onRetry: {},
+            stationName: "חדרה - מערב", state: .loaded(buses), onExpand: { _ in }, onRetry: {},
             onNavigate: { _, _ in }, onOpenLine: { _, _, _ in })
     }
     .appLanguage(.hebrew)

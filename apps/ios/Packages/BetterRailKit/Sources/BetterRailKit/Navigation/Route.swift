@@ -18,8 +18,8 @@ public enum Route: Hashable, Codable, Sendable {
     case settings(AppScreen.Settings?)
     case activeRide
     case trainInfo
-    /// The buses leaving a station's stops around `time` (a train's arrival there). Native only.
-    case buses(stationId: Int, time: Date)
+    /// The buses leaving a station's stops around `time` (a train's arrival there), `line` opened. Native only.
+    case buses(stationId: Int, time: Date, line: String? = nil)
     case voucher(VoucherStep)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
