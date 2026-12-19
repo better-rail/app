@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.betterrail.data.ride.RidePosition
 import com.betterrail.data.ride.isSameRoute
@@ -133,15 +134,18 @@ fun RouteMapPane(
     LaunchedEffect(insets) { controller.setInsets(insets) }
     LaunchedEffect(journey) { controller.setJourney(journey) }
     // The split moves with the clock: a second is less than a pixel of track at any zoom the route fits in
-    LaunchedEffect(ridden, journey) {
+    // and stops while the app is in the background, catching up as it comes back
+    LaunchedEffect(ridden, journey, lifecycle) {
         if (ridden == null) {
             controller.setRide(null, emptySet())
             return@LaunchedEffect
         }
-        while (true) {
-            val position = ridePositionAt(ridden, System.currentTimeMillis())
-            controller.setRide(position, position?.let { stationIdsReachedBy(ridden, it).toSet() }.orEmpty())
-            delay(1_000)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val position = ridePositionAt(ridden, System.currentTimeMillis())
+                controller.setRide(position, position?.let { stationIdsReachedBy(ridden, it).toSet() }.orEmpty())
+                delay(1_000)
+            }
         }
     }
 
@@ -213,6 +217,11 @@ private class RouteMapController(private val context: Context) {
             Lifecycle.Event.ON_START -> if (!started) {
                 started = true
                 view.onStart()
+                // Back from the background, perhaps online again: the plain backdrop gives way to the map
+                if (usesFallbackStyle) {
+                    usesFallbackStyle = false
+                    loadStyle()
+                }
             }
             Lifecycle.Event.ON_RESUME -> if (!resumed) {
                 resumed = true
@@ -246,7 +255,13 @@ private class RouteMapController(private val context: Context) {
         this.look = look
         if (map == null) return
         // Another map for dark mode, and its names in another language; the route's colors alone are only repainted
-        if (previous?.isDark != look.isDark || previous.language != look.language) loadStyle() else style?.let(::paint)
+        if (previous?.isDark != look.isDark || previous.language != look.language) {
+            // The map, not the plain backdrop, unless it still can't load
+            usesFallbackStyle = false
+            loadStyle()
+        } else {
+            style?.let(::paint)
+        }
     }
 
     fun setInsets(insets: MapInsets) {

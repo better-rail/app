@@ -2,6 +2,7 @@ package com.betterrail.ui.map
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,11 +46,14 @@ class MapLayoutState {
     var showsStrip by mutableStateOf(false)
         internal set
 
-    var actions by mutableStateOf<List<BarAction>>(emptyList())
-        private set
-    var startRide by mutableStateOf<StripStartRide?>(null)
-        private set
-    private var owner: Any? = null
+    /**
+     * Each screen's actions, in the order the screens first published them. The newest screen's are shown: a screen
+     * on its way out that publishes again, as its data changes during the transition, doesn't take the strip back.
+     */
+    private val published = mutableStateListOf<Published>()
+
+    val actions: List<BarAction> get() = published.lastOrNull()?.actions.orEmpty()
+    val startRide: StripStartRide? get() = published.lastOrNull()?.startRide
 
     /** The routes the open route details show, which the map draws */
     val routes = mutableStateMapOf<RouteDetailsKey, RouteItem>()
@@ -57,19 +61,18 @@ class MapLayoutState {
     /** The planner's trip */
     var planned by mutableStateOf<MapSearch?>(null)
 
-    /** [owner] is the screen: one leaving after the next arrived doesn't take the next one's actions with it */
+    /** [owner] is the screen, which updates its actions in place */
     fun setActions(owner: Any, actions: List<BarAction>, startRide: StripStartRide? = null) {
-        this.owner = owner
-        this.actions = actions
-        this.startRide = startRide
+        val entry = Published(owner, actions, startRide)
+        val index = published.indexOfFirst { it.owner === owner }
+        if (index >= 0) published[index] = entry else published.add(entry)
     }
 
     fun clearActions(owner: Any) {
-        if (this.owner != owner) return
-        this.owner = null
-        actions = emptyList()
-        startRide = null
+        published.removeAll { it.owner === owner }
     }
+
+    private class Published(val owner: Any, val actions: List<BarAction>, val startRide: StripStartRide?)
 }
 
 /** Set in the map layout only */
