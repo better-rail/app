@@ -62,8 +62,9 @@ import com.betterrail.ui.navigation.ActiveRideKey
 import com.betterrail.ui.navigation.AlarmSoundKey
 import com.betterrail.ui.navigation.LiveSettingsKey
 import com.betterrail.ui.navigation.PendingNavigation
-import com.betterrail.ui.navigation.RouteListDetailSceneStrategy
-import com.betterrail.ui.navigation.isTwoPaneWindow
+import com.betterrail.ui.map.MapLayout
+import com.betterrail.ui.map.MapLayoutState
+import com.betterrail.ui.map.isMapWindow
 import com.betterrail.ui.navigation.moveRouteList
 import com.betterrail.ui.navigation.openActiveRide
 import androidx.compose.animation.EnterTransition
@@ -163,8 +164,10 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
     val popFrom: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() == key && backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    SystemBarIcons(backStack.lastOrNull())
-    val twoPane = isTwoPaneWindow()
+    SystemBarIcons(backStack.lastOrNull(), isMapWindow())
+    // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
+    val mapLayout = remember { MapLayoutState() }
+    val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
     // Closes the whole voucher sheet (every voucher step on top)
     val closeVoucherFlow: () -> Unit = {
         while (backStack.size > 1 && backStack.last().isVoucherKey()) backStack.removeAt(backStack.lastIndex)
@@ -201,6 +204,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         }
     }
 
+    MapLayout(mapLayout, mapTop) {
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this, LocalSnackbarHostState provides snackbar) {
             Box(Modifier.fillMaxSize()) {
@@ -212,8 +216,6 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
                     sharedTransitionScope = this@SharedTransitionLayout,
-                    // Route list and details side by side on a tablet or an unfolded foldable
-                    sceneStrategies = remember(twoPane) { listOf(RouteListDetailSceneStrategy(twoPane)) },
                     // The RN app's Android push (react-native-screens default on Android 13+): a quick fade with a 10% drift.
                     // The drift follows the layout direction, so Hebrew drifts in from the left.
                     transitionSpec = {
@@ -261,14 +263,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 },
                             )
                         }
-                        entry<RouteListKey>(metadata = RouteListDetailSceneStrategy.list() + routeListFade) { key ->
-                            // Beside the list (two panes), the details opened from it
-                            val detailsBeside = { backStack.size >= 2 && backStack.last() is RouteDetailsKey && backStack[backStack.lastIndex - 1] == key }
+                        entry<RouteListKey>(metadata = routeListFade) { key ->
                             RouteListScreen(
                                 key = key,
                                 stations = stations,
-                                // As system Back: the details beside the list close first
-                                onBack = { if (detailsBeside()) backStack.removeAt(backStack.lastIndex) else popFrom(key) },
+                                onBack = { popFrom(key) },
                                 onSelectStation = { push(SelectStationKey(it, list = key)) },
                                 onOpenRoute = { route ->
                                     // Another station's night train opens between its own stations, which its details then show
@@ -282,13 +281,12 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                         askedOriginId = key.originId.takeIf { alternative != null },
                                         askedDestinationId = key.destinationId.takeIf { alternative != null },
                                     )
-                                    // Beside the list, another route replaces the one shown instead of stacking on it
-                                    if (twoPane && detailsBeside()) backStack[backStack.lastIndex] = details else push(details)
+                                    push(details)
                                 },
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
                             )
                         }
-                        entry<RouteDetailsKey>(metadata = RouteListDetailSceneStrategy.detail()) { key ->
+                        entry<RouteDetailsKey> { key ->
                             RouteDetailsScreen(
                                 key = key,
                                 stations = stations,
@@ -377,14 +375,18 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
             }
         }
     }
+    }
 }
 
-/** One owner for the system bar icons: light over the photo headers and in dark mode, dark otherwise. */
+/**
+ * One owner for the system bar icons: light over the photo headers and in dark mode, dark otherwise. In the map layout
+ * the status bar is over the map, which is light or dark with the theme.
+ */
 @Composable
-private fun SystemBarIcons(top: NavKey?) {
+private fun SystemBarIcons(top: NavKey?, overMap: Boolean) {
     val view = LocalView.current
     val dark = BetterRailTheme.colors.isDark
-    val lightStatusIcons = dark || top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey
+    val lightStatusIcons = dark || (!overMap && (top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey))
     LaunchedEffect(view, lightStatusIcons, dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).apply {

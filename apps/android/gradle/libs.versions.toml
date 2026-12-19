@@ -30,6 +30,7 @@ play-review = "2.0.2"
 browser = "1.10.0"
 zxing = "3.5.4"
 glance = "1.2.0"
+maplibre = "13.8.0"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
@@ -77,6 +78,7 @@ firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "fir
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
+maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 posthog-android = { module = "com.posthog:posthog-android", version.ref = "posthog" }
 sentry-android = { module = "io.sentry:sentry-android", version.ref = "sentry" }
 play-services-auth-api-phone = { module = "com.google.android.gms:play-services-auth-api-phone", version.ref = "auth-api-phone" }

@@ -88,6 +88,10 @@ import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.components.screenHeightDp
 import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.map.BarAction
+import com.betterrail.ui.map.LocalMapLayout
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
@@ -146,6 +150,24 @@ fun PlannerScreen(
         Unit
     }
     val upcomingVoucher = rememberUpcomingVoucher(ride.route)
+
+    // In the map layout the map draws the planned trip's next train, and the gear moves to the strip over it
+    val mapLayout = LocalMapLayout.current
+    val inStrip = mapLayout?.showsStrip == true
+    val openSettings by rememberUpdatedState {
+        onOpenSettings()
+        Analytics.track("settings_icon_pressed")
+    }
+    if (mapLayout != null) {
+        val planned by viewModel.plannedSearch.collectAsStateWithLifecycle()
+        val settingsTitle = stringResource(R.string.settings_title)
+        LaunchedEffect(mapLayout, planned) { mapLayout.planned = planned }
+        DisposableEffect(mapLayout, inStrip, settingsTitle) {
+            val owner = Any()
+            if (inStrip) mapLayout.setActions(owner, listOf(BarAction("settings", settingsTitle, Icons.Outlined.Settings) { openSettings() }))
+            onDispose { mapLayout.clearActions(owner) }
+        }
+    }
 
     val now = IsraelTime.now()
     val date = state.date
@@ -207,10 +229,7 @@ fun PlannerScreen(
                     })
                 }
                 upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
-                IconButton(onClick = {
-                    onOpenSettings()
-                    Analytics.track("settings_icon_pressed")
-                }, modifier = Modifier.size(40.dp)) {
+                if (!inStrip) IconButton(onClick = { openSettings() }, modifier = Modifier.size(40.dp)) {
                     TintedIcon(
                         Icons.Outlined.Settings,
                         colors.accentText.copy(alpha = 0.7f),
