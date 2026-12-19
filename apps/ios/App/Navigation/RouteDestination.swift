@@ -15,7 +15,7 @@ struct RouteDestination: View {
         case .routeDetails: RouteDetailsScreen(kind: .routeDetails)
         case .activeRide: ActiveRideScreen()
         case .trainInfo: TrainInfoScreen()
-        case .buses(let stationId, let time): BusesSheet(stationId: stationId, time: time)
+        case .buses(let stationId, let time, let line): BusesSheet(stationId: stationId, time: time, openLine: line)
         case .settings(let page): SettingsRoute(page: page)
         case .recurringRide(let params): RecurringRideScreen(params: params)
         case .voucher(let step): VoucherRoute(step: step)

@@ -100,13 +100,11 @@ public struct StationBuses: Sendable, Codable, Hashable {
         self.stops = stops
         self.departures = departures
     }
-
-    public var windowStart: Date { Date(timeIntervalSince1970: time / 1000) }
 }
 
-/// A line the rider opened lately at a station, shown with route details' buses row: enough to find it among the
+/// A line the rider starred at a station, which route details' buses section shows: enough to find it among the
 /// departures, and to name it in the meantime.
-public struct RecentBusLine: Sendable, Codable, Hashable, Identifiable {
+public struct FavoriteBusLine: Sendable, Codable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
     public var line: String

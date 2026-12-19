@@ -131,10 +131,9 @@ struct RouteDetailsScreen: View {
             now: now,
             buses: busesArrival.map {
                 BusLines.summary(
-                    stationBuses, arrival: $0.time, now: now, recents: environment.busRecents.lines(stationId: $0.stationId))
+                    stationBuses, arrival: $0.time, now: now, favorites: environment.busFavorites.lines(stationId: $0.stationId))
             } ?? .hidden,
-            busesBeforeArrival: busesArrival.map { $0.time > now } ?? true,
-            onOpenBuses: { if let busesKey { openBuses(busesKey) } },
+            onOpenBuses: { line in if let busesKey { openBuses(busesKey, line: line) } },
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
@@ -259,9 +258,9 @@ struct RouteDetailsScreen: View {
         for await state in observation { buses = (key, state) }
     }
 
-    private func openBuses(_ key: StationBusesKey) {
+    private func openBuses(_ key: StationBusesKey, line: String?) {
         haptics.impactLight += 1
-        router.open(.buses(stationId: key.stationId, time: key.time))
+        router.open(.buses(stationId: key.stationId, time: key.time, line: line))
     }
 
     // MARK: Bottom bar

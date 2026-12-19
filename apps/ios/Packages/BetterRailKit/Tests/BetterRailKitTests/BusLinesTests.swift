@@ -11,11 +11,6 @@ struct BusLinesTests {
         try JSONDecoder().decode(StationBuses.self, from: Fixture.data("station-buses"))
     }
 
-    /// The operator colour the fixture gives a line
-    private func color(_ lineId: String) -> String? {
-        (try? fixture())?.departures.first { $0.lineId == lineId }?.color
-    }
-
     @Test func decodesTheServersAnswer() throws {
         let buses = try fixture()
         #expect(buses.stationId == 3100)
@@ -75,19 +70,6 @@ struct BusLinesTests {
         #expect(BusStop(code: "1", name: "").walkMinutes == nil)
     }
 
-    @Test func searchFindsLinesByNumberDestinationOrOperator() throws {
-        let buses = try fixture()
-        func lines(_ query: String) -> [String] { BusLines.board(BusLines.search(buses, query: query)).map(\.line.line) }
-        // A number matches from its start: 8 and 8א, not 18 or 28
-        #expect(lines("8") == ["8א", "8"])
-        #expect(lines(" 60 ") == ["60א"])
-        #expect(lines("2") == ["20", "22"])
-        #expect(lines("חריש") == ["63"])
-        #expect(lines("קווים") == ["60א", "52", "63"])
-        #expect(lines("999").isEmpty)
-        #expect(BusLines.search(buses, query: "  ") == buses)
-    }
-
     @Test func askTimeSkipsLongPastAndFarFutureArrivals() {
         let now = Date(timeIntervalSince1970: 1_797_590_000)
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(20 * 60), now: now) == now.addingTimeInterval(20 * 60))
@@ -97,24 +79,24 @@ struct BusLinesTests {
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(24 * 3600 + 1), now: now) == nil)
     }
 
-    @Test func theSummaryPutsTheRidersRecentLinesFirstThenTheNextByTime() throws {
+    @Test func theSummaryShowsOnlyTheStarredLinesByTime() throws {
         let buses = try fixture()
-        let recents = [
-            RecentBusLine(id: "18:63:2", line: "63"), RecentBusLine(id: "3:99:1", line: "99"),
-            RecentBusLine(id: "3:20:2", line: "20"),
+        let favorites = [
+            FavoriteBusLine(id: "18:63:2", line: "63"), FavoriteBusLine(id: "3:99:1", line: "99"),
+            FavoriteBusLine(id: "3:20:2", line: "20"),
         ]
-        let summary = BusLines.summary(buses, arrival: start, now: start.addingTimeInterval(-3600), recents: recents)
-        guard case .departures(let lines, let next) = summary else {
+        let summary = BusLines.summary(buses, arrival: start, now: start.addingTimeInterval(-3600), favorites: favorites)
+        guard case .departures(let next, let count) = summary else {
             Issue.record("Expected departures")
             return
         }
-        #expect(lines == 8)
-        // 20 and 63 first, by time; then the rest by time, six in all
-        #expect(next.map(\.line) == ["20", "63", "60א", "52", "8א", "8"])
-        #expect(next.map(\.minutes) == [19, 22, 7, 13, 23, 28])
-        #expect(next[0] == BusChip(
-            id: "3:20:2", line: "20", color: color("3:20:2"), time: Date(timeIntervalSince1970: 1_797_597_720),
-            minutes: 19, live: true))
+        // 99 doesn't leave in the window
+        #expect(count == 3)
+        #expect(next.map(\.line.line) == ["20", "63"])
+        #expect(next.map(\.minutes) == [19, 22])
+        #expect(next.allSatisfy { $0.isCatchable })
+        #expect(next[0].departure.live)
+        #expect(BusLines.summary(buses, arrival: start, now: start) == .departures(next: [], favorites: 0))
     }
 
     @Test func theSummarySaysWhyThereAreNoBuses() {
@@ -132,14 +114,13 @@ struct BusLinesTests {
         #expect(summary(empty, aheadMinutes: -31) == .hidden)
     }
 
-    @Test func rememberPutsALineFirstOnceAndKeepsTheLatest() throws {
+    @Test func toggleStarsALineOnceAndUnstarsIt() throws {
         let rows = BusLines.board(try fixture())
-        var recents: [RecentBusLine] = []
-        for row in rows { recents = BusLines.remember(recents, line: row.line) }
-        #expect(recents.count == BusLines.recentsKept)
-        #expect(recents.first?.line == "22")
-        recents = BusLines.remember(recents, line: rows[4].line)
-        #expect(recents.map(\.line) == ["8א", "22", "15", "8", "63", "20"])
+        var favorites = BusLines.toggle([], line: rows[0].line)
+        favorites = BusLines.toggle(favorites, line: rows[1].line)
+        #expect(favorites.map(\.line) == ["60א", "52"])
+        favorites = BusLines.toggle(favorites, line: rows[0].line)
+        #expect(favorites.map(\.line) == ["52"])
     }
 
     @Test func asksTheServerForTheArrivalInTheAppLanguage() async throws {
@@ -154,24 +135,26 @@ struct BusLinesTests {
                 == "https://api.better-rail.co.il/api/v1/stations/3100/buses?time=1797596580000&locale=ru")
     }
 
-    @MainActor @Test func theStoreKeepsEachStationsRecentLinesAcrossLaunches() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "bus-recents-\(UUID().uuidString)")
+    @MainActor @Test func theStoreKeepsEachStationsStarredLinesAcrossLaunches() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "bus-favorites-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let rows = BusLines.board(try fixture())
         let line63 = try #require(rows.first { $0.line.line == "63" }).line
         let line20 = try #require(rows.first { $0.line.line == "20" }).line
 
-        let store = BusRecentsStore(directory: directory)
+        let store = BusFavoritesStore(directory: directory)
         await store.load()
-        try store.remember(line63, stationId: 3100)
-        try store.remember(line20, stationId: 3100)
-        try store.remember(line20, stationId: 3700)
+        try store.toggle(line63, stationId: 3100)
+        try store.toggle(line20, stationId: 3100)
+        try store.toggle(line20, stationId: 3700)
+        #expect(try store.toggle(line63, stationId: 3700))
+        #expect(try store.toggle(line63, stationId: 3700) == false)
         try await store.save()
 
-        let reopened = BusRecentsStore(directory: directory)
+        let reopened = BusFavoritesStore(directory: directory)
         await reopened.load()
-        #expect(reopened.lines(stationId: 3100).map(\.line) == ["20", "63"])
+        #expect(reopened.lines(stationId: 3100).map(\.line) == ["63", "20"])
         #expect(reopened.lines(stationId: 3700).map(\.id) == ["3:20:2"])
         #expect(reopened.lines(stationId: 4600).isEmpty)
     }
