@@ -2,10 +2,10 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// The buses leaving a train station's stops in the 30 minutes after a train's arrival there, from the server's
+/// The buses leaving a train station's stops in the hour after a train's arrival there, from the server's
 /// `/stations/:id/buses` (Israel Railways' onward transport): a departure board by time. Lines the rider
-/// stars here are the ones route details shows. RN has no such screen; the Android app's
-/// older one is `ui/buses/BusesSheet.kt`.
+/// stars here are the ones route details shows. RN has no such screen; the Android app's is
+/// `ui/buses/BusesSheet.kt`.
 struct BusesSheet: View {
     let stationId: Int
     /// The train's arrival at the station
@@ -19,25 +19,16 @@ struct BusesSheet: View {
     @State private var expansions = 0
 
     private var key: StationBusesKey { StationBusesKey(stationId: stationId, time: time, language: language) }
+    private var opener: BusOpener { BusOpener(environment: environment, language: language) }
 
     var body: some View {
         let settings = environment.settings.settings
         BusesSheetContent(
             stationName: environment.stations.name(stationId, language), state: state,
-            transitApp: settings.busTransitApp, mapsApp: settings.busMapsApp,
+            transitApp: settings.busTransitApp,
             favorites: Set(environment.busFavorites.lines(stationId: stationId).map(\.id)), openLine: openLine,
             onExpand: expand, onFavorite: favorite, onRetry: { Task { await refresh() } },
-            onNavigate: { stop, app in
-                // The rider's pick is kept; the Buses settings change it
-                try? environment.settings.update { $0.busMapsApp = app }
-                track(app.rawValue, "directions")
-                open(BusLinks.directions(to: stop, in: app))
-            },
-            onOpenLine: { line, stop, app in
-                try? environment.settings.update { $0.busTransitApp = app }
-                track(app.rawValue, "line")
-                open(BusLinks.line(line, from: stop, in: app, language: language))
-            }
+            onOpenLine: opener.open
         )
         .refreshable { await refresh() }
         .haptic(.selection, trigger: expansions)
@@ -76,6 +67,20 @@ struct BusesSheet: View {
         guard let starred = try? environment.busFavorites.toggle(line, stationId: stationId) else { return }
         environment.telemetry.track(starred ? "bus_line_starred" : "bus_line_unstarred")
     }
+}
+
+/// A line in another app, as the rider picked it, from the board and route details alike. The pick is kept, so the next
+/// tap opens it directly; the pill's menu picks another.
+@MainActor
+struct BusOpener {
+    let environment: AppEnvironment
+    let language: AppLanguage
+
+    func open(_ line: BusLine, _ stop: BusStop?, _ app: TransitApp) {
+        try? environment.settings.update { $0.busTransitApp = app }
+        track(app.rawValue, "line")
+        open(BusLinks.line(line, from: stop, in: app, language: language))
+    }
 
     /// Opens the first link an app on the phone takes: an app's own scheme, or a universal link its app claims. Only
     /// when none does, the last link opens as a website.
@@ -105,9 +110,8 @@ struct BusesSheetContent: View {
 
     let stationName: String
     let state: State
-    /// The apps the rider opens lines in, and walking directions in; nil until they pick
+    /// The app the rider opens lines in; nil until they pick
     var transitApp: TransitApp?
-    var mapsApp: MapsApp?
     /// The ids of the lines the rider starred at the station
     var favorites: Set<String> = []
     var openLine: String?
@@ -115,8 +119,6 @@ struct BusesSheetContent: View {
     let onExpand: (BusLine) -> Void
     var onFavorite: (BusLine) -> Void = { _ in }
     let onRetry: () -> Void
-    /// Walking directions to a stop, in the maps app the rider picked
-    let onNavigate: (BusStop, MapsApp) -> Void
     /// The line, from the stop it leaves from
     let onOpenLine: (BusLine, BusStop?, TransitApp) -> Void
 
@@ -196,7 +198,7 @@ struct BusesSheetContent: View {
                     BusBoardRow(
                         row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
                         isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
-                        transitApp: transitApp, mapsApp: mapsApp, onNavigate: onNavigate,
+                        transitApp: transitApp,
                         onOpen: { onOpenLine(row.line, row.stop, $0) }
                     )
                     .overlay(alignment: .top) {
@@ -254,7 +256,7 @@ struct BusesSheetContent: View {
     return NavigationStack {
         BusesSheetContent(
             stationName: "חדרה - מערב", state: .loaded(buses), onExpand: { _ in }, onRetry: {},
-            onNavigate: { _, _ in }, onOpenLine: { _, _, _ in })
+            onOpenLine: { _, _, _ in })
     }
     .appLanguage(.hebrew)
 }

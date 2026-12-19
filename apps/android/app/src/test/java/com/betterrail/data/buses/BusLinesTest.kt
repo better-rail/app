@@ -1,6 +1,6 @@
 package com.betterrail.data.buses
 
-import com.betterrail.data.prefs.RecentBusLine
+import com.betterrail.data.prefs.FavoriteBusLine
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
@@ -103,10 +103,10 @@ class BusLinesTest {
     }
 
     @Test
-    fun `a row adds at most two of the line's next departures`() {
+    fun `a row holds every later departure of its line from the stop`() {
         val more = buses.departures + (1..4).map { BusDeparture("18:52:2", "52", stopCode = "42220", time = start + (14 + it) * minute) }
         val row = BusLines.board(buses.copy(departures = more)).single { it.line.line == "52" }
-        assertEquals(BusLines.LATER_SHOWN, row.later.size)
+        assertEquals(4, row.later.size)
     }
 
     @Test
@@ -128,36 +128,28 @@ class BusLinesTest {
         assertNull(BusStop("1").walkMinutes)
     }
 
-    private fun found(query: String) = BusLines.board(BusLines.search(buses, query)).map { it.line.line }
-
     @Test
-    fun `search finds lines by number, destination or operator`() {
-        // A number matches from its start: 8 and 8א, not 18 or 28
-        assertEquals(listOf("8א", "8"), found("8"))
-        assertEquals(listOf("60א"), found(" 60 "))
-        assertEquals(listOf("20", "22"), found("2"))
-        assertEquals(listOf("63"), found("חריש"))
-        assertEquals(listOf("60א", "52", "63"), found("קווים"))
-        assertTrue(found("999").isEmpty())
-    }
-
-    @Test
-    fun `keeps everything for a blank search, and the stops for any`() {
-        assertEquals(buses, BusLines.search(buses, ""))
-        assertEquals(buses, BusLines.search(buses, "  "))
-        assertEquals(buses.stops, BusLines.search(buses, "999").stops)
-    }
-
-    @Test
-    fun `reads a badge colour and whether dark text reads on it`() {
+    fun `reads a badge colour and the text that reads on it`() {
         assertEquals(0x1B4F9C, BusBadge.rgb("#1B4F9C"))
         assertEquals(0xffd200, BusBadge.rgb("#ffd200"))
         for (bad in listOf(null, "", "1B4F9C", "#1B4F9", "#1B4F9CFF", "#GGGGGG", "#+1B4F9")) assertNull(BusBadge.rgb(bad))
-        assertTrue(BusBadge.isBright(0xFFD200))
-        assertTrue(BusBadge.isBright(0xFFFFFF))
-        assertFalse(BusBadge.isBright(0x1B4F9C))
-        assertFalse(BusBadge.isBright(0x00934C))
-        assertFalse(BusBadge.isBright(0x000000))
+        // A pale colour keeps black text, as it is
+        assertEquals(BusBadge.Fill(0xFFD200, darkText = true), BusBadge.fill(0xFFD200))
+        assertEquals(BusBadge.Fill(0xFFFFFF, darkText = true), BusBadge.fill(0xFFFFFF))
+        // A dark one already reads with white
+        assertEquals(BusBadge.Fill(0x1B4F9C, darkText = false), BusBadge.fill(0x1B4F9C))
+        assertEquals(BusBadge.Fill(0x000000, darkText = false), BusBadge.fill(0x000000))
+        // A mid green is deepened until white reads on it at 4.5:1
+        val green = BusBadge.fill(0x00B050)
+        assertFalse(green.darkText)
+        assertTrue(green.rgb != 0x00B050)
+        assertTrue(contrastWithWhite(green.rgb) >= 4.5)
+    }
+
+    private fun contrastWithWhite(rgb: Int): Double {
+        fun linear(c: Int) = (c / 255.0).let { if (it <= 0.04045) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        val l = 0.2126 * linear((rgb shr 16) and 0xFF) + 0.7152 * linear((rgb shr 8) and 0xFF) + 0.0722 * linear(rgb and 0xFF)
+        return 1.05 / (l + 0.05)
     }
 
     @Test
@@ -173,26 +165,30 @@ class BusLinesTest {
     }
 
     @Test
-    fun `the summary puts the rider's recent lines first, then the next by time`() {
-        val recents = listOf(RecentBusLine("18:63:2", "63"), RecentBusLine("3:99:1", "99"), RecentBusLine("3:20:2", "20"))
-        val summary = BusLines.summary(buses, arrival = start, now = start - 60 * minute, recents = recents) as BusSummary.Departures
-        assertEquals(8, summary.lines)
-        // 20 and 63 first, by time; then the rest by time, six in all
-        assertEquals(listOf("20", "63", "60א", "52", "8א", "8"), summary.next.map { it.line })
-        assertEquals(listOf(19, 22, 7, 13, 23, 28), summary.next.map { it.minutes })
-        assertEquals(
-            BusChip("3:20:2", "20", buses.departures.first { it.lineId == "3:20:2" }.color, 1797597720000, minutes = 19, live = true),
-            summary.next[0],
-        )
+    fun `the summary shows only the starred lines, by time`() {
+        val favorites = listOf(FavoriteBusLine("18:63:2", "63"), FavoriteBusLine("3:99:1", "99"), FavoriteBusLine("3:20:2", "20"))
+        val summary = BusLines.summary(buses, arrival = start, now = start - 60 * minute, favorites = favorites) as BusSummary.Departures
+        // 99 doesn't leave in the hour, and keeps its row saying so
+        assertEquals(3, summary.favorites)
+        assertEquals(listOf("20", "63"), summary.next.map { it.line.line })
+        assertEquals(listOf("99"), summary.quiet.map { it.line })
+        assertEquals(listOf(19, 22), summary.next.map { it.minutes })
+        assertTrue(summary.next.all { it.isCatchable })
+        assertTrue(summary.next[0].departure.live)
+        assertEquals(BusSummary.Departures(emptyList(), 0), BusLines.summary(buses, arrival = start, now = start))
     }
 
     @Test
-    fun `the summary leaves out a line's missed departure for its next one`() {
+    fun `the summary shows a starred line's next departure the rider makes, else the one they don't`() {
         val moved = buses.departures.filterNot { it.lineId == "3:20:2" && it.stopCode == "42221" } +
             BusDeparture("3:20:2", "20", stopCode = "42220", time = start + minute)
-        val summary = BusLines.summary(buses.copy(departures = moved), arrival = start, now = start - 10 * minute) as BusSummary.Departures
-        assertEquals(8, summary.lines)
-        assertEquals(19, summary.next.single { it.line == "20" }.minutes)
+        val starred = listOf(FavoriteBusLine("3:20:2", "20"))
+        val summary = BusLines.summary(buses.copy(departures = moved), arrival = start, now = start - 10 * minute, favorites = starred) as BusSummary.Departures
+        assertEquals(listOf(19), summary.next.map { it.minutes })
+        // Only the missed one left
+        val missedOnly = moved.filterNot { it.lineId == "3:20:2" && it.time != start + minute }
+        val onlyMissed = BusLines.summary(buses.copy(departures = missedOnly), arrival = start, now = start - 10 * minute, favorites = starred) as BusSummary.Departures
+        assertEquals(listOf(false), onlyMissed.next.map { it.isCatchable })
     }
 
     @Test
@@ -204,20 +200,48 @@ class BusLinesTest {
         assertEquals(BusSummary.Later, summary(empty, 120))
         // Too far ahead to ask at all
         assertEquals(BusSummary.Later, summary(null, 25 * 60))
-        // Loading or failed, and long arrived
-        assertEquals(BusSummary.Hidden, summary(null, 20))
+        // Long arrived
         assertEquals(BusSummary.Hidden, summary(empty, -31))
     }
 
     @Test
-    fun `remember puts a line first once and keeps the latest`() {
+    fun `the summary holds the section's place while it loads, and says when it can't`() {
+        val starred = listOf(FavoriteBusLine("3:20:2", "20"), FavoriteBusLine("3:99:1", "99"))
+        assertEquals(BusSummary.Loading(2), BusLines.summary(null, arrival = start, now = start - 20 * minute, favorites = starred))
+        assertEquals(BusSummary.Loading(0), BusLines.summary(null, arrival = start, now = start - 20 * minute))
+        assertEquals(BusSummary.Unavailable, BusLines.summary(null, arrival = start, now = start - 20 * minute, failed = true))
+        // No bus at all in the hour: each starred line still has its row
+        val none = BusLines.summary(StationBuses(3100, start), arrival = start, now = start - 20 * minute, favorites = starred)
+        assertEquals(BusSummary.Departures(emptyList(), 2, starred), none)
+    }
+
+    @Test
+    fun `a destination loses its drop-off suffix, in every language`() {
+        assertEquals("Tel Aviv Savidor Train Station", BusLines.destination("Tel Aviv Savidor Train Station/Alight"))
+        assertEquals("TA University", BusLines.destination("TA University /Disembark"))
+        listOf("Drop-Off", "Drop-off", "Dropoff", "Drop Off").forEach {
+            assertEquals("Cemetery Terminal", BusLines.destination("Cemetery Terminal/$it"))
+        }
+        assertEquals("מסוף אוניברסיטת ת\"א", BusLines.destination("מסוף אוניברסיטת ת\"א/הורדה"))
+        assertEquals("محطة طرفية ريدينغ", BusLines.destination("محطة طرفية ريدينغ/نزول"))
+        assertEquals("مجمع اور يهودا", BusLines.destination("مجمع اور يهودا /تنزيل"))
+        // A street after the slash, a Metronit stop, and a name that's only the suffix stay
+        assertEquals("Leonardo De Vinci/Kaplan", BusLines.destination("Leonardo De Vinci/Kaplan"))
+        assertEquals("Haifa Center/Metronit Alight", BusLines.destination("Haifa Center/Metronit Alight"))
+        assertEquals("/הורדה", BusLines.destination("/הורדה"))
+    }
+
+    @Test
+    fun `toggle stars a line once and unstars it`() {
         val rows = BusLines.board(buses)
-        var recents = emptyList<RecentBusLine>()
-        for (row in rows) recents = BusLines.remember(recents, row.line)
-        assertEquals(BusLines.RECENTS_KEPT, recents.size)
-        assertEquals("22", recents.first().line)
-        recents = BusLines.remember(recents, rows[4].line)
-        assertEquals(listOf("8א", "22", "15", "8", "63", "20"), recents.map { it.line })
+        var favorites = BusLines.toggle(emptyList(), rows[0].line)
+        favorites = BusLines.toggle(favorites, rows[1].line)
+        assertEquals(listOf("60א", "52"), favorites.map { it.line })
+        // Named for its row while it doesn't leave
+        assertEquals(rows[1].line.destination, favorites[1].destination)
+        assertEquals(rows[1].line.color, favorites[1].color)
+        favorites = BusLines.toggle(favorites, rows[0].line)
+        assertEquals(listOf("52"), favorites.map { it.line })
     }
 
     @Test

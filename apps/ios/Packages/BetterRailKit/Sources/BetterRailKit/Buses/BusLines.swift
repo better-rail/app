@@ -54,19 +54,24 @@ public struct BoardRow: Sendable, Hashable, Identifiable {
 
 /// What route details says under the destination station.
 public enum BusSummary: Sendable, Hashable {
-    /// Nothing worth a row: still loading, failed, or the train arrived long ago
+    /// Nothing worth a row: the train arrived long ago
     case hidden
+    /// Asking the server; `favorites` is how many lines the rider starred, the rows the answer will likely fill
+    case loading(favorites: Int)
+    /// The server couldn't be asked
+    case unavailable
     /// The train is further ahead than the server has bus times for
     case later
-    /// The server has times then, and no bus leaves in the window
+    /// The server has times then, and no bus leaves in the hour
     case none
-    /// Buses leave in the window. `next` is the next catchable departure of each line the rider starred, by time;
-    /// `favorites` is how many lines they starred, so none starred tells apart from none leaving.
-    case departures(next: [BoardRow], favorites: Int)
+    /// What the rider's lines do in the hour. `next` is the next catchable departure of each line the rider starred
+    /// that leaves, by time; `quiet` the starred lines that don't, in the order starred, so every starred line keeps its
+    /// row. `favorites` is how many lines they starred, so none starred tells apart from none leaving.
+    case departures(next: [BoardRow], favorites: Int, quiet: [FavoriteBusLine] = [])
 }
 
-/// The departure board from the server's departures, and route details' summary of it. The Android app's older
-/// version of this logic is in `data/buses/BusLines.kt`.
+/// The departure board from the server's departures, and route details' summary of it. The Android app's is
+/// `BusLines` in `data/buses/Buses.kt`.
 public enum BusLines {
     /// A train that arrived longer ago than this has no buses worth showing
     public static let pastLimit: TimeInterval = 30 * 60
@@ -101,34 +106,54 @@ public enum BusLines {
         return rows.sorted { ($0.row.departure.time, $0.order) < ($1.row.departure.time, $1.order) }.map(\.row)
     }
 
-    /// Route details' row for the destination station. `buses` is nil until the answer is in, and after it failed.
+    /// Route details' row for the destination station. `buses` is nil until the answer is in, and after it failed, which
+    /// `failed` tells apart.
     public static func summary(
-        _ buses: StationBuses?, arrival: Date, now: Date, favorites: [FavoriteBusLine] = []
+        _ buses: StationBuses?, arrival: Date, now: Date, favorites: [FavoriteBusLine] = [], failed: Bool = false
     ) -> BusSummary {
         let ahead = arrival.timeIntervalSince(now)
         if ahead > horizon { return .later }
-        guard ahead >= -pastLimit, let buses else { return .hidden }
+        guard ahead >= -pastLimit else { return .hidden }
+        guard let buses else { return failed ? .unavailable : .loading(favorites: favorites.count) }
         let rows = board(buses)
-        guard !rows.isEmpty else { return ahead > liveHorizon ? .later : .none }
+        if rows.isEmpty, favorites.isEmpty || ahead > liveHorizon { return ahead > liveHorizon ? .later : .none }
         let starred = Set(favorites.map(\.id))
-        // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing
-        let next = Dictionary(grouping: rows.filter { starred.contains($0.line.id) }, by: \.line.id).values
-            .compactMap { rows in rows.first(where: \.isCatchable) ?? rows.first }
-            .sorted { $0.departure.time < $1.departure.time }
-        return .departures(next: next, favorites: favorites.count)
+        // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing. In
+        // the board's order, its own between departures at the same time (as the Android app's grouping keeps it).
+        let starredRows = rows.filter { starred.contains($0.line.id) }
+        let byLine = Dictionary(grouping: starredRows, by: \.line.id)
+        var seen = Set<String>()
+        let next = starredRows.map(\.line.id).filter { seen.insert($0).inserted }
+            .compactMap { id in byLine[id].flatMap { rows in rows.first(where: \.isCatchable) ?? rows.first } }
+            .enumerated()
+            .sorted { ($0.element.departure.time, $0.offset) < ($1.element.departure.time, $1.offset) }
+            .map(\.element)
+        let leaving = Set(next.map(\.line.id))
+        return .departures(next: next, favorites: favorites.count, quiet: favorites.filter { !leaving.contains($0.id) })
     }
 
     /// Adds the line to the station's starred ones, last, or removes it when it's there.
     public static func toggle(_ favorites: [FavoriteBusLine], line: BusLine) -> [FavoriteBusLine] {
         favorites.contains { $0.id == line.id }
             ? favorites.filter { $0.id != line.id }
-            : favorites + [FavoriteBusLine(id: line.id, line: line.line)]
+            : favorites + [FavoriteBusLine(id: line.id, line: line.line, destination: line.destination, color: line.color)]
     }
 
     /// The time to ask the server for: the train's arrival, or nil when buses then aren't worth asking about.
     public static func askTime(arrival: Date, now: Date) -> Date? {
         let ahead = arrival.timeIntervalSince(now)
         return ahead < -pastLimit || ahead > horizon ? nil : arrival
+    }
+
+    /// A destination without its drop-off suffix; the name as it was when that's all it is. The server cleans them too
+    /// (apps/api `busDestination`); this keeps the names short against a server that doesn't yet.
+    public static func destination(_ name: String) -> String {
+        // A terminal's drop-off-only stop, which the MOT names after the terminal with "/הורדה" ("/Alight", "/Drop-Off",
+        // …): where a line ends, but noise for a rider reading where it goes. "/Metronit Alight" says more, and stays.
+        // (A Regex isn't Sendable, so it can't be a static.)
+        let dropOffSuffix = #/\s*/\s*(?:alight|disembark|drop[\s-]?off|הורדה|إنزال|نزول|تنزيل|высадка)\s*$/#.ignoresCase()
+        let cleaned = name.replacing(dropOffSuffix, with: "")
+        return cleaned.isEmpty ? name : cleaned
     }
 
     /// Each line's departures from one stop, in the order the server first listed the line
@@ -145,7 +170,9 @@ public enum BusLines {
         return order.compactMap { id in
             guard let departures = byLine[id] else { return nil }
             let nearest = departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
-            return BusLine(departures.filter { $0.stopCode == nearest }.sorted { $0.time < $1.time })
+            var line = BusLine(departures.filter { $0.stopCode == nearest }.sorted { $0.time < $1.time })
+            line.destination = destination(line.destination)
+            return line
         }
     }
 }

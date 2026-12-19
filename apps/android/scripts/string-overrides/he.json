@@ -1,52 +1,41 @@
 {
   "buses": {
-    "afterArrival": "%{minutes} דקות אחרי ההגעה",
     "app": {
       "busNearby": "אוטובוס קרוב",
-      "egg": "egg (אגד)",
+      "egg": "egg",
       "googleMaps": "Google Maps",
       "moovit": "Moovit",
       "ravPass": "HopOn רב-פס"
     },
     "board": {
-      "afterArrival": "30 הדקות שאחרי ההגעה ב־%{time}",
-      "next": "30 הדקות הקרובות",
       "title": "אוטובוסים מ%{station}"
     },
-    "directions": "הוראות הליכה",
-    "expandHint": "מציג הוראות הליכה ואפליקציות",
+    "collapsed": "סגור",
+    "expandHint": "מציג זמנים נוספים ואפליקציות",
+    "expanded": "פתוח",
+    "favorite": "סימון בכוכב",
     "hardToCatch": "קשה להספיק",
-    "inMinutes": "בעוד %{minutes} דקות",
+    "later": "בהמשך",
+    "laterTimes": "בהמשך: %{times}",
     "line": "קו %{line}",
     "live": "זמן אמת",
-    "minShort": "דק׳",
-    "minutes": "%{minutes} דק׳",
-    "navigate": "ניווט לתחנה",
     "noBuses": "אין אוטובוסים מהתחנה בסביבות השעה הזו",
-    "noResults": "לא נמצאו קווים מתאימים",
-    "now": "עכשיו",
+    "noLater": "אין יציאות בשעה הקרובה",
     "openIn": "פתיחה ב־%{app}",
     "openInApp": "פתיחה באפליקציה",
-    "openLineIn": "פתיחת קו %{line} ב…",
     "row": {
-      "afterArrival": "דקות אחרי ההגעה",
-      "fromNow": "דקות מעכשיו",
+      "all": "כל הקווים",
+      "choose": "בחירת הקווים שלך",
       "hint": "פותח את לוח היציאות",
       "later": "זמני האוטובוסים יופיעו קרוב יותר להגעה",
-      "lines": {
-        "one": "קו אחד",
-        "other": "%{count} קווים"
-      },
-      "none": "אין אוטובוסים ב־30 הדקות שאחרי ההגעה"
+      "loading": "טוען זמני אוטובוסים",
+      "none": "אין אוטובוסים בשעה שאחרי ההגעה",
+      "quiet": "אין יציאות בשעה הקרובה"
     },
-    "search": "חיפוש קו",
-    "settingsApp": "פתיחת אוטובוסים ב…",
-    "settingsAsk": "לשאול בכל פעם",
     "stopCode": "מס׳ תחנה %{code}",
-    "then": "ואז %{time}",
     "title": "אוטובוסים מהתחנה",
     "unavailable": "זמני האוטובוסים אינם זמינים כרגע",
-    "walk": "%{minutes} דק׳ הליכה"
+    "unfavorite": "הסרת הכוכב"
   },
   "routes": {
     "alternativeNoTrainsBetween": "אין רכבות בין התחנות שבחרת בשעות אלה",

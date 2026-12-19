@@ -3,7 +3,8 @@ import BetterRailUI
 import SwiftUI
 
 /// A departure on the buses board: a `BusRow` with a star that puts the line in route details. A tap opens it in
-/// place, with walking directions to the stop and the line in another app: the tap itself never leaves the app.
+/// place, with the line's later times and the line in another app: the tap itself
+/// never leaves the app.
 struct BusBoardRow: View {
     let row: BoardRow
     let isExpanded: Bool
@@ -12,17 +13,16 @@ struct BusBoardRow: View {
     var isFavorite = false
     var onFavorite: () -> Void = {}
     var transitApp: TransitApp?
-    var mapsApp: MapsApp?
-    let onNavigate: (BusStop, MapsApp) -> Void
     let onOpen: (TransitApp) -> Void
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
+            // The star stays by the first line while an opened destination wraps under it
+            HStack(alignment: .top, spacing: 0) {
                 Button(action: onToggle) {
-                    BusRow(row: row)
+                    BusRow(row: row, isExpanded: isExpanded)
                         .padding(.leading, Spacing[3])
                         .contentShape(.rect)
                 }
@@ -35,8 +35,7 @@ struct BusBoardRow: View {
                 star
             }
             if isExpanded {
-                actions
-                    .padding(.leading, BusRow.textInset + Spacing[3])
+                BusRowDetails(row: row, transitApp: transitApp, onOpen: onOpen)
                     .transition(.opacity)
             }
         }
@@ -47,8 +46,8 @@ struct BusBoardRow: View {
             Image(systemName: isFavorite ? "star.fill" : "star")
                 .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(isFavorite ? Palette.orangeMuted.color : theme.colors.label.color)
-                .frame(width: 44)
-                .frame(maxHeight: .infinity)
+                // As tall as a one-line row, so it stays by the first line of a wrapped one
+                .frame(width: 44, height: BusRow.oneLineHeight)
                 .contentShape(.rect)
         }
         .buttonStyle(.unstyled)
@@ -58,73 +57,126 @@ struct BusBoardRow: View {
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
         .accessibilityIdentifier("bus-star-\(row.line.id)")
     }
+}
 
-    /// The line's later times, the stop's code and the operator, then the two ways on as rows of the group: on foot to
-    /// the stop, and the line in another app
-    private var actions: some View {
+/// What an opened departure adds under its row, from where the row's text starts: the line's later times, the stop's
+/// code and the operator, then a pill that opens the line in the rider's transit app. On the board and in route details
+/// alike.
+struct BusRowDetails: View {
+    let row: BoardRow
+    var transitApp: TransitApp?
+    let onOpen: (TransitApp) -> Void
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.uses12HourClock) private var uses12HourClock
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            later
-                .padding(.trailing, Spacing[3])
-                .padding(.bottom, Spacing[1])
+            // A missed departure's own row has none after it, yet the line may still leave later, in a row of its own
+            if !row.later.isEmpty || row.isCatchable {
+                later
+                    .padding(.trailing, Spacing[3])
+                    .padding(.bottom, Spacing[1])
+            }
             Text(verbatim: stopLine)
                 .font(theme.labelFont(size: 14))
                 .foregroundStyle(theme.colors.label)
                 .multilineTextAlignment(.leading)
                 .padding(.trailing, Spacing[3])
                 .padding(.bottom, Spacing[3])
-            menus { title in
-                link(title)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { BusSeparator() }
-                    .contentShape(.rect)
-            }
+            openPill
+                .padding(.trailing, Spacing[3])
+                .padding(.bottom, Spacing[3])
         }
-        .menuStyle(.button)
-        .buttonStyle(.unstyled)
+        .padding(.leading, BusRow.textInset + Spacing[3])
     }
 
+    /// Each later departure as a time of its own, in the route's time face, live ones marked as on the row
     @ViewBuilder private var later: some View {
         if row.later.isEmpty {
             Text(NativeStrings.string("buses.noLater"))
                 .font(theme.labelFont(size: 15))
                 .foregroundStyle(theme.colors.label)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             let times = row.later.map { NativeStrings.ltr(ClockFormat.time($0.date, use12Hour: uses12HourClock)) }
-            Text(verbatim: NativeStrings.string("buses.laterTimes", times.joined(separator: " · ")))
-                .font(theme.labelFont(size: 15))
-                .foregroundStyle(theme.colors.text)
-                .monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder private func menus(@ViewBuilder label: @escaping (String) -> some View) -> some View {
-        if let stop = row.stop, stop.hasLocation {
-            AppMenu(
-                title: NativeStrings.string("buses.navigate"), apps: MapsApp.allCases, preferred: mapsApp,
-                name: \.title, onPick: { onNavigate(stop, $0) }
-            ) {
-                label(NativeStrings.string("buses.directions"))
+            BusFlowLayout(spacing: 6) {
+                Text(NativeStrings.string("buses.later"))
+                    .font(theme.labelFont(size: 14))
+                    .foregroundStyle(theme.colors.label)
+                    .frame(minHeight: 26)
+                ForEach(row.later, id: \.time) { departure in
+                    BusClock(departure: departure, size: 15)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(theme.colors.background, in: .rect(cornerRadius: 8, style: .continuous))
+                }
             }
-            .accessibilityIdentifier("bus-directions-\(row.line.id)")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(NativeStrings.string("buses.laterTimes", times.joined(separator: ", ")))
         }
-        AppMenu(
-            apps: TransitApp.allCases, preferred: transitApp, name: \.title, onPick: onOpen
-        ) {
-            label(
-                transitApp.map { NativeStrings.string("buses.openIn", $0.title) }
-                    ?? NativeStrings.string("buses.openInApp"))
-        }
-        .accessibilityIdentifier("bus-open-\(row.line.id)")
     }
 
-    private func link(_ title: String) -> some View {
-        Text(title)
-            .font(.heebo(16))
-            .foregroundStyle(theme.colors.accentText)
-            .lineLimit(1)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+    /// The line in the rider's transit app, as a split pill: once they picked an app, its name opens the line there and
+    /// the chevron shows the menu; until then, the whole pill shows it.
+    private var openPill: some View {
+        HStack(spacing: 0) {
+            if let transitApp {
+                Button { onOpen(transitApp) } label: {
+                    pillLabel(NativeStrings.string("buses.openIn", transitApp.title))
+                }
+                .accessibilityIdentifier("bus-open-\(row.line.id)")
+                Rectangle()
+                    .fill(theme.colors.accentText.color.opacity(0.3))
+                    .frame(width: 1, height: 20)
+                    .accessibilityHidden(true)
+                Menu { menuItems } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.colors.accentText)
+                        .padding(.leading, 8)
+                        .padding(.trailing, 12)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(NativeStrings.string("buses.openInApp"))
+                .accessibilityIdentifier("bus-apps-\(row.line.id)")
+            } else {
+                Menu { menuItems } label: { pillLabel(NativeStrings.string("buses.openInApp")) }
+                    .accessibilityIdentifier("bus-open-\(row.line.id)")
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.unstyled)
+        .frame(height: 40)
+        .background(theme.colors.accentText.color.opacity(0.14), in: .capsule)
+        .overlay { Capsule().strokeBorder(theme.colors.accentText.color.opacity(0.3), lineWidth: 1) }
+        .clipShape(.capsule)
+    }
+
+    private func pillLabel(_ title: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.up.forward.app")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(theme.colors.accentText)
+            Text(title)
+                .font(.heebo(15, weight: .medium))
+                .foregroundStyle(theme.colors.text)
+                .lineLimit(1)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+    }
+
+    /// The transit apps, the rider's checked, to pick another
+    @ViewBuilder private var menuItems: some View {
+        ForEach(TransitApp.allCases, id: \.self) { app in
+            Button { onOpen(app) } label: {
+                if app == transitApp { Label(app.title, systemImage: "checkmark") } else { Text(app.title) }
+            }
+        }
     }
 
     private var stopLine: String {
@@ -134,44 +186,96 @@ struct BusBoardRow: View {
     }
 }
 
+/// Lays its children out in rows, starting a new one when the next child doesn't fit, each row's children centered on
+/// each other. Leading-aligned, so it follows the layout direction.
+struct BusFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(width: proposal.width ?? .infinity, subviews)
+        let width = rows.map(\.width).max() ?? 0
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + row.height / 2), anchor: .leading, proposal: .unspecified)
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row {
+        var indices: [Int] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func rows(width: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var current = Row()
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            if needed > width, !current.indices.isEmpty {
+                rows.append(current)
+                current = Row()
+            }
+            current.width = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            current.height = max(current.height, size.height)
+            current.indices.append(index)
+        }
+        if !current.indices.isEmpty { rows.append(current) }
+        return rows
+    }
+}
+
 /// A departure as a row of a settings-style group: the line's badge, where it goes, then its clock time, the one
-/// bold thing. A bus the rider can't walk to in time says so in red.
+/// bold thing. Opened, the destination shows whole, wrapping under itself; the badge and the time stay by its first
+/// line.
 struct BusRow: View {
     let row: BoardRow
+    var isExpanded = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
 
     private static let gap: CGFloat = 12
+    /// A row's first line: as tall as its badge
+    static let lineHeight: CGFloat = (15 * 1.6).rounded()
+    /// A one-line row, with its padding
+    static var oneLineHeight: CGFloat { lineHeight + 2 * Spacing[3] }
 
     /// Where a row's text starts, for what lines up under it
     static var textInset: CGFloat { BusLineBadge.width(size: 15) + gap }
 
     var body: some View {
-        HStack(spacing: Self.gap) {
+        HStack(alignment: .top, spacing: Self.gap) {
             BusLineBadge(line: row.line.line, color: row.line.color, size: 15)
                 .opacity(row.isCatchable ? 1 : 0.45)
-            details.frame(maxWidth: .infinity, alignment: .leading)
+            details
+                .frame(minHeight: Self.lineHeight)
+                .frame(maxWidth: .infinity, alignment: .leading)
             BusClock(departure: row.departure, isDim: !row.isCatchable).maxFontScale(1.1)
+                .frame(minHeight: Self.lineHeight)
         }
         .padding(.vertical, Spacing[3])
     }
 
+    // A departure the walk is longer than the wait for shows only dimmed; VoiceOver says it (`BusRowText.spoken`)
     private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: BusRowText.title(row.line))
-                .font(theme.labelFont(size: 16.5))
-                .foregroundStyle(theme.colors.text)
-                .lineLimit(1)
-                .maxFontScale(1.25)
-            if !row.isCatchable {
-                Text(NativeStrings.string("buses.hardToCatch"))
-                    .font(theme.labelFont(size: 14))
-                    .foregroundStyle(theme.colors.destroy)
-                    .lineLimit(1)
-                    .maxFontScale(1.2)
-            }
-        }
+        Text(verbatim: BusRowText.title(row.line))
+            .font(theme.labelFont(size: 16.5))
+            .foregroundStyle(theme.colors.text)
+            .lineLimit(isExpanded ? nil : 1)
+            .fixedSize(horizontal: false, vertical: isExpanded)
+            .maxFontScale(1.25)
     }
 }
 

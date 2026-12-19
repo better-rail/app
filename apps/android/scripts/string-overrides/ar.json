@@ -1,51 +1,41 @@
 {
   "buses": {
-    "afterArrival": "بعد %{minutes} دقيقة من الوصول",
     "app": {
       "busNearby": "Bus Nearby",
-      "egg": "egg (إيجد)",
+      "egg": "egg",
       "googleMaps": "Google Maps",
       "moovit": "Moovit",
       "ravPass": "HopOn Rav-Pass"
     },
     "board": {
-      "afterArrival": "30 دقيقة بعد الوصول الساعة %{time}",
-      "next": "الدقائق الـ30 القادمة",
       "title": "حافلات من %{station}"
     },
-    "directions": "اتجاهات السير",
-    "expandHint": "يعرض اتجاهات السير والتطبيقات",
+    "collapsed": "مطويّ",
+    "expandHint": "يعرض أوقاتًا لاحقة والتطبيقات",
+    "expanded": "موسّع",
+    "favorite": "تمييز بنجمة",
     "hardToCatch": "يصعب اللحاق به",
-    "inMinutes": "بعد %{minutes} دقيقة",
+    "later": "لاحقًا",
+    "laterTimes": "لاحقًا: %{times}",
     "line": "الخط %{line}",
     "live": "مباشر",
-    "minShort": "د",
-    "minutes": "%{minutes} د",
-    "navigate": "الاتجاهات إلى المحطة",
     "noBuses": "لا توجد حافلات من المحطة في هذا الوقت تقريبًا",
-    "noResults": "لا توجد خطوط مطابقة",
-    "now": "الآن",
+    "noLater": "لا رحلات خلال الساعة القادمة",
     "openIn": "فتح في %{app}",
     "openInApp": "فتح في تطبيق",
-    "openLineIn": "فتح الخط %{line} في",
     "row": {
-      "afterArrival": "دقائق بعد الوصول",
-      "fromNow": "دقائق من الآن",
+      "all": "كل الخطوط",
+      "choose": "اختر خطوطك",
       "hint": "يفتح لوحة المغادرة",
       "later": "تظهر مواعيد الحافلات قرب موعد الوصول",
-      "lines": {
-        "other": "الخطوط: %{count}"
-      },
-      "none": "لا حافلات خلال 30 دقيقة بعد الوصول"
+      "loading": "جارٍ تحميل مواعيد الحافلات",
+      "none": "لا حافلات خلال الساعة التي تلي الوصول",
+      "quiet": "لا رحلات خلال الساعة القادمة"
     },
-    "search": "البحث عن خط",
-    "settingsApp": "فتح الحافلات في",
-    "settingsAsk": "السؤال في كل مرة",
     "stopCode": "رقم المحطة %{code}",
-    "then": "ثم %{time}",
     "title": "حافلات من المحطة",
     "unavailable": "أوقات الحافلات غير متاحة حاليًا",
-    "walk": "%{minutes} د سيرًا"
+    "unfavorite": "إزالة النجمة"
   },
   "common": {
     "allow": "السماح",

@@ -438,49 +438,36 @@
     <string name="alarmSound_names_morning" formatted="false">Доброе утро</string>
     <string name="alarmSound_names_cancan" formatted="false">Пианино</string>
     <string name="alarmSound_names_squeaky" formatted="false">Пуки</string>
-    <string name="buses_afterArrival">через %1$s мин после прибытия</string>
     <string name="buses_app_busNearby" formatted="false">Bus Nearby</string>
-    <string name="buses_app_egg" formatted="false">egg (Эгед)</string>
+    <string name="buses_app_egg" formatted="false">egg</string>
     <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
-    <string name="buses_board_afterArrival">30 минут после прибытия в %1$s</string>
-    <string name="buses_board_next" formatted="false">Ближайшие 30 минут</string>
     <string name="buses_board_title">Автобусы от станции %1$s</string>
-    <string name="buses_directions" formatted="false">Как дойти</string>
-    <string name="buses_expandHint" formatted="false">Показывает, как дойти, и приложения</string>
+    <string name="buses_collapsed" formatted="false">Свёрнуто</string>
+    <string name="buses_expandHint" formatted="false">Показывает следующие рейсы и приложения</string>
+    <string name="buses_expanded" formatted="false">Развёрнуто</string>
+    <string name="buses_favorite" formatted="false">Отметить звездой</string>
     <string name="buses_hardToCatch" formatted="false">Сложно успеть</string>
-    <string name="buses_inMinutes">через %1$s мин</string>
+    <string name="buses_later" formatted="false">Позже</string>
+    <string name="buses_laterTimes">Позже: %1$s</string>
     <string name="buses_line">Маршрут %1$s</string>
     <string name="buses_live" formatted="false">В реальном времени</string>
-    <string name="buses_minShort" formatted="false">мин</string>
-    <string name="buses_minutes">%1$s мин</string>
-    <string name="buses_navigate" formatted="false">Маршрут до остановки</string>
     <string name="buses_noBuses" formatted="false">В это время автобусов от станции нет</string>
-    <string name="buses_noResults" formatted="false">Маршруты не найдены</string>
-    <string name="buses_now" formatted="false">Сейчас</string>
+    <string name="buses_noLater" formatted="false">В ближайший час рейсов нет</string>
     <string name="buses_openIn">Открыть в %1$s</string>
     <string name="buses_openInApp" formatted="false">Открыть в приложении</string>
-    <string name="buses_openLineIn">Открыть маршрут %1$s в</string>
-    <string name="buses_row_afterArrival" formatted="false">минут после прибытия</string>
-    <string name="buses_row_fromNow" formatted="false">минут от текущего момента</string>
+    <string name="buses_row_all" formatted="false">Все маршруты</string>
+    <string name="buses_row_choose" formatted="false">Выберите свои линии</string>
     <string name="buses_row_hint" formatted="false">Открывает табло отправлений</string>
     <string name="buses_row_later" formatted="false">Время автобусов появится ближе к прибытию</string>
-    <plurals name="buses_row_lines">
-        <item quantity="one">Маршрутов: %1$s</item>
-        <item quantity="few">Маршрутов: %1$s</item>
-        <item quantity="many">Маршрутов: %1$s</item>
-        <item quantity="other">Маршрутов: %1$s</item>
-    </plurals>
-    <string name="buses_row_none" formatted="false">Нет автобусов в течение 30 минут после прибытия</string>
-    <string name="buses_search" formatted="false">Поиск маршрута</string>
-    <string name="buses_settingsApp" formatted="false">Открывать автобусы в</string>
-    <string name="buses_settingsAsk" formatted="false">Спрашивать каждый раз</string>
+    <string name="buses_row_loading" formatted="false">Загрузка расписания автобусов</string>
+    <string name="buses_row_none" formatted="false">Нет автобусов в течение часа после прибытия</string>
+    <string name="buses_row_quiet" formatted="false">В ближайший час рейсов нет</string>
     <string name="buses_stopCode">Остановка № %1$s</string>
-    <string name="buses_then">затем %1$s</string>
     <string name="buses_title" formatted="false">Автобусы от станции</string>
     <string name="buses_unavailable" formatted="false">Расписание автобусов сейчас недоступно</string>
-    <string name="buses_walk">%1$s мин пешком</string>
+    <string name="buses_unfavorite" formatted="false">Убрать звезду</string>
     <string name="common_allow" formatted="false">Разрешить</string>
     <string name="ride_arrivingAt">Прибытие в %1$s</string>
     <string name="ride_trainArriving" formatted="false">Поезд прибывает в пункт назначения</string>

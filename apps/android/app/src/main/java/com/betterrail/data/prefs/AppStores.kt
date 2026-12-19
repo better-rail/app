@@ -130,7 +130,7 @@ class AppStores private constructor(private val context: Context) {
     val user = owned("user", "user", UserData(), UserData.serializer())
     val vouchers = owned("vouchers", "vouchers", VouchersData(), VouchersData.serializer())
     val recurringRides = owned("recurring_rides", "recurringRides", RecurringRidesData(), RecurringRidesData.serializer())
-    val busRecents = owned("bus_recents", "busRecents", BusRecentsData(), BusRecentsData.serializer())
+    val busFavorites = owned("bus_favorites", "busFavorites", BusFavoritesData(), BusFavoritesData.serializer())
     val appFlags = json("app_flags", AppFlags(), AppFlags.serializer())
     val migration = json("migration", MigrationState(), MigrationState.serializer())
     val widgetSchedules = json("widget_schedules", com.betterrail.widget.WidgetSchedules(), com.betterrail.widget.WidgetSchedules.serializer())

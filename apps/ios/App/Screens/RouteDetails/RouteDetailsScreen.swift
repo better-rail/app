@@ -121,7 +121,10 @@ struct RouteDetailsScreen: View {
         let progress = route.rideProgress(at: now, enabled: isRide)
         let busesArrival = destinationArrival(route)
         let busesKey = busesArrival.flatMap(stationBusesKey)
-        let stationBuses = buses?.key == busesKey ? buses?.state.data : nil
+        let busesState = buses?.key == busesKey ? buses?.state : nil
+        let stationBuses = busesState?.data
+        // Failed with nothing to show, and not trying again
+        let busesFailed = busesState.map { $0.data == nil && $0.error != nil && !$0.isFetching } ?? false
 
         return RouteDetailsView(
             route: route, originId: params.originId, destinationId: params.destinationId,
@@ -131,9 +134,10 @@ struct RouteDetailsScreen: View {
             now: now,
             buses: busesArrival.map {
                 BusLines.summary(
-                    stationBuses, arrival: $0.time, now: now, favorites: environment.busFavorites.lines(stationId: $0.stationId))
+                    stationBuses, arrival: $0.time, now: now,
+                    favorites: environment.busFavorites.lines(stationId: $0.stationId), failed: busesFailed)
             } ?? .hidden,
-            onOpenBuses: { line in if let busesKey { openBuses(busesKey, line: line) } },
+            busesActions: busesActions(busesKey),
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
@@ -258,9 +262,23 @@ struct RouteDetailsScreen: View {
         for await state in observation { buses = (key, state) }
     }
 
-    private func openBuses(_ key: StationBusesKey, line: String?) {
+    private func openBuses(_ key: StationBusesKey) {
         haptics.impactLight += 1
-        router.open(.buses(stationId: key.stationId, time: key.time, line: line))
+        router.open(.buses(stationId: key.stationId, time: key.time))
+    }
+
+    /// The board, and a starred line opened in place: the line in another app
+    private func busesActions(_ key: StationBusesKey?) -> RouteBusesActions {
+        let settings = environment.settings.settings
+        let opener = BusOpener(environment: environment, language: language)
+        return RouteBusesActions(
+            transitApp: settings.busTransitApp,
+            onOpenBoard: { if let key { openBuses(key) } },
+            onExpand: {
+                haptics.impactLight += 1
+                environment.telemetry.track("bus_row_expanded")
+            },
+            onOpenLine: opener.open)
     }
 
     // MARK: Bottom bar

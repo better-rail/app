@@ -1,10 +1,5 @@
 import Foundation
 
-/// A maps app for walking directions to a stop.
-public enum MapsApp: String, Sendable, CaseIterable {
-    case apple, google
-}
-
 /// A transit app a stop or a line can be opened in.
 public enum TransitApp: String, Sendable, CaseIterable {
     case moovit, busNearby, googleMaps, egg, ravPass
@@ -23,20 +18,6 @@ public enum TransitApp: String, Sendable, CaseIterable {
 public enum BusLinks {
     /// What Moovit asks its partners to sign their links with
     static let moovitPartner = "betterrail"
-
-    /// Walking directions to the stop; none for a stop the server couldn't place.
-    public static func directions(to stop: BusStop, in app: MapsApp) -> [URL] {
-        guard stop.hasLocation else { return [] }
-        let place = "\(stop.lat),\(stop.lon)"
-        switch app {
-        case .apple: return [url("https://maps.apple.com/", ["daddr": place, "dirflg": "w"])].compactMap { $0 }
-        case .google:
-            return [
-                url("comgooglemaps://", ["daddr": place, "directionsmode": "walking"]),
-                url("https://www.google.com/maps/dir/", ["api": "1", "destination": place, "travelmode": "walking"]),
-            ].compactMap { $0 }
-        }
-    }
 
     public static func stop(_ stop: BusStop, in app: TransitApp, language: AppLanguage) -> [URL] {
         guard stop.hasLocation else { return home(app) }

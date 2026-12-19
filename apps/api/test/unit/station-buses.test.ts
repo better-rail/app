@@ -4,10 +4,12 @@ import {
   BUSES_HORIZON_MS,
   BUSES_MAX_AGE_MS,
   StationBusesUnavailable,
+  busDestination,
   busesWindowStart,
   distanceMeters,
   getStationBuses,
   localizeStationBuses,
+  mergeStationBuses,
   normalizeStationBuses,
   operatorColor,
   operatorName,
@@ -120,6 +122,42 @@ test("distanceMeters measures a straight line", () => {
   expect(distanceMeters({ lat: 32, lon: 35 }, { lat: 32 + 1 / 60, lon: 35 })).toBeCloseTo(1853, -1)
 })
 
+test("mergeStationBuses lists the next window's departures after this one's, and a boundary one once", () => {
+  const first = normalizeStationBuses(answer.result, 3100, START)
+  const shift = 30 * 60_000
+  const next = { ...first, time: START + shift, departures: first.departures.map((d) => ({ ...d, time: d.time + shift })) }
+  const boundary = { ...first.departures[0], time: next.departures[0].time }
+  const merged = mergeStationBuses([{ ...first, departures: [...first.departures, boundary] }, next])
+  expect(merged.time).toBe(START)
+  expect(merged.departures).toHaveLength(first.departures.length * 2)
+  expect(merged.departures.map((d) => d.time)).toEqual([...merged.departures.map((d) => d.time)].sort((a, b) => a - b))
+  expect(merged.stops.map((s) => s.code)).toEqual(first.stops.map((s) => s.code))
+})
+
+test("mergeStationBuses keeps one window's departures that only their destination ids told apart", () => {
+  const first = normalizeStationBuses(answer.result, 3100, START)
+  // Two journeys of a line from one stop in the same minute, to destinations the MOT names alike
+  const twin = { ...first.departures[0] }
+  const merged = mergeStationBuses([{ ...first, departures: [...first.departures, twin] }])
+  expect(merged.departures).toHaveLength(first.departures.length + 1)
+})
+
+test("busDestination drops a terminal's drop-off suffix, in every language", () => {
+  expect(busDestination("Tel Aviv Savidor Train Station/Alight")).toBe("Tel Aviv Savidor Train Station")
+  expect(busDestination("TA University /Disembark")).toBe("TA University")
+  for (const name of ["Cemetery Terminal/Drop-Off", "Cemetery Terminal/Drop-off", "Cemetery Terminal/Dropoff", "Cemetery Terminal/Drop Off"]) {
+    expect(busDestination(name)).toBe("Cemetery Terminal")
+  }
+  expect(busDestination('מסוף אוניברסיטת ת"א/הורדה')).toBe('מסוף אוניברסיטת ת"א')
+  expect(busDestination("محطة طرفية ريدينغ/نزول")).toBe("محطة طرفية ريدينغ")
+  expect(busDestination("مجمع اور يهودا /تنزيل")).toBe("مجمع اور يهودا")
+  expect(busDestination("م.كرمليت/إنزال")).toBe("م.كرمليت")
+  // A street after the slash, a Metronit stop, and a name that's only the suffix stay
+  expect(busDestination("Leonardo De Vinci/Kaplan")).toBe("Leonardo De Vinci/Kaplan")
+  expect(busDestination("Haifa Center/Metronit Alight")).toBe("Haifa Center/Metronit Alight")
+  expect(busDestination("/הורדה")).toBe("/הורדה")
+})
+
 describe("busesWindowStart", () => {
   const now = at("14:00") + 42_000
 
@@ -167,12 +205,14 @@ describe("getStationBuses", () => {
     } as unknown as Cache
   }
 
-  test("asks the rail API for the window in Israel's time", async () => {
+  test("asks the rail API for the hour's two windows in Israel's time", async () => {
     const buses = await getStationBuses(3100, at("14:23"), "he", { now: at("13:40") })
     expect(asked).toEqual([
       "https://rail-api.rail.co.il/common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18%2014%3A23",
+      "https://rail-api.rail.co.il/common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18%2014%3A53",
     ])
     expect(buses.time).toBe(at("14:23"))
+    // Both windows answer the same departures here, which the merge lists once
     expect(buses.departures).toHaveLength(8)
   })
 
@@ -185,11 +225,11 @@ describe("getStationBuses", () => {
     const cache = fakeCache()
     await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40") })
     const again = await getStationBuses(3100, at("14:23"), "en", { cache, now: at("13:40") + BUSES_MAX_AGE_MS })
-    expect(asked).toHaveLength(1)
+    expect(asked).toHaveLength(2)
     expect(again.departures[0].operator).toBe("Kavim")
 
     await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40") + BUSES_MAX_AGE_MS + 1 })
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(4)
   })
 
   test("has no buses for a station the rail API refuses, or a time beyond the horizon", async () => {
@@ -203,7 +243,7 @@ describe("getStationBuses", () => {
 
     const far = at("13:40") + 3 * BUSES_HORIZON_MS
     expect((await getStationBuses(3100, far, "he", { now: at("13:40") })).departures).toEqual([])
-    expect(asked).toHaveLength(1)
+    expect(asked).toHaveLength(2)
   })
 
   test("fails when the rail API does", async () => {

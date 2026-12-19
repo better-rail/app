@@ -1,7 +1,7 @@
 import Foundation
 
 // The server's `/stations/:id/buses` (apps/api `requests/station-buses.ts`): the buses leaving a train station's stops
-// in the 30 minutes from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. RN has no such screen.
+// in the hour from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. RN has no such screen.
 
 /// A bus stop by the station.
 public struct BusStop: Sendable, Codable, Hashable, Identifiable {
@@ -108,10 +108,26 @@ public struct FavoriteBusLine: Sendable, Codable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
     public var line: String
+    /// Where it goes and its operator's colour when starred, for its row when it doesn't leave in the hour
+    public var destination: String
+    public var color: String?
 
-    public init(id: String, line: String) {
+    public init(id: String, line: String, destination: String = "", color: String? = nil) {
         self.id = id
         self.line = line
+        self.destination = destination
+        self.color = color
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, line, destination, color }
+
+    // Lines starred before the name and colour were kept have neither
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        line = try container.decode(String.self, forKey: .line)
+        destination = try container.decodeIfPresent(String.self, forKey: .destination) ?? ""
+        color = try container.decodeIfPresent(String.self, forKey: .color)
     }
 }
 

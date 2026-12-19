@@ -138,15 +138,21 @@ data class RecurringRide(
 data class RecurringRidesData(val rides: List<RecurringRide> = emptyList())
 
 /**
- * A bus line the rider opened lately at a station (`BusDeparture.lineId`), shown with route details' buses row: enough
+ * A bus line the rider starred at a station (`BusDeparture.lineId`), which route details' buses section shows: enough
  * to find it among the departures, and to name it in the meantime.
  */
 @Serializable
-data class RecentBusLine(val id: String, val line: String)
+data class FavoriteBusLine(
+    val id: String,
+    val line: String,
+    /** Where it goes and its operator's colour when starred, for its row when it doesn't leave in the hour */
+    val destination: String = "",
+    val color: String? = null,
+)
 
-/** The bus lines the rider opened lately by train station (its id), most recent first. Native only: RN has none. */
+/** The bus lines the rider starred by train station (its id), in the order starred. Native only: RN has none. */
 @Serializable
-data class BusRecentsData(val stations: Map<String, List<RecentBusLine>> = emptyMap())
+data class BusFavoritesData(val stations: Map<String, List<FavoriteBusLine>> = emptyMap())
 
 /** Loose AsyncStorage keys and the RN native module's SharedPreferences. */
 @Serializable

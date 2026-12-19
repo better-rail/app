@@ -8,8 +8,6 @@ public enum AppScreen: Sendable, Hashable {
     public enum Settings: String, Sendable, Hashable, CaseIterable {
         case about
         case alarmSound = "alarm-sound"
-        /// Native only: the apps bus lines and directions open in
-        case buses
         case language
         case live
         case privacy

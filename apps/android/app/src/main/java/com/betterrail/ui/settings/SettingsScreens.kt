@@ -27,8 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,7 +55,6 @@ import androidx.lifecycle.viewModelScope
 import coil3.compose.AsyncImage
 import com.betterrail.BuildConfig
 import com.betterrail.R
-import com.betterrail.data.buses.TransitApp
 import com.betterrail.data.prefs.AppSettings
 import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.routes.RouteItem
@@ -174,10 +171,6 @@ fun SettingsScreen(
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_live), icon = "🚆", chevron = true, onClick = onLive)
-            TransitAppRow(TransitApp.fromId(settings.transitApp)) { app ->
-                Analytics.track("bus_app_setting_changed", mapOf("app" to (app?.id ?: "ask")))
-                viewModel.update { it.copy(transitApp = app?.id) }
-            }
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_supportBetterRail), icon = "💖", externalLink = true, onClick = {
@@ -228,37 +221,6 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.settings_supportLinkError)) },
             confirmButton = { TextButton(onClick = { supportLinkFailed = false }) { Text(stringResource(R.string.common_ok)) } },
         )
-    }
-}
-
-/**
- * The app a bus line or stop opens in from the buses sheet (`ui/buses/BusesSheet.kt`): the one the rider picked there
- * the first time, changed here, or back to being asked every time.
- */
-@Composable
-private fun TransitAppRow(current: TransitApp?, onChange: (TransitApp?) -> Unit) {
-    val colors = BetterRailTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-    val value = stringResource(current?.title ?: R.string.buses_settingsAsk)
-    Box {
-        SettingRow(
-            stringResource(R.string.buses_settingsApp),
-            icon = "🚌",
-            accessory = { Text(value, style = BetterRailTheme.skin.label(15f), color = colors.label, maxLines = 1) },
-            onClick = { expanded = true },
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            (listOf<TransitApp?>(null) + TransitApp.entries).forEach { app ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(app?.title ?: R.string.buses_settingsAsk)) },
-                    trailingIcon = if (app == current) ({ Text("✓", color = colors.accentText) }) else null,
-                    onClick = {
-                        expanded = false
-                        onChange(app)
-                    },
-                )
-            }
-        }
     }
 }
 

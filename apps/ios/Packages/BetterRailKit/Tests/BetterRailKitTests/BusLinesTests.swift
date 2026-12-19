@@ -86,13 +86,14 @@ struct BusLinesTests {
             FavoriteBusLine(id: "3:20:2", line: "20"),
         ]
         let summary = BusLines.summary(buses, arrival: start, now: start.addingTimeInterval(-3600), favorites: favorites)
-        guard case .departures(let next, let count) = summary else {
+        guard case .departures(let next, let count, let quiet) = summary else {
             Issue.record("Expected departures")
             return
         }
-        // 99 doesn't leave in the window
+        // 99 doesn't leave in the hour, and keeps its row saying so
         #expect(count == 3)
         #expect(next.map(\.line.line) == ["20", "63"])
+        #expect(quiet.map(\.line) == ["99"])
         #expect(next.map(\.minutes) == [19, 22])
         #expect(next.allSatisfy { $0.isCatchable })
         #expect(next[0].departure.live)
@@ -109,9 +110,36 @@ struct BusLinesTests {
         #expect(summary(empty, aheadMinutes: 120) == .later)
         // Too far ahead to ask at all
         #expect(summary(nil, aheadMinutes: 25 * 60) == .later)
-        // Loading or failed, and long arrived
-        #expect(summary(nil, aheadMinutes: 20) == .hidden)
+        // Long arrived
         #expect(summary(empty, aheadMinutes: -31) == .hidden)
+    }
+
+    @Test func theSummaryHoldsTheSectionsPlaceWhileItLoadsAndSaysWhenItCant() {
+        let now = start.addingTimeInterval(-20 * 60)
+        let starred = [FavoriteBusLine(id: "3:20:2", line: "20"), FavoriteBusLine(id: "3:99:1", line: "99")]
+        #expect(BusLines.summary(nil, arrival: start, now: now, favorites: starred) == .loading(favorites: 2))
+        #expect(BusLines.summary(nil, arrival: start, now: now) == .loading(favorites: 0))
+        #expect(BusLines.summary(nil, arrival: start, now: now, failed: true) == .unavailable)
+        // No bus at all in the hour: each starred line still has its row
+        let empty = StationBuses(stationId: 3100, time: start.timeIntervalSince1970 * 1000)
+        #expect(
+            BusLines.summary(empty, arrival: start, now: now, favorites: starred)
+                == .departures(next: [], favorites: 2, quiet: starred))
+    }
+
+    @Test func aDestinationLosesItsDropOffSuffixInEveryLanguage() {
+        #expect(BusLines.destination("Tel Aviv Savidor Train Station/Alight") == "Tel Aviv Savidor Train Station")
+        #expect(BusLines.destination("TA University /Disembark") == "TA University")
+        for suffix in ["Drop-Off", "Drop-off", "Dropoff", "Drop Off"] {
+            #expect(BusLines.destination("Cemetery Terminal/\(suffix)") == "Cemetery Terminal")
+        }
+        #expect(BusLines.destination("מסוף אוניברסיטת ת\"א/הורדה") == "מסוף אוניברסיטת ת\"א")
+        #expect(BusLines.destination("محطة طرفية ريدينغ/نزول") == "محطة طرفية ريدينغ")
+        #expect(BusLines.destination("مجمع اور يهودا /تنزيل") == "مجمع اور يهودا")
+        // A street after the slash, a Metronit stop, and a name that's only the suffix stay
+        #expect(BusLines.destination("Leonardo De Vinci/Kaplan") == "Leonardo De Vinci/Kaplan")
+        #expect(BusLines.destination("Haifa Center/Metronit Alight") == "Haifa Center/Metronit Alight")
+        #expect(BusLines.destination("/הורדה") == "/הורדה")
     }
 
     @Test func toggleStarsALineOnceAndUnstarsIt() throws {
@@ -119,8 +147,17 @@ struct BusLinesTests {
         var favorites = BusLines.toggle([], line: rows[0].line)
         favorites = BusLines.toggle(favorites, line: rows[1].line)
         #expect(favorites.map(\.line) == ["60א", "52"])
+        // Named for its row while it doesn't leave
+        #expect(favorites[1].destination == rows[1].line.destination)
+        #expect(favorites[1].color == rows[1].line.color)
         favorites = BusLines.toggle(favorites, line: rows[0].line)
         #expect(favorites.map(\.line) == ["52"])
+    }
+
+    @Test func aLineStarredBeforeNamesWereKeptStillDecodes() throws {
+        let old = try JSONDecoder().decode(FavoriteBusLine.self, from: Data(#"{"id":"3:20:2","line":"20"}"#.utf8))
+        #expect(old == FavoriteBusLine(id: "3:20:2", line: "20"))
+        #expect(old.destination.isEmpty && old.color == nil)
     }
 
     @Test func asksTheServerForTheArrivalInTheAppLanguage() async throws {

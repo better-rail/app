@@ -42,7 +42,7 @@ answers a request without one with an HTML challenge page, verified from the dep
   migration was parked, so the deployed variable is `rail`).
 - `POST|DELETE /api/v1/ride`, `PATCH /api/v1/ride/updateToken`, `PUT|DELETE /api/v1/ride/alarm` — ride tracking.
 - `GET /api/v1/fares?from=&to=`, `GET /api/v1/fares/profiles`.
-- `GET /api/v1/stations/:id/buses?time=&locale=` — the buses leaving a train station's stops in the 30 minutes from
+- `GET /api/v1/stations/:id/buses?time=&locale=` — the buses leaving a train station's stops in the hour from
   `time` (epoch ms), from Israel Railways' onward-transport endpoint. Needs `RAIL_URL` / `RAIL_API_KEY` whatever
   `RAIL_DATA_SOURCE` is.
 - `GET /api/v1/siri/{status,raw,unmatched}` — `x-debug-token: $SIRI_DEBUG_TOKEN` (404 otherwise).

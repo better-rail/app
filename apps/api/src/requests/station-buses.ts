@@ -3,7 +3,7 @@
  * transport) endpoint: `GET /common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18 14:23`.
  *
  * The rail API answers with the Ministry of Transport's SIRI stop-monitoring deliveries for the bus stops it ties
- * to the station (one delivery per stop), covering the 30 minutes from `startTime`, plus `motStations`: the names
+ * to the station (one delivery per stop), covering the 30 minutes from `startTime` (so this module asks for two, an hour), plus `motStations`: the names
  * and coordinates of every stop code the deliveries mention. Measured December 2026:
  * - `startTime` is Israel wall-clock time. A missing one, one more than about an hour in the past, or an unknown
  *   station gets HTTP 400 "Invalid parameters".
@@ -49,7 +49,7 @@ export type StationBusesSource = {
 
 export type StationBuses = {
   stationId: number
-  /** The start of the 30-minute window the departures cover, epoch ms */
+  /** The start of the hour the departures cover, epoch ms */
   time: number
   /** The station's bus stops that have a departure, nearest first */
   stops: {
@@ -238,6 +238,16 @@ export const normalizeStationBuses = (result: unknown, stationId: number, time: 
   return { stationId, time, stops, departures }
 }
 
+/**
+ * A terminal's drop-off-only stop, which the MOT names after the terminal with "/הורדה" ("/Alight", "/Drop-Off", …):
+ * where a line ends, but noise for a rider reading where it goes. "/Metronit Alight" says more, and stays.
+ */
+const DROP_OFF_SUFFIX = /\s*\/\s*(?:alight|disembark|drop[\s-]?off|הורדה|إنزال|نزول|تنزيل|высадка)\s*$/iu
+
+/** A destination without its drop-off suffix; the name as it was when that's all it is */
+export const busDestination = (name: string): string => name.replace(DROP_OFF_SUFFIX, "") || name
+
+// Destinations are cleaned only here, after the merge, which tells departures apart by their names as the MOT gave them
 export const localizeStationBuses = (source: StationBusesSource, locale: BusLocale): StationBuses => ({
   stationId: source.stationId,
   time: source.time,
@@ -246,7 +256,7 @@ export const localizeStationBuses = (source: StationBusesSource, locale: BusLoca
     ...departure,
     operator: operatorName(operatorId, locale),
     color: operatorColor(operatorId),
-    destination: destination[locale],
+    destination: busDestination(destination[locale]),
   })),
 })
 
@@ -308,30 +318,22 @@ type Deps = { cache?: Cache; now?: number }
 
 const defaultCache = (): Cache | undefined => (globalThis as { caches?: { default?: Cache } }).caches?.default
 
-/**
- * The buses leaving `stationId`'s stops in the 30 minutes from `asked` (epoch ms; now when missing or past), by name
- * in `locale`. Every rider arriving on the same train asks for the same window, so an answer is kept for
- * `BUSES_MAX_AGE_MS` in the Cache API (per data centre, missing under Bun). Throws `StationBusesUnavailable`.
- */
-export const getStationBuses = async (
-  stationId: number,
-  asked: number | undefined,
-  locale: BusLocale,
-  { cache = defaultCache(), now = Date.now() }: Deps = {},
-): Promise<StationBuses> => {
-  const start = busesWindowStart(asked, now)
-  if (start === null) return { stationId, time: asked ?? now, stops: [], departures: [] }
-  if (!isRailApiConfigured()) {
-    logger.error(logNames.railApi.notConfigured)
-    throw new StationBusesUnavailable("The Israel Railways API isn't configured", 503)
-  }
+/** The rail API answers for 30 minutes from `startTime`; the apps show an hour, so two windows are asked. */
+export const BUSES_WINDOW_MS = 30 * 60_000
+export const BUSES_SPAN_MS = 2 * BUSES_WINDOW_MS
 
+/** One rail API window, kept for `BUSES_MAX_AGE_MS` in the Cache API (per data centre, missing under Bun). */
+const windowSource = async (
+  stationId: number,
+  start: number,
+  { cache, now }: { cache?: Cache; now: number },
+): Promise<StationBusesSource> => {
   const key = `${CACHE_URL}?station=${stationId}&start=${start}`
   if (cache) {
     try {
       const hit = await cache.match(key)
       if (hit && now - Number(hit.headers.get(FETCHED_AT)) <= BUSES_MAX_AGE_MS) {
-        return localizeStationBuses((await hit.json()) as StationBusesSource, locale)
+        return (await hit.json()) as StationBusesSource
       }
     } catch (error) {
       logger.warn(logNames.stationBuses.cacheFailed, { error, key })
@@ -351,5 +353,60 @@ export const getStationBuses = async (
       logger.warn(logNames.stationBuses.cacheFailed, { error, key })
     }
   }
-  return localizeStationBuses(source, locale)
+  return source
+}
+
+/**
+ * Back-to-back windows as one answer: a departure on the boundary minute that an earlier window already lists appears
+ * once, and the stops stay nearest first. Each window is already deduplicated by its journeys' destination ids, which
+ * a departure no longer carries; so only departures from different windows are matched, and those by what they show.
+ */
+export const mergeStationBuses = (windows: StationBusesSource[]): StationBusesSource => {
+  const [first] = windows
+  const shown = (departure: StationBusesSource["departures"][number]) =>
+    `${departure.stopCode}|${departure.lineId}|${departure.destination.he}|${Math.floor(departure.time / 60_000)}`
+  const seen = new Set<string>()
+  const departures = windows
+    .flatMap((window) => {
+      const fresh = window.departures.filter((departure) => !seen.has(shown(departure)))
+      for (const departure of window.departures) seen.add(shown(departure))
+      return fresh
+    })
+    .sort((a, b) => a.time - b.time || compareLines(a.line, b.line))
+  const stops = new Map<string, StationBusesSource["stops"][number]>()
+  for (const stop of windows.flatMap((window) => window.stops)) if (!stops.has(stop.code)) stops.set(stop.code, stop)
+  return {
+    stationId: first.stationId,
+    time: first.time,
+    stops: [...stops.values()].sort(
+      (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.code.localeCompare(b.code),
+    ),
+    departures,
+  }
+}
+
+/**
+ * The buses leaving `stationId`'s stops in the hour from `asked` (epoch ms; now when missing or past), by name in
+ * `locale`. Every rider arriving on the same train asks for the same windows, so each is cached (`windowSource`).
+ * Throws `StationBusesUnavailable`.
+ */
+export const getStationBuses = async (
+  stationId: number,
+  asked: number | undefined,
+  locale: BusLocale,
+  { cache = defaultCache(), now = Date.now() }: Deps = {},
+): Promise<StationBuses> => {
+  const start = busesWindowStart(asked, now)
+  if (start === null) return { stationId, time: asked ?? now, stops: [], departures: [] }
+  if (!isRailApiConfigured()) {
+    logger.error(logNames.railApi.notConfigured)
+    throw new StationBusesUnavailable("The Israel Railways API isn't configured", 503)
+  }
+
+  const windows = await Promise.all(
+    Array.from({ length: BUSES_SPAN_MS / BUSES_WINDOW_MS }, (_, index) =>
+      windowSource(stationId, start + index * BUSES_WINDOW_MS, { cache, now }),
+    ),
+  )
+  return localizeStationBuses(mergeStationBuses(windows), locale)
 }

@@ -2,63 +2,109 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// The buses leaving the destination station: an inset group under its own title, as the settings are. The title
-/// opens the departure board; the group holds the next departure of each line the rider starred there. Before any are starred, it asks the rider to choose. When no bus leaves then,
-/// or the times aren't out yet, it says so instead, and opens nothing. RN has no such section.
+/// The buses leaving the destination station: an inset group under its own title, as the settings are. "All lines"
+/// opens the departure board; the group holds the next departure of each line the rider starred there, and a line
+/// opens in place, as on the board. A starred line that doesn't leave in the hour keeps its row, saying so. Before any
+/// are starred, it asks the rider to choose. Every state keeps the title and the group, so the answer fills them in
+/// place rather than pushing the screen down. RN has no such section; the Android app's is `RouteBusesRow` in
+/// `ui/buses/DestinationBuses.kt`.
 struct RouteBusesRow: View {
     let summary: BusSummary
-    /// Opens the board, on the tapped line if any
-    let onOpen: (String?) -> Void
+    var actions = RouteBusesActions()
+
+    private var transitApp: TransitApp? { actions.transitApp }
+    private var onOpenBoard: () -> Void { actions.onOpenBoard }
+    private var onExpand: () -> Void { actions.onExpand }
+    private var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void { actions.onOpenLine }
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A starred line opens in place, with what the board's row would show
+    @State private var expandedLine: String?
 
     var body: some View {
         switch summary {
         case .hidden:
             EmptyView()
-        case .later, .none:
+        case .loading(let favorites):
             section {
-                header(showsAll: false)
-                group { caption(summary == .later ? "buses.row.later" : "buses.row.none") }
-            }
-            .accessibilityElement(children: .combine)
-            .transition(.opacity)
-        case .departures(let next, let favorites):
-            section {
-                Button { onOpen(nil) } label: { header(showsAll: favorites > 0).contentShape(.rect) }
-                    .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(NativeStrings.string("buses.title"))
-                    .accessibilityHint(NativeStrings.string("buses.row.hint"))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier("route-buses")
+                header()
                 group {
+                    // Before any line is starred the answer is the same row, which opens the board whatever it holds
                     if favorites == 0 {
                         choose
-                    } else if next.isEmpty {
-                        caption("buses.row.noFavorites")
                     } else {
-                        ForEach(Array(next.enumerated()), id: \.element.id) { index, row in
-                            Button { onOpen(row.line.id) } label: {
-                                BusRow(row: row)
-                                    .padding(.horizontal, Spacing[3])
-                                    .overlay(alignment: .top) {
-                                        if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
-                                    }
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(BusRowText.spoken(row, uses12HourClock: uses12HourClock))
-                            .accessibilityHint(NativeStrings.string("buses.row.hint"))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityIdentifier("route-bus-\(row.line.id)")
+                        ForEach(0..<favorites, id: \.self) { index in
+                            BusSkeletonRow()
+                                .padding(.horizontal, Spacing[3])
+                                .overlay(alignment: .top) {
+                                    if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
+                                }
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(NativeStrings.string("buses.row.loading"))
+                    }
+                }
+            }
+        case .later, .none, .unavailable:
+            section {
+                // Too far ahead for bus times, the board would hold nothing yet
+                header(opensBoard: summary != .later)
+                group {
+                    caption(
+                        summary == .later
+                            ? "buses.row.later" : summary == .none ? "buses.row.none" : "buses.unavailable")
+                }
+            }
+            .transition(.opacity)
+        case .departures(let next, let favorites, let quiet):
+            section {
+                header()
+                group {
+                    if favorites == 0 { choose }
+                    ForEach(Array(next.enumerated()), id: \.element.id) { index, row in
+                        departure(row)
+                            .overlay(alignment: .top) {
+                                if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
+                            }
+                    }
+                    ForEach(Array(quiet.enumerated()), id: \.element.id) { index, line in
+                        BusQuietRow(line: line)
+                            .padding(.horizontal, Spacing[3])
+                            .overlay(alignment: .top) {
+                                if index > 0 || !next.isEmpty { BusSeparator().padding(.leading, Spacing[3]) }
+                            }
                     }
                 }
             }
             .transition(.opacity)
+        }
+    }
+
+    private func departure(_ row: BoardRow) -> some View {
+        let isExpanded = expandedLine == row.line.id
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                    expandedLine = isExpanded ? nil : row.line.id
+                }
+                if !isExpanded { onExpand() }
+            } label: {
+                BusRow(row: row, isExpanded: isExpanded)
+                    .padding(.horizontal, Spacing[3])
+                    .contentShape(.rect)
+            }
+            .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(BusRowText.spoken(row, uses12HourClock: uses12HourClock))
+            .accessibilityValue(NativeStrings.string(isExpanded ? "buses.expanded" : "buses.collapsed"))
+            .accessibilityHint(isExpanded ? "" : NativeStrings.string("buses.expandHint"))
+            .accessibilityIdentifier("route-bus-\(row.line.id)")
+            if isExpanded {
+                BusRowDetails(row: row, transitApp: transitApp, onOpen: { onOpenLine(row.line, row.stop, $0) })
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -75,24 +121,37 @@ struct RouteBusesRow: View {
             .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 16, style: .continuous))
     }
 
-    /// The title, and a link to the whole board once the group holds only the rider's lines
-    private func header(showsAll: Bool) -> some View {
+    /// The title, and a link to the whole board whenever it has bus times to show: its own button, so a press shows on
+    /// the link alone
+    private func header(opensBoard: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(NativeStrings.string("buses.title"))
                 .font(theme.subheadingFont(size: 17))
                 .foregroundStyle(theme.colors.text)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing[3])
-            if showsAll {
-                Text(NativeStrings.string("buses.row.all"))
-                    .font(theme.labelFont(size: 15))
-                    .foregroundStyle(theme.colors.accentText)
-            }
+            if opensBoard { allLines }
         }
-        .padding(.horizontal, Spacing[1])
+        .padding(.leading, Spacing[1])
         .padding(.bottom, Spacing[2])
         .frame(minHeight: 36)
     }
 
+    private var allLines: some View {
+        Button(action: onOpenBoard) {
+            Text(NativeStrings.string("buses.row.all"))
+                .font(theme.labelFont(size: 15))
+                .foregroundStyle(theme.colors.accentText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+        .accessibilityHint(NativeStrings.string("buses.row.hint"))
+        .accessibilityIdentifier("route-buses")
+    }
+
+    /// As tall as the "Choose your lines" row, so a caption in its place moves nothing
     private func caption(_ key: String) -> some View {
         Text(NativeStrings.string(key))
             .font(theme.labelFont(size: 14.5))
@@ -100,12 +159,12 @@ struct RouteBusesRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Spacing[3])
             .padding(.vertical, Spacing[3])
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 
     /// Before any line is starred: opens the board, where they are starred
     private var choose: some View {
-        Button { onOpen(nil) } label: {
+        Button(action: onOpenBoard) {
             HStack(spacing: Spacing[2]) {
                 Text(NativeStrings.string("buses.row.choose")).font(theme.labelFont(size: 16))
                 Spacer(minLength: 0)
@@ -121,5 +180,71 @@ struct RouteBusesRow: View {
         }
         .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
         .accessibilityIdentifier("route-buses-choose")
+    }
+}
+
+/// What route details' buses section opens, and the app it opens lines in
+struct RouteBusesActions {
+    /// The app the rider opens lines in; nil until they pick
+    var transitApp: TransitApp?
+    /// Opens the departure board
+    var onOpenBoard: () -> Void = {}
+    /// A line opened in place
+    var onExpand: () -> Void = {}
+    /// The line, from the stop it leaves from
+    var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void = { _, _, _ in }
+}
+
+/// A starred line that doesn't leave in the hour: its badge, and that it doesn't, at least as tall as a departure's
+/// row. The message takes the width the time would, wrapping rather than cut short in a longer language.
+private struct BusQuietRow: View {
+    let line: FavoriteBusLine
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        let quiet = NativeStrings.string("buses.row.quiet")
+        HStack(spacing: 12) {
+            BusLineBadge(line: line.line, color: line.color, size: 15)
+                .opacity(0.45)
+            Text(quiet)
+                .font(theme.labelFont(size: 15))
+                .foregroundStyle(theme.colors.label)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: BusRow.lineHeight)
+        .padding(.vertical, Spacing[3])
+        .frame(minHeight: BusRow.oneLineHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            [NativeStrings.string("buses.line", line.line), line.destination.isEmpty ? nil : line.destination]
+                .compactMap { $0 }.joined(separator: ", ") + ". " + quiet)
+    }
+}
+
+/// A departure's row while the times load: the same frame as `BusRow`, with bars where its words go
+private struct BusSkeletonRow: View {
+    @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        let fill = theme.colors.label.color.opacity(0.18)
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(fill)
+                .frame(width: BusLineBadge.width(size: 15), height: BusRow.lineHeight)
+            Capsule().fill(fill).frame(width: 130, height: 14)
+            Spacer(minLength: 0)
+            Capsule().fill(fill).frame(width: 56, height: 16)
+        }
+        .padding(.vertical, Spacing[3])
+        .frame(minHeight: BusRow.oneLineHeight)
+        .opacity(dim ? 0.5 : 1)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
+        }
     }
 }

@@ -14,7 +14,6 @@ struct SettingsRoute: View {
         case .uiSettings: AppearanceSettingsScreen()
         case .live: LiveSettingsScreen()
         case .alarmSound: AlarmSoundSettingsScreen()
-        case .buses: BusSettingsScreen()
         case .privacy: PrivacySettingsScreen()
         case .about: AboutSettingsScreen()
         case .tipJar: TipJarScreen()
@@ -111,7 +110,6 @@ struct SettingsContent: View {
         }
         SettingsGroup {
             pageRow(.live, isFirst: true, identifier: "settings-live")
-            pageRow(.buses, identifier: "settings-buses")
             if showsWidgetGuide {
                 SettingRow(
                     title: Localized.string("settings.widget"), icon: .widget, identifier: "settings-widget",

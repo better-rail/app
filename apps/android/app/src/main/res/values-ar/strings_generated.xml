@@ -439,51 +439,36 @@
     <string name="alarmSound_names_morning" formatted="false">صباح الخير</string>
     <string name="alarmSound_names_cancan" formatted="false">بيانو</string>
     <string name="alarmSound_names_squeaky" formatted="false">ضرطات</string>
-    <string name="buses_afterArrival">بعد %1$s دقيقة من الوصول</string>
     <string name="buses_app_busNearby" formatted="false">Bus Nearby</string>
-    <string name="buses_app_egg" formatted="false">egg (إيجد)</string>
+    <string name="buses_app_egg" formatted="false">egg</string>
     <string name="buses_app_googleMaps" formatted="false">Google Maps</string>
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
-    <string name="buses_board_afterArrival">30 دقيقة بعد الوصول الساعة %1$s</string>
-    <string name="buses_board_next" formatted="false">الدقائق الـ30 القادمة</string>
     <string name="buses_board_title">حافلات من %1$s</string>
-    <string name="buses_directions" formatted="false">اتجاهات السير</string>
-    <string name="buses_expandHint" formatted="false">يعرض اتجاهات السير والتطبيقات</string>
+    <string name="buses_collapsed" formatted="false">مطويّ</string>
+    <string name="buses_expandHint" formatted="false">يعرض أوقاتًا لاحقة والتطبيقات</string>
+    <string name="buses_expanded" formatted="false">موسّع</string>
+    <string name="buses_favorite" formatted="false">تمييز بنجمة</string>
     <string name="buses_hardToCatch" formatted="false">يصعب اللحاق به</string>
-    <string name="buses_inMinutes">بعد %1$s دقيقة</string>
+    <string name="buses_later" formatted="false">لاحقًا</string>
+    <string name="buses_laterTimes">لاحقًا: %1$s</string>
     <string name="buses_line">الخط %1$s</string>
     <string name="buses_live" formatted="false">مباشر</string>
-    <string name="buses_minShort" formatted="false">د</string>
-    <string name="buses_minutes">%1$s د</string>
-    <string name="buses_navigate" formatted="false">الاتجاهات إلى المحطة</string>
     <string name="buses_noBuses" formatted="false">لا توجد حافلات من المحطة في هذا الوقت تقريبًا</string>
-    <string name="buses_noResults" formatted="false">لا توجد خطوط مطابقة</string>
-    <string name="buses_now" formatted="false">الآن</string>
+    <string name="buses_noLater" formatted="false">لا رحلات خلال الساعة القادمة</string>
     <string name="buses_openIn">فتح في %1$s</string>
     <string name="buses_openInApp" formatted="false">فتح في تطبيق</string>
-    <string name="buses_openLineIn">فتح الخط %1$s في</string>
-    <string name="buses_row_afterArrival" formatted="false">دقائق بعد الوصول</string>
-    <string name="buses_row_fromNow" formatted="false">دقائق من الآن</string>
+    <string name="buses_row_all" formatted="false">كل الخطوط</string>
+    <string name="buses_row_choose" formatted="false">اختر خطوطك</string>
     <string name="buses_row_hint" formatted="false">يفتح لوحة المغادرة</string>
     <string name="buses_row_later" formatted="false">تظهر مواعيد الحافلات قرب موعد الوصول</string>
-    <plurals name="buses_row_lines">
-        <item quantity="zero">الخطوط: %1$s</item>
-        <item quantity="one">الخطوط: %1$s</item>
-        <item quantity="two">الخطوط: %1$s</item>
-        <item quantity="few">الخطوط: %1$s</item>
-        <item quantity="many">الخطوط: %1$s</item>
-        <item quantity="other">الخطوط: %1$s</item>
-    </plurals>
-    <string name="buses_row_none" formatted="false">لا حافلات خلال 30 دقيقة بعد الوصول</string>
-    <string name="buses_search" formatted="false">البحث عن خط</string>
-    <string name="buses_settingsApp" formatted="false">فتح الحافلات في</string>
-    <string name="buses_settingsAsk" formatted="false">السؤال في كل مرة</string>
+    <string name="buses_row_loading" formatted="false">جارٍ تحميل مواعيد الحافلات</string>
+    <string name="buses_row_none" formatted="false">لا حافلات خلال الساعة التي تلي الوصول</string>
+    <string name="buses_row_quiet" formatted="false">لا رحلات خلال الساعة القادمة</string>
     <string name="buses_stopCode">رقم المحطة %1$s</string>
-    <string name="buses_then">ثم %1$s</string>
     <string name="buses_title" formatted="false">حافلات من المحطة</string>
     <string name="buses_unavailable" formatted="false">أوقات الحافلات غير متاحة حاليًا</string>
-    <string name="buses_walk">%1$s د سيرًا</string>
+    <string name="buses_unfavorite" formatted="false">إزالة النجمة</string>
     <string name="common_allow" formatted="false">السماح</string>
     <string name="common_close" formatted="false">إغلاق</string>
     <string name="ride_arrivingAt">الوصول في %1$s</string>

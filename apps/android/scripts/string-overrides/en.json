@@ -1,52 +1,41 @@
 {
   "buses": {
-    "afterArrival": "%{minutes} min after you arrive",
     "app": {
       "busNearby": "Bus Nearby",
-      "egg": "egg (Egged)",
+      "egg": "egg",
       "googleMaps": "Google Maps",
       "moovit": "Moovit",
       "ravPass": "HopOn Rav-Pass"
     },
     "board": {
-      "afterArrival": "Next 30 min after you arrive at %{time}",
-      "next": "Next 30 min",
       "title": "Buses from %{station}"
     },
-    "directions": "Walking directions",
-    "expandHint": "Shows walking directions and apps",
+    "collapsed": "Collapsed",
+    "expandHint": "Shows later times and apps",
+    "expanded": "Expanded",
+    "favorite": "Star line",
     "hardToCatch": "Hard to catch",
-    "inMinutes": "in %{minutes} min",
+    "later": "Later",
+    "laterTimes": "Later: %{times}",
     "line": "Line %{line}",
     "live": "Live",
-    "minShort": "min",
-    "minutes": "%{minutes} min",
-    "navigate": "Directions to the stop",
     "noBuses": "No buses leave the station around this time",
-    "noResults": "No matching lines",
-    "now": "Now",
+    "noLater": "No departures in the upcoming hour",
     "openIn": "Open in %{app}",
     "openInApp": "Open in app",
-    "openLineIn": "Open line %{line} in",
     "row": {
-      "afterArrival": "minutes after you arrive",
-      "fromNow": "minutes from now",
+      "all": "All lines",
+      "choose": "Choose your lines",
       "hint": "Opens the departure board",
       "later": "Bus times appear closer to arrival",
-      "lines": {
-        "one": "%{count} bus line",
-        "other": "%{count} bus lines"
-      },
-      "none": "No buses in the 30 min after arrival"
+      "loading": "Loading bus times",
+      "none": "No buses in the hour after arrival",
+      "quiet": "No departures in the upcoming hour"
     },
-    "search": "Search for a line",
-    "settingsApp": "Open buses in",
-    "settingsAsk": "Ask every time",
     "stopCode": "Stop no. %{code}",
-    "then": "then %{time}",
     "title": "Buses from this station",
     "unavailable": "Bus times aren't available right now",
-    "walk": "%{minutes} min walk"
+    "unfavorite": "Remove star"
   },
   "routes": {
     "alternativeNoTrainsBetween": "No trains between your stations at these hours",

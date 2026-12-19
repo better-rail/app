@@ -34,21 +34,6 @@ object BusLinks {
     /** What Moovit asks its partners to sign their links with */
     private const val MOOVIT_PARTNER = "betterrail"
 
-    /**
-     * The stop as a place for whichever maps app the rider picks from the system's chooser, which can then walk them
-     * there; null for a stop the server couldn't place.
-     */
-    fun directions(stop: BusStop): String? {
-        if (!stop.hasLocation) return null
-        val place = "${stop.lat},${stop.lon}"
-        return if (stop.name.isEmpty()) "geo:0,0?q=$place" else "geo:0,0?q=$place(${encode(stop.name)})"
-    }
-
-    /** Walking directions on Google Maps' website, for a phone where nothing takes a `geo:` link. */
-    fun directionsWeb(stop: BusStop): String? {
-        if (!stop.hasLocation) return null
-        return url("https://www.google.com/maps/dir/", "api" to "1", "destination" to "${stop.lat},${stop.lon}", "travelmode" to "walking")
-    }
 
     fun stop(stop: BusStop, app: TransitApp, language: AppLanguage): List<String> {
         if (!stop.hasLocation) return home(app)

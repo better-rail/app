@@ -5,8 +5,8 @@ import com.betterrail.data.cache.QueryKey
 import com.betterrail.data.cache.QueryOptions
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.prefs.AppStores
-import com.betterrail.data.prefs.BusRecentsData
-import com.betterrail.data.prefs.RecentBusLine
+import com.betterrail.data.prefs.BusFavoritesData
+import com.betterrail.data.prefs.FavoriteBusLine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -16,9 +16,11 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 // The server's `/stations/:id/buses` (apps/api `requests/station-buses.ts`): the buses leaving a train station's stops in
-// the 30 minutes from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. iOS: `Buses/` in BetterRailKit.
+// the hour from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. iOS: `Buses/` in BetterRailKit.
 
 @Serializable
 data class BusStop(
@@ -73,7 +75,7 @@ data class BusDeparture(
 @Serializable
 data class StationBuses(
     val stationId: Int,
-    /** The start of the 30-minute window the departures cover, epoch ms */
+    /** The start of the hour the departures cover, epoch ms */
     val time: Long,
     /** The stops that have a departure, nearest first */
     val stops: List<BusStop> = emptyList(),
@@ -124,44 +126,33 @@ data class BoardRow(
     val later: List<BusDeparture> get() = line.departures.drop(1)
 }
 
-/** A line's next departure as a tile in route details: its number, colour and how soon it leaves. */
-data class BusChip(
-    val id: String,
-    val line: String,
-    /** The operator's brand colour, "#RRGGBB" */
-    val color: String?,
-    val time: Long,
-    /** Whole minutes from the board's start, as [BoardRow.minutes] */
-    val minutes: Int,
-    val live: Boolean,
-)
-
 /** What route details says under the destination station. */
 sealed interface BusSummary {
-    /** Nothing worth a row: still loading, failed, or the train arrived long ago */
+    /** Nothing worth a row: the train arrived long ago */
     data object Hidden : BusSummary
+
+    /** Asking the server; [favorites] is how many lines the rider starred, the rows the answer will likely fill */
+    data class Loading(val favorites: Int) : BusSummary
+
+    /** The server couldn't be asked */
+    data object Unavailable : BusSummary
 
     /** The train is further ahead than the server has bus times for */
     data object Later : BusSummary
 
-    /** The server has times then, and no bus leaves in the window */
+    /** The server has times then, and no bus leaves in the hour */
     data object None : BusSummary
 
-    /** [lines] lines leave in the window; [next] is each one's next catchable departure, the rider's recent lines first, then by time */
-    data class Departures(val lines: Int, val next: List<BusChip>) : BusSummary
+    /**
+     * What the rider's lines do in the hour. [next] is the next catchable departure of each line the rider starred that
+     * leaves, by time; [quiet] the starred lines that don't, in the order starred, so every starred line keeps its row.
+     * [favorites] is how many lines they starred, so none starred tells apart from none leaving.
+     */
+    data class Departures(val next: List<BoardRow>, val favorites: Int, val quiet: List<FavoriteBusLine> = emptyList()) : BusSummary
 }
 
 /** The departure board from the server's departures, and route details' summary of it: iOS's `BusLines`. */
 object BusLines {
-    /** How many lines route details shows as tiles */
-    const val TILES_SHOWN = 6
-
-    /** How many recent lines a station keeps */
-    const val RECENTS_KEPT = 6
-
-    /** How many of a line's next departures a row adds after its own */
-    const val LATER_SHOWN = 2
-
     /** A train that arrived longer ago than this has no buses worth showing */
     private const val PAST_LIMIT_MS = 30 * 60_000L
 
@@ -193,7 +184,7 @@ object BusLines {
             }
             val (catchable, missed) = line.departures.partition { it.time - start >= walk }
             missed.forEach { rows += row(listOf(it), catchable = false) to order }
-            if (catchable.isNotEmpty()) rows += row(catchable.take(1 + LATER_SHOWN), catchable = true) to order
+            if (catchable.isNotEmpty()) rows += row(catchable, catchable = true) to order
         }
         // Two leaving the same minute keep the server's order
         return rows.sortedWith(compareBy({ it.first.departure.time }, { it.second })).map { it.first }
@@ -203,41 +194,37 @@ object BusLines {
      * Route details' row for the destination station, given the train's [arrival] and [now] (epoch ms). [buses] is null
      * until the answer is in, and after it failed.
      */
-    fun summary(buses: StationBuses?, arrival: Long, now: Long, recents: List<RecentBusLine> = emptyList()): BusSummary {
+    fun summary(
+        buses: StationBuses?,
+        arrival: Long,
+        now: Long,
+        favorites: List<FavoriteBusLine> = emptyList(),
+        failed: Boolean = false,
+    ): BusSummary {
         val ahead = arrival - now
         if (ahead > HORIZON_MS) return BusSummary.Later
-        if (ahead < -PAST_LIMIT_MS || buses == null) return BusSummary.Hidden
+        if (ahead < -PAST_LIMIT_MS) return BusSummary.Hidden
+        if (buses == null) return if (failed) BusSummary.Unavailable else BusSummary.Loading(favorites.size)
         val rows = board(buses)
-        if (rows.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
-        val next = rows.filter { it.isCatchable }.distinctBy { it.line.id }
-        val recent = recents.map { it.id }.toSet()
-        // Stable: each group keeps its time order
-        val (mine, rest) = next.partition { it.line.id in recent }
-        val tiles = (mine + rest).take(TILES_SHOWN).map {
-            BusChip(it.line.id, it.line.line, it.line.color, it.departure.time, it.minutes, it.departure.live)
+        if (rows.isEmpty() && (favorites.isEmpty() || ahead > LIVE_HORIZON_MS)) {
+            return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
         }
-        return BusSummary.Departures(rows.map { it.line.id }.toSet().size, tiles)
+        val starred = favorites.map { it.id }.toSet()
+        // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing
+        val next = rows.filter { it.line.id in starred }.groupBy { it.line.id }.values
+            .map { line -> line.firstOrNull { it.isCatchable } ?: line.first() }
+            .sortedBy { it.departure.time }
+        val leaving = next.map { it.line.id }.toSet()
+        return BusSummary.Departures(next, favorites.size, favorites.filter { it.id !in leaving })
     }
 
-    /**
-     * The answer narrowed to what the rider typed: lines whose number starts with it, or whose destination or operator
-     * has it. An empty search keeps everything.
-     */
-    fun search(buses: StationBuses, query: String): StationBuses {
-        val text = query.trim()
-        if (text.isEmpty()) return buses
-        return buses.copy(
-            departures = buses.departures.filter {
-                it.line.startsWith(text, ignoreCase = true) ||
-                    it.destination.contains(text, ignoreCase = true) ||
-                    it.operator?.contains(text, ignoreCase = true) == true
-            },
-        )
-    }
-
-    /** Puts the line first among the station's recent ones, keeping [RECENTS_KEPT]. */
-    fun remember(recents: List<RecentBusLine>, line: BusLine): List<RecentBusLine> =
-        (listOf(RecentBusLine(line.id, line.line)) + recents.filter { it.id != line.id }).take(RECENTS_KEPT)
+    /** Adds the line to the station's starred ones, last, or removes it when it's there. */
+    fun toggle(favorites: List<FavoriteBusLine>, line: BusLine): List<FavoriteBusLine> =
+        if (favorites.any { it.id == line.id }) {
+            favorites.filter { it.id != line.id }
+        } else {
+            favorites + FavoriteBusLine(line.id, line.line, line.destination, line.color)
+        }
 
     /**
      * The time to ask the server for, given the train's arrival (both epoch ms): null when the train arrived more than
@@ -249,6 +236,18 @@ object BusLines {
         else -> arrival
     }
 
+    /**
+     * A terminal's drop-off-only stop, which the MOT names after the terminal with "/הורדה" ("/Alight", "/Drop-Off", …):
+     * where a line ends, but noise for a rider reading where it goes. "/Metronit Alight" says more, and stays.
+     */
+    private val DROP_OFF_SUFFIX = Regex("""\s*/\s*(?:alight|disembark|drop[\s-]?off|הורדה|إنزال|نزول|تنزيل|высадка)\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * A destination without its drop-off suffix; the name as it was when that's all it is. The server cleans them too
+     * (apps/api `busDestination`); this keeps the names short against a server that doesn't yet.
+     */
+    fun destination(name: String): String = name.replace(DROP_OFF_SUFFIX, "").ifEmpty { name }
+
     /** Each line's departures from its nearest stop, in the order the server first listed the line */
     private fun lines(buses: StationBuses): List<BusLine> {
         val stopOrder = HashMap<String, Int>()
@@ -259,12 +258,12 @@ object BusLines {
             val nearest = departures.minBy { stopOrder[it.stopCode] ?: Int.MAX_VALUE }.stopCode
             val sorted = departures.filter { it.stopCode == nearest }.sortedBy { it.time }
             val first = sorted.first()
-            BusLine(first.lineId, first.line, first.operator, first.destination, first.stopCode, sorted, first.color)
+            BusLine(first.lineId, first.line, first.operator, destination(first.destination), first.stopCode, sorted, first.color)
         }
     }
 }
 
-/** A line badge's fill from the server's "#RRGGBB", and whether dark text reads on it. */
+/** A line badge's fill from the server's "#RRGGBB", and the text that reads on it. */
 object BusBadge {
     /** 0xRRGGBB; null for a missing colour or anything that isn't "#RRGGBB" */
     fun rgb(hex: String?): Int? {
@@ -274,16 +273,29 @@ object BusBadge {
         return digits.toInt(16)
     }
 
-    /** Perceived brightness: dark text on a yellow, white on the rest */
-    fun isBright(rgb: Int): Boolean {
+    /** The fill, 0xRRGGBB, and whether its text is black (else white) */
+    data class Fill(val rgb: Int, val darkText: Boolean)
+
+    /** A pale colour (yellow) keeps black text; any other gets white, deepened until it reads at 4.5:1 (WCAG AA) */
+    fun fill(rgb: Int): Fill {
         val red = ((rgb shr 16) and 0xFF) / 255.0
         val green = ((rgb shr 8) and 0xFF) / 255.0
         val blue = (rgb and 0xFF) / 255.0
-        return 0.299 * red + 0.587 * green + 0.114 * blue > 0.68
+        if (luminance(red, green, blue) >= 0.4) return Fill(rgb, darkText = true)
+        var scale = 1.0
+        while (luminance(red * scale, green * scale, blue * scale) > 0.183) scale -= 0.02
+        fun channel(c: Double) = (c * scale * 255).roundToInt().coerceIn(0, 255)
+        return Fill((channel(red) shl 16) or (channel(green) shl 8) or channel(blue), darkText = false)
+    }
+
+    /** WCAG relative luminance of an sRGB colour */
+    private fun luminance(red: Double, green: Double, blue: Double): Double {
+        fun linear(c: Double) = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 }
 
-/** A station's bus departures and the lines the rider opened there lately. */
+/** A station's bus departures and the lines the rider starred there. */
 @Singleton
 class BusesRepository @Inject constructor(
     private val service: BusesService,
@@ -296,16 +308,18 @@ class BusesRepository @Inject constructor(
 
     fun retry() = client.invalidate { it is StationBusesKey }
 
-    /** The lines the rider opened lately at this train station, most recent first. */
-    fun recents(stationId: Int): Flow<List<RecentBusLine>> =
-        stores.busRecents.data.catch { emit(BusRecentsData()) }.map { it.stations[stationId.toString()].orEmpty() }
+    /** The lines the rider starred at this train station, in the order starred. */
+    fun favorites(stationId: Int): Flow<List<FavoriteBusLine>> =
+        stores.busFavorites.data.catch { emit(BusFavoritesData()) }.map { it.stations[stationId.toString()].orEmpty() }
 
-    /** Puts the line first among the station's recent ones */
-    suspend fun remember(stationId: Int, line: BusLine) {
+    /** Stars the line at this station, or unstars it. Returns whether it's starred now. */
+    suspend fun toggle(stationId: Int, line: BusLine): Boolean {
         val key = stationId.toString()
-        stores.busRecents.updateData { current ->
-            current.copy(stations = current.stations + (key to BusLines.remember(current.stations[key].orEmpty(), line)))
+        val updated = stores.busFavorites.updateData { current ->
+            val lines = BusLines.toggle(current.stations[key].orEmpty(), line)
+            current.copy(stations = if (lines.isEmpty()) current.stations - key else current.stations + (key to lines))
         }
+        return updated.stations[key].orEmpty().any { it.id == line.id }
     }
 
     private companion object {

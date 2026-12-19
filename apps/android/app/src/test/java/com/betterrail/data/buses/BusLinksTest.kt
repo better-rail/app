@@ -19,18 +19,6 @@ class BusLinksTest {
     }
 
     @Test
-    fun `walking directions go to the stop as a place, or to Google Maps' website`() {
-        assertEquals("geo:0,0?q=32.438802,34.900417(Hadera%20West)", BusLinks.directions(stop))
-        assertEquals("geo:0,0?q=32.438802,34.900417", BusLinks.directions(stop.copy(name = "")))
-        assertEquals(
-            "https://www.google.com/maps/dir/?api=1&destination=32.438802,34.900417&travelmode=walking",
-            BusLinks.directionsWeb(stop),
-        )
-        assertNull(BusLinks.directions(unplaced))
-        assertNull(BusLinks.directionsWeb(unplaced))
-    }
-
-    @Test
     fun `a stop opens its place, or the app`() {
         assertEquals(
             listOf(

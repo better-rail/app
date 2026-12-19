@@ -16,19 +16,6 @@ struct BusLinksTests {
 
     private func links(_ urls: [URL]) -> [String] { urls.map(\.absoluteString) }
 
-    @Test func walkingDirectionsInEitherMapsApp() {
-        #expect(
-            links(BusLinks.directions(to: stop, in: .apple))
-                == ["https://maps.apple.com/?daddr=32.438802,34.900417&dirflg=w"])
-        // The app's own scheme first, then the link that opens the website without it
-        #expect(
-            links(BusLinks.directions(to: stop, in: .google)) == [
-                "comgooglemaps://?daddr=32.438802,34.900417&directionsmode=walking",
-                "https://www.google.com/maps/dir/?api=1&destination=32.438802,34.900417&travelmode=walking",
-            ])
-        #expect(BusLinks.directions(to: unplaced, in: .apple).isEmpty)
-    }
-
     @Test func aStopOpensItsPlaceOrTheApp() {
         #expect(
             links(BusLinks.stop(stop, in: .moovit, language: .hebrew)) == [

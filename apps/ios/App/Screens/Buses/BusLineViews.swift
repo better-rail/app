@@ -70,44 +70,7 @@ struct BusBadgeColor {
     }
 }
 
-/// A menu of apps to open something in. Until the rider picked one, a tap shows the menu; after, a tap opens in their
-/// app and a touch-and-hold shows the menu, their app checked, to pick another.
-struct AppMenu<App: Hashable, Label: View>: View {
-    var title: String?
-    let apps: [App]
-    let preferred: App?
-    let name: (App) -> String
-    let onPick: (App) -> Void
-    @ViewBuilder var label: Label
-
-    var body: some View {
-        if let preferred {
-            Menu { items } label: { label } primaryAction: { onPick(preferred) }
-        } else {
-            Menu { items } label: { label }
-        }
-    }
-
-    @ViewBuilder private var items: some View {
-        let buttons = ForEach(apps, id: \.self) { app in
-            Button { onPick(app) } label: {
-                if app == preferred { SwiftUI.Label(name(app), systemImage: "checkmark") } else { Text(name(app)) }
-            }
-        }
-        if let title { Section(title) { buttons } } else { buttons }
-    }
-}
-
 extension TransitApp {
     /// The app's name, as its makers write it
     var title: String { NativeStrings.string("buses.app.\(rawValue)") }
-}
-
-extension MapsApp {
-    var title: String {
-        switch self {
-        case .apple: NativeStrings.string("buses.app.appleMaps")
-        case .google: NativeStrings.string("buses.app.googleMaps")
-        }
-    }
 }

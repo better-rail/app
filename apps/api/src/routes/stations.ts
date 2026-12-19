@@ -3,7 +3,7 @@
  *
  *   GET /stations/3100/buses?time=1797598980000&locale=he  ->  { stationId, time, stops: [...], departures: [...] }
  *
- * The buses leaving the station's stops in the 30 minutes from `time` (epoch ms, a train's arrival; now when missing
+ * The buses leaving the station's stops in the hour from `time` (epoch ms, a train's arrival; now when missing
  * or past), from Israel Railways' onward-transport endpoint (requests/station-buses.ts). It reads the rail API
  * whatever RAIL_DATA_SOURCE is, so it needs RAIL_URL / RAIL_API_KEY: 503 without them. An unknown station is a 404,
  * and a rail API that fails or times out a 502 / 504. No buses is a 200 with empty lists.
