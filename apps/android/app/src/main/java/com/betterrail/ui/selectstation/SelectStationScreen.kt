@@ -6,7 +6,18 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import com.betterrail.PerfTrace
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.graphics.Insets
 import android.os.Build
+import android.view.View
+import android.view.WindowInsetsAnimationControlListener
+import android.view.WindowInsetsAnimationController
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +29,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -112,7 +126,8 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import com.betterrail.ui.components.NavigateUpLabel
 
 @Composable
@@ -139,17 +154,25 @@ fun SelectStationScreen(
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current
     val context = LocalContext.current
+    val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val via = key.selection == SelectionType.Via
     val listState = rememberLazyListState()
     var showTrainStartInfo by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+
+    // Hide the IME on frame 0 in sync with the screen's ~120ms fade-out instead of waiting for Android's ~300ms
+    // default hide or NavDisplay's 450ms pop disposal. Don't clear Compose focus while the IME is visible: that
+    // restarts input with TYPE_NULL and makes Gboard flash its fallback layout mid-dismissal.
+    val dismissKeyboard = { view.hideImeQuickly(fallback = { keyboard?.hide() }) }
 
     // Back to the top whenever the search results change
     LaunchedEffect(query) { listState.scrollToItem(0) }
     SideEffect { if (viewModel.searchedQuery == query) PerfTrace.queryShown(query) }
 
     val pickStation: (String) -> Unit = { id ->
-        scope.launch {
-            if (via) {
+        if (via) {
+            scope.launch {
                 if (id == key.currentStationId) {
                     onClose(); return@launch
                 }
@@ -157,7 +180,11 @@ fun SelectStationScreen(
                 val replacement = viewModel.routeVia(id)
                 if (replacement != null) onRouteReplaced(replacement)
                 else snackbar.showSnackbar(context.getString(R.string.routeDetails_noRouteViaStation))
-            } else {
+            }
+        } else if (!closing) {
+            closing = true
+            dismissKeyboard()
+            scope.launch {
                 val picked = viewModel.station(id)?.let { viewModel.pick(it) }
                 onClose()
                 picked?.let { (o, d) -> onPicked(o, d) }
@@ -170,7 +197,18 @@ fun SelectStationScreen(
         Column(Modifier.fillMaxSize()) {
             if (!via) {
                 // RN keeps the keyboard closed for riders with favorites to pick from
-                StationSearchBar(query, { PerfTrace.queryTyped(it); viewModel.query.value = it }, autoFocus = loadedFavorites?.let { it.size < 2 }, onBack = onClose)
+                StationSearchBar(
+                    query,
+                    { PerfTrace.queryTyped(it); viewModel.query.value = it },
+                    autoFocus = loadedFavorites?.let { it.size < 2 },
+                    onBack = {
+                        if (!closing) {
+                            closing = true
+                            dismissKeyboard()
+                            onClose()
+                        }
+                    },
+                )
             } else {
                 Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -190,7 +228,7 @@ fun SelectStationScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().imePadding(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 12.dp),
             ) {
                 // An unmatched search falls back to recents and favorites, as RN's empty list does
@@ -209,10 +247,14 @@ fun SelectStationScreen(
                                 stationName = { viewModel.station(it)?.name(language).orEmpty() },
                                 imageUri = { viewModel.station(it)?.imageUri },
                                 onPick = { route ->
-                                    scope.launch {
-                                        val (o, d) = viewModel.pickFavorite(route)
-                                        onClose()
-                                        if (key.list != null) onPicked(o, d)
+                                    if (!closing) {
+                                        closing = true
+                                        dismissKeyboard()
+                                        scope.launch {
+                                            val (o, d) = viewModel.pickFavorite(route)
+                                            onClose()
+                                            if (key.list != null) onPicked(o, d)
+                                        }
                                     }
                                 },
                                 onRename = viewModel::renameFavorite,
@@ -248,7 +290,9 @@ fun SelectStationScreen(
                         )
                     }
                 }
-                item(key = "footer") { Spacer(Modifier.navigationBarsPadding()) }
+                // Keep the IME inset on the footer rather than the LazyColumn so closing the keyboard doesn't resize the
+                // list and compose newly revealed cards mid-transition
+                item(key = "footer") { Spacer(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) }
             }
         }
     }
@@ -269,7 +313,7 @@ fun SelectStationScreen(
 internal fun StationSearchBar(query: String, onValueChange: (String) -> Unit, autoFocus: Boolean?, onBack: () -> Unit) {
     val colors = BetterRailTheme.colors
     val focus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val text = rememberTextFieldState(query)
     // This screen is the expanded search, so the bar never collapses
     val barState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
@@ -312,7 +356,7 @@ internal fun StationSearchBar(query: String, onValueChange: (String) -> Unit, au
             SearchBarDefaults.InputField(
                 textFieldState = text,
                 searchBarState = barState,
-                onSearch = { focusManager.clearFocus() },
+                onSearch = { keyboard?.hide() },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 // Autocorrect would swap unfamiliar station names for dictionary words
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
@@ -631,5 +675,83 @@ private fun StationLine(name: String, origin: Boolean) {
             modifier = Modifier.padding(start = 8.dp),
         )
     }
+}
+
+/**
+ * Animates the IME out over [durationMs] via [android.view.WindowInsetsController.controlWindowInsetsAnimation] on
+ * API 30+ so dismissal finishes alongside the screen's pop fade instead of lingering for Android's ~300ms default.
+ * Falls back to [fallback] on API < 30, when the IME isn't visible yet (e.g. a queued show), or if control is denied.
+ */
+internal fun View.hideImeQuickly(durationMs: Long = 120L, fallback: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        fallback()
+        return
+    }
+    val rootInsets = ViewCompat.getRootWindowInsets(this)
+    if (rootInsets == null || !rootInsets.isVisible(WindowInsetsCompat.Type.ime())) {
+        // Still run fallback to cancel a show(ime()) that was queued before root insets reported visible
+        fallback()
+        return
+    }
+    val insetsController = windowInsetsController ?: run {
+        fallback()
+        return
+    }
+    // Material 3's EmphasizedAccelerate exit curve
+    val easing = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+    insetsController.controlWindowInsetsAnimation(
+        android.view.WindowInsets.Type.ime(),
+        durationMs,
+        easing,
+        null,
+        object : WindowInsetsAnimationControlListener {
+            private var animator: ValueAnimator? = null
+
+            override fun onReady(controller: WindowInsetsAnimationController, types: Int) {
+                val startBottom = controller.currentInsets.bottom
+                val endBottom = controller.hiddenStateInsets.bottom
+                if (startBottom <= endBottom) {
+                    controller.finish(false)
+                    return
+                }
+                animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = durationMs
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { anim ->
+                        if (controller.isFinished || controller.isCancelled) return@addUpdateListener
+                        val raw = anim.animatedValue as Float
+                        val eased = easing.getInterpolation(raw)
+                        val bottom = (startBottom + (endBottom - startBottom) * eased).toInt().coerceIn(endBottom, startBottom)
+                        controller.setInsetsAndAlpha(
+                            Insets.of(0, 0, 0, bottom),
+                            (1f - eased).coerceIn(0f, 1f),
+                            raw,
+                        )
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (!controller.isFinished && !controller.isCancelled) {
+                                controller.finish(false)
+                            }
+                        }
+                    })
+                    start()
+                }
+            }
+
+            override fun onFinished(controller: WindowInsetsAnimationController) {
+                animator?.cancel()
+                animator = null
+            }
+
+            override fun onCancelled(controller: WindowInsetsAnimationController?) {
+                animator?.cancel()
+                animator = null
+                // Fall back only when control was never granted; cancellation after onReady means another
+                // insets request (such as reopening the keyboard) intentionally took over
+                if (controller == null) fallback()
+            }
+        },
+    )
 }
 

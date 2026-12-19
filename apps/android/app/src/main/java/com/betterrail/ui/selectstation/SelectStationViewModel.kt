@@ -19,6 +19,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -91,14 +93,17 @@ class SelectStationViewModel @AssistedInject constructor(
      * Picks an origin or destination; returns when it's saved, so the screen can close. From a route list, the planner
      * takes that list's stations with the pick; returns the stations picked.
      */
-    suspend fun pick(station: Station): Pair<String, String>? {
-        userData.saveRecentSearch(station.id)
+    suspend fun pick(station: Station): Pair<String, String>? = coroutineScope {
+        val saveRecent = async { userData.saveRecentSearch(station.id) }
         val list = key.list
-        if (list == null) {
+        val picked = if (list == null) {
             if (key.selection == SelectionType.Origin) userData.setOrigin(station.id) else userData.setDestination(station.id)
-            return null
+            null
+        } else {
+            list.withPick(key.selection, station.id).also { (o, d) -> userData.setRoute(o, d) }
         }
-        return list.withPick(key.selection, station.id).also { (o, d) -> userData.setRoute(o, d) }
+        saveRecent.await()
+        picked
     }
 
     suspend fun pickFavorite(route: FavoriteRoute): Pair<String, String> {
