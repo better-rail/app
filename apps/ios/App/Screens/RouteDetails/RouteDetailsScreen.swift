@@ -38,6 +38,9 @@ struct RouteDetailsScreen: View {
     @State private var toasts = ToastPresenter()
     @State private var voucher = VoucherAvailability()
     @State private var haptics = HapticTriggers()
+    /// The buses leaving the destination station, for the arrival they were asked for
+    @State private var buses: (key: StationBusesKey, state: QueryState<StationBuses>)?
+    @State private var installedTransitApps: [TransitApp] = []
 
     var body: some View {
         if let params {
@@ -117,6 +120,12 @@ struct RouteDetailsScreen: View {
         let route =
             isRide ? (rideRoute ?? params.route) : (fresh?.key == key ? fresh?.details.route : nil) ?? params.route
         let progress = route.rideProgress(at: now, enabled: isRide)
+        let busesArrival = destinationArrival(route)
+        let busesKey = busesArrival.flatMap(stationBusesKey)
+        let busesState = buses?.key == busesKey ? buses?.state : nil
+        let stationBuses = busesState?.data
+        // Failed with nothing to show, and not trying again
+        let busesFailed = busesState.map { $0.data == nil && $0.error != nil && !$0.isFetching } ?? false
 
         return RouteDetailsView(
             route: route, originId: params.originId, destinationId: params.destinationId,
@@ -124,6 +133,12 @@ struct RouteDetailsScreen: View {
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
             showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
+            buses: busesArrival.map {
+                BusLines.summary(
+                    stationBuses, arrival: $0.time, now: now,
+                    favorites: environment.busFavorites.lines(stationId: $0.stationId), failed: busesFailed)
+            } ?? .hidden,
+            busesActions: busesActions(busesKey),
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
@@ -179,6 +194,7 @@ struct RouteDetailsScreen: View {
             activity.isEligibleForSearch = false
         }
         .task(id: key) { await poll(params, key: key) }
+        .task(id: busesKey) { await observeBuses(busesKey) }
         .task(
             id: [VoucherHelpers.voucherTrain(of: route)?.trainNumber, environment.featureFlags.vouchersEnabled]
                 as [AnyHashable?]
@@ -197,13 +213,17 @@ struct RouteDetailsScreen: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             now = .now
+            installedTransitApps = BusOpener.installedApps()
             environment.ride.refreshAuthorization()
         }
         .onChange(of: environment.ride.startFailures) {
             toasts.show(Localized.string("ride.error"), preset: .error, duration: 3)
         }
         .onChange(of: rideRoute, initial: true) { _, route in if let route { lastRideRoute = route } }
-        .onAppear { environment.ride.refreshAuthorization() }
+        .onAppear {
+            installedTransitApps = BusOpener.installedApps()
+            environment.ride.refreshAuthorization()
+        }
     }
 
     /// Route details refreshes its route every minute; a ride's route is refreshed into the ride (`useRideRoute`)
@@ -219,6 +239,52 @@ struct RouteDetailsScreen: View {
                 fresh = (key, details)
             }
         }
+    }
+
+    // MARK: Buses
+
+    /// The last train's arrival at the destination station, delay included
+    private func destinationArrival(_ route: RouteItem) -> (stationId: Int, time: Date)? {
+        guard let train = route.trains.last else { return nil }
+        let delay = train.displayedStationDelay(at: train.destinationStationId)
+        return (train.destinationStationId, train.arrivalTime.addingTimeInterval(TimeInterval(delay) * 60))
+    }
+
+    /// What to ask the server for the destination station's buses: from the arrival there. Nil for a train that
+    /// arrived long ago or is days away, which has no buses to show.
+    private func stationBusesKey(_ arrival: (stationId: Int, time: Date)) -> StationBusesKey? {
+        guard let time = BusLines.askTime(arrival: arrival.time, now: now) else { return nil }
+        return StationBusesKey(stationId: arrival.stationId, time: time, language: language)
+    }
+
+    /// Follows the buses while the screen shows, refreshed every minute
+    private func observeBuses(_ key: StationBusesKey?) async {
+        guard let key else { return }
+        let api = BusesAPI(client: environment.api)
+        let observation = await environment.queryClient.observe(key, options: .stationBuses) {
+            try await api.getBuses(stationId: key.stationId, time: key.time, language: key.language)
+        }
+        for await state in observation { buses = (key, state) }
+    }
+
+    private func openBuses(_ key: StationBusesKey) {
+        haptics.impactLight += 1
+        router.open(.buses(stationId: key.stationId, time: key.time))
+    }
+
+    /// The board, and a starred line opened in place: the line in another app
+    private func busesActions(_ key: StationBusesKey?) -> RouteBusesActions {
+        let settings = environment.settings.settings
+        let opener = BusOpener(environment: environment, language: language)
+        return RouteBusesActions(
+            transitApp: settings.busTransitApp,
+            installedTransitApps: installedTransitApps,
+            onOpenBoard: { if let key { openBuses(key) } },
+            onExpand: {
+                haptics.impactLight += 1
+                environment.telemetry.track("bus_row_expanded")
+            },
+            onOpenLine: opener.open)
     }
 
     // MARK: Bottom bar

@@ -243,6 +243,26 @@ struct StorageTests {
         #expect(relaunched.settings.tips == TipLedger(totalTip: 15, recordedTipTransactionIds: ["b"]))
     }
 
+    @Test func theBusAppsTheRiderPickedSurviveARelaunchAndAnImportAndGoWithTheData() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        let store = temp.settings()
+        await store.load()
+        #expect(store.settings.busTransitApp == nil)
+        try store.update { $0.busTransitApp = .busNearby }
+
+        let reopened = temp.settings()
+        await reopened.load()
+        #expect(reopened.settings.busTransitApp == .busNearby)
+        // RN has no such settings to bring
+        _ = try await reopened.importLegacy(settings: AppSettings())
+        #expect(reopened.settings.busTransitApp == .busNearby)
+
+        try await reopened.reset()
+        #expect(reopened.settings.busTransitApp == nil)
+        #expect(temp.defaults.object(forKey: SettingsStore.Key.busTransitApp) == nil)
+    }
+
     @Test func settingsArentReadOrWrittenBeforeProtectedDataIsAvailable() async throws {
         let temp = try TempStorage()
         defer { temp.remove() }

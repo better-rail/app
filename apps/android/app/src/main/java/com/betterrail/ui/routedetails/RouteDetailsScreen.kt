@@ -127,6 +127,7 @@ import com.betterrail.data.vouchers.VoucherTrain
 import com.betterrail.data.vouchers.voucherTrainOf
 import com.betterrail.ui.ExternalActions
 import com.betterrail.ui.findActivity
+import com.betterrail.ui.buses.DestinationBuses
 import com.betterrail.ui.fares.FaresSheet
 import com.betterrail.ui.navigation.VoucherOrderKey
 import com.betterrail.ui.navigation.VoucherTicketKey
@@ -453,7 +454,11 @@ fun RouteDetailsScreen(
                 LaunchedEffect(tipTarget != null) { if (tipTarget != null) viewModel.countChangeStationOpen() }
                 val tipIndex = tipTarget.takeIf { showChangeStationTip }
                 route.trains.forEachIndexed { index, train ->
-                    TrainLeg(train, showEntireRoute, twelveHour, name, lineStates)
+                    TrainLeg(
+                        train, showEntireRoute, twelveHour, name, lineStates,
+                        // The buses the rider can take on from where the journey ends
+                        afterDestination = if (index == route.trains.lastIndex) ({ DestinationBuses(train, name(train.destinationStationId), now) }) else null,
+                    )
                     val next = route.trains.getOrNull(index + 1)
                     if (next != null) {
                         ExchangeDetails(
@@ -620,7 +625,15 @@ private fun tripOf(key: RouteDetailsKey, route: RouteItem) = Trip(
 )
 
 @Composable
-private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean, name: (Int) -> String, lineStates: Map<Int, StopLineState>?) {
+private fun TrainLeg(
+    train: Train,
+    showEntireRoute: Boolean,
+    twelveHour: Boolean,
+    name: (Int) -> String,
+    lineStates: Map<Int, StopLineState>?,
+    /** Shown under the station the rider gets off at, as part of it */
+    afterDestination: (@Composable () -> Unit)? = null,
+) {
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
     val bottom = { id: Int -> lineStates?.get(id)?.bottom ?: LineState.Idle }
     Column {
@@ -677,6 +690,7 @@ private fun TrainLeg(train: Train, showEntireRoute: Boolean, twelveHour: Boolean
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
         )
+        afterDestination?.invoke()
         if (entire) {
             val after = routeStations.drop(destinationIndex + 1)
             after.forEachIndexed { i, station ->

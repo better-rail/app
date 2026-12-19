@@ -452,6 +452,11 @@ html:active-view-transition-type(page)::view-transition-new(root) {
     animation: pop 0.22s var(--ease-out-expo) both;
   }
 
+  /* The star in the empty "my lines" slot of the buses panel: it fills and pops every few seconds, showing the tap. */
+  .animate-star-hint {
+    animation: star-hint 2.6s ease-in-out infinite;
+  }
+
   /* Picker bottom sheet. */
   .animate-sheet-up {
     animation: sheet-up 0.38s var(--ease-out-expo) both;
@@ -497,6 +502,24 @@ html:active-view-transition-type(page)::view-transition-new(root) {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes star-hint {
+  0%,
+  55%,
+  100% {
+    fill: transparent;
+    transform: scale(1);
+  }
+  68% {
+    fill: currentColor;
+    transform: scale(1.3);
+  }
+  78%,
+  92% {
+    fill: currentColor;
+    transform: scale(1);
   }
 }
 

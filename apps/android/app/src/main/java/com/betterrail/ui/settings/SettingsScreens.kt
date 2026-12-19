@@ -62,6 +62,7 @@ import com.betterrail.data.routes.Train
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.AppLocale
+import com.betterrail.ui.buses.title
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.RouteCard
 import com.betterrail.ui.components.SettingRow
@@ -159,6 +160,7 @@ fun SettingsScreen(
     val colors = BetterRailTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     var supportLinkFailed by remember { mutableStateOf(false) }
     var widgetPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pinUnsupported by remember { mutableStateOf(false) }

@@ -1,4 +1,42 @@
 {
+  "buses": {
+    "app": {
+      "busNearby": "Bus Nearby",
+      "egg": "egg",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn Rav-Pass"
+    },
+    "board": {
+      "title": "Buses from %{station}"
+    },
+    "collapsed": "Collapsed",
+    "expandHint": "Shows later times and apps",
+    "expanded": "Expanded",
+    "favorite": "Star line",
+    "hardToCatch": "Hard to catch",
+    "later": "Later",
+    "laterTimes": "Later: %{times}",
+    "line": "Line %{line}",
+    "live": "Live",
+    "noBuses": "No buses leave the station around this time",
+    "noLater": "No departures in the upcoming hour",
+    "openIn": "Open in %{app}",
+    "openInApp": "Open in app",
+    "row": {
+      "all": "All lines",
+      "choose": "Choose your lines",
+      "hint": "Opens the departure board",
+      "later": "Bus times appear closer to arrival",
+      "loading": "Loading bus times",
+      "none": "No buses in the hour after arrival",
+      "quiet": "No departures in the hour after arrival"
+    },
+    "stopCode": "Stop no. %{code}",
+    "title": "Buses from this station",
+    "unavailable": "Bus times aren't available right now",
+    "unfavorite": "Remove star"
+  },
   "routes": {
     "alternativeNoTrainsBetween": "No trains between your stations at these hours",
     "alternativeNoTrainsFrom": "No trains from %{station} at these hours",

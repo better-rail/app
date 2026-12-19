@@ -42,6 +42,9 @@ answers a request without one with an HTML challenge page, verified from the dep
   migration was parked, so the deployed variable is `rail`).
 - `POST|DELETE /api/v1/ride`, `PATCH /api/v1/ride/updateToken`, `PUT|DELETE /api/v1/ride/alarm` — ride tracking.
 - `GET /api/v1/fares?from=&to=`, `GET /api/v1/fares/profiles`.
+- `GET /api/v1/stations/:id/buses?time=&locale=` — the buses leaving a train station's stops in the hour from
+  `time` (epoch ms), from Israel Railways' onward-transport endpoint. Needs `RAIL_URL` / `RAIL_API_KEY` whatever
+  `RAIL_DATA_SOURCE` is.
 - `GET /api/v1/siri/{status,raw,unmatched}` — `x-debug-token: $SIRI_DEBUG_TOKEN` (404 otherwise).
 - `/api/v1/internal/*` — `Authorization: Bearer $INGEST_TOKEN` (404 otherwise): `GET ingest/active`, `POST ingest`
   (the container's upload), `POST ingest/run` (start the container now), `GET ingest/status` (the last run and the job's last report), `POST ingest/report` (the job's report), `POST fares/pull`, `POST fares/snapshot`.
@@ -66,8 +69,8 @@ Layout:
 ```
 src/
   app.ts, index.ts, scheduled.ts   Elysia app, Worker entry (+ Durable Object exports), cron handler
-  routes/                          rail-api (planner + legacy envelope + rail proxy mode), rides, fares, siri-debug, internal
-  requests/                        gtfs-route-api (the planner), route-api (ride routes), rail-api, rail-via
+  routes/                          rail-api (planner + legacy envelope + rail proxy mode), rides, fares, stations, siri-debug, internal
+  requests/                        gtfs-route-api (the planner), route-api (ride routes), rail-api, rail-via, station-buses
   rides/                           ride-do (Durable Object), tracker (the schedule logic), notify
   siri/                            poller-do (Durable Object), client, correlate, snapshot, platform-store
   ingest/                          Worker half of the ingest: payload contract, D1 loader, the container's Durable Object

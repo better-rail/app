@@ -1,4 +1,42 @@
 {
+  "buses": {
+    "app": {
+      "busNearby": "אוטובוס קרוב",
+      "egg": "egg",
+      "googleMaps": "Google Maps",
+      "moovit": "Moovit",
+      "ravPass": "HopOn רב-פס"
+    },
+    "board": {
+      "title": "אוטובוסים מ%{station}"
+    },
+    "collapsed": "סגור",
+    "expandHint": "מציג זמנים נוספים ואפליקציות",
+    "expanded": "פתוח",
+    "favorite": "סימון בכוכב",
+    "hardToCatch": "קשה להספיק",
+    "later": "בהמשך",
+    "laterTimes": "בהמשך: %{times}",
+    "line": "קו %{line}",
+    "live": "זמן אמת",
+    "noBuses": "אין אוטובוסים מהתחנה בסביבות השעה הזו",
+    "noLater": "אין יציאות בשעה הקרובה",
+    "openIn": "פתיחה ב־%{app}",
+    "openInApp": "פתיחה באפליקציה",
+    "row": {
+      "all": "כל הקווים",
+      "choose": "בחירת הקווים שלך",
+      "hint": "פותח את לוח היציאות",
+      "later": "זמני האוטובוסים יופיעו קרוב יותר להגעה",
+      "loading": "טוען זמני אוטובוסים",
+      "none": "אין אוטובוסים בשעה שאחרי ההגעה",
+      "quiet": "אין יציאות בשעה שאחרי ההגעה"
+    },
+    "stopCode": "מס׳ תחנה %{code}",
+    "title": "אוטובוסים מהתחנה",
+    "unavailable": "זמני האוטובוסים אינם זמינים כרגע",
+    "unfavorite": "הסרת הכוכב"
+  },
   "routes": {
     "alternativeNoTrainsBetween": "אין רכבות בין התחנות שבחרת בשעות אלה",
     "alternativeNoTrainsFrom": "אין רכבות מ%{station} בשעות אלה",

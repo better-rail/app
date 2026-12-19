@@ -30,6 +30,8 @@ public struct AppSettings: Sendable, Hashable {
     public var seenTrainInfoPrompt = false
     /// An `ArrivalAlarmSound` id
     public var arrivalAlarmSound = ArrivalAlarmSound.default.rawValue
+    /// The app a bus line or stop opens in; nil asks each time, and the rider's pick is then kept. Native only.
+    public var busTransitApp: TransitApp?
 
     public init() {}
 
@@ -115,6 +117,7 @@ public final class SettingsStore: TipLedgerStore {
         public static let trainSearchCount = "trainSearchCount"
         public static let seenTrainInfoPrompt = "seenTrainInfoPrompt"
         public static let arrivalAlarmSound = "arrivalAlarmSound"
+        public static let busTransitApp = "busTransitApp"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
         /// `[originId, destinationId]` as strings, read by the `StationIntent` extension (`saveCurrentRoute`)
@@ -333,6 +336,8 @@ public final class SettingsStore: TipLedgerStore {
         keep(Key.hideSlowTrains, \.hideSlowTrains)
         keep(Key.maxChanges, \.maxChanges)
         keep(Key.arrivalAlarmSound, \.arrivalAlarmSound)
+        // RN has no such settings, so an import leaves them as they are
+        merged.busTransitApp = stored.busTransitApp
         merged.trainSearchCount = max(stored.trainSearchCount, imported.trainSearchCount)
         merged.seenTrainInfoPrompt = stored.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
         merged.seenUrgentMessagesIds =
@@ -504,6 +509,7 @@ public final class SettingsStore: TipLedgerStore {
             Key.trainSearchCount: settings.trainSearchCount,
             Key.seenTrainInfoPrompt: settings.seenTrainInfoPrompt,
             Key.arrivalAlarmSound: settings.arrivalAlarmSound,
+            Key.busTransitApp: settings.busTransitApp?.rawValue,
         ]
     }
 
@@ -536,6 +542,7 @@ public final class SettingsStore: TipLedgerStore {
         settings.arrivalAlarmSound =
             value(Key.arrivalAlarmSound, String.self).flatMap(ArrivalAlarmSound.init)?.rawValue
             ?? ArrivalAlarmSound.default.rawValue
+        settings.busTransitApp = value(Key.busTransitApp, String.self).flatMap(TransitApp.init)
         return settings
     }
 }
