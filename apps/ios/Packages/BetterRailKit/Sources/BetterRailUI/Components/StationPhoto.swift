@@ -27,7 +27,7 @@ public enum StationPhotos {
 }
 
 /// RN's colored PNG icons (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs` and drawn as they are. RN's
-/// single-color glyphs are SF Symbols here (`Image.railwayStation`, and `ticket`, `arrow.left`, … at their call sites).
+/// single-color glyphs are SF Symbols here (`ticket`, `arrow.left`, … at their call sites).
 public enum Glyph: String, Sendable, CaseIterable {
     case important
     case clock
@@ -37,8 +37,8 @@ public enum Glyph: String, Sendable, CaseIterable {
 }
 
 extension Image {
-    /// RN's `railway-station.png`: a station without a photo, and a stop on the route timeline
-    public static var railwayStation: Image { Image(systemName: "tram.fill") }
+    /// RN's `railway-station.png`, tinted at the call site: a station without a photo, and a stop on the route timeline
+    public static var railwayStation: Image { Image(decorative: "Glyphs/railway-station", bundle: .module) }
 }
 
 /// RN's full-color images (`apps/mobile/assets`), generated into `Images.xcassets/Brand`.
