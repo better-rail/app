@@ -57,11 +57,42 @@ describe("createRateLimiter", () => {
     })
   })
 
-  it("is off outside production", () => {
+  it("is on for a Worker Preview", () => {
+    withEnv("preview", () => {
+      const limiter = createRateLimiter(60_000, 1)
+      const first = limiter.check(request("203.0.113.1", {}))
+      expect(first.limited).toBe(false)
+      expect(first.headers["RateLimit-Limit"]).toBe("1")
+      expect(limiter.check(request("203.0.113.1", {})).limited).toBe(true)
+    })
+  })
+
+  it("is on for an environment it does not know", () => {
+    withEnv("staging", () => {
+      const limiter = createRateLimiter(60_000, 1)
+      expect(limiter.check(request("203.0.113.1", {})).limited).toBe(false)
+      expect(limiter.check(request("203.0.113.1", {})).limited).toBe(true)
+    })
+  })
+
+  it("is off in tests", () => {
     withEnv("test", () => {
+      const limiter = createRateLimiter(60_000, 1)
+      const first = limiter.check(request("203.0.113.1", {}))
+      expect(first).toEqual({ limited: false, headers: {} })
+      expect(limiter.check(request("203.0.113.1", {})).limited).toBe(false)
+    })
+  })
+
+  it("is off when NODE_ENV is unset, which reads as test", () => {
+    const previous = process.env.NODE_ENV
+    delete process.env.NODE_ENV
+    try {
       const limiter = createRateLimiter(60_000, 1)
       expect(limiter.check(request("203.0.113.1", {})).limited).toBe(false)
       expect(limiter.check(request("203.0.113.1", {})).limited).toBe(false)
-    })
+    } finally {
+      process.env.NODE_ENV = previous
+    }
   })
 })
