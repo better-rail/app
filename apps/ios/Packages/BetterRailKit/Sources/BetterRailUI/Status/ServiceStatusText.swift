@@ -36,6 +36,15 @@ public struct ServiceStatusText {
 
     public func levelLabel(_ level: ServiceStatusLevel) -> String { string("serviceStatus.levels.\(level.rawValue)") }
 
+    /// The whole network in a line: how many lines are disrupted, that all is well, or that nothing runs
+    public func networkHeadline(_ snapshot: ServiceStatusSnapshot) -> String {
+        let disrupted = snapshot.disruptedLines.count
+        if disrupted == 1 { return string("serviceStatus.disruptedLine") }
+        if disrupted > 1 { return string("serviceStatus.disruptedLines", disrupted) }
+        let level = snapshot.headlineLevel
+        return level == .goodService ? string("serviceStatus.allLinesGood") : levelLabel(level)
+    }
+
     public func levelDescription(_ level: ServiceStatusLevel) -> String {
         string("serviceStatus.levelDescriptions.\(level.rawValue)")
     }

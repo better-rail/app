@@ -242,32 +242,10 @@ private struct NetworkHeadline: View {
 
     @Environment(\.appTheme) private var theme
 
-    /// Levels that aren't a disruption but still mean the line runs (`GROUPED_LEVELS`)
-    private static let grouped: Set<ServiceStatusLevel> = [.goodService, .unknown]
-
-    private var summary: (level: ServiceStatusLevel, title: String, detail: String?) {
-        let lines = snapshot.lines
-        let disruptedCount = lines.filter(\.level.isDisrupted).count
-        // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
-        if !lines.contains(where: { $0.level.isDisrupted || Self.grouped.contains($0.level) }) {
-            return (.noService, text.levelLabel(.noService), Localized.string("serviceStatus.noServiceNow"))
-        }
-        if disruptedCount > 0 {
-            let level = snapshot.network?.level ?? ServiceStatusLevel.worst(lines.map(\.level)) ?? .unknown
-            let title =
-                disruptedCount == 1
-                ? Localized.string("serviceStatus.disruptedLine")
-                : Localized.string("serviceStatus.disruptedLines", disruptedCount)
-            return (level, title, nil)
-        }
-        let allGood = !lines.isEmpty && lines.allSatisfy { $0.level == .goodService || $0.level == .noService }
-        return allGood
-            ? (.goodService, Localized.string("serviceStatus.allLinesGood"), nil)
-            : (.unknown, text.levelLabel(.unknown), nil)
-    }
-
     var body: some View {
-        let (level, title, detail) = summary
+        let level = snapshot.headlineLevel
+        // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
+        let detail = level == .noService ? Localized.string("serviceStatus.noServiceNow") : nil
         let isLive = snapshot.realtime?.available == true
         // With no live data the title already says so; the line under it says where the numbers come from
         let source =
@@ -293,7 +271,7 @@ private struct NetworkHeadline: View {
                 }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(text.networkHeadline(snapshot))
                     .font(.heebo(density == .full ? 20 : 17, weight: .bold))
                     .foregroundStyle(theme.colors.text)
                 if let detail {

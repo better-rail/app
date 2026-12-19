@@ -107,6 +107,17 @@ struct ServiceStatusTests {
         #expect(ServiceStatusLevel.goodService.severity(over: .minorDelays) < 0)
     }
 
+    @Test func theHeadlineSaysWhenNothingRuns() {
+        func headline(_ levels: ServiceStatusLevel...) -> ServiceStatusLevel {
+            StatusFixture.snapshot(levels.enumerated().map { StatusFixture.lineStatus("\($0 + 1)", $1) }).headlineLevel
+        }
+        // Shabbat and holidays: no line has a train, which isn't good service
+        #expect(headline(.noService, .noService) == .noService)
+        #expect(headline(.noService, .goodService) == .goodService)
+        #expect(headline(.noService, .unknown, .goodService) == .unknown)
+        #expect(headline(.noService, .minorDelays, .unknown, .suspended) == .suspended)
+    }
+
     @Test func departuresDecodeWithTheirClockTime() async throws {
         let transport = StatusTransport(body: Self.departures)
         let api = ServiceStatusAPI(client: APIClient(configuration: .local, transport: transport))

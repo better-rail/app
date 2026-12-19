@@ -141,18 +141,15 @@ struct LineStatusChip: View {
     let status: ServiceStatusSnapshot
     let open: () -> Void
 
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appLanguage) private var language
+
     var body: some View {
-        let disrupted = status.disruptedLines
+        let level = status.headlineLevel
         Button(action: open) {
             HStack(spacing: 6) {
-                Image(systemName: disrupted.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle((disrupted.first?.level ?? .goodService).fill.color)
-                Text(
-                    disrupted.isEmpty
-                        ? Localized.string("serviceStatus.allLinesGood")
-                        : disrupted.count == 1
-                            ? Localized.string("serviceStatus.disruptedLine")
-                            : Localized.string("serviceStatus.disruptedLines", disrupted.count))
+                Image(systemName: icon(for: level)).foregroundStyle(level.fill.color)
+                Text(ServiceStatusText(language: language, stations: environment.stations).networkHeadline(status))
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.primary)
@@ -162,6 +159,15 @@ struct LineStatusChip: View {
             .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
         }
         .buttonStyle(.plain)
+    }
+
+    private func icon(for level: ServiceStatusLevel) -> String {
+        switch level {
+        case .goodService: "checkmark.circle.fill"
+        case .noService: "minus.circle.fill"
+        case .unknown: "clock.fill"
+        case .minorDelays, .severeDelays, .partSuspended, .suspended: "exclamationmark.triangle.fill"
+        }
     }
 }
 
