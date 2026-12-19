@@ -16,7 +16,7 @@ struct RouteBusesRow: View {
     private var installedTransitApps: [TransitApp] { actions.installedTransitApps }
     private var onOpenBoard: () -> Void { actions.onOpenBoard }
     private var onExpand: () -> Void { actions.onExpand }
-    private var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void { actions.onOpenLine }
+    private var onOpenLine: (BusLine, BusStop?, TransitApp, Bool) -> Void { actions.onOpenLine }
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
@@ -105,7 +105,7 @@ struct RouteBusesRow: View {
             if isExpanded {
                 BusRowDetails(
                     row: row, transitApp: transitApp, installedTransitApps: installedTransitApps,
-                    onOpen: { onOpenLine(row.line, row.stop, $0) }
+                    onOpen: { onOpenLine(row.line, row.stop, $0, $1) }
                 )
                 .transition(.opacity)
             }
@@ -197,8 +197,8 @@ struct RouteBusesActions {
     var onOpenBoard: () -> Void = {}
     /// A line opened in place
     var onExpand: () -> Void = {}
-    /// The line, from the stop it leaves from
-    var onOpenLine: (BusLine, BusStop?, TransitApp) -> Void = { _, _, _ in }
+    /// The line, from the stop it leaves from; Bool is true when explicitly chosen from the app menu
+    var onOpenLine: (BusLine, BusStop?, TransitApp, Bool) -> Void = { _, _, _, _ in }
 }
 
 /// A starred line that doesn't leave in the hour, while others do: its row as a departure's, dimmed, with a dash where

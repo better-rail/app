@@ -446,8 +446,9 @@ internal fun rememberBusActions(language: AppLanguage, onChooseApp: (TransitApp)
     val context = LocalContext.current
     val choose by rememberUpdatedState(onChooseApp)
     var installedApps by remember(context) { mutableStateOf(installedTransitApps(context)) }
+    var skipInitialResume by remember(context) { mutableStateOf(true) }
     LifecycleResumeEffect(context) {
-        installedApps = installedTransitApps(context)
+        if (skipInitialResume) skipInitialResume = false else installedApps = installedTransitApps(context)
         onPauseOrDispose {}
     }
     return remember(context, language, installedApps) {

@@ -14,7 +14,8 @@ struct BusBoardRow: View {
     var onFavorite: () -> Void = {}
     var transitApp: TransitApp?
     var installedTransitApps: [TransitApp] = TransitApp.allCases
-    let onOpen: (TransitApp) -> Void
+    /// Second argument is true when the rider picked the app from the menu (persists it as their default)
+    let onOpen: (TransitApp, Bool) -> Void
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
 
@@ -68,7 +69,7 @@ struct BusRowDetails: View {
     let row: BoardRow
     var transitApp: TransitApp?
     var installedTransitApps: [TransitApp] = TransitApp.allCases
-    let onOpen: (TransitApp) -> Void
+    let onOpen: (TransitApp, Bool) -> Void
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
@@ -134,13 +135,13 @@ struct BusRowDetails: View {
             case .hidden:
                 EmptyView()
             case .direct(let app):
-                Button { onOpen(app) } label: {
+                Button { onOpen(app, false) } label: {
                     pillLabel(NativeStrings.string("buses.openIn", app.title))
                 }
                 .accessibilityIdentifier("bus-open-\(row.line.id)")
             case .menu(let preferred, let apps):
                 if let preferred {
-                    Button { onOpen(preferred) } label: {
+                    Button { onOpen(preferred, false) } label: {
                         pillLabel(NativeStrings.string("buses.openIn", preferred.title))
                     }
                     .accessibilityIdentifier("bus-open-\(row.line.id)")
@@ -194,7 +195,7 @@ struct BusRowDetails: View {
     /// The installed transit apps, the rider's checked, to pick another
     @ViewBuilder private func menuItems(apps: [TransitApp], selected: TransitApp?) -> some View {
         ForEach(apps, id: \.self) { app in
-            Button { onOpen(app) } label: {
+            Button { onOpen(app, true) } label: {
                 if app == selected { Label(app.title, systemImage: "checkmark") } else { Text(app.title) }
             }
         }

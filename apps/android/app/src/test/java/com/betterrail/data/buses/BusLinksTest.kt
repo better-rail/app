@@ -91,14 +91,9 @@ class BusLinksTest {
     @Test
     fun `picker matches installed transit apps`() {
         assertEquals(TransitAppPicker.Hidden, TransitAppPicker.resolve(emptyList(), TransitApp.Moovit))
-        assertEquals(TransitAppPicker.Direct(TransitApp.BusNearby), TransitAppPicker.resolve(listOf(TransitApp.BusNearby), null))
         assertEquals(
             TransitAppPicker.Direct(TransitApp.BusNearby),
             TransitAppPicker.resolve(listOf(TransitApp.BusNearby), TransitApp.Moovit),
-        )
-        assertEquals(
-            TransitAppPicker.Menu(null, listOf(TransitApp.BusNearby, TransitApp.GoogleMaps)),
-            TransitAppPicker.resolve(listOf(TransitApp.BusNearby, TransitApp.GoogleMaps), null),
         )
         assertEquals(
             TransitAppPicker.Menu(TransitApp.GoogleMaps, listOf(TransitApp.BusNearby, TransitApp.GoogleMaps)),

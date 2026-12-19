@@ -18,7 +18,7 @@ struct BusesSheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var buses = QueryState<StationBuses>()
     @State private var expansions = 0
-    @State private var installedTransitApps = BusOpener.installedApps()
+    @State private var installedTransitApps: [TransitApp] = []
 
     private var key: StationBusesKey { StationBusesKey(stationId: stationId, time: time, language: language) }
     private var opener: BusOpener { BusOpener(environment: environment, language: language) }
@@ -41,7 +41,10 @@ struct BusesSheet: View {
             if phase == .active { installedTransitApps = BusOpener.installedApps() }
         }
         // Station ids aren't sent, as on Android
-        .onAppear { environment.telemetry.track("buses_sheet_opened") }
+        .onAppear {
+            installedTransitApps = BusOpener.installedApps()
+            environment.telemetry.track("buses_sheet_opened")
+        }
     }
 
     private var state: BusesSheetContent.State {
@@ -89,8 +92,8 @@ struct BusOpener {
         }
     }
 
-    func open(_ line: BusLine, _ stop: BusStop?, _ app: TransitApp) {
-        try? environment.settings.update { $0.busTransitApp = app }
+    func open(_ line: BusLine, _ stop: BusStop?, _ app: TransitApp, rememberChoice: Bool) {
+        if rememberChoice { try? environment.settings.update { $0.busTransitApp = app } }
         track(app.rawValue, "line")
         open(BusLinks.line(line, from: stop, in: app, language: language))
     }
@@ -134,8 +137,8 @@ struct BusesSheetContent: View {
     let onExpand: (BusLine) -> Void
     var onFavorite: (BusLine) -> Void = { _ in }
     let onRetry: () -> Void
-    /// The line, from the stop it leaves from
-    let onOpenLine: (BusLine, BusStop?, TransitApp) -> Void
+    /// The line, from the stop it leaves from; Bool is true when explicitly chosen from the app menu
+    let onOpenLine: (BusLine, BusStop?, TransitApp, Bool) -> Void
 
     @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -214,7 +217,7 @@ struct BusesSheetContent: View {
                         row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
                         isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
                         transitApp: transitApp, installedTransitApps: installedTransitApps,
-                        onOpen: { onOpenLine(row.line, row.stop, $0) }
+                        onOpen: { onOpenLine(row.line, row.stop, $0, $1) }
                     )
                     .overlay(alignment: .top) {
                         if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
@@ -271,7 +274,7 @@ struct BusesSheetContent: View {
     return NavigationStack {
         BusesSheetContent(
             stationName: "חדרה - מערב", state: .loaded(buses), onExpand: { _ in }, onRetry: {},
-            onOpenLine: { _, _, _ in })
+            onOpenLine: { _, _, _, _ in })
     }
     .appLanguage(.hebrew)
 }

@@ -40,7 +40,7 @@ struct RouteDetailsScreen: View {
     @State private var haptics = HapticTriggers()
     /// The buses leaving the destination station, for the arrival they were asked for
     @State private var buses: (key: StationBusesKey, state: QueryState<StationBuses>)?
-    @State private var installedTransitApps = BusOpener.installedApps()
+    @State private var installedTransitApps: [TransitApp] = []
 
     var body: some View {
         if let params {
@@ -220,7 +220,10 @@ struct RouteDetailsScreen: View {
             toasts.show(Localized.string("ride.error"), preset: .error, duration: 3)
         }
         .onChange(of: rideRoute, initial: true) { _, route in if let route { lastRideRoute = route } }
-        .onAppear { environment.ride.refreshAuthorization() }
+        .onAppear {
+            installedTransitApps = BusOpener.installedApps()
+            environment.ride.refreshAuthorization()
+        }
     }
 
     /// Route details refreshes its route every minute; a ride's route is refreshed into the ride (`useRideRoute`)
