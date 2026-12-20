@@ -94,23 +94,3 @@ export const routePlan = {
   get: () => read<StoredRoutePlan>(ROUTE_PLAN_KEY, {}),
   set: (plan: StoredRoutePlan) => write(ROUTE_PLAN_KEY, plan),
 }
-
-const BUS_LINES_KEY = "better-rail:bus-lines"
-
-/** A bus line the rider keeps for a train station (see lib/buses). */
-export interface StoredBusLine {
-  id: string
-  line: string
-  destination: string
-}
-
-/** The rider's bus lines by train station id, each in the order they chose them. */
-export const busLines = {
-  get: () => read<Record<string, StoredBusLine[]>>(BUS_LINES_KEY, {}),
-  set(stationId: string, lines: StoredBusLine[]) {
-    const all = { ...busLines.get() }
-    if (lines.length > 0) all[stationId] = lines
-    else delete all[stationId]
-    write(BUS_LINES_KEY, all)
-  },
-}

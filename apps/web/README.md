@@ -7,10 +7,6 @@ The better-rail.co.il website and the web version of the Better Rail timetable, 
 
 - **Trip planner & timetable** — `/`, `/routes/<from>/<to>`. Server-rendered for SEO, then
   live-updating (60s polling) in the browser. Hebrew at the root, English under `/en`.
-- **Buses from the destination station** — under the last station of a trip's details: the rider's starred bus lines
-  with their next departures, and a panel with every line by stop and a search. Loaded in the browser only, through a
-  server function over the API's `/stations/:id/buses` (`src/lib/api/station-buses.ts`, `src/lib/buses.ts`); the starred
-  lines are kept in localStorage. Unlike the apps, nothing in it links to another app.
 - **Marketing / legal pages** ported from the old static site — `/about`, `/press`, `/contact`, `/terms`,
   `/image-attributions`, `/israel-railways-lawsuit`, `/privacy-policy` (+ `/en/privacy-policy`), `/thank-you`.
   `public/gtfs-siri-issues.html` is kept as a standalone document.
