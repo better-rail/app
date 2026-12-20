@@ -5,9 +5,7 @@ import {
   recentTrayPreference,
   appBannerDismissed,
   routePlan,
-  busLines,
   subscribeToStorage,
-  type StoredBusLine,
   type StoredRoute,
   type StoredRoutePlan,
 } from "@/lib/storage"
@@ -61,24 +59,4 @@ export function useStoredRoutePlan(): StoredRoutePlan {
     },
     () => EMPTY_PLAN,
   )
-}
-
-const NO_BUS_LINES: StoredBusLine[] = []
-const busLinesCache = new Map<string, { raw: string; value: StoredBusLine[] }>()
-
-/** The bus lines the rider keeps for a train station, and a setter; empty during SSR and until hydration. */
-export function useSavedBusLines(stationId: string): [StoredBusLine[], (lines: StoredBusLine[]) => void] {
-  const value = useSyncExternalStore(
-    subscribeToStorage,
-    () => {
-      const next = busLines.get()[stationId] ?? NO_BUS_LINES
-      const raw = JSON.stringify(next)
-      const cached = busLinesCache.get(stationId)
-      if (cached && cached.raw === raw) return cached.value
-      busLinesCache.set(stationId, { raw, value: next })
-      return next
-    },
-    () => NO_BUS_LINES,
-  )
-  return [value, (lines) => busLines.set(stationId, lines)]
 }

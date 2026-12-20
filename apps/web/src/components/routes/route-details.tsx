@@ -21,7 +21,6 @@ import { useLocale, useT } from "@/i18n"
 import { cn } from "@/lib/cn"
 import { CancelledBadge, DelayBadge, useChangesText } from "./route-badges"
 import { RouteActions } from "./route-actions"
-import { RouteBuses } from "./route-buses"
 import { Tooltip } from "../tooltip"
 
 const SAFE_CHANGE_MINUTES = 3
@@ -239,8 +238,7 @@ function TrainSegment({ train, next, showFullRoute }: { train: Train; next?: Tra
         ))}
       </ol>
 
-      {/* The buses on from where the journey ends; a change station's aren't the rider's */}
-      {next ? <ExchangeBlock first={train} second={next} /> : <RouteBuses train={train} />}
+      {next && <ExchangeBlock first={train} second={next} />}
     </div>
   )
 }
