@@ -449,16 +449,17 @@ private fun EntranceCard(entrance: StationEntrance, clock: WallClock, texts: Sta
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow(
+            // The name at the start, the open badge at the card's end edge
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     entrance.name,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.labelFont),
                     color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 badge?.let { OpenBadgeLabel(it, openBadgeText(it, texts.openStateDetail(state, clock.day))) }
             }
