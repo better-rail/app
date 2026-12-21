@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { DAY_TYPES, type DayType } from "@/data/rail-service-patterns"
-import { DEFAULT_GUARD_MINUTES, type DelayGuard, GUARD_MINUTES_OPTIONS, type PopUpMessage, guardKey } from "@/services/api"
+import type { PopUpMessage } from "@/services/api"
+import { DEFAULT_GUARD_MINUTES, type DelayGuard, GUARD_MINUTES_OPTIONS, guardKey } from "@/services/api/delay-guards.types"
 import { isAccentThemeId, type AccentThemeId } from "@/theme/accent-themes"
 import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSound } from "@/utils/arrival-alarm-sounds"
 
