@@ -35,9 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
@@ -75,7 +73,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -158,6 +155,7 @@ fun StationScreen(
     }
     val station = viewModel.stations[stationId] ?: return
     val name = texts.stationName(stationId)
+    val context = LocalContext.current
     val overPhoto = station.imageUri != null
     val collapseThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
     val scrolledPastHeader by remember { derivedStateOf { scroll.value > collapseThresholdPx } }
@@ -195,6 +193,8 @@ fun StationScreen(
             followed = alert.alert != null,
             onClose = onClose,
             onShowAlerts = { showSection(StationSection.Alerts) },
+            // As on iOS: directions to the station, in the maps app
+            onDirections = station.lat?.let { lat -> station.lon?.let { lon -> { ExternalActions.openInMaps(context, lat, lon, name) } } },
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -215,8 +215,6 @@ private fun StationDetails(
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val info = ui.info
-    val station = viewModel.stations[stationId]
-    val name = texts.stationName(stationId)
     /** The line a disruption of the station's is on, for the picture of where it is */
     val lineOf = { d: Disruption -> ui.snapshot?.lines?.firstOrNull { line -> line.disruptions.any { it.id == d.id } }?.lineId }
 
@@ -224,17 +222,15 @@ private fun StationDetails(
         Card(
             shape = StatusCardShape,
             colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
+            border = BorderStroke(1.dp, colors.destroy),
             modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(20.dp))
-                    Text(
-                        stringResource(R.string.serviceStatus_station_stationClosed),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                        color = colors.destroy,
-                    )
-                }
+                Text(
+                    stringResource(R.string.serviceStatus_station_stationClosed),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
+                    color = colors.destroy,
+                )
                 closed.until?.let { until ->
                     val date = runCatching { LocalDate.parse(until.take(10)) }.getOrNull()
                     if (date != null) {
@@ -297,19 +293,6 @@ private fun StationDetails(
         }
     }
 
-    val lat = station?.lat
-    val lon = station?.lon
-    if (lat != null && lon != null) {
-        // RN's Android has no map box either: the way into the maps app is a link
-        Section(stringResource(R.string.serviceStatus_station_location)) {
-            LinkRow(
-                label = stringResource(R.string.serviceStatus_station_openInMaps),
-                leadingIcon = rememberVectorPainter(Icons.Filled.Place),
-                onClick = { ExternalActions.openInMaps(context, lat, lon, name) },
-            )
-        }
-    }
-
     if (info != null) {
         Information(info)
         if (info.link.isNotEmpty()) {
@@ -319,7 +302,6 @@ private fun StationDetails(
                     label = stringResource(R.string.station_railwaysSite),
                     leadingIcon = painterResource(R.drawable.symbol_language),
                     onClick = { ExternalActions.openLink(context, info.link) },
-                    external = false,
                 )
             }
         }
@@ -399,14 +381,11 @@ private fun NoticeCard(notice: StationNotice) {
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (notice.header.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Info, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
-                    Text(
-                        notice.header,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                        color = scheme.onSurface,
-                    )
-                }
+                Text(
+                    notice.header,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                    color = scheme.onSurface,
+                )
             }
             if (notice.content.isNotEmpty()) {
                 Text(
@@ -472,7 +451,7 @@ private fun Information(info: StationInfo) {
 }
 
 @Composable
-private fun LinkRow(label: String, leadingIcon: Painter, onClick: () -> Unit, external: Boolean = true) {
+private fun LinkRow(label: String, leadingIcon: Painter, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val dark = BetterRailTheme.colors.isDark
@@ -500,9 +479,6 @@ private fun LinkRow(label: String, leadingIcon: Painter, onClick: () -> Unit, ex
                     color = scheme.onSurface,
                 )
             },
-            trailingContent = if (external) {
-                { TintedIcon(R.drawable.symbol_open_in_new, scheme.onSurfaceVariant.copy(alpha = 0.75f), 18.dp) }
-            } else null,
         )
     }
 }
@@ -678,6 +654,7 @@ private fun StationTopBar(
     followed: Boolean,
     onClose: () -> Unit,
     onShowAlerts: () -> Unit,
+    onDirections: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -719,6 +696,16 @@ private fun StationTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp).alpha(titleAlpha),
         )
+        onDirections?.let {
+            RoundHeaderButton(
+                label = stringResource(R.string.station_directions),
+                overPhoto = lightOnBar && !scrolled,
+                darkSurface = overPhoto && !dark && scrolled,
+                onClick = it,
+            ) { tint ->
+                TintedIcon(R.drawable.symbol_directions, tint, 20.dp)
+            }
+        }
         RoundHeaderButton(
             label = stringResource(R.string.stationAlerts_cardTitle),
             selected = followed,
