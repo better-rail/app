@@ -113,17 +113,6 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    level,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                    color = levelInk(disruption.level),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(severityColor.tinted(if (colors.isDark) 0.18f else 0.12f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
             }
             summary?.let {
                 Text(
@@ -178,8 +167,6 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
                         color = colors.link,
                     )
-                    Spacer(Modifier.width(6.dp))
-                    TintedIcon(R.drawable.symbol_open_in_new, colors.link, 16.dp)
                 }
             }
         }
