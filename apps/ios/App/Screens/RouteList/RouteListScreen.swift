@@ -204,6 +204,20 @@ private struct RouteListResults: View {
                 routes: routes, cached: cached))
     }
 
+    /// `-ForceDisruptions YES` (Debug): the preview fixture's disruptions, on any route
+    private static var forcedDisruptions: [UserDisruption]? {
+        #if DEBUG
+        guard UserDefaults.standard.bool(forKey: "ForceDisruptions") else { return nil }
+        return UserLines.disruptions(
+            in: StatusFixtures.snapshot,
+            routes: [
+                UserRoute(originId: "9800", destinationId: "5900"), UserRoute(originId: "5000", destinationId: "6300"),
+            ])
+        #else
+        return nil
+        #endif
+    }
+
     var body: some View {
         let settings = environment.settings.settings
         let data = model.data
@@ -212,7 +226,7 @@ private struct RouteListResults: View {
             RouteList.filter(data, hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges))
         let allHiddenByFilter = data.contains { $0.route != nil } && display.isEmpty
         let warning = RouteList.warning(for: model.results)
-        let disruptions = UserLines.disruptions(
+        let disruptions = Self.forcedDisruptions ?? UserLines.disruptions(
             in: serviceStatus, routes: [UserRoute(originId: originId, destinationId: destinationId)])
 
         ZStack(alignment: .top) {
