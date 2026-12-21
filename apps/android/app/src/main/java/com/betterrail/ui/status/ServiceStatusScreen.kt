@@ -51,9 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -206,8 +203,6 @@ fun ServiceStatusScreen(
         Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "list"))
         onSelectLine(lineId)
     }
-    val pullState = rememberPullToRefreshState()
-    val refreshing = data != null && state.isFetching
     // iOS tells a missing connection apart from a failed request; a network failure is the app's sign of the former
     val offline = state.error is IOException
 
@@ -231,38 +226,20 @@ fun ServiceStatusScreen(
     ) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
         RailMapWarmup(viewModel.rail, viewModel.stations)
-        Column(modifier) {
-            // A pull refreshes once the first load is in; before that the list shows its own spinner
-            PullToRefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = viewModel::refresh,
-                state = pullState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullState,
-                        isRefreshing = refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 8.dp, bottom = 28.dp)
-                        .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    when {
-                        data != null -> LineList(data, state.dataUpdatedAt, userLineIds, viewModel.rail, texts, select)
-                        state.error != null && !state.isFetching && offline -> NoInternet()
-                        state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
-                        else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                            LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+        Column(
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 28.dp)
+                .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when {
+                data != null -> LineList(data, state.dataUpdatedAt, userLineIds, viewModel.rail, texts, select)
+                state.error != null && !state.isFetching && offline -> NoInternet()
+                state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
+                else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                    LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
