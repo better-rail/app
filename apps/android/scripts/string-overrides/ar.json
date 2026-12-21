@@ -57,5 +57,8 @@
   },
   "voucher": {
     "orderMayHaveGoneThrough": "ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر."
+  },
+  "station": {
+    "railwaysSite": "موقع قطارات إسرائيل"
   }
 }

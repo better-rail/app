@@ -652,4 +652,5 @@
     <string name="routes_noTrainsFound" formatted="false">لم يتم العثور على قطارات لهذا المسار في الأيام القادمة</string>
     <string name="routes_sameStationsMessage" formatted="false">اختر محطتي انطلاق ووصول مختلفتين</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
+    <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
 </resources>

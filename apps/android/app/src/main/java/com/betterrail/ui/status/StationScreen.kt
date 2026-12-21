@@ -68,6 +68,9 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -273,7 +276,7 @@ private fun StationDetails(
         Section(stringResource(R.string.serviceStatus_station_location)) {
             LinkRow(
                 label = stringResource(R.string.serviceStatus_station_openInMaps),
-                leadingIcon = Icons.Filled.Place,
+                leadingIcon = rememberVectorPainter(Icons.Filled.Place),
                 onClick = { ExternalActions.openInMaps(context, lat, lon, name) },
             )
         }
@@ -283,10 +286,12 @@ private fun StationDetails(
         Information(info)
         if (info.link.isNotEmpty()) {
             Section(null) {
+                // iOS: the Israel Railways site, with a globe, as a plain row
                 LinkRow(
-                    label = stringResource(R.string.serviceStatus_station_moreInfo),
-                    leadingIcon = Icons.Filled.Info,
+                    label = stringResource(R.string.station_railwaysSite),
+                    leadingIcon = painterResource(R.drawable.symbol_language),
                     onClick = { ExternalActions.openLink(context, info.link) },
+                    external = false,
                 )
             }
         }
@@ -395,7 +400,7 @@ private fun Information(info: StationInfo) {
 }
 
 @Composable
-private fun LinkRow(label: String, leadingIcon: ImageVector, onClick: () -> Unit) {
+private fun LinkRow(label: String, leadingIcon: Painter, onClick: () -> Unit, external: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val dark = BetterRailTheme.colors.isDark
@@ -423,9 +428,9 @@ private fun LinkRow(label: String, leadingIcon: ImageVector, onClick: () -> Unit
                     color = scheme.onSurface,
                 )
             },
-            trailingContent = {
-                TintedIcon(R.drawable.symbol_open_in_new, scheme.onSurfaceVariant.copy(alpha = 0.75f), 18.dp)
-            },
+            trailingContent = if (external) {
+                { TintedIcon(R.drawable.symbol_open_in_new, scheme.onSurfaceVariant.copy(alpha = 0.75f), 18.dp) }
+            } else null,
         )
     }
 }
