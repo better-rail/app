@@ -167,6 +167,21 @@ class UserLinesTest {
     }
 
     @Test
+    fun theDaysAreAlwaysSundayToThursdayWithItsNightTrainsOrTheWeekend() {
+        assertEquals(AlertDaySchedule.Always, AlertDaySchedule.of(null))
+        assertEquals(AlertDaySchedule.Always, AlertDaySchedule.of(emptyList()))
+        assertEquals(AlertDaySchedule.Weekday, AlertDaySchedule.of(listOf(DayType.Weekday, DayType.Night)))
+        assertEquals(AlertDaySchedule.Weekday, AlertDaySchedule.of(listOf(DayType.Weekday)))
+        // The night trains alone show as their nearest choice
+        assertEquals(AlertDaySchedule.Weekday, AlertDaySchedule.of(listOf(DayType.Night)))
+        assertEquals(AlertDaySchedule.Weekend, AlertDaySchedule.of(listOf(DayType.Weekend)))
+        assertEquals(AlertDaySchedule.Always, AlertDaySchedule.of(listOf(DayType.Weekday, DayType.Weekend)))
+        // Sunday to Thursday saves the night trains too
+        assertEquals(listOf(DayType.Weekday, DayType.Night), AlertDaySchedule.Weekday.dayTypes)
+        assertNull(AlertDaySchedule.Always.dayTypes)
+    }
+
+    @Test
     fun stationAlertsAddingNarrowingToLinesAndDaysRemoving() {
         var alerts = emptyList<StationAlert>().withStationAlert("3700").withAlertLines("3500", listOf("1", "2"))
         assertEquals(listOf(StationAlert("3700"), StationAlert("3500", listOf("1", "2"))), alerts)

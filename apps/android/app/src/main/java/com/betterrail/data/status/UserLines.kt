@@ -132,3 +132,28 @@ fun <T> toggleChoice(chosen: List<T>?, id: T, all: List<T>): List<T>? {
     if (next.isEmpty() || all.all { it in next }) return null
     return all.filter { it in next }
 }
+
+/**
+ * The three schedules station alerts offer, one at a time (iOS StationAlertsCard `DaySchedule`): always, Sunday to
+ * Thursday with the night trains after them, or Friday and Saturday.
+ */
+enum class AlertDaySchedule(val dayTypes: List<DayType>?) {
+    Always(null),
+    Weekday(listOf(DayType.Weekday, DayType.Night)),
+    Weekend(listOf(DayType.Weekend)),
+    ;
+
+    companion object {
+        /** The schedule the saved days are, or the nearest one: the night trains alone count as Sunday to Thursday */
+        fun of(dayTypes: List<DayType>?): AlertDaySchedule {
+            if (dayTypes.isNullOrEmpty()) return Always
+            val weekday = dayTypes.any { it == DayType.Weekday || it == DayType.Night }
+            val weekend = DayType.Weekend in dayTypes
+            return when {
+                weekday && !weekend -> Weekday
+                weekend && !weekday -> Weekend
+                else -> Always
+            }
+        }
+    }
+}

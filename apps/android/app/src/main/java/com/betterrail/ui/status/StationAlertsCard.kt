@@ -1,18 +1,26 @@
 package com.betterrail.ui.status
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
+import com.betterrail.data.status.AlertDaySchedule
+import com.betterrail.ui.components.TintedIcon
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,13 +28,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -53,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
 import com.betterrail.data.prefs.StationAlert
-import com.betterrail.data.status.DAY_TYPES
 import com.betterrail.data.status.DayType
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.alertFor
@@ -192,28 +195,31 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
+                // As on iOS: a bell with a slash and the words in the error colour, the way out in the link colour
                 Surface(
                     onClick = { openNotificationSettings(context, Channels.STATION_ALERTS) },
                     shape = StatusInsetShape,
-                    color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.10f),
-                    border = BorderStroke(1.dp, colors.destroy.copy(alpha = 0.35f)),
+                    color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.09f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 14.dp)
                         .semantics(mergeDescendants = true) { role = Role.Button },
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            stringResource(R.string.stationAlerts_permissionDenied),
-                            style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                            color = scheme.onSurface,
-                        )
-                        Text(
-                            stringResource(R.string.stationAlerts_openSettings),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                            color = colors.link,
-                        )
+                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 18.dp, Modifier.padding(top = 1.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                stringResource(R.string.stationAlerts_permissionDenied),
+                                style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                                color = colors.destroy,
+                            )
+                            Text(
+                                stringResource(R.string.stationAlerts_openSettings),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                                color = colors.link,
+                            )
+                        }
                     }
                 }
             }
@@ -224,40 +230,53 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 if (alert != null) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant.copy(alpha = 0.55f))
-                        if (lines.isNotEmpty()) {
-                            ChoiceGroup(stringResource(R.string.stationAlerts_linesHint)) {
-                                ChoiceChip(stringResource(R.string.stationAlerts_allLines), null, alert.lineIds == null) {
-                                    if (alert.lineIds != null) actions.setLines(null)
+                    Column(Modifier.fillMaxWidth()) {
+                        // The lines only matter where more than one calls
+                        if (lines.size > 1) {
+                            SectionDivider()
+                            Hint(stringResource(R.string.stationAlerts_linesHint), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp))
+                            AlertLineRow(stringResource(R.string.stationAlerts_allLines), null, alert.lineIds == null) {
+                                if (alert.lineIds != null) actions.setLines(null)
+                            }
+                            lines.forEach { line ->
+                                RowSeparator(startPadding = 16.dp + 4.dp + 12.dp)
+                                AlertLineRow(line.name.forLanguage(texts.language), line.color, alert.lineIds?.contains(line.id) == true) {
+                                    actions.setLines(toggleChoice(alert.lineIds, line.id, lines.map { it.id }))
                                 }
-                                lines.forEach { line ->
-                                    ChoiceChip(line.name.forLanguage(texts.language), line.color, alert.lineIds?.contains(line.id) == true) {
-                                        actions.setLines(toggleChoice(alert.lineIds, line.id, lines.map { it.id }))
+                            }
+                        }
+                        SectionDivider()
+                        // One schedule of three: Sun–Thu saves the night trains after them too
+                        val saved = knownDayTypes(alert.dayTypes)
+                        val current = AlertDaySchedule.of(saved)
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Hint(stringResource(R.string.stationAlerts_daysHint))
+                            val options = AlertDaySchedule.entries
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                options.forEachIndexed { index, schedule ->
+                                    SegmentedButton(
+                                        selected = schedule == current,
+                                        // Against what is saved, so a schedule shown as its nearest choice can still be replaced
+                                        onClick = { if (schedule.dayTypes != saved) actions.setDays(schedule.dayTypes) },
+                                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                                    ) {
+                                        Text(
+                                            when (schedule) {
+                                                AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
+                                                AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
+                                                AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                             }
                         }
-
-                        val days = knownDayTypes(alert.dayTypes)
-                        ChoiceGroup(stringResource(R.string.stationAlerts_daysHint)) {
-                            ChoiceChip(stringResource(R.string.stationAlerts_always), null, days == null) {
-                                if (days != null) actions.setDays(null)
-                            }
-                            DAY_TYPES.forEach { day ->
-                                ChoiceChip(texts.dayTypeLabel(day), null, days?.contains(day) == true) {
-                                    actions.setDays(toggleChoice(days, day, DAY_TYPES))
-                                }
-                            }
-                        }
-                        Text(
-                            stringResource(R.string.stationAlerts_nightHint),
-                            style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                            color = scheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -266,55 +285,51 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
 }
 
 @Composable
-private fun ChoiceGroup(hint: String, chips: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            hint,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium).withSkin(BetterRailTheme.skin.labelFont),
-            color = scheme.onSurfaceVariant,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
-    }
+private fun SectionDivider() = HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+@Composable
+private fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium).withSkin(BetterRailTheme.skin.labelFont),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
-/** One option: an M3 FilterChip, filled while chosen, with the line's colour as a crisp dot when it is a line. */
+/** One row of the lines checklist (iOS AlertLineRow): the line's colour bar, its name, and a check when chosen. */
 @Composable
-private fun ChoiceChip(label: String, color: String?, selected: Boolean, onClick: () -> Unit) {
+private fun AlertLineRow(label: String, color: String?, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        label = {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge.withSkin(BetterRailTheme.skin.labelFont),
-                maxLines = 1,
-            )
-        },
-        leadingIcon = color?.let {
-            {
-                val dotModifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(parseHex(it))
-                    .then(if (selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape) else Modifier)
-                Box(dotModifier)
-            }
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = statusInsetContainer(),
-            labelColor = scheme.onSurface,
-            selectedContainerColor = scheme.primary,
-            selectedLabelColor = scheme.onPrimary,
-            selectedLeadingIconColor = scheme.onPrimary,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = scheme.outlineVariant.copy(alpha = 0.7f),
-            selectedBorderColor = Color.Transparent,
-        ),
-    )
+    val checkScale by animateFloatAsState(if (selected) 1f else 0.65f, label = "alertLineCheck")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (color != null) Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(parseHex(color)))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                .withSkin(BetterRailTheme.skin.labelFont),
+            color = scheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Filled.Check,
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(20.dp).graphicsLayer {
+                alpha = if (selected) 1f else 0f
+                scaleX = checkScale
+                scaleY = checkScale
+            },
+        )
+    }
 }
