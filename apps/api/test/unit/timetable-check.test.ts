@@ -252,6 +252,7 @@ describe("runTimetableCheck", () => {
       write: async () => undefined,
     })
     expect(check).toMatchObject({ requests: 1, trusted: 0, scheduled: 1, confirmed: 0, trains: {}, extras: [] })
+    expect(check?.unchecked).toEqual([a.tripKey])
   })
 })
 
@@ -272,6 +273,7 @@ const timetable = (
   scheduled: 2,
   confirmed: 1,
   trains,
+  unchecked: [],
   extras,
   messages: [],
 })
@@ -329,5 +331,29 @@ describe("deriveServiceStatus with the timetable check", () => {
     const line = status.lines.find((l) => l.lineId === "2")!
     expect(line.level).toBe("unknown")
     expect(status.timetable.available).toBe(false)
+  })
+
+  test("a line is good service only when the timetable could look up its trains", () => {
+    const a = line2Train(230, "08:30")
+    const b = line2Train(232, "08:50")
+    const partial = { ...timetable({}), requests: 2, unchecked: [b.tripKey] }
+    expect(derive([a, b], partial).lines.find((l) => l.lineId === "2")?.level).toBe("unknown")
+  })
+
+  test("a stale SIRI snapshot's delays are left out while the timetable stands in", () => {
+    const a = line2Train(230, "08:30")
+    const status = deriveServiceStatus({
+      trips: new Map([[a.tripKey, a]]),
+      snapshot: {
+        updatedAt: NOW_REAL - 2 * 60 * 60_000,
+        feedId: "1",
+        trains: { [`${DATE}#230`]: { routeId: "r", latestDelayMin: 30, stations: {}, cancelled: true } },
+      },
+      timetable: timetable({}),
+      nowNaiveMs: ts("09:00"),
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+    })
+    expect(status.lines.find((l) => l.lineId === "2")?.level).toBe("goodService")
   })
 })

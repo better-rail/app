@@ -14,7 +14,6 @@
  * "now" — so the thresholds are testable without a database (see
  * tests/service-status.test.ts and tests/announcements.test.ts).
  */
-import { config } from "../config"
 import { getActiveFeed } from "../db"
 import { logNames, logger } from "../logs"
 import type { DayTrips, StopNode, TripData } from "../requests/gtfs-route-api"
@@ -38,7 +37,7 @@ import {
 import { toIsoString } from "../utils/gtfs-time"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
 import { getAnnouncementsState, getTimetableCheck } from "../service-status/state"
-import type { TimetableCheck, TripCheck } from "../service-status/timetable"
+import { type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
 // --- windows ----------------------------------------------------------------------
@@ -115,6 +114,8 @@ type TripView = {
   serviceDate: string
   /** A train Israel Railways runs that the schedule does not know (see service-status/timetable.ts). */
   added?: boolean
+  /** The timetable check couldn't look the train up, so it vouches for nothing about it. */
+  unchecked?: boolean
   delayMin: number
   cancelled: boolean
   /** Station ids (numbers) of stops the train will skip, in trip order. */
@@ -383,12 +384,14 @@ const deriveLine = (
   line: RailLineDefinition,
   views: TripView[],
   nowMs: number,
-  /** Whether anything live (the SIRI feed or a fresh timetable check) is there to judge the trains by. */
-  liveAvailable: boolean,
+  /** What there is to judge the trains by: a fresh SIRI feed, a usable timetable check. */
+  sources: { realtime: boolean; timetable: boolean },
   announced: AnnouncedDisruption[],
 ): LineStatus => {
   const active = views.filter((v) => v.startTs - DEPARTURE_LOOKAHEAD_MS <= nowMs && nowMs <= v.endTs)
-  const hasUpcoming = views.some((v) => v.startTs > nowMs && v.startTs - NO_SERVICE_LOOKAHEAD_MS <= nowMs)
+  const upcoming = views.filter((v) => v.startTs > nowMs && v.startTs - NO_SERVICE_LOOKAHEAD_MS <= nowMs)
+  const hasUpcoming = upcoming.length > 0
+  const liveAvailable = sources.realtime || sources.timetable
 
   const running = active.filter((v) => !v.cancelled)
   const delayed = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES)
@@ -407,8 +410,13 @@ const deriveLine = (
   const realtime = active.length > 0 && liveAvailable ? realtimeDisruptions(line, active) : []
   const disruptions = mergeDisruptions(announcedDisruptionsForLine(line, announced, nowMs), realtime)
 
-  // An announcement is knowledge whether or not the live feed is up; without either, the line is unknown.
-  if (disruptions.length === 0) return { ...base, level: liveAvailable ? "goodService" : "unknown", disruptions }
+  // An announcement is knowledge whether or not the live feed is up; without either, the line is unknown. Without
+  // SIRI, the timetable vouches for good service only when it could look up every train it is judged by.
+  if (disruptions.length === 0) {
+    const judged = active.length > 0 ? active : upcoming
+    const vouched = sources.realtime || (sources.timetable && judged.every((v) => !v.unchecked))
+    return { ...base, level: vouched ? "goodService" : "unknown", disruptions }
+  }
   return { ...base, level: worstLevel(disruptions.map((d) => d.level)) ?? "goodService", disruptions }
 }
 
@@ -446,16 +454,21 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     serviceDate,
   } = input
   const realtimeAvailable = isSnapshotFresh(snapshot, nowRealMs)
-  const timetableAvailable = timetable !== null && nowRealMs - timetable.updatedAt <= config.timetableStaleSeconds * 1000
-  const check = timetableAvailable ? timetable : null
+  // A stale snapshot's delays and cancellations are hours-old predictions: left out, as the planner does
+  const live = realtimeAvailable ? snapshot : null
+  const check = usableTimetableCheck(timetable, nowRealMs)
+  const timetableAvailable = check !== null
+  // Older checks didn't list the trains they couldn't look up
+  const unchecked = new Set(check?.unchecked ?? [])
 
   const viewsByLine = new Map<RailLineId, TripView[]>(RAIL_LINES.map((l) => [l.id, []]))
   for (const trip of trips.values()) {
     if (trip.stops.length < 2) continue
     const lineId = assignLine(trip)
     if (!lineId) continue
-    const realtime = snapshot?.trains[`${serviceDateOf(trip)}#${trip.trainNumber}`]
-    viewsByLine.get(lineId)?.push(viewTrip(trip, realtime, check?.trains[trip.tripKey], nowNaiveMs))
+    const realtime = live?.trains[`${serviceDateOf(trip)}#${trip.trainNumber}`]
+    const view = viewTrip(trip, realtime, check?.trains[trip.tripKey], nowNaiveMs)
+    viewsByLine.get(lineId)?.push(unchecked.has(trip.tripKey) ? { ...view, unchecked: true } : view)
   }
   // Trains the timetable runs that the schedule does not know, on whichever line their stops fit.
   for (const extra of check?.extras ?? []) {
@@ -471,7 +484,13 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
   }
 
   const lines = RAIL_LINES.map((line) =>
-    deriveLine(line, viewsByLine.get(line.id) ?? [], nowNaiveMs, realtimeAvailable || timetableAvailable, announced),
+    deriveLine(
+      line,
+      viewsByLine.get(line.id) ?? [],
+      nowNaiveMs,
+      { realtime: realtimeAvailable, timetable: timetableAvailable },
+      announced,
+    ),
   )
 
   const counts = emptyCounts()

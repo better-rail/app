@@ -3,7 +3,8 @@
  * for the station card on the app's network map.
  *
  * Read-only like the service status: the day's trips through the planner's cached
- * `loadDayTrips`, the live delays and platforms through the SIRI snapshot. Trips are
+ * `loadDayTrips`, the live delays and platforms through the SIRI snapshot, and the
+ * cancellations and skipped stops Israel Railways' timetable shows. Trips are
  * placed on lines the way the status is (`assignLine`), and on a direction by where
  * they run along the line's corridor. `deriveStationDepartures` is pure, for the tests.
  */
@@ -12,6 +13,8 @@ import { logNames, logger } from "../logs"
 import type { DayTrips, TripData } from "../requests/gtfs-route-api"
 import { loadTripsAround, serviceDateOf } from "../requests/gtfs-route-api"
 import { naiveNowMs } from "../siri/correlate"
+import { getTimetableCheck } from "../service-status/state"
+import { type TimetableCheck, usableTimetableCheck } from "../service-status/timetable"
 import { getRealtimeSnapshot, isSnapshotFresh, makeRealtimeLookup } from "../siri/snapshot"
 import type { SiriSnapshot } from "../siri/types"
 import type { StationDeparture, StationDepartures, StationLineDepartures } from "../types/station-departures"
@@ -48,17 +51,20 @@ export type StationDeparturesInput = {
   trips: DayTrips
   stationId: string
   snapshot: SiriSnapshot | null
+  /** Israel Railways' timetable against the schedule (see service-status/timetable.ts). */
+  timetable?: TimetableCheck | null
   /** Naive Israel wall-clock epoch ms (see siri/correlate.ts naiveNowMs). */
   nowNaiveMs: number
-  /** Real epoch ms, compared with the snapshot's updatedAt for staleness. */
+  /** Real epoch ms, compared with the snapshot's and the check's updatedAt for staleness. */
   nowRealMs: number
 }
 
 export const deriveStationDepartures = (input: StationDeparturesInput): StationDepartures => {
-  const { trips, stationId, snapshot, nowNaiveMs, nowRealMs } = input
+  const { trips, stationId, snapshot, timetable = null, nowNaiveMs, nowRealMs } = input
   const railId = Number(stationId)
   const realtimeAvailable = isSnapshotFresh(snapshot, nowRealMs)
   const lookup = makeRealtimeLookup(snapshot, nowRealMs)
+  const check = usableTimetableCheck(timetable, nowRealMs)
 
   type Candidate = StationDeparture & { expectedTs: number; lineId: RailLineId; towardsStationId: string }
   const candidates: Candidate[] = []
@@ -78,7 +84,13 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
     const rt = lookup(serviceDate, trip.trainNumber, railId)
     const expectedTs = scheduledTs + rt.delayMin * 60_000
     if (expectedTs < nowNaiveMs - GRACE_MS) continue
-    const cancelled = rt.trainCancelled === true || rt.status === "cancelled"
+    // Gone from the timetable, or no longer stopping here, counts as SIRI's cancellations do (as the line status reads them)
+    const tripCheck = check?.trains[trip.tripKey]
+    const cancelled =
+      rt.trainCancelled === true ||
+      rt.status === "cancelled" ||
+      tripCheck?.cancelled === true ||
+      tripCheck?.skipped?.includes(railId) === true
     candidates.push({
       trainNumber: trip.trainNumber,
       time: toIsoString(scheduledTs),
@@ -134,8 +146,12 @@ const computeStationDepartures = async (stationId: string): Promise<StationDepar
   }
   const nowRealMs = Date.now()
   const nowNaiveMs = naiveNowMs()
-  const [trips, snapshot] = await Promise.all([loadTripsAround(feed.feedId, nowNaiveMs), getRealtimeSnapshot()])
-  return deriveStationDepartures({ trips, stationId, snapshot, nowNaiveMs, nowRealMs })
+  const [trips, snapshot, timetable] = await Promise.all([
+    loadTripsAround(feed.feedId, nowNaiveMs),
+    getRealtimeSnapshot(),
+    getTimetableCheck(),
+  ])
+  return deriveStationDepartures({ trips, stationId, snapshot, timetable, nowNaiveMs, nowRealMs })
 }
 
 /** The station's next trains, recomputed at most every few seconds. Null when there is no active feed. */

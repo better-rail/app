@@ -66,6 +66,8 @@ export type TimetableCheck = {
   confirmed: number
   /** Keyed by the schedule's trip key; only trains that differ from it. */
   trains: Record<string, TripCheck>
+  /** Trip keys of the trains whose search failed or wasn't trusted: the check says nothing about them. */
+  unchecked: string[]
   extras: ExtraTrain[]
   /** Itinerary notices the timetable attached, deduplicated, for the debug route. */
   messages: { trainNumbers: string; title: string; message: string; severity: number }[]
@@ -345,6 +347,7 @@ export const runTimetableCheck = async (
     scheduled: due.length,
     confirmed: 0,
     trains: {},
+    unchecked: [],
     extras: [],
     messages: [],
   }
@@ -357,6 +360,7 @@ export const runTimetableCheck = async (
       response = await deps.search(search.pair, search.date, search.hour)
     } catch (error) {
       logger.warn(logNames.timetableCheck.requestFailed, { pair: pairKey(search.pair), date: search.date, error })
+      check.unchecked.push(...search.trips.map((t) => t.tripKey))
       continue
     }
     const result = checkResponse(search.pair, search.date, search.trips, allTrips, response, { from: windowFrom, to: windowTo })
@@ -368,6 +372,7 @@ export const runTimetableCheck = async (
         expected: search.trips.length,
         confirmed: result.confirmed,
       })
+      check.unchecked.push(...search.trips.map((t) => t.tripKey))
       continue
     }
     check.trusted += 1
@@ -402,6 +407,16 @@ export const runTimetableCheck = async (
     cancelled: Object.values(check.trains).filter((t) => t.cancelled).length,
     changed: Object.values(check.trains).filter((t) => !t.cancelled).length,
     extras: check.extras.length,
+    unchecked: check.unchecked.length,
   })
   return check
+}
+
+/**
+ * The check when it can be relied on: recent, and with at least one search answered when there was
+ * anything to search (a check whose every search failed is no evidence that the trains run).
+ */
+export const usableTimetableCheck = (check: TimetableCheck | null, nowRealMs: number): TimetableCheck | null => {
+  if (!check || nowRealMs - check.updatedAt > config.timetableStaleSeconds * 1000) return null
+  return check.requests === 0 || check.trusted > 0 ? check : null
 }

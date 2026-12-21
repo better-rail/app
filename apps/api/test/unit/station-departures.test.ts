@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { DayTrips, TripData } from "../../src/requests/gtfs-route-api"
+import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { SiriSnapshot } from "../../src/siri/types"
 import { deriveStationDepartures } from "../../src/status/departures"
 import { parseOffsetSec, toEpochMs } from "../../src/utils/gtfs-time"
@@ -123,6 +124,36 @@ describe("station departures", () => {
     const board = deriveStationDepartures({ trips: table(southbound, gone), stationId: "1500", snapshot, ...now })
     expect(board.realtime.available).toBe(false)
     expect(board.lines[0].directions[0].trains.map((t) => t.trainNumber)).toEqual([104])
+  })
+
+  test("the timetable's cancellations and skipped stops mark the train cancelled here, while SIRI is silent", () => {
+    const check: TimetableCheck = {
+      updatedAt: now.nowRealMs,
+      feedId: "f",
+      window: { from: "2026-08-20T09:35:00", to: "2026-08-20T12:05:00" },
+      requests: 1,
+      trusted: 1,
+      scheduled: 3,
+      confirmed: 1,
+      trains: { [southbound.tripKey]: { cancelled: true }, [northbound.tripKey]: { skipped: [1500] } },
+      unchecked: [],
+      extras: [],
+      messages: [],
+    }
+    const snapshot: SiriSnapshot = { updatedAt: now.nowRealMs, feedId: "f", trains: {} }
+    const board = deriveStationDepartures({
+      trips: table(southbound, southboundLater, northbound),
+      stationId: "1500",
+      snapshot,
+      timetable: check,
+      ...now,
+    })
+    const [north, south] = board.lines[0].directions
+    expect(north.trains.map((t) => [t.trainNumber, t.cancelled])).toEqual([[103, true]])
+    expect(south.trains.map((t) => [t.trainNumber, t.cancelled])).toEqual([
+      [104, true],
+      [106, false],
+    ])
   })
 
   test("Savidor lists departures, not arrivals, and a station nothing calls at has no lines", () => {
