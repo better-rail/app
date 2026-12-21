@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.betterrail.ui.navigation.RouteListKey
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.LifecycleOwner
@@ -93,7 +94,6 @@ import com.betterrail.ui.components.screenHeightDp
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.BarAction
 import com.betterrail.ui.map.LocalMapLayout
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.theme.BetterRailTheme
@@ -177,10 +177,10 @@ fun PlannerScreen(
         val planned by viewModel.plannedSearch.collectAsStateWithLifecycle()
         val settingsTitle = stringResource(R.string.settings_title)
         LaunchedEffect(mapLayout, planned) { mapLayout.planned = planned }
-        DisposableEffect(mapLayout, inStrip, settingsTitle) {
+        LifecycleStartEffect(mapLayout, inStrip, settingsTitle) {
             val owner = Any()
             if (inStrip) mapLayout.setActions(owner, listOf(BarAction("settings", settingsTitle, Icons.Outlined.Settings) { openSettings() }))
-            onDispose { mapLayout.clearActions(owner) }
+            onStopOrDispose { mapLayout.clearActions(owner) }
         }
     }
 

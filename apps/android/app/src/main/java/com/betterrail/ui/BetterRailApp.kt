@@ -31,11 +31,15 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.ui.components.LocalSnackbarHostState
+import com.betterrail.ui.components.LocalPinnedHeaderState
+import com.betterrail.ui.components.PinnedHeaderState
+import com.betterrail.ui.components.PinnedRouteHeaderOverlay
 import com.betterrail.ui.navigation.AppearanceKey
 import com.betterrail.ui.navigation.LanguageKey
 import com.betterrail.ui.navigation.PlannerKey
@@ -59,10 +63,9 @@ import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.map.MapLayout
 import com.betterrail.ui.map.MapLayoutState
 import com.betterrail.ui.map.isMapWindow
-import com.betterrail.ui.navigation.routeSceneStrategy
-import com.betterrail.ui.navigation.plannerMetadata
+import com.betterrail.ui.navigation.RouteListPlacement
+import com.betterrail.ui.navigation.plannerList
 import com.betterrail.ui.navigation.listMetadata
-import com.betterrail.ui.navigation.detailsMetadata
 import com.betterrail.ui.navigation.moveRouteList
 import com.betterrail.ui.navigation.openActiveRide
 import androidx.compose.runtime.getValue
@@ -114,8 +117,8 @@ private const val PUSH_MS = 240
 
 // NavDisplay seeks this timeline during a gesture and plays the remaining fraction on commit.
 // Start at finger speed and ease to rest. A spring or a long ease-in here makes short swipes lag.
-internal val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
-internal val backScrim = Color.Black.copy(alpha = 0.16f)
+private val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
+private val backScrim = Color.Black.copy(alpha = 0.16f)
 
 // NavDisplay keeps the top scene above its predecessor. Slide it fully offscreen on back.
 private fun AnimatedContentTransitionScope<*>.pushScreen(direction: SlideDirection, duration: Int = PUSH_MS) =
@@ -166,11 +169,12 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     // ViewModel. Only the user's navigation is persisted or used for back and deep links.
     var prepared by remember { mutableStateOf<RouteListKey?>(null) }
     val preload = prepared?.takeIf { backStack.last() == PlannerKey }
-    val routes = remember(preload != null) { routeSceneStrategy(preparing = preload != null) }
     val snackbar = remember { SnackbarHostState() }
     // Guarded so a double tap can't push the same screen twice or pop two screens
     val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
     val popFrom: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() == key && backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    val placement = remember { RouteListPlacement() }
+    val pinned = remember { PinnedHeaderState() }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     SystemBarIcons(backStack.lastOrNull(), isMapWindow())
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
@@ -213,23 +217,17 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     }
 
     MapLayout(mapLayout, mapTop) {
-        CompositionLocalProvider(LocalSnackbarHostState provides snackbar) {
+        CompositionLocalProvider(LocalSnackbarHostState provides snackbar, LocalPinnedHeaderState provides pinned) {
             Box(Modifier.fillMaxSize()) {
-                NavDisplay(
+                val entries = rememberDecoratedNavEntries<NavKey>(
                     backStack = if (preload == null) backStack else backStack + preload,
-                    onBack = goBack,
-                    sceneStrategies = listOf(routes),
                     entryDecorators = listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
-                    transitionSpec = { pushScreen(SlideDirection.Start) },
-                    popTransitionSpec = { popScreen(SlideDirection.End, predictive = false) },
-                    predictivePopTransitionSpec = { edge ->
-                        popScreen(backDirection(edge), predictive = true)
-                    },
                     entryProvider = entryProvider {
-                        entry<PlannerKey>(metadata = plannerMetadata) {
+                        entry<PlannerKey> {
+                            placement.Planner()
                             PlannerScreen(
                                 onSelectStation = { push(SelectStationKey(it)) },
                                 onPrepared = { prepared = it },
@@ -279,7 +277,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
                             )
                         }
-                        entry<RouteDetailsKey>(metadata = detailsMetadata) { key ->
+                        entry<RouteDetailsKey> { key ->
                             RouteDetailsScreen(
                                 key = key,
                                 stations = stations,
@@ -356,6 +354,22 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         entry<AppearanceKey> { AppearanceScreen(onBack = { popFrom(AppearanceKey) }) }
                     },
                 )
+                val list = entries.plannerList()
+                val destination = remember(list?.contentKey) { list?.let { RouteListPlacement.Destination(it) } }
+                val visible = remember(entries, preload) {
+                    placement.displayEntries(entries, destination, preloading = preload != null)
+                }
+                NavDisplay(
+                    entries = visible,
+                    onBack = goBack,
+                    transitionSpec = { pushScreen(SlideDirection.Start) },
+                    popTransitionSpec = { popScreen(SlideDirection.End, predictive = false) },
+                    predictivePopTransitionSpec = { edge ->
+                        popScreen(backDirection(edge), predictive = true)
+                    },
+                )
+                placement.Content(destination, active = preload == null && list === entries.last())
+                PinnedRouteHeaderOverlay(pinned) { destination == null || placement.pinHeader }
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             }
         }

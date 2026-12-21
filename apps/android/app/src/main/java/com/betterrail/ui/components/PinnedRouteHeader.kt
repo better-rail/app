@@ -27,7 +27,7 @@ internal class PinnedHeaderState {
 
 internal val LocalPinnedHeaderState = compositionLocalOf<PinnedHeaderState?> { null }
 
-/** Register only expanded headers. The list is the stationary reference for the details pane. */
+/** Register only expanded headers. The overlay holds matching headers still during parallax. */
 @Composable
 internal fun Modifier.pinRouteHeader(key: HeaderKey?): Modifier {
     val state = LocalPinnedHeaderState.current ?: return this
