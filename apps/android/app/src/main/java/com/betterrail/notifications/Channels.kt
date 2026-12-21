@@ -15,8 +15,8 @@ object Channels {
     const val ALARM_UPDATES = "better-rail-alarm-updates"
     /** Disruptions at the stations the rider follows (the server sends them as data messages) */
     const val STATION_ALERTS = "better-rail-station-alerts"
-    /** The rider's usual trains running late */
-    const val DELAY_GUARD = "better-rail-delay-guard"
+    /** RN's Delay Notifications channel: the native apps have none, so an upgrade removes it */
+    private const val RN_DELAY_GUARD = "better-rail-delay-guard"
 
     /** Creates the channels the RN app set up at launch. */
     fun ensureAppChannels(context: Context) {
@@ -36,11 +36,7 @@ object Channels {
                 enableVibration(true)
             },
         )
-        manager.createNotificationChannel(
-            NotificationChannel(DELAY_GUARD, words.getString(R.string.delayGuard_title), NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(true)
-            },
-        )
+        manager.deleteNotificationChannel(RN_DELAY_GUARD)
     }
 
     /**

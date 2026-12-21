@@ -128,10 +128,6 @@ data object NotificationsStationsKey : NavKey
 @Serializable
 data class NotificationsStationKey(val stationId: String) : NavKey
 
-/** A watched train's Delay Notifications, as a page from the notifications settings (RN settings/notifications-train). */
-@Serializable
-data class DelayGuardKey(val draft: com.betterrail.data.status.DelayGuardDraft) : NavKey
-
 @Serializable
 data object AboutKey : NavKey
 

@@ -80,17 +80,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.betterrail.R
-import com.betterrail.data.prefs.DelayGuard
 import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.push.PushSyncStatus
 import com.betterrail.data.stations.StationSearch
-import com.betterrail.data.status.DEFAULT_GUARD_MINUTES
-import com.betterrail.data.status.DelayGuardDraft
-import com.betterrail.data.status.GUARD_MINUTES_OPTIONS
 import com.betterrail.data.status.ServiceStatusLevel
-import com.betterrail.data.status.guardFor
 import com.betterrail.data.status.knownDayTypes
-import com.betterrail.data.status.toDraft
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
 import com.betterrail.ui.components.PrimaryButton
@@ -112,22 +106,17 @@ private fun alertSummary(alert: StationAlert, texts: StatusTexts): String {
     return if (days.isNullOrEmpty()) lines else "$lines · $days"
 }
 
-/** "Train 407 · 09:08 · 10 min late": the train, when it leaves, and from how late the rider hears. */
-@Composable
-private fun guardSummary(guard: DelayGuard): String =
-    "${stringResource(R.string.delayGuard_train, guard.trainNumber.toString(), guard.departureTime)} · ${stringResource(R.string.delayGuard_minutesLate, guard.thresholdMinutes.toString())}"
-
 /**
  * The notifications page in the settings (RN notifications-setup-screen.tsx): the permission when it is still to be
  * given, the stations being followed (tap one to choose its lines and days), suggestions from the favourite routes,
- * the way to add more, and the trains watched for delays. Each row's edit button opens a menu of what can be changed.
+ * and the way to add more. Each row's edit button opens a menu of what can be changed. (iOS has no Delay Notifications,
+ * and neither does this app.)
  */
 @Composable
 fun NotificationsScreen(
     onBack: () -> Unit,
     onOpenStation: (String) -> Unit,
     onSelectStations: () -> Unit,
-    onOpenGuard: (DelayGuardDraft) -> Unit,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -140,17 +129,15 @@ fun NotificationsScreen(
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val app = rememberPushPermission(null, onGranted = viewModel::syncAll)
-    // A muted channel of either feature, while the app's own permission is on
+    // The station alerts' channel muted, while the app's own permission is on
     val stationsChannel = rememberPushPermission(Channels.STATION_ALERTS)
-    val guardsChannel = rememberPushPermission(Channels.DELAY_GUARD)
     val current = settings
     if (current == null) {
         SettingsScaffold(stringResource(R.string.stationAlerts_settingsTitle), onBack) {}
         return
     }
     val alerts = current.stationAlerts
-    val guards = current.delayGuards
-    val hasItems = alerts.isNotEmpty() || guards.isNotEmpty()
+    val hasItems = alerts.isNotEmpty()
     val appAllowed = app.granted == true
     val syncFailed = PushSyncStatus.Failed in syncStatus.values
     val syncOffline = !syncFailed && PushSyncStatus.Offline in syncStatus.values
@@ -169,11 +156,6 @@ fun NotificationsScreen(
                 viewModel.followStation(stationId)
             }
         }
-    }
-    val removeGuard = { guard: DelayGuard ->
-        haptics.perform(HapticFeedbackType.ContextClick)
-        Analytics.track("delay_guard_disabled", mapOf("trainNumber" to guard.trainNumber.toString(), "source" to "settings"))
-        viewModel.removeDelayGuard(guard.key)
     }
     // Stations of the favourite routes not followed yet, as suggestions
     val followed = alerts.map { it.stationId }.toSet()
@@ -255,34 +237,6 @@ fun NotificationsScreen(
                         val station = viewModel.stations[stationId] ?: return@forEach
                         StationListItem(station.name(texts.language), imageUri = station.imageUri, onSelect = { add(stationId) })
                     }
-                }
-            }
-
-            NotificationsSection(stringResource(R.string.delayGuard_settingsTitle)) {
-                if (appAllowed && guardsChannel.granted == false && guards.isNotEmpty()) {
-                    MutedNotice(R.string.delayGuard_channelMuted) { openNotificationSettings(context, Channels.DELAY_GUARD) }
-                }
-                if (guards.isEmpty()) {
-                    Text(
-                        stringResource(R.string.delayGuard_noGuards),
-                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-                guards.forEach { guard ->
-                    val origin = viewModel.stations[guard.originStationId]
-                    StationListItem(
-                        title = "${origin?.name(texts.language) ?: guard.originStationId}\n${stringResource(R.string.common_toStationName, texts.stationName(guard.destinationStationId))}",
-                        titleLines = 2,
-                        subtitle = guardSummary(guard),
-                        imageUri = origin?.imageUri,
-                        onSelect = { haptics.perform(HapticFeedbackType.ContextClick); onOpenGuard(guard.toDraft()) },
-                        actions = listOf(
-                            RowAction(stringResource(R.string.delayGuard_changeThreshold)) { onOpenGuard(guard.toDraft()) },
-                            RowAction(stringResource(R.string.stationAlerts_remove), destructive = true) { removeGuard(guard) },
-                        ),
-                    )
                 }
             }
 
@@ -624,203 +578,5 @@ fun NotificationsStationScreen(stationId: String, onBack: () -> Unit, onOpenCard
                 )
             }
         }
-    }
-}
-
-/**
- * Delay Notifications for a train (RN delay-guard-screen.tsx): the train the rider boards, from how many minutes late
- * they want to hear, and the reminder that a delay can shrink again. Saving keeps the guard in the settings; the
- * server watches the train from then on. [page] in the settings, whose title bar already names it; else a sheet.
- */
-@Composable
-fun DelayGuardContent(draft: DelayGuardDraft, page: Boolean, onDone: () -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
-    val haptics = rememberHaptics()
-    val context = LocalContext.current
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val existing = settings?.delayGuards?.guardFor(draft.trainNumber, draft.originStationId)
-    // The saved threshold once the settings are read, unless the rider has picked one since
-    var picked by rememberSaveable { mutableIntStateOf(0) }
-    val minutes = picked.takeIf { it > 0 } ?: existing?.thresholdMinutes ?: draft.thresholdMinutes ?: DEFAULT_GUARD_MINUTES
-    val permission = rememberPushPermission(Channels.DELAY_GUARD, onGranted = viewModel::syncAll)
-    val notificationsOff = permission.granted == false
-
-    val save = {
-        permission.ensure("delay_guard", R.string.delayGuard_title, R.string.delayGuard_permissionDenied) { allowed ->
-            if (allowed) {
-                haptics.perform(HapticFeedbackType.Confirm)
-                Analytics.track(
-                    if (existing != null) "delay_guard_updated" else "delay_guard_enabled",
-                    mapOf("trainNumber" to draft.trainNumber.toString(), "minutes" to minutes.toString()),
-                )
-                viewModel.setDelayGuard(draft.guard(minutes))
-                onDone()
-            }
-        }
-    }
-    val remove = {
-        haptics.perform(HapticFeedbackType.ContextClick)
-        Analytics.track("delay_guard_disabled", mapOf("trainNumber" to draft.trainNumber.toString()))
-        viewModel.removeDelayGuard(draft.key)
-        onDone()
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        if (!page) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier.size(56.dp).clip(CircleShape).background(scheme.primary.tinted(if (colors.isDark) 0.22f else 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Notifications, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(28.dp))
-                }
-                Text(
-                    stringResource(R.string.delayGuard_title),
-                    style = MaterialTheme.typography.headlineSmall.withSkin(skin.headingFont),
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-        }
-        Text(
-            stringResource(R.string.delayGuard_intro),
-            style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
-            color = scheme.onSurfaceVariant,
-            textAlign = if (page) TextAlign.Start else TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Card(
-            shape = StatusCardShape,
-            colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    stringResource(R.string.delayGuard_train, draft.trainNumber.toString(), draft.departureTime),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.labelFont),
-                    color = scheme.onSurface,
-                )
-                Text(
-                    stringResource(R.string.delayGuard_fromTo, texts.stationName(draft.originStationId), texts.stationName(draft.destinationStationId)),
-                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                )
-                if (existing != null && !notificationsOff) {
-                    Text(
-                        stringResource(R.string.delayGuard_on),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                        color = levelInk(ServiceStatusLevel.GoodService),
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                if (existing != null && notificationsOff) {
-                    Surface(
-                        onClick = { openNotificationSettings(context, Channels.DELAY_GUARD) },
-                        shape = StatusInsetShape,
-                        color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.10f),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.delayGuard_onButOff), style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont), color = colors.destroy)
-                            Text(
-                                stringResource(R.string.stationAlerts_openSettings),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                                color = colors.link,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(R.string.delayGuard_notifyFrom),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                GUARD_MINUTES_OPTIONS.forEach { option ->
-                    val selected = option == minutes
-                    FilterChip(
-                        selected = selected,
-                        onClick = { haptics.perform(HapticFeedbackType.SegmentTick); picked = option },
-                        shape = RoundedCornerShape(12.dp),
-                        label = {
-                            Text(
-                                stringResource(R.string.delayGuard_minutes, option.toString()),
-                                style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = statusCardContainer(),
-                            labelColor = scheme.onSurface,
-                            selectedContainerColor = scheme.primary,
-                            selectedLabelColor = scheme.onPrimary,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = scheme.outlineVariant.copy(alpha = 0.7f),
-                            selectedBorderColor = Color.Transparent,
-                        ),
-                    )
-                }
-            }
-        }
-
-        Card(
-            shape = StatusInsetShape,
-            colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Filled.Info, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.padding(top = 1.dp).size(18.dp))
-                Text(
-                    stringResource(R.string.delayGuard_reminder),
-                    style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(stringResource(if (existing != null) R.string.delayGuard_update else R.string.delayGuard_save), onClick = save)
-            if (existing != null) {
-                OutlinedButton(
-                    onClick = remove,
-                    border = BorderStroke(1.dp, colors.destroy.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.delayGuard_remove),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                        color = colors.destroy,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** A watched train's Delay Notifications, as a page in the settings. */
-@Composable
-fun DelayGuardScreen(draft: DelayGuardDraft, onBack: () -> Unit) {
-    SettingsScaffold(stringResource(R.string.delayGuard_title), onBack) {
-        DelayGuardContent(draft, page = true, onDone = onBack)
-    }
-}
-
-/** Delay Notifications as a sheet over a route: the same form, under its own title. */
-@Composable
-fun DelayGuardSheetContent(draft: DelayGuardDraft, onDone: () -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-        DelayGuardContent(draft, page = false, onDone = onDone)
-        Spacer(Modifier.height(8.dp))
     }
 }

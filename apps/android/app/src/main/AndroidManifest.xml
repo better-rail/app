@@ -87,7 +87,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- A tapped station alert or Delay Notification; not exported, for the same reason -->
+        <!-- A tapped station alert; not exported, for the same reason -->
         <activity
             android:name=".AlertActivity"
             android:excludeFromRecents="true"

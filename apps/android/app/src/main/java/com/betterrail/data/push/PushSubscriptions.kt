@@ -10,7 +10,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.betterrail.data.api.SERVER_BASE_URL
 import com.betterrail.data.prefs.AppSettings
 import com.betterrail.data.prefs.AppStores
-import com.betterrail.data.prefs.DelayGuard
 import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.ride.AppLanguages
 import com.betterrail.data.status.knownDayTypes
@@ -49,8 +48,8 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// The server-side push subscriptions for lists the rider keeps in the settings: the station alerts and the Delay
-// Notifications trains (RN utils/push-subscription-sync.ts, station-alerts.ts, delay-guards.ts).
+// The server-side push subscription for the list the rider keeps in the settings: the station alerts
+// (RN utils/push-subscription-sync.ts, station-alerts.ts).
 //
 // The server needs this device's push token, language and the full list, and a PUT replaces the subscription. So
 // whenever the list changes, the app starts, the token rotates, the language changes or the notification permission
@@ -67,9 +66,6 @@ data class StationAlertChoice(val stationId: String, val lineIds: List<String>?,
 
 @Serializable
 data class StationAlertSubscription(val token: String, val provider: String, val locale: String, val stations: List<StationAlertChoice>)
-
-@Serializable
-data class DelayGuardSubscription(val token: String, val provider: String, val locale: String, val guards: List<DelayGuard>)
 
 @Serializable
 private data class UnsubscribeBody(val token: String)
@@ -273,7 +269,7 @@ class SubscriptionSync<T>(
     }
 }
 
-/** The station alerts' and Delay Notifications' subscriptions, kept in step for the life of the app. */
+/** The station alerts' subscription, kept in step for the life of the app. */
 @Singleton
 class PushSubscriptions @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -288,7 +284,6 @@ class PushSubscriptions @Inject constructor(
     val status: StateFlow<Map<String, PushSyncStatus>> = statuses.asStateFlow()
 
     private val stationAlertsApi = PushSubscriptionApi(client, SERVER_BASE_URL, "station-alerts", "Station alerts")
-    private val delayGuardsApi = PushSubscriptionApi(client, SERVER_BASE_URL, "delay-guards", "Delay Notifications")
 
     private fun <T> subscription(
         name: String,
@@ -328,19 +323,7 @@ class PushSubscriptions @Inject constructor(
         unsubscribe = stationAlertsApi::unsubscribe,
     )
 
-    val delayGuards: SubscriptionSync<DelayGuard> = subscription(
-        name = "delay_guards",
-        channelId = Channels.DELAY_GUARD,
-        items = { it.delayGuards },
-        registeredToken = { it.delayGuardsToken },
-        setRegisteredToken = { settings, token -> settings.copy(delayGuardsToken = token) },
-        subscribe = { token, locale, guards ->
-            delayGuardsApi.subscribe(subscriptionJson.encodeToString(DelayGuardSubscription.serializer(), DelayGuardSubscription(token, PROVIDER, locale, guards)))
-        },
-        unsubscribe = delayGuardsApi::unsubscribe,
-    )
-
-    private val all get() = listOf(stationAlerts, delayGuards)
+    private val all get() = listOf(stationAlerts)
 
     /** Starts keeping the server in step. Call once, after the startup gate (the settings are the rider's by then). */
     @OptIn(FlowPreview::class)
@@ -352,7 +335,6 @@ class PushSubscriptions @Inject constructor(
         }
         // Every change to a list, a second after the last one (a run of taps sends one PUT)
         scope.launch { settings.map { it.stationAlerts }.distinctUntilChanged().drop(1).debounce(1_000).collect { stationAlerts.sync() } }
-        scope.launch { settings.map { it.delayGuards }.distinctUntilChanged().drop(1).debounce(1_000).collect { delayGuards.sync() } }
     }
 
     /** Syncs every subscription now (after the permission was granted in the app, say). */

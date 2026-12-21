@@ -1,15 +1,9 @@
 package com.betterrail.data.status
 
-import com.betterrail.data.prefs.DelayGuard
 import com.betterrail.data.prefs.StationAlert
 
-// The station alerts and Delay Notifications lists the settings keep (RN models/settings/settings.ts): pure edits, so
+// The station alerts list the settings keep (RN models/settings/settings.ts): pure edits, so
 // the store's updates and the tests share them.
-
-const val DEFAULT_GUARD_MINUTES = 3
-
-/** The thresholds the rider picks from. */
-val GUARD_MINUTES_OPTIONS = listOf(1, 2, 3, 5, 10, 15)
 
 /** A set of ids, without repeats, or null for "every one" when it's empty. */
 private fun <T> someOrNull(ids: List<T>?): List<T>? = ids?.distinct()?.takeIf { it.isNotEmpty() }
@@ -39,35 +33,3 @@ fun List<StationAlert>.withoutStationAlert(stationId: String): List<StationAlert
 
 /** A station's alert from the list, when it's on it. */
 fun List<StationAlert>.alertFor(stationId: String): StationAlert? = firstOrNull { it.stationId == stationId }
-
-/** Adds the guard, or changes one already there (same train and boarding station), keeping its place. */
-fun List<DelayGuard>.withDelayGuard(guard: DelayGuard): List<DelayGuard> {
-    val at = indexOfFirst { it.key == guard.key }
-    return if (at >= 0) toMutableList().also { it[at] = guard } else this + guard
-}
-
-fun List<DelayGuard>.withoutDelayGuard(key: String): List<DelayGuard> = filterNot { it.key == key }
-
-/** The guard for a train boarded at a station, when there is one. */
-fun List<DelayGuard>.guardFor(trainNumber: Int, originStationId: String): DelayGuard? =
-    firstOrNull { it.trainNumber == trainNumber && it.originStationId == originStationId }
-
-/** What the Delay Notifications sheet is about: a train from a route, or a guard already kept. */
-@kotlinx.serialization.Serializable
-data class DelayGuardDraft(
-    val trainNumber: Int,
-    val originStationId: String,
-    val destinationStationId: String,
-    /** Scheduled departure from the origin, "HH:mm" */
-    val departureTime: String,
-    val thresholdMinutes: Int? = null,
-) {
-    val key: String get() = "$trainNumber@$originStationId"
-
-    fun guard(thresholdMinutes: Int) = DelayGuard(trainNumber, originStationId, destinationStationId, departureTime, thresholdMinutes)
-}
-
-fun DelayGuard.toDraft() = DelayGuardDraft(trainNumber, originStationId, destinationStationId, departureTime, thresholdMinutes)
-
-/** A threshold the picker offers, else the default. */
-fun normalizedThreshold(minutes: Int?): Int = minutes?.takeIf { it in GUARD_MINUTES_OPTIONS } ?: DEFAULT_GUARD_MINUTES

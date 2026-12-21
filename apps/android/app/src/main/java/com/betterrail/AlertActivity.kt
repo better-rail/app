@@ -8,7 +8,7 @@ import com.betterrail.data.push.AlertTarget
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Where a tapped station alert or Delay Notification lands. Not exported, so only the alert's own PendingIntent
+ * Where a tapped station alert lands. Not exported, so only the alert's own PendingIntent
  * reaches it; it hands the target to the main activity in-process, as [ReminderActivity] does.
  */
 class AlertActivity : Activity() {

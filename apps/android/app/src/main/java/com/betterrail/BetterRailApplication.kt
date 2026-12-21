@@ -208,7 +208,7 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             awaitFirstFrame()
-            // The station alerts and Delay Notifications follow their lists in the settings
+            // The station alerts follow their list in the settings
             pushSubscriptions.get().start()
         }
         // Back online: the arrival alarm's server copy catches up (a token that rotated offline, a sync that failed)
@@ -283,7 +283,7 @@ class BetterRailApplication : Application() {
         val changed = force || (shownDisplay != null && shownDisplay != display)
         shownDisplay = display
         if (!changed) return
-        // The server's reminders speak the device's locale too, and so do the station alerts and Delay Notifications
+        // The server's reminders speak the device's locale too, and so do the station alerts
         deviceSync.get().sync()
         pushSubscriptions.get().onDeviceChanged()
         WidgetUpdates.redraw(this)

@@ -1,10 +1,6 @@
 package com.betterrail.ui.routelist
 
 import android.os.Build
-import com.betterrail.ui.status.delayGuardDraftOf
-import com.betterrail.ui.status.DelayGuardSheet
-import com.betterrail.data.status.DelayGuardDraft
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.AnimatedVisibility
@@ -179,7 +175,6 @@ fun RouteListScreen(
     val destination = stations[key.destinationId]
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
-    var delayGuard by remember { mutableStateOf<DelayGuardDraft?>(null) }
     var showTrainInfoPrompt by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
@@ -287,9 +282,6 @@ fun RouteListScreen(
                     // Another station's train is shared with the stations it runs between
                     val alternative = route.alternative
                     shareLink = RouteShareLink.make(route, alternative?.originId ?: key.originId, alternative?.destinationId ?: key.destinationId, language, stations::get)
-                }, onDelayGuard = { route ->
-                    haptics.perform(HapticFeedbackType.ContextClick)
-                    delayGuard = delayGuardDraftOf(route, "route_list")
                 })
                 ui.status == LoadStatus.Loading -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 32.dp).size(56.dp), color = colors.dim)
                 ui.allData.isNotEmpty() -> FilteredMessage(ui, viewModel)
@@ -303,7 +295,6 @@ fun RouteListScreen(
     }
 
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
-    delayGuard?.let { draft -> DelayGuardSheet(draft) { delayGuard = null } }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showTrainInfoPrompt) {
         TrainInfoPromptSheet(
@@ -333,7 +324,6 @@ internal fun RouteList(
     onLoadNextDay: () -> Unit,
     onOpenRoute: (RouteItem) -> Unit,
     onShare: (RouteItem) -> Unit,
-    onDelayGuard: (RouteItem) -> Unit,
     vouchersViewModel: VouchersViewModel = hiltViewModel(),
 ) {
     val requestedTime = remember(key.time) { LocalDateTime.parse(key.time) }
@@ -449,10 +439,6 @@ internal fun RouteList(
                                         menu = false
                                         onShare(route)
                                     },
-                                    onDelayGuard = {
-                                        menu = false
-                                        onDelayGuard(route)
-                                    },
                                 )
                             }
                         }
@@ -498,7 +484,6 @@ private fun RouteActionPillMenu(
     onDismiss: () -> Unit,
     onAddToCalendar: () -> Unit,
     onShare: () -> Unit,
-    onDelayGuard: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
     val style = rememberFloatingMenuColors()
@@ -519,8 +504,6 @@ private fun RouteActionPillMenu(
             PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), style.iconTint, onAddToCalendar)
             VerticalDivider(Modifier.height(22.dp), color = colors.separator)
             PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), style.iconTint, onShare)
-            VerticalDivider(Modifier.height(22.dp), color = colors.separator)
-            PillMenuAction(Icons.Filled.Notifications, stringResource(R.string.delayGuard_title), style.iconTint, onDelayGuard)
         }
     }
 }

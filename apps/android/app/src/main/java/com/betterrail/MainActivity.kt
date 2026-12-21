@@ -370,8 +370,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * A tapped station alert opens the station's card over the Service Status screen (RN openStationAlert); a Delay
-     * Notification, the trains from the boarding station to the destination, now (RN openDelayGuard).
+     * A tapped station alert opens the station's card over the Service Status screen (RN openStationAlert).
      */
     private suspend fun openAlert(target: AlertTarget) {
         val taken = ResetMarkers.generation(this)
@@ -382,15 +381,6 @@ class MainActivity : AppCompatActivity() {
                 if (stations[target.stationId] == null) return
                 Analytics.track("station_alert_opened", mapOf("stationId" to target.stationId))
                 pendingNavigation.value = PendingNavigation.Station(StationKey(target.stationId))
-            }
-            is AlertTarget.DelayGuard -> {
-                val origin = target.originStationId
-                val destination = target.destinationStationId
-                if (stations[origin] == null || stations[destination] == null) return
-                Analytics.track("delay_guard_opened", mapOf("trainNumber" to target.trainNumber))
-                userData.setRoute(origin, destination)
-                val now = IsraelTime.now()
-                pendingNavigation.value = PendingNavigation.RouteList(RouteListKey(origin, destination, now.toString(), DateType.Departure.value))
             }
         }
     }

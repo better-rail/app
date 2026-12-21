@@ -35,9 +35,6 @@ data class AppSettings(
      * permission or a new token can still be told to it
      */
     val stationAlertsToken: String? = null,
-    /** Trains to be told about when they run late (Delay Notifications) */
-    val delayGuards: List<DelayGuard> = emptyList(),
-    val delayGuardsToken: String? = null,
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
 }
@@ -49,22 +46,6 @@ data class AppSettings(
  */
 @Serializable
 data class StationAlert(val stationId: String, val lineIds: List<String>? = null, val dayTypes: List<String>? = null)
-
-/** A train the rider usually takes, to be told about when it runs late enough that they could still catch it. */
-@Serializable
-data class DelayGuard(
-    val trainNumber: Int,
-    /** Where the rider boards: the delay that matters is the one there */
-    val originStationId: String,
-    val destinationStationId: String,
-    /** Scheduled departure from the origin, "HH:mm" */
-    val departureTime: String,
-    /** Minutes late from which to notify */
-    val thresholdMinutes: Int,
-) {
-    /** One guard per train and boarding station */
-    val key: String get() = "$trainNumber@$originStationId"
-}
 
 @Serializable
 data class PlannedStation(val id: String)

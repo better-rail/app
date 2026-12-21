@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// The data the server's alerts carry (apps/api/src/station-alerts/notify.ts, delay-guards/watcher.ts)
+// The data the server's alerts carry (apps/api/src/station-alerts/notify.ts)
 class AlertPushesTest {
     @Test
     fun aStationAlertOpensItsStation() {
@@ -13,10 +13,10 @@ class AlertPushesTest {
     }
 
     @Test
-    fun aDelayNotificationOpensItsTrainsRoute() {
-        val data = mapOf("type" to "delay-guard", "trainNumber" to "230", "originStationId" to "3500", "destinationStationId" to "5900")
-        assertEquals(AlertTarget.DelayGuard("230", "3500", "5900"), AlertTarget.parse(data))
-        assertNull(AlertTarget.parse(data - "originStationId"))
+    fun otherPushesOpenNothing() {
+        // Delay Notifications aren't in the native apps (as on iOS): a push of one left on the server is ignored
+        val delayGuard = mapOf("type" to "delay-guard", "trainNumber" to "230", "originStationId" to "3500", "destinationStationId" to "5900")
+        assertNull(AlertTarget.parse(delayGuard))
         assertNull(AlertTarget.parse(mapOf("type" to "live-ride")))
     }
 

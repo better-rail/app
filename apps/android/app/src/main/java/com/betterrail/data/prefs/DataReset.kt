@@ -155,7 +155,7 @@ class DataReset @Inject constructor(
                 LiveRideNotifier.cancel(context)
                 cancelReminders()
             }
-            // Best effort: the server stops pushing station alerts and Delay Notifications before their tokens are forgotten
+            // Best effort: the server stops pushing station alerts before their tokens are forgotten
             step("pushSubscriptions") { pushSubscriptions.unsubscribeAll() }
             // The analytics identity first: a properties write in flight must not bring the old ones back after the clear
             step("analytics") { Telemetry.resetIdentity(context) }

@@ -15,27 +15,18 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * What a tapped station alert or Delay Notification opens (RN open-station-alert.ts, open-delay-guard.ts). The data
- * comes from apps/api/src/station-alerts/notify.ts and apps/api/src/delay-guards/watcher.ts.
+ * What a tapped station alert opens (RN open-station-alert.ts). The data comes from
+ * apps/api/src/station-alerts/notify.ts. Delay Notifications aren't in the native apps, so their pushes are ignored.
  */
 sealed interface AlertTarget {
     /** The station's card, over the Service Status screen */
     data class Station(val stationId: String) : AlertTarget
 
-    /** The trains from the boarding station to the destination, now */
-    data class DelayGuard(val trainNumber: String, val originStationId: String, val destinationStationId: String) : AlertTarget
-
     companion object {
         const val STATION_ALERT = "station-alert"
-        const val DELAY_GUARD = "delay-guard"
 
         fun parse(data: Map<String, String?>): AlertTarget? = when (data["type"]) {
             STATION_ALERT -> data["stationId"]?.takeIf { it.isNotEmpty() }?.let(::Station)
-            DELAY_GUARD -> {
-                val origin = data["originStationId"]
-                val destination = data["destinationStationId"]
-                if (origin.isNullOrEmpty() || destination.isNullOrEmpty()) null else DelayGuard(data["trainNumber"].orEmpty(), origin, destination)
-            }
             else -> null
         }
     }
@@ -52,14 +43,13 @@ data class AlertWords(val title: String, val body: String) {
     }
 }
 
-/** Shows a station alert or Delay Notification the server sent as a data message (RN `handleAlertNotification`). */
+/** Shows a station alert the server sent as a data message (RN `handleAlertNotification`). */
 object AlertNotifications {
     fun post(context: Context, data: Map<String, String>) {
         val target = AlertTarget.parse(data) ?: return
         val words = AlertWords.parse(data["notifee"]) ?: return
         val (channel, tag) = when (target) {
             is AlertTarget.Station -> Channels.STATION_ALERTS to "station-alert-${target.stationId}"
-            is AlertTarget.DelayGuard -> Channels.DELAY_GUARD to "delay-guard-${target.trainNumber}@${target.originStationId}"
         }
         val open = PendingIntent.getActivity(
             context,

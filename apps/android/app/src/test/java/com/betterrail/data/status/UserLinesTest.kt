@@ -1,6 +1,5 @@
 package com.betterrail.data.status
 
-import com.betterrail.data.prefs.DelayGuard
 import com.betterrail.data.prefs.StationAlert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,20 +128,5 @@ class UserLinesTest {
         assertEquals(listOf(DayType.Weekday), knownDayTypes(listOf("weekday", "sometime")))
 
         assertEquals(listOf(StationAlert("3500")), alerts.withoutStationAlert("3700"))
-    }
-
-    @Test
-    fun delayGuardsAddingChangingTheThresholdRemoving() {
-        val guard = DelayGuard(230, "3500", "5900", "08:30", 3)
-        var guards = emptyList<DelayGuard>()
-            .withDelayGuard(guard)
-            .withDelayGuard(guard.copy(trainNumber = 232, departureTime = "09:00"))
-            .withDelayGuard(guard.copy(thresholdMinutes = 5))
-        assertEquals(listOf(guard.copy(thresholdMinutes = 5), guard.copy(trainNumber = 232, departureTime = "09:00")), guards)
-        assertEquals(5, guards.guardFor(230, "3500")?.thresholdMinutes)
-        guards = guards.withoutDelayGuard("230@3500")
-        assertEquals(listOf(guard.copy(trainNumber = 232, departureTime = "09:00")), guards)
-        assertEquals(3, normalizedThreshold(99))
-        assertEquals(10, normalizedThreshold(10))
     }
 }

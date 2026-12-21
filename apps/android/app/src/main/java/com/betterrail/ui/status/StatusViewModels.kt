@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.prefs.AppSettings
-import com.betterrail.data.prefs.DelayGuard
 import com.betterrail.data.prefs.FavoriteRoute
 import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.push.PushSubscriptions
@@ -34,9 +33,7 @@ import com.betterrail.data.status.userRoutes
 import com.betterrail.data.status.wallClockOf
 import com.betterrail.data.status.withAlertDays
 import com.betterrail.data.status.withAlertLines
-import com.betterrail.data.status.withDelayGuard
 import com.betterrail.data.status.withStationAlert
-import com.betterrail.data.status.withoutDelayGuard
 import com.betterrail.data.status.withoutStationAlert
 import com.betterrail.data.time.IsraelTime
 import dagger.assisted.Assisted
@@ -196,7 +193,7 @@ class StationCardViewModel @AssistedInject constructor(
     fun retryInfo() = repository.retryStationInfo(stationId)
 }
 
-/** The station alerts and Delay Notifications lists in the settings, and their sync with the server. */
+/** The station alerts list in the settings, and its sync with the server. */
 @HiltViewModel
 class NotificationsViewModel @Inject constructor(
     private val userData: UserDataRepository,
@@ -225,10 +222,6 @@ class NotificationsViewModel @Inject constructor(
     fun setAlertLines(stationId: String, lineIds: List<String>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertLines(stationId, lineIds)) }
 
     fun setAlertDays(stationId: String, dayTypes: List<DayType>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertDays(stationId, dayTypes)) }
-
-    fun setDelayGuard(guard: DelayGuard) = update { it.copy(delayGuards = it.delayGuards.withDelayGuard(guard)) }
-
-    fun removeDelayGuard(key: String) = update { it.copy(delayGuards = it.delayGuards.withoutDelayGuard(key)) }
 
     /** Lists kept while notifications were off reach the server now, without waiting for a change. */
     fun syncAll() = subscriptions.syncAll()

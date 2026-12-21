@@ -1,8 +1,5 @@
 package com.betterrail.ui.routedetails
 
-import com.betterrail.ui.status.delayGuardDraftOf
-import com.betterrail.ui.status.DelayGuardSheet
-import com.betterrail.data.status.DelayGuardDraft
 import com.betterrail.ui.navigation.StationKey
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -16,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
 import androidx.compose.foundation.background
@@ -202,7 +198,6 @@ fun RouteDetailsScreen(
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
-    var delayGuard by remember { mutableStateOf<DelayGuardDraft?>(null) }
     var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
     val alarmResult by rideViewModel.alarmResult.collectAsStateWithLifecycle()
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
@@ -428,16 +423,6 @@ fun RouteDetailsScreen(
                                 showRecurringRide = true
                             },
                         )
-                        FloatingMenuItem(
-                            label = stringResource(R.string.delayGuard_title),
-                            icon = Icons.Outlined.Notifications,
-                            enabled = route != null,
-                            onClick = {
-                                menuOpen = false
-                                haptics.perform(HapticFeedbackType.ContextClick)
-                                delayGuard = route?.let { delayGuardDraftOf(it, "route_details") }
-                            },
-                        )
                         // The trip's two stations, each opening its card (status, entrances and hours)
                         listOf(key.originId to R.string.routes_aboutOrigin, key.destinationId to R.string.routes_aboutDestination).forEach { (stationId, title) ->
                             FloatingMenuItem(
@@ -640,7 +625,6 @@ fun RouteDetailsScreen(
     }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
     if (showTrainInfo && route != null) TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showTrainInfo = false }
-    delayGuard?.let { draft -> DelayGuardSheet(draft) { delayGuard = null } }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showRecurringRide && route != null) {
         RecurringRideSheet(
