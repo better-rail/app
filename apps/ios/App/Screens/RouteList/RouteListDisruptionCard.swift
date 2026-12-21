@@ -2,67 +2,49 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// A disruption on the lines between the list's two stations, on the part of them the rider travels: a glass card at
-/// the foot of the list, as the warning for another hour or day is. It shows the first disruption with the line's
-/// colour down its edge, counts the rest, and opens the line's page. Nothing when there is none.
-/// (RN's `service-disruption-banner.tsx` stood on the home screen, for the favourites' lines too.)
+/// A disruption on the lines between the list's two stations, on the part of them the rider travels: a short glass
+/// card tinted in its level's colour at the foot of the list, naming the first one and opening the line's page.
+/// Nothing when there is none. (RN's `service-disruption-banner.tsx` stood on the home screen.)
 struct RouteListDisruptionCard: View {
     /// The route's disruptions, the first one shown (`UserLines.disruptions`)
     let disruptions: [UserDisruption]
     var action: (UserDisruption) -> Void = { _ in }
 
-    @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
 
     var body: some View {
         if let first = disruptions.first {
             let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
-            let title = "\(text.disruptionTitle(first.disruption)) · \(text.lineName(first.status))"
-            let summary = text.disruptionSummary(first.disruption) ?? text.levelLabel(first.disruption.level)
-            let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            let headline = text.disruptionTitle(first.disruption)
+            let lineName = text.lineName(first.status)
+            let title = "\(headline) · \(lineName)"
+            // No trains on the rider's stretch reads as an alert: red, whatever the line's level
+            let fill =
+                first.disruption.kind.stopsService ? ServiceStatusLevel.severeDelays.fill : first.disruption.level.fill
+            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
             Button {
                 action(first)
             } label: {
-                HStack(spacing: 0) {
-                    // The line's colour stands for the line: its id is internal
-                    Rectangle().fill((RailLines.line(first.status.lineId)?.fill ?? first.status.line?.fill)?.color ?? .gray)
-                        .frame(width: 6)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: Spacing[2]) {
-                            Circle().fill(first.disruption.level.fill).frame(width: 10, height: 10)
-                                .accessibilityHidden(true)
-                            Text(title)
-                                .font(.heebo(14, weight: .bold))
-                                .lineLimit(1)
-                        }
-                        Text(summary)
-                            .font(.heebo(14))
-                            .lineLimit(2)
-                        if disruptions.count > 1 {
-                            Text(Localized.string("serviceStatus.moreDisruptions", disruptions.count - 1))
-                                .font(.heebo(13))
-                                .foregroundStyle(theme.colors.label)
-                        }
-                    }
-                    .foregroundStyle(theme.colors.text)
-                    .multilineTextAlignment(.leading)
-                    .padding(.vertical, Spacing[3])
-                    .padding(.horizontal, Spacing[3])
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.forward")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.colors.label)
-                        .padding(.trailing, Spacing[4])
-                        .accessibilityHidden(true)
+                // What's wrong leads; the line it's on sits under it, smaller
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(headline)
+                        .font(.heebo(17, weight: .bold))
+                    Text(lineName)
+                        .font(.heebo(13, weight: .medium))
+                        .opacity(0.85)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 64)
-                .clipShape(shape)
+                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, Spacing[2])
+                .foregroundStyle(Self.ink(on: colorScheme == .dark ? fill.dark : fill.light))
+                .padding(.horizontal, Spacing[4])
+                .frame(minHeight: 56)
                 .contentShape(shape)
-                .glassEffect(.regular.interactive(), in: shape)
+                .glassEffect(.regular.tint(fill.color(for: colorScheme)).interactive(), in: shape)
             }
             .buttonStyle(.plain)
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
@@ -75,11 +57,23 @@ struct RouteListDisruptionCard: View {
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { isShown = true }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(title). \(summary)")
+            .accessibilityLabel("\(title), \(text.levelLabel(first.disruption.level))")
             .accessibilityHint(Localized.string("serviceStatus.lineDetails"))
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("route-list-disruption")
         }
+    }
+
+    /// White or near-black, whichever has the higher WCAG contrast on the level's colour
+    private static func ink(on token: ColorToken) -> Color {
+        guard case .argb(let argb) = token else { return .white }
+        let linear = { (shift: UInt32) -> Double in
+            let c = Double((argb >> shift) & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+        let onWhite = 1.05 / (luminance + 0.05), onDark = (luminance + 0.05) / 0.062
+        return onWhite >= onDark ? .white : Color(red: 0.11, green: 0.11, blue: 0.12)
     }
 }
 
