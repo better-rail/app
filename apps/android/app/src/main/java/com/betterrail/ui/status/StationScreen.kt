@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.betterrail.data.status.StationLineStatus
+import com.betterrail.data.telemetry.Analytics
+import com.betterrail.ui.rememberHaptics
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -121,7 +127,12 @@ private val PHOTO_HEIGHT = 210.dp..300.dp
  * Opened from a line's stations, a station on a route, and a tapped station alert.
  */
 @Composable
-fun StationScreen(stationId: String, onClose: () -> Unit, notifications: NotificationsViewModel = hiltViewModel()) {
+fun StationScreen(
+    stationId: String,
+    onClose: () -> Unit,
+    onOpenLine: (String) -> Unit,
+    notifications: NotificationsViewModel = hiltViewModel(),
+) {
     val viewModel = hiltViewModel<StationCardViewModel, StationCardViewModel.Factory>(key = "station-$stationId", creationCallback = { it.create(stationId) })
     val language = currentLanguage()
     LaunchedEffect(language) { viewModel.setLocale(language.code) }
@@ -138,6 +149,12 @@ fun StationScreen(stationId: String, onClose: () -> Unit, notifications: Notific
     val showSection = { section: StationSection ->
         sectionTops[section]?.let { scope.launch { scroll.animateScrollTo((detailsTop + it - topBarOffsetPx).coerceAtLeast(0)) } }
         Unit
+    }
+    val haptics = rememberHaptics()
+    val openLine = { lineId: String ->
+        haptics.perform(HapticFeedbackType.ContextClick)
+        Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "station"))
+        onOpenLine(lineId)
     }
     val station = viewModel.stations[stationId] ?: return
     val name = texts.stationName(stationId)
@@ -167,7 +184,7 @@ fun StationScreen(stationId: String, onClose: () -> Unit, notifications: Notific
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-                StationDetails(stationId, ui, texts, alert, viewModel, track)
+                StationDetails(stationId, ui, texts, alert, viewModel, track, openLine)
             }
         }
 
@@ -191,6 +208,7 @@ private fun StationDetails(
     alert: StationAlertActions,
     viewModel: StationCardViewModel,
     track: (StationSection) -> Modifier,
+    onOpenLine: (String) -> Unit,
 ) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -238,6 +256,16 @@ private fun StationDetails(
     if (ui.status.disruptions.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_disruptions), track(StationSection.Disruptions)) {
             ui.status.disruptions.forEach { DisruptionCard(it, lineOf(it), viewModel.rail, viewModel.stations, texts) }
+        }
+    }
+
+    if (ui.status.lines.isNotEmpty()) {
+        Section(stringResource(R.string.serviceStatus_station_linesHere)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ui.status.lines.forEachIndexed { index, line ->
+                    StationLineRow(line, texts, statusGroupedItemShape(index, ui.status.lines.size)) { onOpenLine(line.line.id) }
+                }
+            }
         }
     }
 
@@ -295,6 +323,50 @@ private fun StationDetails(
                 )
             }
         }
+    }
+}
+
+/** A line calling at the station (iOS StationPanel `linesCard`): its colour, its name and how it is running. A tap opens its page. */
+@Composable
+private fun StationLineRow(line: StationLineStatus, texts: StatusTexts, shape: Shape, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val name = line.line.name.forLanguage(texts.language)
+    val level = texts.levelLabel(line.level)
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = statusCardContainer(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = "$name, $level"
+            },
+    ) {
+        ListItem(
+            modifier = Modifier.heightIn(min = 60.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                Box(Modifier.width(6.dp).height(30.dp).clip(CircleShape).background(parseHex(line.line.color)))
+            },
+            headlineContent = {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = {
+                Text(
+                    level,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                    color = levelInk(line.level),
+                )
+            },
+        )
     }
 }
 

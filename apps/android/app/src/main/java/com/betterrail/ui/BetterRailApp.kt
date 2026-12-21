@@ -348,7 +348,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         entry<LineStatusKey> { key ->
                             LineScreen(key.lineId, onBack = { popFrom(key) }, onSelectStation = { push(StationKey(it)) })
                         }
-                        entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }) }
+                        entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
                         entry<NotificationsKey> {
                             NotificationsScreen(
                                 onBack = { popFrom(NotificationsKey) },
