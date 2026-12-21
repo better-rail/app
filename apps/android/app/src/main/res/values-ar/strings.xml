@@ -2,4 +2,27 @@
 <!-- Strings only the native app has (RN i18n does not feed them) -->
 <resources>
     <string name="menu_share">مشاركة</string>
+    <!-- Native-only: station notifications -->
+    <string name="stationAlerts_addStation">إضافة محطة</string>
+    <string name="stationAlerts_alertsMuted">التنبيهات مكتومة</string>
+    <string name="stationAlerts_alertsOn">التنبيهات مفعّلة</string>
+    <string name="stationAlerts_allStations">كل المحطات</string>
+    <string name="stationAlerts_fromYourRoutes">من مساراتك</string>
+    <string name="stationAlerts_noMatchingStations">لا توجد محطات مطابقة</string>
+    <string name="stationAlerts_notificationsOff">الإشعارات متوقفة</string>
+    <string name="stationAlerts_offline">غير متصل</string>
+    <string name="stationAlerts_removeAll">إزالة الكل</string>
+    <string name="stationAlerts_removedAll">تمت إزالة كل التنبيهات</string>
+    <string name="stationAlerts_removedStation">تمت إزالة %s</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="zero">لا محطات</item>
+        <item quantity="one">محطة واحدة</item>
+        <item quantity="two">محطتان</item>
+        <item quantity="few">%d محطات</item>
+        <item quantity="many">%d محطة</item>
+        <item quantity="other">%d محطة</item>
+    </plurals>
+    <string name="stationAlerts_statusPaused">متوقف مؤقتًا</string>
+    <string name="stationAlerts_syncError">غير متزامن</string>
+    <string name="stationAlerts_undo">تراجع</string>
 </resources>

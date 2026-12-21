@@ -23,7 +23,7 @@ struct RouteDestination: View {
         case .serviceStatus: ServiceStatusScreen()
         case .serviceLine(let lineId): LineScreen(lineId: lineId)
         case .serviceStation(let stationId), .station(let stationId): StationScreen(stationId: stationId)
-        case .stationAlertSettings(let stationId): StationAlertEditScreen(stationId: stationId)
+        case .stationAlertSettings(let stationId): NotificationsSetupScreen(initialStationId: stationId)
         }
     }
 }

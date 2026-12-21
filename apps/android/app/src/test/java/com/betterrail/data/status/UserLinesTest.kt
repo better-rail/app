@@ -207,5 +207,43 @@ class UserLinesTest {
         assertEquals(listOf(DayType.Weekday), knownDayTypes(listOf("weekday", "sometime")))
 
         assertEquals(listOf(StationAlert("3500")), alerts.withoutStationAlert("3700"))
+        assertEquals(emptyList<StationAlert>(), alerts.withoutAllStationAlerts())
+
+        // Restoring a removed alert brings back its exact lines, days, and original index
+        val removed = StationAlert("3700", listOf("7"), listOf("night"))
+        val restored = listOf(StationAlert("3500")).withRestoredStationAlert(removed, atIndex = 0)
+        assertEquals(listOf(removed, StationAlert("3500")), restored)
+
+        // Restoring all brings back the full list after Remove all
+        val cleared = restored.withoutAllStationAlerts()
+        assertEquals(restored, cleared.withRestoredStationAlerts(restored))
+
+        // A station followed again before Undo keeps its newer lines and days
+        val readded = listOf(StationAlert("3700"))
+        assertEquals(readded, readded.withRestoredStationAlert(removed, atIndex = 0))
+    }
+
+    @Test
+    fun suggestedStationsPrioritizePlannedRouteThenFavoritesWithoutDuplicatesOrFollowed() {
+        val known = setOf("3700", "2100", "680", "2800")
+        val favorites = listOf("2100" to "680", "2800" to "9999")
+        val suggested = suggestedAlertStationIds(
+            followed = listOf(StationAlert("3700")),
+            plannedOriginId = "3700",
+            plannedDestinationId = "2100",
+            favoritePairs = favorites,
+            isKnownStation = { it in known },
+        )
+        assertEquals(listOf("2100", "680", "2800"), suggested)
+
+        val capped = suggestedAlertStationIds(
+            followed = emptyList(),
+            plannedOriginId = "3700",
+            plannedDestinationId = "2100",
+            favoritePairs = favorites,
+            isKnownStation = { it in known },
+            limit = 2,
+        )
+        assertEquals(listOf("3700", "2100"), capped)
     }
 }

@@ -116,17 +116,9 @@ data class LineStatusKey(val lineId: String) : NavKey
 @Serializable
 data class StationKey(val stationId: String) : NavKey
 
-/** The notifications settings: the stations followed and the trains watched (RN settings/notifications). */
+/** Station notifications hub: followed stations, suggestions, and sheets for picking or customizing alerts. */
 @Serializable
 data object NotificationsKey : NavKey
-
-/** Every station, to follow or stop following (RN settings/notifications-stations). */
-@Serializable
-data object NotificationsStationsKey : NavKey
-
-/** One followed station's lines and days (RN settings/notifications-station). */
-@Serializable
-data class NotificationsStationKey(val stationId: String) : NavKey
 
 @Serializable
 data object AboutKey : NavKey

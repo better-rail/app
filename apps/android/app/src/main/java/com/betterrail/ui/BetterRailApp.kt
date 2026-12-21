@@ -63,14 +63,10 @@ import com.betterrail.ui.navigation.AlarmSoundKey
 import com.betterrail.ui.navigation.LiveSettingsKey
 import com.betterrail.ui.navigation.LineStatusKey
 import com.betterrail.ui.navigation.NotificationsKey
-import com.betterrail.ui.navigation.NotificationsStationKey
-import com.betterrail.ui.navigation.NotificationsStationsKey
 import com.betterrail.ui.navigation.ServiceStatusKey
 import com.betterrail.ui.navigation.StationKey
 import com.betterrail.ui.status.LineScreen
 import com.betterrail.ui.status.NotificationsScreen
-import com.betterrail.ui.status.NotificationsStationScreen
-import com.betterrail.ui.status.NotificationsStationsScreen
 import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.navigation.PendingNavigation
@@ -121,8 +117,6 @@ private fun NavKey.screenName(): String = when (this) {
     is LineStatusKey -> "service-status/line"
     is StationKey -> "station"
     is NotificationsKey -> "settings/notifications"
-    is NotificationsStationsKey -> "settings/notifications-stations"
-    is NotificationsStationKey -> "settings/notifications-station"
     else -> "other"
 }
 
@@ -131,9 +125,8 @@ private fun NavKey.screenName(): String = when (this) {
 private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || this is ActiveRideKey || this is SettingsKey || this is LanguageKey ||
     this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey || isStatusKey()
 
-/** The Service Status screens and the notifications settings, a modal stack of their own in RN. */
-private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is StationKey || this is NotificationsKey ||
-    this is NotificationsStationsKey || this is NotificationsStationKey
+/** The Service Status screens and the notifications hub, a modal stack of their own in RN. */
+private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is StationKey || this is NotificationsKey
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
@@ -368,13 +361,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         entry<NotificationsKey> {
                             NotificationsScreen(
                                 onBack = { popFrom(NotificationsKey) },
-                                onOpenStation = { push(NotificationsStationKey(it)) },
-                                onSelectStations = { push(NotificationsStationsKey) },
+                                onOpenStationCard = { push(StationKey(it)) },
                             )
-                        }
-                        entry<NotificationsStationsKey> { NotificationsStationsScreen(onBack = { popFrom(NotificationsStationsKey) }) }
-                        entry<NotificationsStationKey> { key ->
-                            NotificationsStationScreen(key.stationId, onBack = { popFrom(key) }, onOpenCard = { push(StationKey(it)) })
                         }
                         entry<AboutKey> { AboutScreen(onBack = { popFrom(AboutKey) }, onPrivacy = { push(PrivacyKey) }) }
                         entry<PrivacyKey> {

@@ -3,4 +3,23 @@
     <string name="app_name" translatable="false">Better Rail</string>
     <!-- Native-only: the route menus' Share item -->
     <string name="menu_share">Share</string>
+    <!-- Native-only: station notifications -->
+    <string name="stationAlerts_addStation">Add station</string>
+    <string name="stationAlerts_alertsMuted">Alerts muted</string>
+    <string name="stationAlerts_alertsOn">Alerts on</string>
+    <string name="stationAlerts_allStations">All stations</string>
+    <string name="stationAlerts_fromYourRoutes">From your routes</string>
+    <string name="stationAlerts_noMatchingStations">No matching stations</string>
+    <string name="stationAlerts_notificationsOff">Notifications off</string>
+    <string name="stationAlerts_offline">Offline</string>
+    <string name="stationAlerts_removeAll">Remove all</string>
+    <string name="stationAlerts_removedAll">All alerts removed</string>
+    <string name="stationAlerts_removedStation">Removed %s</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="one">%d station</item>
+        <item quantity="other">%d stations</item>
+    </plurals>
+    <string name="stationAlerts_statusPaused">Paused</string>
+    <string name="stationAlerts_syncError">Not synced</string>
+    <string name="stationAlerts_undo">Undo</string>
 </resources>

@@ -18,7 +18,7 @@ struct SettingsRoute: View {
         case .about: AboutSettingsScreen()
         case .tipJar: TipJarScreen()
         case .notifications: NotificationsSetupScreen()
-        case .notificationsStations: NotificationsSelectStationsScreen()
+        case .notificationsStations: NotificationsSetupScreen(opensPickerOnAppear: true)
         }
     }
 }

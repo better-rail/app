@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,6 +71,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.betterrail.notifications.Channels
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
@@ -192,9 +194,15 @@ fun ServiceStatusScreen(
     onSelectLine: (String) -> Unit,
     onOpenNotifications: () -> Unit,
     viewModel: ServiceStatusViewModel = hiltViewModel(),
+    notificationsViewModel: NotificationsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.status.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
+    val settings by notificationsViewModel.settings.collectAsStateWithLifecycle()
+    val alertsPermission = rememberPushPermission(Channels.STATION_ALERTS)
+    val followedCount = settings?.stationAlerts.orEmpty().count { viewModel.stations[it.stationId] != null }
+    val alertsPaused = followedCount > 0 && alertsPermission.granted == false
+    val alertsActive = followedCount > 0 && !alertsPaused
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
     val haptics = rememberHaptics()
     val data = state.data
@@ -205,22 +213,35 @@ fun ServiceStatusScreen(
     }
     // iOS tells a missing connection apart from a failed request; a network failure is the app's sign of the former
     val offline = state.error is IOException
+    val bellDescription = when {
+        alertsPaused -> "${stringResource(R.string.stationAlerts_settingsTitle)}, ${stringResource(R.string.stationAlerts_statusPaused)}"
+        followedCount > 0 -> "${stringResource(R.string.stationAlerts_settingsTitle)}, ${pluralStringResource(R.plurals.stationAlerts_stationCount, followedCount, followedCount)}"
+        else -> stringResource(R.string.stationAlerts_settingsTitle)
+    }
 
     StatusScaffold(
         stringResource(R.string.serviceStatus_title),
         onClose,
         close = true,
-        // As on iOS, the bell opens the station alerts settings
+        // As on iOS, the bell opens the station alerts hub and reflects active or paused state
         actions = {
             IconButton(onClick = {
                 Analytics.track("station_alerts_settings_pressed", mapOf("source" to "service_status"))
                 onOpenNotifications()
             }) {
-                Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = stringResource(R.string.stationAlerts_settingsTitle),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
+                when {
+                    alertsPaused -> TintedIcon(R.drawable.symbol_notifications_off, BetterRailTheme.colors.destroy, 22.dp, Modifier.semantics { contentDescription = bellDescription })
+                    alertsActive -> Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = bellDescription,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    else -> Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = bellDescription,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         },
     ) { modifier ->

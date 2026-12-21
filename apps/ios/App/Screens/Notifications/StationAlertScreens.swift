@@ -2,59 +2,125 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `notifications-select-stations-screen.tsx`: every station, searchable, each toggling whether it is followed (on
-/// every line; its card narrows that). RN draws its own search row with "Done (n)" beside it; here the search field is
-/// the bar's and Done sits in the bar.
-struct NotificationsSelectStationsScreen: View {
+/// Modal sheet for picking stations using native `List(.insetGrouped)` + `.searchable`: frozen "From your routes"
+/// quick-pick section above alphabetical "All stations", with crisp text-first rows and checkmarks.
+struct AddStationsSheet: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
     @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+
     @State private var searchTerm = ""
+    @State private var routeStationIds: [String]?
     @State private var showsDenied = false
     @State private var showsLimit = false
     @State private var taps = 0
 
     var body: some View {
         let followed = Set(environment.settings.settings.stationAlerts.map(\.stationId))
-        ScrollView {
-            LazyVStack(spacing: Spacing[3]) {
-                ForEach(stations) { station in
-                    StationListItem(
-                        stationId: station.id, title: station.name(in: language),
-                        isSelected: followed.contains(station.id), identifier: "station-alert-option-\(station.id)"
-                    ) { toggle(station.id, isFollowed: followed.contains(station.id)) }
+        let trimmed = searchTerm.trimmingCharacters(in: .whitespaces)
+        let isSearching = !trimmed.isEmpty
+        let routeStations = (routeStationIds ?? []).compactMap { environment.stations[$0] }
+        let routeIdSet = Set(routeStations.map(\.id))
+        let filteredStations = stations(matching: trimmed)
+
+        NavigationStack {
+            List {
+                if isSearching {
+                    if filteredStations.isEmpty {
+                        Text(NativeStrings.string("stationAlerts.noMatchingStations"))
+                            .font(.heebo(16))
+                            .foregroundStyle(theme.colors.label)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(filteredStations) { station in
+                            pickerRow(station: station, isSelected: followed.contains(station.id))
+                        }
+                    }
+                } else {
+                    if !routeStations.isEmpty {
+                        Section(NativeStrings.string("stationAlerts.fromYourRoutes")) {
+                            ForEach(routeStations) { station in
+                                pickerRow(station: station, isSelected: followed.contains(station.id))
+                            }
+                        }
+                    }
+                    Section(NativeStrings.string("stationAlerts.allStations")) {
+                        ForEach(filteredStations.filter { !routeIdSet.contains($0.id) }) { station in
+                            pickerRow(station: station, isSelected: followed.contains(station.id))
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, Spacing[4])
-            .padding(.vertical, Spacing[3])
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .background(theme.colors.background)
-        .searchable(text: $searchTerm, placement: .navigationBarDrawer(displayMode: .always))
-        .statusNavigationBar(title: Localized.string("stationAlerts.selectStations"))
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button {
-                    dismiss()
-                } label: {
-                    Text(verbatim: "\(Localized.string("common.done")) (\(followed.count))")
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.immediately)
+            .searchable(
+                text: $searchTerm,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Localized.string("selectStation.placeholder")
+            )
+            .statusNavigationBar(title: Localized.string("stationAlerts.selectStations"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Localized.string("common.done")) {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("station-alerts-done")
                 }
-                .accessibilityIdentifier("station-alerts-done")
             }
         }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .haptic(.impactLight, trigger: taps)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.settingsTitle"))
         .stationLimitAlert(isPresented: $showsLimit)
+        .onAppear {
+            if routeStationIds == nil {
+                routeStationIds = StationAlertSuggestions.stationIds(
+                    followed: [],
+                    plannedOriginId: environment.settings.routePlan.originId,
+                    plannedDestinationId: environment.settings.routePlan.destinationId,
+                    favorites: environment.favorites.routes,
+                    knownStations: environment.stations
+                )
+            }
+        }
     }
 
-    /// Every station by name, or the ones the search finds
-    private var stations: [Station] {
-        let term = searchTerm.trimmingCharacters(in: .whitespaces)
+    private func stations(matching term: String) -> [Station] {
         if !term.isEmpty { return StationSearch.current.search(term) }
         return environment.stations.all.sorted {
             $0.name(in: language).compare($1.name(in: language), locale: language.locale) == .orderedAscending
         }
+    }
+
+    private func pickerRow(station: Station, isSelected: Bool) -> some View {
+        let title = station.name(in: language)
+        return Button {
+            toggle(station.id, isFollowed: isSelected)
+        } label: {
+            HStack(spacing: Spacing[3]) {
+                Text(title)
+                    .font(.heebo(16, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.colors.primary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("station-alert-option-\(station.id)")
     }
 
     private func toggle(_ stationId: String, isFollowed: Bool) {
@@ -63,7 +129,6 @@ struct NotificationsSelectStationsScreen: View {
             environment.unfollowStation(stationId, source: "select_stations")
             return
         }
-        // Asked before the first station is added, as the station card does
         Task {
             switch await environment.followStation(
                 stationId, source: "select_stations", permissionSource: "select_stations")
@@ -76,62 +141,213 @@ struct NotificationsSelectStationsScreen: View {
     }
 }
 
-/// `station-alert-edit-screen.tsx`: one station's notifications, from the settings: the switch, which of its lines
-/// and which days count, and a way on to its card.
-struct StationAlertEditScreen: View {
+/// Reusable modal sheet built with native SwiftUI `Form`: lines checklist (hidden for 1-line stations),
+/// segmented schedule picker, optional Station details link, and direct `Remove` action.
+struct StationAlertSheet: View {
     let stationId: String
+    var source = "settings"
+    /// Provided when opened from the Hub so the rider can jump to the station's status & hours card
+    var onOpenStationCard: (() -> Void)?
+    /// Optional custom removal callback (e.g., Hub supplies undo-backed removal)
+    var onRemove: (() -> Void)?
 
     @Environment(AppEnvironment.self) private var environment
-    @Environment(Router.self) private var router
     @Environment(\.appLanguage) private var language
     @Environment(\.appTheme) private var theme
-    @State private var taps = 0
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var permission: NotificationPermission?
+    @State private var showsDenied = false
+    @State private var showsLimit = false
+    @State private var choices = 0
+    @State private var switches = 0
 
     var body: some View {
-        // RN draws nothing for a station it doesn't know
         if let station = environment.stations[stationId] {
-            let name = station.name(in: language)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing[4]) {
-                    HStack(spacing: Spacing[3]) {
-                        StationPhoto(stationId: stationId)
-                            .frame(width: 52, height: 52)
-                            .clipShape(.circle)
-                        Text(name)
-                            .font(.heebo(22, weight: .bold))
-                            .foregroundStyle(theme.colors.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityAddTraits(.isHeader)
+            let alert = environment.settings.settings.stationAlerts.alert(for: stationId)
+            let lines = RailLines.callingOnAnyDay(at: stationId)
+            let isDenied = alert != nil && permission != nil && permission != .granted
+            let stationName = station.name(in: language)
+
+            NavigationStack {
+                Form {
+                    if isDenied {
+                        Section {
+                            CompactAlertStatusRow(
+                                label: NativeStrings.string("stationAlerts.notificationsOff"),
+                                systemImage: "bell.slash.fill",
+                                isError: true,
+                                actionTitle: Localized.string("stationAlerts.openSettings"),
+                                action: NotificationPermission.openSettings
+                            )
+                        }
                     }
-                    StationAlertsCard(stationId: stationId, source: "settings")
-                    Button(action: openCard) {
-                        Text(Localized.string("stationAlerts.openStationCard"))
-                            .font(.heebo(16, weight: .semibold))
-                            .foregroundStyle(theme.colors.link)
-                            .padding(.vertical, Spacing[2])
-                            .contentShape(.rect)
+
+                    if let alert {
+                        if lines.count > 1 {
+                            Section(Localized.string("stationAlerts.linesHint")) {
+                                AlertLineRow(
+                                    label: Localized.string("stationAlerts.allLines"),
+                                    color: nil,
+                                    isSelected: alert.lineIds == nil,
+                                    identifier: "station-alerts-all-lines"
+                                ) {
+                                    if alert.lineIds != nil {
+                                        choices += 1
+                                        environment.setStationAlertLines(nil, for: stationId)
+                                    }
+                                }
+
+                                ForEach(lines) { line in
+                                    AlertLineRow(
+                                        label: line.name(in: language),
+                                        color: line.fill.color,
+                                        isSelected: alert.lineIds?.contains(line.id) == true,
+                                        identifier: "station-alerts-line-\(line.id)"
+                                    ) {
+                                        choices += 1
+                                        environment.setStationAlertLines(
+                                            StationAlert.toggle(line.id, in: alert.lineIds, of: lines.map(\.id)),
+                                            for: stationId
+                                        )
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("station-alerts-lines")
+                        }
+
+                        Section(Localized.string("stationAlerts.daysHint")) {
+                            let current = StationAlertDaySchedule(dayTypes: alert.dayTypes)
+                            let selection = Binding<StationAlertDaySchedule>(
+                                get: { current },
+                                set: { next in
+                                    if next.dayTypes != alert.dayTypes {
+                                        choices += 1
+                                        environment.setStationAlertDays(next.dayTypes, for: stationId)
+                                    }
+                                }
+                            )
+                            Picker(Localized.string("stationAlerts.daysHint"), selection: selection) {
+                                Text(Localized.string("stationAlerts.always")).tag(StationAlertDaySchedule.always)
+                                Text(Localized.string("serviceStatus.dayType.weekday")).tag(StationAlertDaySchedule.weekday)
+                                Text(Localized.string("serviceStatus.dayType.weekend")).tag(StationAlertDaySchedule.weekend)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        }
+                        .accessibilityIdentifier("station-alerts-days")
+
+                        Section {
+                            if let onOpenStationCard {
+                                Button(action: onOpenStationCard) {
+                                    HStack(spacing: Spacing[3]) {
+                                        Label(Localized.string("stationAlerts.openStationCard"), systemImage: "tram")
+                                            .foregroundStyle(theme.colors.text)
+                                        Spacer()
+                                        Image(systemName: "chevron.forward")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(theme.colors.label.color.opacity(0.6))
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                                .accessibilityIdentifier("station-alert-open-card")
+                            }
+
+                            Button(role: .destructive) {
+                                switches += 1
+                                if let onRemove {
+                                    onRemove()
+                                } else {
+                                    environment.unfollowStation(stationId, source: source)
+                                    dismiss()
+                                }
+                            } label: {
+                                Label(Localized.string("stationAlerts.remove"), systemImage: "trash")
+                            }
+                            .accessibilityIdentifier("station-alert-remove")
+                        }
+                    } else {
+                        Section {
+                            Button(Localized.string("stationAlerts.toggle")) {
+                                Task {
+                                    let result = await environment.followStation(stationId, source: source)
+                                    permission = await NotificationPermission.current()
+                                    switch result {
+                                    case .followed: switches += 1
+                                    case .notificationsOff: showsDenied = true
+                                    case .full: showsLimit = true
+                                    }
+                                }
+                            }
+                            .accessibilityIdentifier("station-alert-sheet-enable")
+                        }
                     }
-                    .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-                    .accessibilityAddTraits(.isLink)
-                    .accessibilityIdentifier("station-alert-open-card")
                 }
-                .padding(.horizontal, Spacing[4])
-                .padding(.top, Spacing[4])
-                .padding(.bottom, Spacing[5])
+                .navigationTitle(stationName)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Localized.string("common.done")) {
+                            dismiss()
+                        }
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier("station-alert-sheet-done")
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
-            .background(theme.colors.background)
-            .statusNavigationBar(title: name)
-            .haptic(.impactLight, trigger: taps)
+            .presentationDetents(lines.count > 4 ? [.large] : [.medium, .large])
+            .presentationDragIndicator(.visible)
+            .haptic(.selection, trigger: choices)
+            .haptic(.impactLight, trigger: switches)
+            .readsNotificationPermission(into: $permission)
+            .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
+            .stationLimitAlert(isPresented: $showsLimit)
+            .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("station-alert-edit")
+            .accessibilityIdentifier("station-alert-sheet")
         }
     }
+}
 
-    /// `openStationAlert`: the station's card, over the service status list
-    private func openCard() {
-        taps += 1
-        environment.telemetry.track("station_alert_opened", ["stationId": stationId])
-        router.open(.serviceStation(stationId: stationId))
+/// One selectable row in the lines checklist: the line's color bar, its name, and a trailing checkmark when chosen.
+private struct AlertLineRow: View {
+    let label: String
+    var color: Color?
+    let isSelected: Bool
+    let identifier: String
+    let action: () -> Void
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing[3]) {
+                if let color {
+                    Capsule()
+                        .fill(color)
+                        .frame(width: 4, height: 20)
+                        .accessibilityHidden(true)
+                }
+                Text(label)
+                    .font(.heebo(15, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(theme.colors.primary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("\(identifier)\(isSelected ? "-selected" : "")")
     }
 }
