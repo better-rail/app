@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -231,7 +232,12 @@ internal fun RowSeparator(startPadding: Dp = 16.dp) {
  * rider's own lines the others fold away. Tap a line for its details.
  */
 @Composable
-fun ServiceStatusScreen(onClose: () -> Unit, onSelectLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
+fun ServiceStatusScreen(
+    onClose: () -> Unit,
+    onSelectLine: (String) -> Unit,
+    onOpenNotifications: () -> Unit,
+    viewModel: ServiceStatusViewModel = hiltViewModel(),
+) {
     val state by viewModel.status.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
@@ -245,7 +251,25 @@ fun ServiceStatusScreen(onClose: () -> Unit, onSelectLine: (String) -> Unit, vie
     val pullState = rememberPullToRefreshState()
     val refreshing = data != null && state.isFetching
 
-    StatusScaffold(stringResource(R.string.serviceStatus_title), onClose, close = true, collapsing = true) { modifier ->
+    StatusScaffold(
+        stringResource(R.string.serviceStatus_title),
+        onClose,
+        close = true,
+        collapsing = true,
+        // As on iOS, the bell opens the station alerts settings
+        actions = {
+            IconButton(onClick = {
+                Analytics.track("station_alerts_settings_pressed", mapOf("source" to "service_status"))
+                onOpenNotifications()
+            }) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    contentDescription = stringResource(R.string.stationAlerts_settingsTitle),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+    ) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
         RailMapWarmup(viewModel.rail, viewModel.stations)
         // A pull refreshes once the first load is in; before that the list shows its own spinner

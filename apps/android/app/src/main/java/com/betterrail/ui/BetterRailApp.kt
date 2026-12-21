@@ -337,13 +337,15 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onAppearance = { push(AppearanceKey) },
                                 onLive = { push(LiveSettingsKey) },
                                 onAbout = { push(AboutKey) },
-                                onServiceStatus = { push(ServiceStatusKey) },
-                                onNotifications = { push(NotificationsKey) },
                             )
                         }
                         // The Service Status screens slide up like the RN modal sheet; a line and a station push within it
                         entry<ServiceStatusKey>(metadata = slideUp) {
-                            ServiceStatusScreen(onClose = { popFrom(ServiceStatusKey) }, onSelectLine = { push(LineStatusKey(it)) })
+                            ServiceStatusScreen(
+                                onClose = { popFrom(ServiceStatusKey) },
+                                onSelectLine = { push(LineStatusKey(it)) },
+                                onOpenNotifications = { push(NotificationsKey) },
+                            )
                         }
                         entry<LineStatusKey> { key ->
                             LineScreen(key.lineId, onBack = { popFrom(key) }, onSelectStation = { push(StationKey(it)) })
