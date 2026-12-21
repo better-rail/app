@@ -8,6 +8,7 @@ const EXCEPTIONS = [
   // Pluralized (one/other), so only their children are leaf keys
   "voucher.booked",
   "voucher.forPassengers",
+  "serviceStatus.trainsActive",
 ]
 
 function iterate(obj, stack, array) {
