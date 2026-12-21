@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// A disruption on the lines between the list's two stations, on the part of them the rider travels: a short glass
-/// card tinted in its level's colour at the foot of the list, naming the first one and opening the line's page.
-/// Nothing when there is none. (RN's `service-disruption-banner.tsx` stood on the home screen.)
+/// A disruption on the lines between the list's two stations, on the part of them the rider travels: a short tinted
+/// glass card at the foot of the list with a status glyph, the first disruption's headline and line, and tap-through
+/// to the line's page. Nothing when there is none. (RN's `service-disruption-banner.tsx` stood on the home screen.)
 struct RouteListDisruptionCard: View {
     /// The route's disruptions, the first one shown (`UserLines.disruptions`)
     let disruptions: [UserDisruption]
@@ -15,38 +15,51 @@ struct RouteListDisruptionCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
 
+    /// Deeper crimson for dark mode so `.glassProminent` reads as rich red with white text rather than salmon
+    private static let darkRedAlert = ColorToken.argb(0xFFB4_1E22)
+
     var body: some View {
         if let first = disruptions.first {
             let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
             let headline = text.disruptionTitle(first.disruption)
             let lineName = text.lineName(first.status)
             let title = "\(headline) · \(lineName)"
-            // No trains on the rider's stretch reads as an alert: red, whatever the line's level
-            let fill =
-                first.disruption.kind.stopsService ? ServiceStatusLevel.severeDelays.fill : first.disruption.level.fill
-            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            // No trains on the rider's stretch reads as an alert: red, whatever the line's level.
+            // On a full glass card in dark mode, the pastel dark tokens wash out, so use rich deep fills instead.
+            let isRedAlert = first.disruption.kind.stopsService || first.disruption.level == .severeDelays
+            let tintToken: ColorToken =
+                if isRedAlert {
+                    colorScheme == .dark ? Self.darkRedAlert : ServiceStatusLevel.severeDelays.fill.light
+                } else {
+                    first.disruption.level.fill.light
+                }
+
             Button {
                 action(first)
             } label: {
-                // What's wrong leads; the line it's on sits under it, smaller
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(headline)
-                        .font(.heebo(17, weight: .bold))
-                    Text(lineName)
-                        .font(.heebo(13, weight: .medium))
-                        .opacity(0.85)
+                HStack(spacing: Spacing[3]) {
+                    Image(systemName: Self.symbolName(for: first.disruption.kind))
+                        .font(.system(size: 26, weight: .medium))
+                        .accessibilityHidden(true)
+
+                    // What's wrong leads; the line it's on sits under it, smaller
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(headline)
+                            .font(.heebo(16, weight: .bold))
+                        Text(lineName)
+                            .font(.heebo(13, weight: .medium))
+                            .opacity(0.88)
+                    }
+                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .lineLimit(1)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, Spacing[2])
-                .foregroundStyle(Self.ink(on: colorScheme == .dark ? fill.dark : fill.light))
+                .foregroundStyle(Self.ink(on: tintToken))
+                .padding(.vertical, 10)
                 .padding(.horizontal, Spacing[4])
                 .frame(minHeight: 56)
-                .contentShape(shape)
-                .glassEffect(.regular.tint(fill.color(for: colorScheme)).interactive(), in: shape)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tintedGlass(tintToken.color(for: colorScheme), in: .roundedRectangle(16)))
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             .padding(.horizontal, Spacing[4])
             // A move, never a fade: glass under a faded container doesn't render
@@ -62,6 +75,10 @@ struct RouteListDisruptionCard: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("route-list-disruption")
         }
+    }
+
+    private static func symbolName(for kind: DisruptionKind) -> String {
+        kind.stopsService ? "nosign" : "exclamationmark.triangle"
     }
 
     /// White or near-black, whichever has the higher WCAG contrast on the level's colour
