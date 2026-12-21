@@ -733,9 +733,9 @@ private fun RoundHeaderButton(
     content: @Composable (tint: Color) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // As on iOS, a selected button (the bell, following) keeps the same chrome; only its icon changes
     val bg by animateColorAsState(
         targetValue = when {
-            selected -> scheme.primary
             overPhoto -> Color.Black.copy(alpha = 0.48f)
             darkSurface -> Color.White.copy(alpha = 0.14f)
             else -> statusPillContainer()
@@ -744,7 +744,6 @@ private fun RoundHeaderButton(
         label = "headerBtnBg",
     )
     val tint = when {
-        selected -> scheme.onPrimary
         overPhoto || darkSurface -> Color.White
         else -> scheme.onSurface
     }
