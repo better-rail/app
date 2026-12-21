@@ -4,11 +4,9 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SceneStrategyScope
-import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import com.betterrail.ui.backDirection
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,31 +17,30 @@ class RouteSceneTest {
     private val trip = RouteDetailsKey("3700", "680", "2026-12-06T10:05", listOf(101))
     private val details = NavEntry<NavKey>(trip, metadata = detailsMetadata) {}
 
-    private fun scene(vararg stack: NavEntry<NavKey>, fromPlanner: Boolean = false) = with(routeSceneStrategy(fromPlanner)) {
+    private fun scene(vararg stack: NavEntry<NavKey>, preparing: Boolean = false) = with(routeSceneStrategy(preparing)) {
         SceneStrategyScope<NavKey>().calculateScene(stack.toList())
     }
 
     @Test
-    fun `Find Routes leaves the outgoing planner to NavDisplay and customizes only the push`() {
-        val push = requireNotNull(scene(planner, list, fromPlanner = true))
-        val restored = requireNotNull(scene(planner, list))
-        assertEquals(listOf(list), push.entries)
-        assertEquals(listOf(planner), push.previousEntries)
-        assertEquals(listOf(list), restored.entries)
-        assertEquals(restored.key, push.key)
-        assertTrue(push.metadata.containsKey(NavDisplay.TransitionKey.toString()))
-        assertFalse(restored.metadata.containsKey(NavDisplay.TransitionKey.toString()))
-        assertFalse(push.metadata.containsKey(NavDisplay.PopTransitionKey.toString()))
-        assertFalse(push.metadata.containsKey(NavDisplay.PredictivePopTransitionKey.toString()))
+    fun `preparing the list preserves the planner and adds no back destination`() {
+        val home = requireNotNull(scene(planner))
+        val prepared = requireNotNull(scene(planner, list, preparing = true))
+        val opened = requireNotNull(scene(planner, list))
+        assertEquals(home.key, prepared.key)
+        assertEquals(home.metadata, prepared.metadata)
+        assertTrue(prepared.previousEntries.isEmpty())
+        assertEquals(prepared.key, opened.key)
+        assertEquals(prepared.entries, opened.entries)
+        assertEquals(listOf(planner), opened.previousEntries)
+        assertEquals(listMetadata, opened.metadata)
     }
 
     @Test
-    fun `details and a second search above a list keep the regular slide`() {
-        val selected = requireNotNull(scene(planner, list, details, fromPlanner = true))
+    fun `a second search above the list gets its own scene`() {
         val other = NavEntry<NavKey>(RouteListKey("680", "3700", "2026-12-06T11:00", "departure"), metadata = listMetadata) {}
-        val second = requireNotNull(scene(planner, list, other, fromPlanner = true))
-        assertEquals(listOf(list, details), selected.entries)
-        assertEquals(detailsMetadata, selected.metadata)
+        val second = requireNotNull(scene(planner, list, other))
+        assertEquals(other.contentKey, second.key)
+        assertEquals(listOf(planner, list), second.previousEntries)
         assertEquals(listOf(other), second.entries)
         assertEquals(listMetadata, second.metadata)
     }
@@ -53,7 +50,7 @@ class RouteSceneTest {
         val search = requireNotNull(scene(planner, list))
         val selected = requireNotNull(scene(planner, list, details))
         assertEquals(search.key, selected.key)
-        assertEquals(listOf(list, details), selected.entries)
+        assertEquals(listOf(planner, list, details), selected.entries)
         assertEquals(listOf(planner, list), selected.previousEntries)
         assertEquals(listOf(planner), search.previousEntries)
     }

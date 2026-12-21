@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -123,13 +122,27 @@ class RouteListViewModel @AssistedInject constructor(
         fun create(key: RouteListKey): RouteListViewModel
     }
 
-    // The screen's creation until its first rows compose
-    private var loadTrace: Int? = PerfTrace.beginAsync(LOAD_TRACE)
+    // A prepared entry can be discarded without ever appearing on screen.
+    private var loadTrace: Int? = null
+
+    fun listOpened() {
+        if (loadTrace == null) loadTrace = PerfTrace.beginAsync(LOAD_TRACE)
+    }
+
+    override fun onCleared() {
+        loadTrace?.let { PerfTrace.endAsync(LOAD_TRACE, it) }
+    }
 
     fun firstRowsShown() {
         loadTrace?.let { PerfTrace.endAsync(LOAD_TRACE, it) }
         loadTrace = null
         PerfTrace.routeListShown()
+        if (savedState.get<Boolean>(SEARCH_COUNTED) != true) {
+            savedState[SEARCH_COUNTED] = true
+            viewModelScope.launch {
+                userData.updateSettings { it.copy(trainSearchCount = minOf(it.trainSearchCount + 1, 2)) }
+            }
+        }
     }
 
     val requestedTime: LocalDateTime = LocalDateTime.parse(key.time)
@@ -161,9 +174,7 @@ class RouteListViewModel @AssistedInject constructor(
     }
 
     // The all-pairs duration and overtaking checks run off the main thread, and only when the timetable changed.
-    // One upstream for the screen and the search counter, so the pages are observed (and organized) once.
     private val organized = searches.map { organize(it) }.flowOn(Dispatchers.Default)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     private val firstFrame = cachedRouteList(
         key, pages.value, routes, userData.lastSettings ?: AppSettings(), userData.lastFavorites ?: Favorites(),
@@ -182,14 +193,6 @@ class RouteListViewModel @AssistedInject constructor(
     val openTrip = tripRoutes.receiveAsFlow()
 
     init {
-        // RN counts a search once its results first arrive, and once per list
-        if (savedState.get<Boolean>(SEARCH_COUNTED) != true) {
-            viewModelScope.launch {
-                organized.first { it.results.isNotEmpty() }
-                savedState[SEARCH_COUNTED] = true
-                userData.updateSettings { it.copy(trainSearchCount = minOf(it.trainSearchCount + 1, 2)) }
-            }
-        }
         val trip = key.trip
         if (trip != null && savedState.get<Boolean>(TRIP_HANDLED) != true) {
             viewModelScope.launch {

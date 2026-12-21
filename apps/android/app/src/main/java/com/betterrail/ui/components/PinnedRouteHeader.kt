@@ -1,6 +1,5 @@
 package com.betterrail.ui.components
 
-import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +12,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.betterrail.ui.theme.BetterRailTheme
 
 enum class RouteHeaderPinRole { RouteList, RouteDetails }
@@ -35,15 +33,10 @@ internal fun Modifier.pinRouteHeader(key: HeaderKey?): Modifier {
     val state = LocalPinnedHeaderState.current ?: return this
     if (key == null) return this
     val layer = rememberGraphicsLayer()
-    val transition = LocalNavAnimatedContentScope.current.transition
-    if (key.role == RouteHeaderPinRole.RouteList ||
-        transition.currentState != EnterExitState.Visible || transition.targetState != EnterExitState.Visible
-    ) {
-        DisposableEffect(state, key, layer) {
-            val header = key to layer
-            state.headers.add(header)
-            onDispose { state.headers.remove(header) }
-        }
+    DisposableEffect(state, key, layer) {
+        val header = key to layer
+        state.headers.add(header)
+        onDispose { state.headers.remove(header) }
     }
     return drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
@@ -56,9 +49,9 @@ internal fun Modifier.pinRouteHeader(key: HeaderKey?): Modifier {
  * Use the details controls so a cancelled swipe never flashes the list's favorite star.
  */
 @Composable
-internal fun PinnedRouteHeaderOverlay(state: PinnedHeaderState) {
+internal fun PinnedRouteHeaderOverlay(state: PinnedHeaderState, moving: () -> Boolean) {
     Canvas(Modifier.fillMaxSize()) {
-        if (state.headers.size != 2) return@Canvas
+        if (!moving() || state.headers.size != 2) return@Canvas
         val (first, a) = state.headers[0]
         val (second, b) = state.headers[1]
         if (first.pairsWith(second) && a.size == b.size) {

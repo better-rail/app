@@ -48,7 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
@@ -201,7 +201,11 @@ fun RouteListScreen(
     val headerScroll = rememberRouteHeaderScrollBehavior { true }
     // The empty, loading and error states don't scroll, so nothing else could bring the station pills back
     val showsList = ui.data.isNotEmpty()
-    if (showsList) SideEffect { viewModel.firstRowsShown() }
+    // A preloaded list is composed at CREATED. Count it only when the rider opens it.
+    LifecycleStartEffect(viewModel, ui.status) {
+        if (ui.status == LoadStatus.Loaded) viewModel.firstRowsShown() else viewModel.listOpened()
+        onStopOrDispose { }
+    }
     LaunchedEffect(showsList) {
         if (!showsList) animate(headerScroll.state.heightOffset, 0f) { value, _ -> headerScroll.state.heightOffset = value }
     }

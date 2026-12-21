@@ -67,6 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.betterrail.ui.navigation.RouteListKey
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.LocalActivity
@@ -104,6 +107,7 @@ import kotlin.math.sin
 @Composable
 fun PlannerScreen(
     onSelectStation: (SelectionType) -> Unit,
+    onPrepared: (RouteListKey?) -> Unit,
     onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenActiveRide: (RouteDetailsKey) -> Unit,
@@ -134,6 +138,17 @@ fun PlannerScreen(
     // Only the app leaving the foreground (not another screen covering the planner) makes the next visit search again
     val activity = LocalActivity.current as? LifecycleOwner
     if (activity != null) LifecycleEventEffect(Lifecycle.Event.ON_STOP, lifecycleOwner = activity) { viewModel.onAppBackground() }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, viewModel) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                viewModel.preparedSearch.collect(onPrepared)
+            } finally {
+                onPrepared(null)
+            }
+        }
+    }
 
     val swap = rememberStationSwap()
     val nudge = remember { Animatable(0f) }

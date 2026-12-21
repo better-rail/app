@@ -10,9 +10,6 @@ import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.map.MapSearch
 import com.betterrail.ui.navigation.RouteListKey
-import com.betterrail.ui.routelist.cachedRouteList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -79,13 +76,11 @@ class PlannerViewModel @Inject constructor(
         // Kept current while another screen covers the planner, so coming back doesn't blank the map for a moment
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Also invalidate on completion, when the same key that missed the cache becomes ready.
-    internal val preview = combine(plannedSearch, prefetched, userData.settings, userData.favorites) { plan, _, settings, favorites ->
-        if (plan == null) return@combine null
-        val key = RouteListKey(plan.originId, plan.destinationId, plan.time.toString(), plan.dateType.value)
-        val ui = cachedRouteList(key, listOf(plan.time), routes, settings, favorites)
-        if (ui.data.isEmpty()) null else key to ui
-    }.flowOn(Dispatchers.Default)
+    // A date type change uses the same timetable but opens it at a different row.
+    internal val preparedSearch = combine(plannedSearch, prefetched) { plan, ready ->
+        if (plan == null || ready != Triple(plan.originId, plan.destinationId, plan.time)) null
+        else RouteListKey(plan.originId, plan.destinationId, plan.time.toString(), plan.dateType.value)
+    }.distinctUntilChanged()
 
     init {
         viewModelScope.launch { date.collect { savedState[KEY_DATE] = it?.toString() } }

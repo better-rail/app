@@ -26,7 +26,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -47,8 +46,6 @@ import com.betterrail.ui.navigation.SettingsKey
 import com.betterrail.ui.planner.PlannerScreen
 import com.betterrail.ui.routedetails.RouteDetailsScreen
 import com.betterrail.ui.routelist.RouteListScreen
-import com.betterrail.ui.routelist.PreparedRouteList
-import com.betterrail.ui.navigation.LocalPlannerPush
 import com.betterrail.ui.selectstation.SelectStationScreen
 import com.betterrail.ui.settings.AppearanceScreen
 import com.betterrail.ui.settings.LanguageScreen
@@ -117,19 +114,16 @@ private const val PUSH_MS = 240
 
 // NavDisplay seeks this timeline during a gesture and plays the remaining fraction on commit.
 // Start at finger speed and ease to rest. A spring or a long ease-in here makes short swipes lag.
-private val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
+internal val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
 internal val backScrim = Color.Black.copy(alpha = 0.16f)
 
 // NavDisplay keeps the top scene above its predecessor. Slide it fully offscreen on back.
-internal fun AnimatedContentTransitionScope<*>.pushScreen(direction: SlideDirection, duration: Int = PUSH_MS) =
+private fun AnimatedContentTransitionScope<*>.pushScreen(direction: SlideDirection, duration: Int = PUSH_MS) =
     slideIntoContainer(direction, tween(duration)) togetherWith
         slideOutOfContainer(direction, tween(duration)) { it / 10 } + veilOut(tween(duration), backScrim)
 
-internal fun AnimatedContentTransitionScope<*>.popScreen(
-    direction: SlideDirection,
-    predictive: Boolean,
-    duration: Int = if (predictive) 170 else 210,
-): ContentTransform {
+private fun AnimatedContentTransitionScope<*>.popScreen(direction: SlideDirection, predictive: Boolean): ContentTransform {
+    val duration = if (predictive) 170 else 210
     val easing = if (predictive) backEasing else FastOutSlowInEasing
     return slideIntoContainer(direction, tween(duration, easing = easing)) { it / 10 } +
         unveilIn(tween(duration, easing = easing), backScrim) togetherWith
@@ -168,13 +162,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         }
     }
     val backStack = rememberNavBackStack(*launchKeys)
-    // Only Find Routes initiates this push. Restoring a stack or returning from another
-    // destination must show the existing list without replaying the entrance.
-    var openingSearch by remember { mutableStateOf<RouteListKey?>(null) }
-    val fromPlanner = openingSearch != null && openingSearch == backStack.lastOrNull()
-    val prepared = remember { PreparedRouteList() }
-    val routes = remember(fromPlanner) { routeSceneStrategy(fromPlanner) }
-    LaunchedEffect(fromPlanner) { if (!fromPlanner) openingSearch = null }
+    // Give Navigation the actual list entry ahead of Find, with its normal saved state and
+    // ViewModel. Only the user's navigation is persisted or used for back and deep links.
+    var prepared by remember { mutableStateOf<RouteListKey?>(null) }
+    val preload = prepared?.takeIf { backStack.last() == PlannerKey }
+    val routes = remember(preload != null) { routeSceneStrategy(preparing = preload != null) }
     val snackbar = remember { SnackbarHostState() }
     // Guarded so a double tap can't push the same screen twice or pop two screens
     val push: (NavKey) -> Unit = { key -> if (backStack.lastOrNull() != key) backStack.add(key) }
@@ -224,7 +216,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         CompositionLocalProvider(LocalSnackbarHostState provides snackbar) {
             Box(Modifier.fillMaxSize()) {
                 NavDisplay(
-                    backStack = backStack,
+                    backStack = if (preload == null) backStack else backStack + preload,
                     onBack = goBack,
                     sceneStrategies = listOf(routes),
                     entryDecorators = listOf(
@@ -238,20 +230,16 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                     },
                     entryProvider = entryProvider {
                         entry<PlannerKey>(metadata = plannerMetadata) {
-                            prepared.Prepare(stations)
                             PlannerScreen(
                                 onSelectStation = { push(SelectStationKey(it)) },
+                                onPrepared = { prepared = it },
                                 onFindRoutes = { o, d, time, type ->
-                                    val search = RouteListKey(o, d, time.toString(), type.value)
-                                    openingSearch = search
-                                    push(search)
+                                    push(RouteListKey(o, d, time.toString(), type.value))
                                 },
                                 onOpenSettings = { push(SettingsKey) },
                                 onOpenActiveRide = { push(ActiveRideKey(it)) },
                                 onOpenVoucher = { push(VoucherTicketKey(it)) },
                             )
-                            // Ignore taps on the planner while it slides out behind the results.
-                            if (fromPlanner) Box(Modifier.fillMaxSize().pointerInput(Unit) {})
                         }
                         entry<SelectStationKey> { key ->
                             SelectStationScreen(
@@ -269,29 +257,27 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                             )
                         }
                         entry<RouteListKey>(metadata = listMetadata) { key ->
-                            prepared.Show(key.takeIf { LocalPlannerPush.current }) {
-                                RouteListScreen(
-                                    key = key,
-                                    stations = stations,
-                                    onBack = { popFrom(key) },
-                                    onSelectStation = { push(SelectStationKey(it, list = key)) },
-                                    onOpenRoute = { route ->
-                                        // Another station's night train opens between its own stations, which its details then show
-                                        val alternative = route.alternative
-                                        val details = RouteDetailsKey(
-                                            alternative?.originId ?: key.originId,
-                                            alternative?.destinationId ?: key.destinationId,
-                                            route.departureTime.toString(),
-                                            route.trainNumbers,
-                                            route.viaStationId,
-                                            askedOriginId = key.originId.takeIf { alternative != null },
-                                            askedDestinationId = key.destinationId.takeIf { alternative != null },
-                                        )
-                                        push(details)
-                                    },
-                                    onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
-                                )
-                            }
+                            RouteListScreen(
+                                key = key,
+                                stations = stations,
+                                onBack = { popFrom(key) },
+                                onSelectStation = { push(SelectStationKey(it, list = key)) },
+                                onOpenRoute = { route ->
+                                    // Another station's night train opens between its own stations, which its details then show
+                                    val alternative = route.alternative
+                                    val details = RouteDetailsKey(
+                                        alternative?.originId ?: key.originId,
+                                        alternative?.destinationId ?: key.destinationId,
+                                        route.departureTime.toString(),
+                                        route.trainNumbers,
+                                        route.viaStationId,
+                                        askedOriginId = key.originId.takeIf { alternative != null },
+                                        askedDestinationId = key.destinationId.takeIf { alternative != null },
+                                    )
+                                    push(details)
+                                },
+                                onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
+                            )
                         }
                         entry<RouteDetailsKey>(metadata = detailsMetadata) { key ->
                             RouteDetailsScreen(
