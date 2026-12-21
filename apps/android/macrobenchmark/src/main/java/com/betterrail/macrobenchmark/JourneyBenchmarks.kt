@@ -95,7 +95,7 @@ class JourneyBenchmarks(private val compilation: CompilationMode) {
         Thread.sleep(500)
     }
 
-    /** (c) Route list → route details (shared-element transition) → back. */
+    /** (c) Route list → route details (pinned station header) → back. */
     @Test
     fun routeDetailsAndBack() = journey(
         setup = {

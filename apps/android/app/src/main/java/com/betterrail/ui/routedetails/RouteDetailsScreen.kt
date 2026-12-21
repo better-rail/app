@@ -75,6 +75,7 @@ import com.betterrail.ui.components.FloatingMenuItem
 import com.betterrail.ui.components.HeaderGlyph
 import com.betterrail.ui.components.LocalSnackbarHostState
 import com.betterrail.ui.components.RouteHeader
+import com.betterrail.ui.components.RouteHeaderPinRole
 import com.betterrail.ui.components.ThemeBackground
 import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
@@ -348,7 +349,15 @@ fun RouteDetailsScreen(
         val contentScroll = rememberScrollState()
         val headerScroll = rememberRouteHeaderScrollBehavior { contentScroll.canScrollForward || contentScroll.canScrollBackward }
         Column(Modifier.fillMaxSize().nestedScroll(headerScroll.nestedScrollConnection)) {
-            RouteHeader(origin = origin, destination = destination, language = language, onBack = onBack, activeRide = activeRide, scrollBehavior = headerScroll) {
+            RouteHeader(
+                origin = origin,
+                destination = destination,
+                language = language,
+                onBack = onBack,
+                activeRide = activeRide,
+                scrollBehavior = headerScroll,
+                pinRole = if (activeRide) null else RouteHeaderPinRole.RouteDetails,
+            ) {
                 // The map layout has them in the strip over the map
                 if (activeRide || inStrip) return@RouteHeader
                 Box {

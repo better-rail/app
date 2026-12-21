@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,10 +36,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betterrail.R
@@ -50,6 +53,22 @@ import com.betterrail.ui.uppercaseInApp
 import com.betterrail.ui.theme.BetterRailColors
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
+
+// Most single-line labels fit at full size. Only run StepBased's binary search for the
+// ones that would be ellipsized, keeping the first layout of a full list inexpensive.
+private data class RouteLabelSize(val min: TextUnit, val max: TextUnit) : TextAutoSize {
+    private val smaller = TextAutoSize.StepBased(min, max)
+
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val layout = performLayout(constraints, text, max)
+        if (layout.lineCount == 0 || !layout.isLineEllipsized(0)) return max
+        return with(smaller) { getFontSize(constraints, text) }
+    }
+}
+
+private val durationSize = RouteLabelSize(12.sp, 16.sp)
+private val changesSize = RouteLabelSize(10.5.sp, 14.sp)
+private val compactChangesSize = RouteLabelSize(10.sp, 13.sp)
 
 @Composable
 fun changesText(changes: Int): String = when (changes) {
@@ -135,7 +154,7 @@ fun RouteCard(
                                 style = skin.label(16f),
                                 color = colors.text,
                                 maxLines = 1,
-                                autoSize = TextAutoSize.StepBased(12.sp, 16.sp),
+                                autoSize = durationSize,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -289,7 +308,7 @@ private fun RouteIndicators(
         DefaultFontScaleAtMost {
             Text(
                 changesText(stops), style = skin.label(size), color = colors.text, maxLines = 1,
-                autoSize = TextAutoSize.StepBased(if (badgeWithChanges) 10.sp else (size * 0.75f).sp, size.sp),
+                autoSize = if (badgeWithChanges) compactChangesSize else changesSize,
                 overflow = TextOverflow.Ellipsis,
             )
         }
