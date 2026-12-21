@@ -46,7 +46,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -104,26 +103,21 @@ import kotlinx.coroutines.delay
 import java.io.IOException
 
 /**
- * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a standard M3 back or close
- * control, on the surface canvas.
+ * A status screen's Material 3 frame: a pinned TopAppBar with a standard M3 back or close control, on the surface
+ * canvas.
  */
 @Composable
 internal fun StatusScaffold(
     title: String,
     onBack: () -> Unit,
     close: Boolean = false,
-    collapsing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    val scrollBehavior = if (collapsing) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    } else {
-        TopAppBarDefaults.pinnedScrollBehavior()
-    }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val navIcon: @Composable () -> Unit = {
         IconButton(onClick = onBack) {
             Icon(
@@ -145,37 +139,20 @@ internal fun StatusScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.surface,
         topBar = {
-            if (collapsing) {
-                MediumTopAppBar(
-                    title = titleContent ?: {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.headlineSmall.withSkin(skin.headingFont),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = navIcon,
-                    actions = actions,
-                    colors = topBarColors,
-                    scrollBehavior = scrollBehavior,
-                )
-            } else {
-                TopAppBar(
-                    title = titleContent ?: {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = navIcon,
-                    actions = actions,
-                    colors = topBarColors,
-                    scrollBehavior = scrollBehavior,
-                )
-            }
+            TopAppBar(
+                title = titleContent ?: {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = navIcon,
+                actions = actions,
+                colors = topBarColors,
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { padding -> content(Modifier.fillMaxSize().padding(padding)) }
 }
@@ -238,7 +215,6 @@ fun ServiceStatusScreen(
         stringResource(R.string.serviceStatus_title),
         onClose,
         close = true,
-        collapsing = true,
         // As on iOS, the bell opens the station alerts settings
         actions = {
             IconButton(onClick = {
