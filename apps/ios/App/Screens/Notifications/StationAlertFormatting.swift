@@ -2,8 +2,8 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// Summary of a station's active alert filters: the selected lines (for color dots and a single line's actual name)
-/// and the localized schedule label. Shared by the notifications hub and the compact station card.
+/// Summary of a station's active alert filters: selected lines (for leading line-color bars and single-line name)
+/// and localized schedule label. Shared by the hub and compact station card.
 struct StationAlertSummary {
     let selectedLines: [RailLine]
     let linesLabel: String
@@ -34,95 +34,87 @@ struct StationAlertSummary {
             }
     }
 
+    var label: String { "\(linesLabel) · \(scheduleLabel)" }
     var accessibilityText: String { "\(linesLabel), \(scheduleLabel)" }
 }
 
-/// Compact inline summary showing chosen line color dots (when filtered), line label, and schedule.
-struct StationAlertSummaryLabel: View {
-    let summary: StationAlertSummary
-    var fontSize: CGFloat = 14
+/// Leading indicator for station alert rows: vertical official line-color bars when filtered to specific lines,
+/// or a clean SF Symbol bell icon when watching all lines (or paused). Replaces circular station photos.
+struct StationAlertLeadingIndicator: View {
+    let selectedLines: [RailLine]
+    var isActive = true
+    var isPaused = false
 
     @Environment(\.appTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 6) {
-            if !summary.selectedLines.isEmpty {
+        ZStack {
+            if isPaused {
+                Circle()
+                    .fill(theme.colors.error.color.opacity(0.14))
+                    .frame(width: 34, height: 34)
+                Image(systemName: "bell.slash.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.error)
+            } else if isActive && !selectedLines.isEmpty {
+                let shown = Array(selectedLines.prefix(4))
+                let barWidth: CGFloat = shown.count == 1 ? 5 : 4
+                let barHeight: CGFloat = shown.count == 1 ? 24 : 20
                 HStack(spacing: 3) {
-                    ForEach(Array(summary.selectedLines.prefix(4))) { line in
-                        Circle()
+                    ForEach(shown) { line in
+                        Capsule()
                             .fill(line.fill.color)
-                            .frame(width: 7, height: 7)
+                            .frame(width: barWidth, height: barHeight)
                     }
                 }
+            } else if isActive {
+                Circle()
+                    .fill(theme.colors.primary.color.opacity(0.14))
+                    .frame(width: 34, height: 34)
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(theme.colors.primary)
+            } else {
+                Circle()
+                    .fill(theme.colors.inputPlaceholderBackground.color)
+                    .frame(width: 34, height: 34)
+                Image(systemName: "bell")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(theme.colors.label)
+            }
+        }
+        .frame(width: 36, height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Compact 1-line status row for permission, sync error, or offline banners inside a native List or Form.
+struct CompactAlertStatusRow: View {
+    let label: String
+    let systemImage: String
+    var isError = true
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: Spacing[3]) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isError ? theme.colors.error : theme.colors.label)
                 .accessibilityHidden(true)
-            }
-            Text("\(summary.linesLabel) · \(summary.scheduleLabel)")
-                .font(.heebo(fontSize))
-                .foregroundStyle(theme.colors.label)
+            Text(label)
+                .font(.heebo(15, weight: .medium))
+                .foregroundStyle(isError ? theme.colors.error : theme.colors.label)
                 .lineLimit(1)
-                .truncationMode(.tail)
-        }
-    }
-}
-
-/// Shared circular station avatar used across the hub and sheets.
-struct StationAlertAvatar: View {
-    let stationId: String
-    var size: CGFloat = 40
-
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        StationPhoto(stationId: stationId)
-            .frame(width: size, height: size)
-            .background(theme.colors.inputPlaceholderBackground, in: .circle)
-            .clipShape(.circle)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Reusable warning banner shown when alerts are saved while system notifications are disabled.
-struct StationAlertsPausedBanner: View {
-    let title: String
-    let message: String
-    let buttonTitle: String
-    let action: () -> Void
-
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing[3]) {
-            HStack(alignment: .top, spacing: Spacing[3]) {
-                Image(systemName: "bell.slash.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(theme.colors.error)
-                    .frame(width: 24, height: 24)
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.heebo(16, weight: .semibold))
-                        .foregroundStyle(theme.colors.error)
-                    Text(message)
-                        .font(.heebo(14))
-                        .foregroundStyle(theme.colors.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer()
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.heebo(14, weight: .semibold))
+                    .foregroundStyle(theme.colors.link)
+                    .buttonStyle(.borderless)
             }
-            Button(buttonTitle, action: action)
-                .buttonStyle(.themedGlass(.primary, size: .small))
-                .accessibilityIdentifier("station-alerts-enable")
-        }
-        .padding(Spacing[4])
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            theme.colors.error.color.opacity(0.09),
-            in: .rect(cornerRadius: 16, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(theme.colors.error.color.opacity(0.28), lineWidth: 1)
         }
     }
 }

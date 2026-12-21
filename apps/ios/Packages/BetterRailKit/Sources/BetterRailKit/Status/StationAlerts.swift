@@ -157,6 +157,22 @@ extension [StationAlert] {
         removeAll()
     }
 
+    /// Restores a removed alert with its exact lines and days, reinserting near its original index when possible
+    public mutating func restore(_ alert: StationAlert, at index: Int? = nil) {
+        guard canFollow(alert.stationId) else { return }
+        if let existing = firstIndex(where: { $0.stationId == alert.stationId }) {
+            self[existing] = alert
+        } else {
+            let pos = index.map { min(max($0, 0), count) } ?? count
+            insert(alert, at: pos)
+        }
+    }
+
+    /// Restores a batch of removed alerts (for Undo after Remove all), respecting the server's max limit
+    public mutating func restoreAll(_ alerts: [StationAlert]) {
+        for alert in alerts { restore(alert) }
+    }
+
     private mutating func put(_ alert: StationAlert) {
         if let index = firstIndex(where: { $0.stationId == alert.stationId }) {
             self[index] = alert

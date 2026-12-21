@@ -1,14 +1,12 @@
 package com.betterrail.ui.status
 
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,11 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -36,58 +33,65 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.betterrail.R
 import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.push.PushSyncStatus
@@ -104,22 +108,25 @@ import com.betterrail.data.status.suggestedAlertStationIds
 import com.betterrail.data.status.toggleChoice
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
+import com.betterrail.ui.components.LocalSnackbarHostState
+import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.formSheet
+import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
 
-// --- Shared summary & building blocks --------------------------------------------------------------------
+// --- Shared summary & leading indicator ------------------------------------------------------------------
 
 internal data class StationAlertSummaryData(
     val selectedLines: List<RailLine>,
     val linesLabel: String,
     val scheduleLabel: String,
 ) {
-    val spoken: String get() = "$linesLabel, $scheduleLabel"
+    val label: String get() = "$linesLabel · $scheduleLabel"
 }
 
 @Composable
@@ -144,98 +151,133 @@ internal fun rememberAlertSummary(alert: StationAlert, rail: RailLines, texts: S
     return StationAlertSummaryData(selectedLines, linesLabel, scheduleLabel)
 }
 
+/**
+ * Leading indicator for a station alert row: vertical official line-color bars when filtered to specific lines,
+ * or a clean Material bell icon when watching all lines (or paused). Replaces noisy circular station photos.
+ */
 @Composable
-internal fun StationAlertSummaryRow(summary: StationAlertSummaryData, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (summary.selectedLines.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                summary.selectedLines.take(4).forEach { line ->
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(parseHex(line.color)))
-                }
-            }
-        }
-        Text(
-            "${summary.linesLabel} · ${summary.scheduleLabel}",
-            style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-            color = scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-internal fun StationAlertAvatar(imageUri: String?, size: Dp = 44.dp) {
-    val mod = Modifier.size(size).clip(CircleShape)
-    if (imageUri != null) {
-        AsyncImage(imageUri, null, contentScale = ContentScale.Crop, modifier = mod)
-    } else {
-        Box(mod.background(statusPillContainer()))
-    }
-}
-
-@Composable
-internal fun AlertsPausedBanner(
-    title: String,
-    message: String,
-    buttonLabel: String,
-    onAction: () -> Unit,
+internal fun StationAlertLeadingIndicator(
+    selectedLines: List<RailLine>,
+    active: Boolean = true,
+    paused: Boolean = false,
 ) {
-    val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.09f),
-        border = BorderStroke(1.dp, colors.destroy.copy(alpha = 0.30f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 20.dp, Modifier.padding(top = 2.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                        color = colors.destroy,
-                    )
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                        color = scheme.onSurface,
+    val colors = BetterRailTheme.colors
+    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        when {
+            paused -> {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(scheme.errorContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TintedIcon(R.drawable.symbol_notifications_off, scheme.onErrorContainer, 18.dp)
+                }
+            }
+            active && selectedLines.isNotEmpty() -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val count = selectedLines.size.coerceAtMost(4)
+                    val barHeight = if (count == 1) 24.dp else 20.dp
+                    val barWidth = if (count == 1) 5.dp else 4.dp
+                    selectedLines.take(4).forEach { line ->
+                        Box(
+                            Modifier
+                                .width(barWidth)
+                                .height(barHeight)
+                                .clip(CircleShape)
+                                .background(parseHex(line.color)),
+                        )
+                    }
+                }
+            }
+            active -> {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(scheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-            Button(
-                onClick = onAction,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                ),
-            ) {
-                Text(
-                    buttonLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                )
+            else -> {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(scheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = null,
+                        tint = colors.label,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactStatusBanner(
+    label: String,
+    isError: Boolean,
+    icon: @Composable () -> Unit,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = if (isError) scheme.errorContainer else scheme.surfaceContainerHigh
+    val content = if (isError) scheme.onErrorContainer else scheme.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                headlineColor = content,
+                leadingIconColor = content,
+            ),
+            leadingContent = icon,
+            headlineContent = {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(BetterRailTheme.skin.labelFont),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingContent = if (actionLabel != null && onAction != null) {
+                {
+                    TextButton(onClick = onAction) {
+                        Text(
+                            actionLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(BetterRailTheme.skin.buttonFont),
+                            color = if (isError) scheme.onErrorContainer else scheme.primary,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 
 // --- Hub Screen ------------------------------------------------------------------------------------------
 
 /**
- * Station Notifications hub: single screen managing followed stations, quick-add suggestions from the rider's
- * planned and favorite routes, permission/channel/sync status banners, and modal sheets for picking stations or
- * editing per-station filters (iOS `NotificationsSetupScreen`).
+ * Station Notifications hub: calm, continuous Material 3 list using `LargeTopAppBar`, `ListItem`,
+ * `SwipeToDismissBox` with Snackbar Undo, and modal sheets for picking stations or editing filters
+ * (iOS `NotificationsSetupScreen`).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
     onBack: () -> Unit,
@@ -249,7 +291,8 @@ fun NotificationsScreen(
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
     val haptics = rememberHaptics()
     val context = LocalContext.current
-    val colors = BetterRailTheme.colors
+    val snackbar = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
 
@@ -259,20 +302,19 @@ fun NotificationsScreen(
 
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
     var editingStationId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showTurnOffAllConfirm by rememberSaveable { mutableStateOf(false) }
+    // Bumped per station on dismiss so re-adding or undoing always starts a fresh Settled SwipeToDismissBoxState
+    val swipeVersion = remember { mutableStateMapOf<String, Int>() }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val current = settings
-    if (current == null) {
-        StatusScaffold(stringResource(R.string.stationAlerts_settingsTitle), onBack) {}
-        return
-    }
 
-    val alerts = remember(current.stationAlerts) {
-        current.stationAlerts.filter { viewModel.stations[it.stationId] != null }
+    val alerts = remember(current?.stationAlerts) {
+        current?.stationAlerts.orEmpty().filter { viewModel.stations[it.stationId] != null }
     }
     val isFull = alerts.size >= MAX_ALERT_STATIONS
     val appAllowed = appPermission.granted == true
     val channelMuted = appAllowed && stationsChannel.granted == false
+    val alertsPaused = alerts.isNotEmpty() && (appPermission.granted == false || channelMuted)
     val syncFailed = PushSyncStatus.Failed in syncStatus.values
     val syncOffline = !syncFailed && PushSyncStatus.Offline in syncStatus.values
 
@@ -284,8 +326,54 @@ fun NotificationsScreen(
             plannedDestinationId = planned.second,
             favoritePairs = favorites.map { it.originId to it.destinationId },
             isKnownStation = { viewModel.stations[it] != null },
-            limit = if (alerts.isEmpty()) 4 else 5,
+            limit = 5,
         )
+    }
+
+    val undoLabel = stringResource(R.string.stationAlerts_undo)
+    val removedAllMsg = stringResource(R.string.stationAlerts_removedAll)
+
+    val removeWithUndo = { alert: StationAlert, index: Int ->
+        val stationName = viewModel.stations[alert.stationId]?.name(texts.language).orEmpty()
+        swipeVersion[alert.stationId] = (swipeVersion[alert.stationId] ?: 0) + 1
+        haptics.perform(HapticFeedbackType.ContextClick)
+        Analytics.track("station_alert_disabled", mapOf("stationId" to alert.stationId, "source" to "settings"))
+        viewModel.unfollowStation(alert.stationId)
+        val message = context.getString(R.string.stationAlerts_removedStation, stationName)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                Analytics.track("station_alert_restored", mapOf("stationId" to alert.stationId, "source" to "settings"))
+                viewModel.restoreStationAlert(alert, atIndex = index)
+            }
+        }
+        Unit
+    }
+
+    val removeAllWithUndo = {
+        val snapshot = alerts.toList()
+        snapshot.forEach { swipeVersion[it.stationId] = (swipeVersion[it.stationId] ?: 0) + 1 }
+        haptics.perform(HapticFeedbackType.ContextClick)
+        Analytics.track("station_alerts_cleared_all", mapOf("source" to "settings", "count" to snapshot.size))
+        viewModel.unfollowAllStations()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = removedAllMsg,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                Analytics.track("station_alerts_restored_all", mapOf("source" to "settings", "count" to snapshot.size))
+                viewModel.restoreStationAlerts(snapshot)
+            }
+        }
+        Unit
     }
 
     val quickAdd = quickAdd@{ stationId: String ->
@@ -299,49 +387,66 @@ fun NotificationsScreen(
         }
     }
 
-    StatusScaffold(
-        title = stringResource(R.string.stationAlerts_settingsTitle),
-        onBack = onBack,
-        actions = {
-            if (alerts.isNotEmpty() && !isFull) {
-                IconButton(onClick = {
-                    haptics.perform(HapticFeedbackType.ContextClick)
-                    showAddSheet = true
-                }) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.stationAlerts_addStation),
-                        tint = scheme.onSurface,
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = scheme.surface,
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        stringResource(R.string.stationAlerts_settingsTitle),
+                        style = MaterialTheme.typography.headlineMedium.withSkin(skin.headingFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(NavigateUpLabel),
+                        )
+                    }
+                },
+                actions = {
+                    if (!isFull) {
+                        IconButton(onClick = {
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            showAddSheet = true
+                        }) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.stationAlerts_addStation),
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = scheme.surface,
+                    scrolledContainerColor = scheme.surfaceContainer,
+                    navigationIconContentColor = scheme.onSurface,
+                    titleContentColor = scheme.onSurface,
+                    actionIconContentColor = scheme.onSurface,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
         },
-    ) { modifier ->
-        Column(
-            modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 28.dp)
-                .navigationBarsPadding()
-                .animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) { padding ->
+        if (current == null) return@Scaffold
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
         ) {
-            if (alerts.isEmpty()) {
-                EmptyNotificationsHero(
-                    denied = appPermission.granted == false && !appPermission.canAsk,
-                    onChooseStations = {
-                        haptics.perform(HapticFeedbackType.ContextClick)
-                        showAddSheet = true
-                    },
-                    onOpenSettings = { openNotificationSettings(context, null) },
-                )
-            } else {
-                when {
-                    appPermission.granted == false -> {
-                        AlertsPausedBanner(
-                            title = stringResource(R.string.stationAlerts_alertsPaused),
-                            message = stringResource(R.string.stationAlerts_offWarningStations),
-                            buttonLabel = stringResource(
+            // Compact 1-line status banner only when needed
+            when {
+                appPermission.granted == false && (alerts.isNotEmpty() || !appPermission.canAsk) -> {
+                    item(key = "banner-permission") {
+                        CompactStatusBanner(
+                            label = stringResource(R.string.stationAlerts_notificationsOff),
+                            isError = true,
+                            icon = { TintedIcon(R.drawable.symbol_notifications_off, scheme.onErrorContainer, 20.dp) },
+                            actionLabel = stringResource(
                                 if (appPermission.canAsk) R.string.stationAlerts_enableNotifications
                                 else R.string.stationAlerts_openSettings,
                             ),
@@ -354,160 +459,257 @@ fun NotificationsScreen(
                             },
                         )
                     }
-                    channelMuted -> {
-                        AlertsPausedBanner(
-                            title = stringResource(R.string.stationAlerts_alertsPaused),
-                            message = stringResource(R.string.stationAlerts_channelMuted),
-                            buttonLabel = stringResource(R.string.stationAlerts_openSettings),
+                }
+                channelMuted && alerts.isNotEmpty() -> {
+                    item(key = "banner-muted") {
+                        CompactStatusBanner(
+                            label = stringResource(R.string.stationAlerts_alertsMuted),
+                            isError = true,
+                            icon = { TintedIcon(R.drawable.symbol_notifications_off, scheme.onErrorContainer, 20.dp) },
+                            actionLabel = stringResource(R.string.stationAlerts_openSettings),
                             onAction = { openNotificationSettings(context, Channels.STATION_ALERTS) },
                         )
                     }
-                    appAllowed && syncFailed -> {
-                        SyncFailedBanner(onRetry = {
-                            haptics.perform(HapticFeedbackType.ContextClick)
-                            viewModel.syncAll()
-                        })
-                    }
-                    appAllowed && syncOffline -> {
-                        SyncOfflineBanner()
+                }
+                appAllowed && alerts.isNotEmpty() && syncFailed -> {
+                    item(key = "banner-sync-failed") {
+                        CompactStatusBanner(
+                            label = stringResource(R.string.stationAlerts_syncError),
+                            isError = true,
+                            icon = { Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            actionLabel = stringResource(R.string.common_tryAgain),
+                            onAction = {
+                                haptics.perform(HapticFeedbackType.ContextClick)
+                                viewModel.syncAll()
+                            },
+                        )
                     }
                 }
-
-                // Followed stations section
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.stationAlerts_stations),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                        )
-                        Text(
-                            if (alerts.size >= 20) "${alerts.size} / $MAX_ALERT_STATIONS"
-                            else pluralStringResource(R.plurals.stationAlerts_stationCount, alerts.size, alerts.size),
-                            style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-
-                    val rowCount = alerts.size + if (isFull) 0 else 1
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        alerts.forEachIndexed { index, alert ->
-                            val station = viewModel.stations[alert.stationId] ?: return@forEachIndexed
-                            FollowedStationRow(
-                                station = station,
-                                alert = alert,
-                                rail = viewModel.rail,
-                                texts = texts,
-                                shape = statusGroupedItemShape(index, rowCount),
-                                onClick = {
-                                    haptics.perform(HapticFeedbackType.ContextClick)
-                                    editingStationId = alert.stationId
-                                },
-                            )
-                        }
-                        if (!isFull) {
-                            AddStationActionRow(
-                                shape = statusGroupedItemShape(alerts.size, rowCount),
-                                onClick = {
-                                    haptics.perform(HapticFeedbackType.ContextClick)
-                                    showAddSheet = true
-                                },
-                            )
-                        }
-                    }
-
-                    if (isFull) {
-                        Text(
-                            stringResource(R.string.stationAlerts_stationLimit),
-                            style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                appAllowed && alerts.isNotEmpty() && syncOffline -> {
+                    item(key = "banner-sync-offline") {
+                        CompactStatusBanner(
+                            label = stringResource(R.string.stationAlerts_offline),
+                            isError = false,
+                            icon = { TintedIcon(R.drawable.symbol_wifi_off, scheme.onSurfaceVariant, 20.dp) },
                         )
                     }
                 }
             }
 
+            // Section 1: Your stations (always present for calm, continuous 0 <-> 1 <-> N transitions)
+            item(key = "header-stations") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.stationAlerts_stations),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    if (alerts.size >= 2) {
+                        TextButton(onClick = removeAllWithUndo) {
+                            Text(
+                                stringResource(R.string.stationAlerts_removeAll),
+                                style = MaterialTheme.typography.labelLarge.withSkin(skin.buttonFont),
+                                color = scheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+
+            itemsIndexed(alerts, key = { _, a -> "followed-${a.stationId}" }) { index, alert ->
+                val station = viewModel.stations[alert.stationId] ?: return@itemsIndexed
+                val name = station.name(texts.language)
+                val summary = rememberAlertSummary(alert, viewModel.rail, texts)
+
+                Column(Modifier.animateItem()) {
+                    key(alert.stationId, swipeVersion[alert.stationId] ?: 0) {
+                        val dismissState = rememberSwipeToDismissBoxState()
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            enableDismissFromEndToStart = true,
+                            onDismiss = { direction ->
+                                if (direction == SwipeToDismissBoxValue.EndToStart) {
+                                    removeWithUndo(alert, index)
+                                }
+                            },
+                            backgroundContent = {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(scheme.errorContainer)
+                                        .padding(horizontal = 24.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.stationAlerts_remove),
+                                        tint = scheme.onErrorContainer,
+                                    )
+                                }
+                            },
+                        ) {
+                            ListItem(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = Role.Button) {
+                                        haptics.perform(HapticFeedbackType.ContextClick)
+                                        editingStationId = alert.stationId
+                                    }
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "$name, ${summary.label}"
+                                    },
+                                colors = ListItemDefaults.colors(containerColor = scheme.surface),
+                                leadingContent = {
+                                    StationAlertLeadingIndicator(
+                                        selectedLines = summary.selectedLines,
+                                        active = true,
+                                        paused = alertsPaused,
+                                    )
+                                },
+                                headlineContent = {
+                                    Text(
+                                        name,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        summary.label,
+                                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 72.dp),
+                        color = scheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+            }
+
+            item(key = "add-station-row") {
+                if (!isFull) {
+                    ListItem(
+                        modifier = Modifier
+                            .animateItem()
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                haptics.perform(HapticFeedbackType.ContextClick)
+                                showAddSheet = true
+                            },
+                        colors = ListItemDefaults.colors(containerColor = scheme.surface),
+                        leadingContent = {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(36.dp).clip(CircleShape).background(scheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = null,
+                                        tint = scheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        },
+                        headlineContent = {
+                            Text(
+                                stringResource(R.string.stationAlerts_addStation),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                                color = scheme.primary,
+                            )
+                        },
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.stationAlerts_stationLimit),
+                        style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            // Section 2: From your routes
             if (suggested.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "header-routes") {
                     Text(
                         stringResource(R.string.stationAlerts_fromYourRoutes),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
                         color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)
+                            .semantics { heading() },
                     )
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        suggested.forEachIndexed { index, stationId ->
-                            val station = viewModel.stations[stationId] ?: return@forEachIndexed
-                            SuggestedStationRow(
-                                name = station.name(texts.language),
-                                imageUri = station.imageUri,
-                                shape = statusGroupedItemShape(index, suggested.size),
-                                onAdd = { quickAdd(stationId) },
+                }
+                itemsIndexed(suggested, key = { _, id -> "suggested-$id" }) { index, stationId ->
+                    val station = viewModel.stations[stationId] ?: return@itemsIndexed
+                    val name = station.name(texts.language)
+                    Column(Modifier.animateItem()) {
+                        ListItem(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button) { quickAdd(stationId) },
+                            colors = ListItemDefaults.colors(containerColor = scheme.surface),
+                            headlineContent = {
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                FilledTonalIconButton(
+                                    onClick = { quickAdd(stationId) },
+                                    modifier = Modifier.size(36.dp),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = scheme.primaryContainer,
+                                        contentColor = scheme.onPrimaryContainer,
+                                    ),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = "${stringResource(R.string.common_add)}: $name",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                        )
+                        if (index < suggested.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                color = scheme.outlineVariant.copy(alpha = 0.5f),
                             )
                         }
                     }
                 }
             }
 
-            if (alerts.isNotEmpty()) {
-                Surface(
-                    onClick = {
-                        haptics.perform(HapticFeedbackType.ContextClick)
-                        showTurnOffAllConfirm = true
-                    },
-                    shape = StatusCardShape,
-                    color = statusCardContainer(),
-                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 18.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(R.string.stationAlerts_turnOffAll),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                            color = colors.destroy,
-                        )
-                    }
-                }
-            }
-
-            Text(
-                stringResource(R.string.stationAlerts_note),
-                style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            item(key = "nav-pad") { Spacer(Modifier.navigationBarsPadding()) }
         }
-    }
-
-    if (showTurnOffAllConfirm) {
-        AlertDialog(
-            onDismissRequest = { showTurnOffAllConfirm = false },
-            title = { Text(stringResource(R.string.stationAlerts_turnOffAllTitle)) },
-            text = { Text(stringResource(R.string.stationAlerts_turnOffAllMessage)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showTurnOffAllConfirm = false
-                    Analytics.track("station_alerts_cleared_all", mapOf("source" to "settings", "count" to alerts.size))
-                    viewModel.unfollowAllStations()
-                }) {
-                    Text(stringResource(R.string.stationAlerts_turnOffConfirm), color = colors.destroy)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTurnOffAllConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
     }
 
     if (showAddSheet) {
@@ -518,7 +720,9 @@ fun NotificationsScreen(
     }
 
     editingStationId?.let { stationId ->
-        val actions = rememberStationAlert(stationId, "settings", current.stationAlerts, viewModel)
+        val alertIndex = alerts.indexOfFirst { it.stationId == stationId }
+        val currentAlert = alerts.getOrNull(alertIndex)
+        val actions = rememberStationAlert(stationId, "settings", current?.stationAlerts.orEmpty(), viewModel)
         StationAlertSheet(
             stationId = stationId,
             actions = actions,
@@ -530,284 +734,26 @@ fun NotificationsScreen(
                 Analytics.track("station_alert_opened", mapOf("stationId" to stationId))
                 onOpenStationCard(stationId)
             },
+            onRemove = {
+                editingStationId = null
+                if (currentAlert != null) {
+                    removeWithUndo(currentAlert, alertIndex)
+                } else {
+                    actions.turnOff()
+                }
+            },
             onDismiss = { editingStationId = null },
         )
-    }
-}
-
-@Composable
-private fun EmptyNotificationsHero(
-    denied: Boolean,
-    onChooseStations: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val badgeTint = if (denied) colors.destroy else scheme.primary
-    Card(
-        shape = StatusHeroShape,
-        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                Modifier.size(60.dp).clip(CircleShape).background(badgeTint.tinted(if (colors.isDark) 0.22f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (denied) {
-                    TintedIcon(R.drawable.symbol_notifications_off, badgeTint, 28.dp)
-                } else {
-                    Icon(Icons.Filled.Notifications, contentDescription = null, tint = badgeTint, modifier = Modifier.size(28.dp))
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(R.string.stationAlerts_emptyTitle),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    stringResource(R.string.stationAlerts_setupContent),
-                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (denied) {
-                Text(
-                    stringResource(R.string.stationAlerts_permissionDenied),
-                    style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                    color = colors.destroy,
-                    textAlign = TextAlign.Center,
-                )
-                Button(
-                    onClick = onOpenSettings,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.stationAlerts_openSettings),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onChooseStations,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.stationAlerts_selectStations),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FollowedStationRow(
-    station: Station,
-    alert: StationAlert,
-    rail: RailLines,
-    texts: StatusTexts,
-    shape: Shape,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val name = station.name(texts.language)
-    val summary = rememberAlertSummary(alert, rail, texts)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            role = Role.Button
-            contentDescription = "$name, ${summary.spoken}"
-        },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StationAlertAvatar(station.imageUri, size = 42.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                StationAlertSummaryRow(summary)
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddStationActionRow(shape: Shape, onClick: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier.size(42.dp).clip(CircleShape).background(scheme.primary.tinted(if (colors.isDark) 0.22f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
-            }
-            Text(
-                stringResource(R.string.stationAlerts_addStation),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                color = scheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SuggestedStationRow(name: String, imageUri: String?, shape: Shape, onAdd: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val addLabel = stringResource(R.string.stationAlerts_add)
-    Surface(
-        onClick = onAdd,
-        shape = shape,
-        color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            role = Role.Button
-            contentDescription = "$addLabel, $name"
-        },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StationAlertAvatar(imageUri, size = 38.dp)
-            Text(
-                name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(scheme.primary.tinted(if (colors.isDark) 0.22f else 0.12f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(14.dp))
-                Text(
-                    addLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                    color = scheme.primary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SyncFailedBanner(onRetry: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Surface(
-        shape = StatusInsetShape,
-        color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.08f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(18.dp))
-            Text(
-                stringResource(R.string.stationAlerts_syncFailed),
-                style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onRetry) {
-                Text(
-                    stringResource(R.string.common_tryAgain),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                    color = colors.link,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SyncOfflineBanner() {
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Surface(
-        shape = StatusInsetShape,
-        color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            TintedIcon(R.drawable.symbol_wifi_off, scheme.onSurfaceVariant, 18.dp)
-            Text(
-                stringResource(R.string.stationAlerts_syncOffline),
-                style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 
 // --- Sheet 1: Add Stations -------------------------------------------------------------------------------
 
 /**
- * Modal bottom sheet for searching and toggling stations to follow, with a frozen "From your routes" quick-pick
- * group at the top so rows don't jump while tapping (iOS `AddStationsSheet`).
+ * Modal bottom sheet for searching and selecting stations: compact `FilterChip`s for the rider's routes
+ * (frozen on open) above a clean native `ListItem` + `Checkbox` list of all stations (iOS `AddStationsSheet`).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddStationsSheet(
     viewModel: NotificationsViewModel,
@@ -826,7 +772,6 @@ internal fun AddStationsSheet(
 
     var query by rememberSaveable { mutableStateOf("") }
     val search = remember(viewModel.stations) { StationSearch(viewModel.stations.stations) }
-    // Freeze route stations when opening so toggling checks them in place without jumping between groups
     val routeStationIds = remember {
         suggestedAlertStationIds(
             followed = emptyList(),
@@ -837,12 +782,10 @@ internal fun AddStationsSheet(
         )
     }
     val routeStations = remember(routeStationIds) { routeStationIds.mapNotNull { viewModel.stations[it] } }
-    val routeIdSet = remember(routeStationIds) { routeStationIds.toSet() }
     val allSorted = remember(viewModel.stations, language) {
         val collator = Collator.getInstance(Locale.forLanguageTag(language.code))
         viewModel.stations.stations.sortedWith { a, b -> collator.compare(a.name(language), b.name(language)) }
     }
-    val otherSorted = remember(allSorted, routeIdSet) { allSorted.filterNot { it.id in routeIdSet } }
     val searchResults = remember(query, search) {
         if (query.isBlank()) emptyList() else search.search(query)
     }
@@ -871,12 +814,12 @@ internal fun AddStationsSheet(
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.90f)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     stringResource(R.string.stationAlerts_selectStations),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.headingFont),
                     color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
@@ -884,7 +827,6 @@ internal fun AddStationsSheet(
                     Text(
                         stringResource(R.string.common_done),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                        color = colors.link,
                     )
                 }
             }
@@ -893,155 +835,138 @@ internal fun AddStationsSheet(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = scheme.onSurfaceVariant) },
+                shape = CircleShape,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_close), tint = scheme.onSurfaceVariant)
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_close))
                         }
                     }
                 } else {
                     null
                 },
                 placeholder = { Text(stringResource(R.string.selectStation_placeholder)) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = statusCardContainer(),
-                    unfocusedContainerColor = statusCardContainer(),
-                    unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.6f),
-                    focusedBorderColor = scheme.primary,
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
             ) {
                 if (query.isNotBlank()) {
                     if (searchResults.isEmpty()) {
                         item(key = "empty-search") {
-                            Column(
-                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(Icons.Filled.Search, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
-                                Text(
-                                    stringResource(R.string.stationAlerts_noMatchingStations),
-                                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                stringResource(R.string.stationAlerts_noMatchingStations),
+                                style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+                            )
                         }
                     } else {
                         itemsIndexed(searchResults, key = { _, s -> "search-${s.id}" }) { index, station ->
-                            StationPickerRow(
+                            PickerListItem(
                                 name = station.name(language),
-                                imageUri = station.imageUri,
-                                selected = station.id in followed,
-                                shape = statusGroupedItemShape(index, searchResults.size),
+                                checked = station.id in followed,
+                                showDivider = index < searchResults.lastIndex,
                                 onToggle = { toggle(station.id) },
                             )
                         }
                     }
                 } else {
                     if (routeStations.isNotEmpty()) {
-                        item(key = "header-routes") {
-                            PickerSectionHeader(stringResource(R.string.stationAlerts_fromYourRoutes))
+                        item(key = "routes-chips") {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(
+                                    stringResource(R.string.stationAlerts_fromYourRoutes),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    routeStations.forEach { station ->
+                                        val selected = station.id in followed
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { toggle(station.id) },
+                                            label = {
+                                                Text(
+                                                    station.name(language),
+                                                    style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
+                                                )
+                                            },
+                                            leadingIcon = if (selected) {
+                                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                            } else {
+                                                null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        itemsIndexed(routeStations, key = { _, s -> "route-${s.id}" }) { index, station ->
-                            StationPickerRow(
-                                name = station.name(language),
-                                imageUri = station.imageUri,
-                                selected = station.id in followed,
-                                shape = statusGroupedItemShape(index, routeStations.size),
-                                onToggle = { toggle(station.id) },
-                            )
-                        }
-                        item(key = "spacer-sections") { Spacer(Modifier.height(14.dp)) }
                     }
                     item(key = "header-all") {
-                        PickerSectionHeader(stringResource(R.string.stationAlerts_allStations))
+                        Text(
+                            stringResource(R.string.stationAlerts_allStations),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+                        )
                     }
-                    itemsIndexed(otherSorted, key = { _, s -> "all-${s.id}" }) { index, station ->
-                        StationPickerRow(
+                    itemsIndexed(allSorted, key = { _, s -> "all-${s.id}" }) { index, station ->
+                        PickerListItem(
                             name = station.name(language),
-                            imageUri = station.imageUri,
-                            selected = station.id in followed,
-                            shape = statusGroupedItemShape(index, otherSorted.size),
+                            checked = station.id in followed,
+                            showDivider = index < allSorted.lastIndex,
                             onToggle = { toggle(station.id) },
                         )
                     }
                 }
-                item(key = "nav-pad") { Spacer(Modifier.navigationBarsPadding().height(12.dp)) }
+                item(key = "nav-pad") { Spacer(Modifier.navigationBarsPadding()) }
             }
         }
     }
 }
 
 @Composable
-private fun PickerSectionHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(BetterRailTheme.skin.subheadingFont),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp).semantics { heading() },
-    )
-}
-
-@Composable
-private fun StationPickerRow(
+private fun PickerListItem(
     name: String,
-    imageUri: String?,
-    selected: Boolean,
-    shape: Shape,
+    checked: Boolean,
+    showDivider: Boolean,
     onToggle: () -> Unit,
 ) {
-    val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    Surface(
-        onClick = onToggle,
-        shape = shape,
-        color = if (selected) scheme.primary.tinted(if (colors.isDark) 0.14f else 0.08f) else statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            role = Role.Checkbox
-            this.selected = selected
-            contentDescription = name
-        },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StationAlertAvatar(imageUri, size = 38.dp)
-            Text(
-                name,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                ).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+    Column {
+        ListItem(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Checkbox, onClick = onToggle),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
+                    ).withSkin(skin.labelFont),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingContent = {
+                Checkbox(checked = checked, onCheckedChange = null)
+            },
+        )
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 16.dp),
+                color = scheme.outlineVariant.copy(alpha = 0.45f),
             )
-            Box(
-                Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (selected) Modifier.background(scheme.primary)
-                        else Modifier.border(1.5.dp, scheme.outlineVariant, CircleShape),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(15.dp))
-                }
-            }
         }
     }
 }
@@ -1049,8 +974,9 @@ private fun StationPickerRow(
 // --- Sheet 2: Station Alert Configuration ----------------------------------------------------------------
 
 /**
- * Reusable modal bottom sheet for configuring a station's alerts (lines, days, link to station card, or turning off).
- * Opened from both the Notifications Hub and the Station Card (iOS `StationAlertSheet`).
+ * Reusable Material 3 bottom sheet for configuring a station's alerts: lines (`ListItem` + `Checkbox`),
+ * schedule (`SingleChoiceSegmentedButtonRow`), optional Station details link, and direct `Remove` action
+ * (iOS `StationAlertSheet`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1061,6 +987,7 @@ internal fun StationAlertSheet(
     rail: RailLines,
     texts: StatusTexts,
     onOpenStationCard: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     if (station == null) return
@@ -1081,205 +1008,159 @@ internal fun StationAlertSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(bottom = 20.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // Header
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                StationAlertAvatar(station.imageUri, size = 48.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        station.name(texts.language),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                        color = scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        stringResource(R.string.stationAlerts_cardDescription),
-                        style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            }
+            // Clean station title header (no photo, no repeated subtitle)
+            Text(
+                station.name(texts.language),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.headingFont),
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp)
+                    .semantics { heading() },
+            )
 
             if (denied) {
-                AlertsPausedBanner(
-                    title = stringResource(R.string.stationAlerts_alertsPaused),
-                    message = stringResource(R.string.stationAlerts_permissionDenied),
-                    buttonLabel = stringResource(R.string.stationAlerts_openSettings),
+                CompactStatusBanner(
+                    label = stringResource(R.string.stationAlerts_notificationsOff),
+                    isError = true,
+                    icon = { TintedIcon(R.drawable.symbol_notifications_off, scheme.onErrorContainer, 20.dp) },
+                    actionLabel = stringResource(R.string.stationAlerts_openSettings),
                     onAction = { openNotificationSettings(context, Channels.STATION_ALERTS) },
                 )
+                Spacer(Modifier.height(8.dp))
             }
 
             if (alert != null) {
                 if (lines.size > 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.stationAlerts_linesHint),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
-                            color = scheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
-                        )
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                SheetAlertLineRow(
-                                    label = stringResource(R.string.stationAlerts_allLines),
-                                    color = null,
-                                    selected = alert.lineIds == null,
-                                    onClick = { if (alert.lineIds != null) actions.setLines(null) },
-                                )
-                                lines.forEachIndexed { index, line ->
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = if (index == 0) 16.dp else 32.dp),
-                                        thickness = Dp.Hairline,
-                                        color = colors.separator,
-                                    )
-                                    SheetAlertLineRow(
-                                        label = line.name.forLanguage(texts.language),
-                                        color = line.color,
-                                        selected = alert.lineIds?.contains(line.id) == true,
-                                        onClick = {
-                                            actions.setLines(toggleChoice(alert.lineIds, line.id, lines.map { it.id }))
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Schedule section
-                val saved = knownDayTypes(alert.dayTypes)
-                val current = AlertDaySchedule.of(saved)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        stringResource(R.string.stationAlerts_daysHint),
+                        stringResource(R.string.stationAlerts_linesHint),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
                         color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
                     )
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    SheetLineItem(
+                        label = stringResource(R.string.stationAlerts_allLines),
+                        colorHex = null,
+                        checked = alert.lineIds == null,
+                        onClick = { if (alert.lineIds != null) actions.setLines(null) },
+                    )
+                    lines.forEach { line ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 20.dp),
+                            color = scheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                        SheetLineItem(
+                            label = line.name.forLanguage(texts.language),
+                            colorHex = line.color,
+                            checked = alert.lineIds?.contains(line.id) == true,
+                            onClick = {
+                                actions.setLines(toggleChoice(alert.lineIds, line.id, lines.map { it.id }))
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                // Schedule
+                val saved = knownDayTypes(alert.dayTypes)
+                val current = AlertDaySchedule.of(saved)
+                Text(
+                    stringResource(R.string.stationAlerts_daysHint),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
+                )
+                val options = AlertDaySchedule.entries
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    options.forEachIndexed { index, schedule ->
+                        SegmentedButton(
+                            selected = schedule == current,
+                            onClick = { if (schedule.dayTypes != saved) actions.setDays(schedule.dayTypes) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
                         ) {
-                            val options = AlertDaySchedule.entries
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                options.forEachIndexed { index, schedule ->
-                                    SegmentedButton(
-                                        selected = schedule == current,
-                                        onClick = { if (schedule.dayTypes != saved) actions.setDays(schedule.dayTypes) },
-                                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                                    ) {
-                                        Text(
-                                            when (schedule) {
-                                                AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
-                                                AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
-                                                AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
-                                            },
-                                            style = skin.label(14f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                            if (current == AlertDaySchedule.Weekday) {
-                                Text(
-                                    stringResource(R.string.stationAlerts_weekdayIncludesNight),
-                                    style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                                    color = scheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
-                                )
-                            }
+                            Text(
+                                when (schedule) {
+                                    AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
+                                    AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
+                                    AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
+                                },
+                                style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
 
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+
                 if (onOpenStationCard != null) {
-                    Surface(
-                        onClick = onOpenStationCard,
-                        shape = RoundedCornerShape(16.dp),
-                        color = statusCardContainer(),
-                        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
+                    ListItem(
+                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenStationCard),
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
                             Icon(
                                 painter = painterResource(R.drawable.symbol_train),
                                 contentDescription = null,
-                                tint = colors.link,
+                                tint = scheme.primary,
                                 modifier = Modifier.size(20.dp),
                             )
+                        },
+                        headlineContent = {
                             Text(
                                 stringResource(R.string.stationAlerts_openStationCard),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
-                                color = scheme.onSurface,
-                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
                             )
+                        },
+                        trailingContent = {
                             Icon(
                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(20.dp),
+                                tint = scheme.onSurfaceVariant,
                             )
-                        }
-                    }
+                        },
+                    )
                 }
 
-                // Destructive turn-off button
-                Surface(
-                    onClick = {
-                        actions.turnOff()
-                        onDismiss()
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        if (onRemove != null) {
+                            onRemove()
+                        } else {
+                            actions.turnOff()
+                            onDismiss()
+                        }
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.09f),
-                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 18.dp)
-                        Spacer(Modifier.width(8.dp))
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        headlineColor = scheme.error,
+                        leadingIconColor = scheme.error,
+                    ),
+                    leadingContent = {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(22.dp))
+                    },
+                    headlineContent = {
                         Text(
-                            stringResource(R.string.stationAlerts_turnOffStation),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                            color = colors.destroy,
+                            stringResource(R.string.stationAlerts_remove),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
                         )
-                    }
-                }
+                    },
+                )
             } else {
                 Button(
                     onClick = { actions.turnOn {} },
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
-                    Text(
-                        stringResource(R.string.stationAlerts_toggle),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                    )
+                    Text(stringResource(R.string.stationAlerts_toggle))
                 }
             }
         }
@@ -1287,37 +1168,30 @@ internal fun StationAlertSheet(
 }
 
 @Composable
-private fun SheetAlertLineRow(label: String, color: String?, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+private fun SheetLineItem(label: String, colorHex: String?, checked: Boolean, onClick: () -> Unit) {
     val skin = BetterRailTheme.skin
-    val checkScale by animateFloatAsState(if (selected) 1f else 0.65f, label = "alertLineCheck")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (color != null) Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(parseHex(color)))
-        Text(
-            label,
-            style = skin.label(15f, if (selected) FontWeight.SemiBold else FontWeight.Normal),
-            color = scheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            Icons.Filled.Check,
-            contentDescription = null,
-            tint = scheme.primary,
-            modifier = Modifier.size(20.dp).graphicsLayer {
-                alpha = if (selected) 1f else 0f
-                scaleX = checkScale
-                scaleY = checkScale
-            },
-        )
-    }
+    ListItem(
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = if (colorHex != null) {
+            {
+                Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(parseHex(colorHex)))
+            }
+        } else {
+            null
+        },
+        headlineContent = {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
+                ).withSkin(skin.labelFont),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            Checkbox(checked = checked, onCheckedChange = null)
+        },
+    )
 }

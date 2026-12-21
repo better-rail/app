@@ -6,56 +6,39 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
 import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.status.DayType
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.alertFor
-import com.betterrail.data.status.alertLinesFor
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
 import com.betterrail.ui.components.TintedIcon
@@ -118,9 +101,8 @@ fun rememberStationAlert(stationId: String, source: String, alerts: List<Station
 }
 
 /**
- * Compact station alerts card on a station's page (iOS `StationAlertsCard`): a one-tap switch showing the active
- * line/day summary, a warning strip if notifications are off, and a single row to customize lines & days in
- * `StationAlertSheet`.
+ * Compact Material 3 `ListItem` card on a station's page (iOS `StationAlertsCard`): single row with leading
+ * line-color/bell indicator, switch to toggle, and tapping the row when active opens `StationAlertSheet`.
  */
 @Composable
 fun StationAlertsCard(
@@ -130,16 +112,23 @@ fun StationAlertsCard(
     texts: StatusTexts,
     onCustomize: () -> Unit,
 ) {
-    val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val alert = actions.alert
-    val hasMultipleLines = remember(stationId) { rail.alertLinesFor(stationId).size > 1 }
-    // Keeps the switch on while the OS permission dialog is up
     var turningOn by remember { mutableStateOf(false) }
     val on = alert != null || turningOn
     val denied = alert != null && actions.permission.granted == false
+    val summary = alert?.let { rememberAlertSummary(it, rail, texts) }
+
+    val toggleSwitch: (Boolean) -> Unit = { checked ->
+        if (!checked) {
+            actions.turnOff()
+        } else {
+            turningOn = true
+            actions.turnOn { turningOn = false }
+        }
+    }
 
     Card(
         shape = StatusCardShape,
@@ -147,141 +136,81 @@ fun StationAlertsCard(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier
+            ListItem(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .toggleable(on, role = Role.Switch) { checked ->
-                        if (!checked) actions.turnOff()
-                        else {
-                            turningOn = true
-                            actions.turnOn { turningOn = false }
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val badgeTint = when {
-                    denied -> colors.destroy
-                    on -> scheme.primary
-                    else -> scheme.onSurfaceVariant
-                }
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(badgeTint.tinted(if (colors.isDark) 0.22f else 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (denied) {
-                        TintedIcon(R.drawable.symbol_notifications_off, badgeTint, 18.dp)
-                    } else {
-                        Icon(
-                            if (on) Icons.Filled.Notifications else Icons.Outlined.Notifications,
-                            contentDescription = null,
-                            tint = badgeTint,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    .clickable(role = Role.Button) {
+                        if (alert != null) onCustomize() else toggleSwitch(true)
+                    },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                leadingContent = {
+                    StationAlertLeadingIndicator(
+                        selectedLines = summary?.selectedLines.orEmpty(),
+                        active = on,
+                        paused = denied,
+                    )
+                },
+                headlineContent = {
                     Text(
                         stringResource(if (alert != null) R.string.stationAlerts_alertsOn else R.string.stationAlerts_toggle),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                        color = scheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (alert != null) {
-                        StationAlertSummaryRow(rememberAlertSummary(alert, rail, texts))
-                    } else {
+                },
+                supportingContent = summary?.let { s ->
+                    {
                         Text(
-                            stringResource(R.string.stationAlerts_cardDescription),
-                            style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
+                            s.label,
+                            style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
                             color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-
-                Switch(
-                    checked = on,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.success,
-                        checkedThumbColor = Color.White,
-                        checkedBorderColor = Color.Transparent,
-                    ),
-                )
-            }
+                },
+                trailingContent = {
+                    Switch(
+                        checked = on,
+                        onCheckedChange = toggleSwitch,
+                    )
+                },
+            )
 
             AnimatedVisibility(
                 visible = denied,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                Surface(
-                    onClick = { openNotificationSettings(context, Channels.STATION_ALERTS) },
-                    shape = StatusInsetShape,
-                    color = colors.destroy.tinted(if (colors.isDark) 0.16f else 0.09f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp)
-                        .semantics(mergeDescendants = true) { role = Role.Button },
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 18.dp, Modifier.padding(top = 1.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                stringResource(R.string.stationAlerts_permissionDenied),
-                                style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
-                                color = colors.destroy,
-                            )
-                            Text(
-                                stringResource(R.string.stationAlerts_openSettings),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                                color = colors.link,
-                            )
-                        }
-                    }
-                }
-            }
-
-            AnimatedVisibility(
-                visible = alert != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
                 Column(Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = Dp.Hairline,
-                        color = colors.separator,
-                    )
-                    Row(
-                        Modifier
+                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+                    ListItem(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClick = onCustomize)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (hasMultipleLines) R.string.stationAlerts_customize else R.string.stationAlerts_customizeDays,
-                            ),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                            color = colors.link,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                            .clickable(role = Role.Button) { openNotificationSettings(context, Channels.STATION_ALERTS) },
+                        colors = ListItemDefaults.colors(
+                            containerColor = scheme.errorContainer.copy(alpha = 0.65f),
+                            headlineColor = scheme.onErrorContainer,
+                            leadingIconColor = scheme.onErrorContainer,
+                        ),
+                        leadingContent = {
+                            TintedIcon(R.drawable.symbol_notifications_off, scheme.onErrorContainer, 20.dp)
+                        },
+                        headlineContent = {
+                            Text(
+                                stringResource(R.string.stationAlerts_notificationsOff),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                            )
+                        },
+                        trailingContent = {
+                            TextButton(onClick = { openNotificationSettings(context, Channels.STATION_ALERTS) }) {
+                                Text(
+                                    stringResource(R.string.stationAlerts_openSettings),
+                                    color = scheme.onErrorContainer,
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
