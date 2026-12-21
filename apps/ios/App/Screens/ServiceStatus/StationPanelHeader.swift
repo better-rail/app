@@ -84,6 +84,11 @@ struct StationPanelHeader: View {
                             colors: [.black.opacity(0.05), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
                     }
                     .clipped()
+                    // Pulled past the top, the photo grows up into the gap rather than leaving it blank
+                    .visualEffect { content, proxy in
+                        let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
+                        return content.scaleEffect(1 + pull / max(proxy.size.height, 1), anchor: .bottom)
+                    }
                     .accessibilityHidden(true)
             } else {
                 theme.colors.background.color
