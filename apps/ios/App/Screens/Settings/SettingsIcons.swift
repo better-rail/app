@@ -3,19 +3,21 @@ import BetterRailUI
 import SwiftUI
 
 extension SettingsIcon {
-    static let about = SettingsIcon(symbol: "info", color: .gray)
-    static let language = SettingsIcon(symbol: "globe", color: .blue)
-    static let appearance = SettingsIcon(symbol: "paintpalette.fill", color: .indigo)
-    static let live = SettingsIcon(symbol: "train.side.front.car", color: .green)
-    static let alarmSound = SettingsIcon(symbol: "alarm.fill", color: .orange)
-    static let widget = SettingsIcon(symbol: "widget.small", color: .cyan)
-    static let tipJar = SettingsIcon(symbol: "heart.fill", color: .pink)
-    static let share = SettingsIcon(symbol: "square.and.arrow.up", color: .teal)
-    static let rate = SettingsIcon(symbol: "star.fill", color: .orange)
-    static let feedback = SettingsIcon(symbol: "envelope.fill", color: .blue)
-    static let imageAttribution = SettingsIcon(symbol: "photo.on.rectangle.angled", color: .purple)
-    static let privacy = SettingsIcon(symbol: "hand.raised.fill", color: .blue)
-    static let sourceCode = SettingsIcon(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+    static let about = SettingsIcon(emoji: "ℹ️")
+    static let language = SettingsIcon(emoji: "💬")
+    static let appearance = SettingsIcon(emoji: "🎨")
+    static let live = SettingsIcon(emoji: "🚆")
+    static let alarmSound = SettingsIcon(emoji: "⏰")
+    static let widget = SettingsIcon(emoji: "📱")
+    static let tipJar = SettingsIcon(emoji: "💖")
+    static let share = SettingsIcon(emoji: "🕺")
+    static let rate = SettingsIcon(emoji: "⭐️")
+    static let feedback = SettingsIcon(emoji: "📨")
+    static let imageAttribution = SettingsIcon(emoji: "🖼")
+    static let privacy = SettingsIcon(emoji: "✋")
+    static let sourceCode = SettingsIcon(emoji: "🔧")
+    static let stationAlerts = SettingsIcon(emoji: "🔔")
+    static let testAlarm = SettingsIcon(emoji: "⏰")
 }
 
 extension AppScreen.Settings {
@@ -28,6 +30,7 @@ extension AppScreen.Settings {
         case .privacy: .privacy
         case .tipJar: .tipJar
         case .uiSettings: .appearance
+        case .notifications, .notificationsStations: .stationAlerts
         }
     }
 
@@ -40,6 +43,8 @@ extension AppScreen.Settings {
         case .privacy: Localized.string("settings.privacy")
         case .tipJar: Localized.string("settings.tipJar")
         case .uiSettings: Localized.string("settings.uiSettings")
+        case .notifications: Localized.string("stationAlerts.settingsTitle")
+        case .notificationsStations: Localized.string("stationAlerts.selectStations")
         }
     }
 }

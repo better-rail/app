@@ -17,6 +17,8 @@ struct SettingsRoute: View {
         case .privacy: PrivacySettingsScreen()
         case .about: AboutSettingsScreen()
         case .tipJar: TipJarScreen()
+        case .notifications: NotificationsSetupScreen()
+        case .notificationsStations: NotificationsSelectStationsScreen()
         }
     }
 }
@@ -126,7 +128,7 @@ struct SettingsContent: View {
         if !ProcessInfo.processInfo.isiOSAppOnMac {
             SettingsGroup {
                 SettingRow(
-                    title: "Test arrival alarms (10s, 40s)", icon: SettingsIcon(symbol: "alarm.waves.left.and.right", color: .red),
+                    title: "Test arrival alarms (10s, 40s)", icon: .testAlarm,
                     isFirst: true, action: testArrivalAlarm)
             }
         }
@@ -148,7 +150,7 @@ struct SettingsContent: View {
     private var shareRow: some View {
         let message = Localized.string("settings.shareMessage")
         return VStack(spacing: 0) {
-            SettingsRowSeparator(leadingInset: SettingsIcon.separatorInset)
+            SettingsRowSeparator()
             ShareLink(
                 item: "\(message) \(WebLinks.websiteOrigin)/", subject: Text(verbatim: "Better Rail"),
                 preview: SharePreview(message)

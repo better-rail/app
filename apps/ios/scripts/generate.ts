@@ -20,39 +20,24 @@ function write(path: string, content: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Stations → BetterRailKit resource
+// The railway catalogue → BetterRailKit and BetterRailTracks resources
 // ---------------------------------------------------------------------------
-function generateStations() {
-  const out = stations.map((station) => ({
-    id: station.id,
-    hebrew: station.hebrew,
-    english: station.english,
-    russian: station.russian,
-    arabic: station.arabic,
-    ...(station.shortName ? { shortName: station.shortName } : {}),
-    // Photo key: the file name under packages/stations/images without its extension
-    ...(station.image ? { image: station.image } : {}),
-    alias: station.alias ?? [],
-    lat: station.lat,
-    lon: station.lon,
-  }))
-  // One station per line keeps diffs readable; JSON has no comments, so the header is a field
-  const body = out.map((station) => `    ${JSON.stringify(station)}`).join(",\n")
-  write(
-    join(kit, "BetterRailKit/Resources/stations.json"),
-    `{\n  "generated": ${JSON.stringify(header.slice(3))},\n  "stations": [\n${body}\n  ]\n}\n`,
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Railway tracks (OpenStreetMap, ODbL) → BetterRailTracks resource
-// ---------------------------------------------------------------------------
-// A verbatim copy of packages/railways/network.json, in its own target so only the app bundles it
-function copyRailwayNetwork() {
-  const target = join(kit, "BetterRailTracks/Resources/railway-network.json")
-  mkdirSync(dirname(target), { recursive: true })
-  copyFileSync(join(root, "packages/railways/network.json"), target)
-  console.log(`wrote ${relative(root, target)}`)
+// The parts the app ships, verbatim from packages/catalogue (run its build first) and packages/railways, with the
+// manifest of their versions: the app downloads a part once the server has another version of it (`CatalogueCache`).
+// The tracks (OpenStreetMap, ODbL) and the service lines' paths over them go in their own target so only the app
+// bundles them.
+function copyCatalogue() {
+  for (const [source, target] of [
+    ["packages/catalogue/stations.json", "BetterRailKit/Resources/stations.json"],
+    ["packages/catalogue/lines.json", "BetterRailKit/Resources/lines.json"],
+    ["packages/catalogue/manifest.json", "BetterRailKit/Resources/catalogue-manifest.json"],
+    ["packages/railways/network.json", "BetterRailTracks/Resources/railway-network.json"],
+    ["packages/railways/lines.json", "BetterRailTracks/Resources/service-lines.json"],
+  ]) {
+    mkdirSync(dirname(join(kit, target)), { recursive: true })
+    copyFileSync(join(root, source), join(kit, target))
+    console.log(`wrote ${relative(root, join(kit, target))}`)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -579,8 +564,7 @@ function copySharedFixtures() {
   }
 }
 
-generateStations()
-copyRailwayNetwork()
+copyCatalogue()
 generateImages()
 copyThemeArt()
 generateStrings()

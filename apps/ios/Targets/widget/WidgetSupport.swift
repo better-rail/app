@@ -5,7 +5,7 @@ import WidgetKit
 /// The widget's language, stations and clock. The extension follows the app's per-app language through its own
 /// localizations (`Localizable.xcstrings`).
 enum WidgetEnvironment {
-    static let stations: Stations = (try? Stations.bundled.get()) ?? Stations([])
+    static let stations: Stations = (try? Stations.current.get()) ?? Stations([])
 
     static var language: AppLanguage { AppLanguage(languageCode: Bundle.main.preferredLocalizations.first) }
 

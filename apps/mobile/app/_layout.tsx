@@ -37,11 +37,16 @@ import { monitorLiveActivities } from "@/utils/ios-helpers"
 import { useForceUpdate } from "@/hooks/use-force-update"
 import { ForceUpdateScreen } from "@/screens/force-update/force-update-screen"
 import { openActiveRide } from "@/utils/helpers/open-active-ride"
+import { isStationAlertPayload, openStationAlert } from "@/utils/helpers/open-station-alert"
+import { isDelayGuardPayload, openDelayGuard } from "@/utils/helpers/open-delay-guard"
+import { watchStationAlerts } from "@/utils/station-alerts"
+import { watchDelayGuards } from "@/utils/delay-guards"
+import * as Notifications from "expo-notifications"
 import { isNetworkError, isSuspendedNetworkError, isUpstreamTimeout } from "@/utils/helpers/network-errors"
 import PushNotification from "react-native-push-notification"
 import "react-native-console-time-polyfill"
 import { IS_E2E } from "@/config/e2e"
-import { formSheetOptions } from "@/utils/form-sheet-options"
+import { formSheetOptions } from "@/utils/sheet-options"
 import { startDeviceSync } from "@/services/device/device-sync"
 import { adoptAutoStartedRide } from "@/utils/auto-started-ride"
 
@@ -177,6 +182,7 @@ function AppStack() {
         {/* Root level, so the live ride modal presents it over itself instead of pushing a second (main) stack */}
         <Stack.Screen name="train-info" options={formSheetOptions} />
         <Stack.Screen name="announcements" options={{ presentation: "modal" }} />
+        <Stack.Screen name="service-status" options={{ presentation: "modal" }} />
         <Stack.Screen name="voucher" options={{ presentation: "modal" }} />
         <Stack.Screen name="live-announcement" options={{ presentation: "fullScreenModal" }} />
         <Stack.Screen name="widget-onboarding" options={{ presentation: "fullScreenModal" }} />
@@ -204,6 +210,30 @@ function RootLayout() {
           monitorLiveActivities()
         }
       })
+  }, [storeReady])
+
+  // Station alerts: keep the server's subscription in step, and open the station a tapped alert is about.
+  // iOS shows the alerts itself; on Android the app posts them as local notifications. Either way the tap
+  // comes through expo-notifications.
+  useEffect(() => {
+    if (!storeReady) return undefined
+    watchStationAlerts()
+    watchDelayGuards()
+
+    const openFromData = (data: unknown) => {
+      if (isStationAlertPayload(data)) openStationAlert(data.stationId)
+      else if (isDelayGuardPayload(data)) openDelayGuard(data)
+    }
+    const response = Notifications.addNotificationResponseReceivedListener((event) =>
+      openFromData(event.notification.request.content.data),
+    )
+    Notifications.getLastNotificationResponseAsync().then((event) => {
+      if (!event) return
+      openFromData(event.notification.request.content.data)
+      Notifications.clearLastNotificationResponseAsync().catch(() => {})
+    })
+
+    return () => response.remove()
   }, [storeReady])
 
   useEffect(() => {

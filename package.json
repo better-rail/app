@@ -39,7 +39,8 @@
     "node": ">=20"
   },
   "trustedDependencies": [
-    "protobufjs"
+    "protobufjs",
+    "react-native-skia"
   ],
   "overrides": {
     "fast-xml-parser": "^4.5.7",
@@ -55,6 +56,7 @@
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "react-native-date-picker@5.0.12": "patches/react-native-date-picker@5.0.12.patch",
     "expo-iap@5.5.0": "patches/expo-iap@5.5.0.patch",
+    "@bacons/apple-targets@4.0.7": "patches/@bacons%2Fapple-targets@4.0.7.patch",
     "react-native-nitro-modules@0.37.1": "patches/react-native-nitro-modules@0.37.1.patch",
     "expo-localization@58.0.5": "patches/expo-localization@58.0.5.patch",
     "@expo/ui@58.0.27": "patches/@expo%2Fui@58.0.27.patch"

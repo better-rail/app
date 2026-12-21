@@ -1,6 +1,7 @@
 import BetterRailActivity
 import BetterRailAlarm
 import BetterRailKit
+import BetterRailTracks
 import BetterRailUI
 import Foundation
 import LegacyImport
@@ -25,7 +26,10 @@ final class AppEnvironment {
     @ObservationIgnored let bookkeeping: AppBookkeeping
     @ObservationIgnored let planner = PlannerState()
     @ObservationIgnored let navigationParams = NavigationParams()
-    @ObservationIgnored let stations: Stations
+    /// The stations of the railway catalogue in use; replaced when a refresh downloads newer ones
+    private(set) var stations: Stations
+    /// Goes up when a refresh changed the catalogue's stations, lines or tracks: what was drawn from them is redrawn
+    private(set) var catalogueRevision = 0
 
     // Services
     @ObservationIgnored let api: APIClient
@@ -42,6 +46,8 @@ final class AppEnvironment {
     @ObservationIgnored let tipJar: TipJar
     @ObservationIgnored let telemetry: Telemetry
     @ObservationIgnored let pushTokens: PushTokens
+    /// Keeps the server's station alerts subscription in step with the followed stations; observable for its status
+    let stationAlerts: StationAlertsSyncer
     @ObservationIgnored let router = Router()
     @ObservationIgnored let watch = WatchSync()
 
@@ -55,6 +61,10 @@ final class AppEnvironment {
     /// The RN ride is resolved and a push-started ride had its chance to be adopted
     @ObservationIgnored private var rideReady = false
     @ObservationIgnored private var deviceSyncStarted = false
+    @ObservationIgnored private var stationAlertsStarted = false
+    @ObservationIgnored private let catalogueCache = CatalogueCache.appGroup()
+    @ObservationIgnored private var catalogueRefresh: Task<Void, Never>?
+    @ObservationIgnored private let networkMonitor = NetworkMonitor()
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
@@ -73,7 +83,8 @@ final class AppEnvironment {
         let telemetry = Telemetry(analytics: analytics, crashes: crashes, bookkeeping: bookkeeping)
         self.telemetry = telemetry
         self.api = api
-        let stations = (try? Stations.bundled.get()) ?? Stations([])
+        Self.useDownloadedTracks(catalogueCache)
+        let stations = (try? Stations.current.get()) ?? Stations([])
         self.stations = stations
         let pushTokens = PushTokens()
         self.pushTokens = pushTokens
@@ -145,6 +156,11 @@ final class AppEnvironment {
                 return fresh
             })
         self.ride = ride
+        let stationAlerts = StationAlertsSyncer(
+            settings: settings, backend: StationAlertsAPI(client: api),
+            notificationsAllowed: { await NotificationPermission.current() == .granted },
+            pushToken: { try await pushTokens.value() })
+        self.stationAlerts = stationAlerts
         // RN's `resetRideStore`: the alarm (and the server's copy) goes before the ride, which then ends
         dataReset = DataReset(
             stores: [favorites, recentSearches, recurringRides, vouchers, liveRide, busFavorites], settings: settings,
@@ -155,6 +171,8 @@ final class AppEnvironment {
                 await arrivalAlarms.disable()
                 if let rideId = liveRide.ride.id { await ride.stop(rideId: rideId) }
                 vouchers.discardUnsaved()
+                // Before the list and the token the subscription is held under are erased
+                await stationAlerts.removeFromServer()
             })
 
         deviceSync = DeviceSync(
@@ -198,7 +216,11 @@ final class AppEnvironment {
         guard !launched else { return }
         launched = true
 
-        pushTokens.onChange = { [weak self] _ in self?.syncDeviceIfStarted() }
+        pushTokens.onChange = { [weak self] _ in
+            self?.syncDeviceIfStarted()
+            // The subscription is held under the token
+            if self?.stationAlertsStarted == true { self?.stationAlerts.syncIfWanted() }
+        }
         pushTokens.register()
 
         let gates = importer.gates
@@ -212,7 +234,11 @@ final class AppEnvironment {
         Task { await startQuickActions(after: gates.favorites) }
         Task { await startDeviceSync(after: gates.deviceSync) }
         Task { await startRide(after: gates.ride) }
+        // The settings' gate: RN's followed stations, and the token its subscription is held under, are in
+        Task { await followStationAlerts(after: gates.tips) }
+        Task { await followNetwork() }
         Task { await followLanguage() }
+        refreshCatalogue()
 
         let center = NotificationCenter.default
         observers = [
@@ -285,6 +311,7 @@ final class AppEnvironment {
 
     private func willEnterForeground() {
         runImport()
+        refreshCatalogue()
         if rideReady {
             Task {
                 await adoptAutoStartedRide()
@@ -303,6 +330,9 @@ final class AppEnvironment {
         Task { [queryClient] in
             if active { await queryClient.appDidBecomeActive() } else { await queryClient.appDidResignActive() }
         }
+        guard stationAlertsStarted else { return }
+        // A failed sync is retried in the foreground only, and a permission changed in the device settings is told
+        if active { Task { await stationAlerts.appDidBecomeActive() } } else { stationAlerts.appDidResignActive() }
     }
 
     // MARK: Gated consumers
@@ -313,6 +343,75 @@ final class AppEnvironment {
         // The first value syncs now; every change to the rides syncs again
         for await _ in Observations({ self.recurringRides.rides }) {
             await deviceSync.sync()
+        }
+    }
+
+    /// `watchStationAlerts`: the list as it stands reaches the server at launch when there is something to tell it,
+    /// then every change to it does, once the taps settle
+    private func followStationAlerts(after gate: ImportGate) async {
+        guard (try? await gate.wait()) != nil else { return }
+        stationAlertsStarted = true
+        migrateStationAlerts()
+        stationAlerts.syncIfWanted()
+        var known = settings.settings.stationAlerts
+        for await alerts in Observations({ self.settings.settings.stationAlerts }) where alerts != known {
+            known = alerts
+            stationAlerts.alertsChanged()
+        }
+    }
+
+    // MARK: Railway catalogue
+
+    /// Asks the server for a newer catalogue of stations, lines and tracks than the one in use, at launch and on every
+    /// return to the app. Offline, or with nothing new, the catalogue stays as it is.
+    private func refreshCatalogue() {
+        guard catalogueRefresh == nil, let cache = catalogueCache else { return }
+        let refresher = CatalogueRefresher(
+            client: api, cache: cache,
+            tracksRead: { TracksCatalogue.reads(network: $0, serviceLines: $1) },
+            shippedTracks: { part in
+                switch part {
+                case .network: TracksCatalogue.shipped("railway-network")
+                case .serviceLines: TracksCatalogue.shipped("service-lines")
+                case .stations, .lines: nil
+                }
+            })
+        catalogueRefresh = Task {
+            let changed = (try? await refresher.refresh()) ?? []
+            catalogueRefresh = nil
+            if !changed.isEmpty { catalogueChanged(cache) }
+        }
+    }
+
+    /// Puts a downloaded catalogue in use while the app runs
+    private func catalogueChanged(_ cache: CatalogueCache) {
+        RailCatalogue.reload(from: cache)
+        Self.useDownloadedTracks(cache)
+        stations = (try? Stations.current.get()) ?? stations
+        catalogueRevision += 1
+        if stationAlertsStarted { migrateStationAlerts() }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private static func useDownloadedTracks(_ cache: CatalogueCache?) {
+        TracksCatalogue.use(network: cache?.url(of: .network), serviceLines: cache?.url(of: .serviceLines))
+    }
+
+    /// A followed station limited to a line the railway has since retired follows the lines that took over
+    /// (`LineCatalogue.linesInForce`). The change reaches the server as any other change to the list does.
+    private func migrateStationAlerts() {
+        let alerts = settings.settings.stationAlerts
+        let inForce = alerts.inForce(in: RailCatalogue.current.lines)
+        guard inForce != alerts else { return }
+        try? settings.update { $0.stationAlerts = inForce }
+    }
+
+    /// Back online: a sync that failed for want of a network goes through now
+    private func followNetwork() async {
+        var wasReachable = networkMonitor.isReachable
+        for await reachable in Observations({ self.networkMonitor.isReachable }) {
+            if reachable, !wasReachable, stationAlertsStarted { stationAlerts.networkBecameReachable() }
+            wasReachable = reachable
         }
     }
 
@@ -374,6 +473,8 @@ final class AppEnvironment {
             guard let language, language != self.language || Localized.language != language else { continue }
             Localized.language = language
             self.language = language
+            // The alerts are written in the subscription's language
+            if stationAlertsStarted { stationAlerts.syncIfWanted() }
             // RN restarts into the planner; presented modals wouldn't rebuild in the new language
             router.goHome()
         }

@@ -1,0 +1,103 @@
+{
+  "lines": [
+    {"id":"1","color":"#B1DB1F","textColor":"#363942","name":{"he":"נהריה – מודיעין","en":"Nahariya – Modi'in","ru":"Нагария – Модиин","ar":"نهاريا – موديعين"},"stationIds":["1600","1500","1400","700","1300","1220","2100","2200","2300","2500","2800","2820","3100","3300","3400","3500","3600","3700","4600","4900","8600","300","400"]},
+    {"id":"2","color":"#0083CD","textColor":"#FFFFFF","name":{"he":"בנימינה – אשקלון","en":"Binyamina – Ashkelon","ru":"Биньямина – Ашкелон","ar":"بنيامينا – أشكلون"},"stationIds":["2800","2820","3100","3300","3310","3400","3500","3600","3700","4600","4900","4800","5150","5000","5300","5200","5410","5800","5900"]},
+    {"id":"3","color":"#1BC741","textColor":"#FFFFFF","name":{"he":"נהריה – באר שבע","en":"Nahariya – Be'er Sheva","ru":"Нагария – Беэр-Шева","ar":"نهاريا – بئر السبع"},"stationIds":["1600","1500","1400","700","1300","1220","2100","2200","2300","2500","2800","3500","3600","3700","4600","4900","5000","5010","6900","6150","7000","8550","7300","7320"]},
+    {"id":"3X","color":"#FF7A00","textColor":"#FFFFFF","name":{"he":"כרמיאל – באר שבע","en":"Karmiel – Be'er Sheva","ru":"Кармиэль – Беэр-Шева","ar":"كرميئيل – بئر السبع"},"stationIds":["1840","1820","1400","1220","2100","2200","2300","3500","3600","3700","4600","4900","5000","7000","8550","7300","7320"]},
+    {"id":"4","color":"#FF0099","textColor":"#FFFFFF","name":{"he":"כרמיאל – חיפה","en":"Karmiel – Haifa","ru":"Кармиэль – Хайфа","ar":"كرميئيل – حيفا"},"stationIds":["1840","1820","1400","700","1300","1220","2100","2200","2300"]},
+    {"id":"5","color":"#37C3FF","textColor":"#FFFFFF","name":{"he":"הרצליה – בית שמש","en":"Herzliya – Bet Shemesh","ru":"Герцлия – Бейт-Шемеш","ar":"هرتسليا – بيت شيمش"},"stationIds":["3500","3600","3700","4600","4900","5000","5010","6300"]},
+    {"id":"25","color":"#37C3FF","textColor":"#FFFFFF","name":{"he":"הרצליה – רחובות","en":"Herzliya – Rehovot","ru":"Герцлия – Реховот","ar":"هرتسليا – رحوڤوت"},"stationIds":["3500","3600","3700","4600","4900","5000","5200"]},
+    {"id":"6","color":"#EC0000","textColor":"#FFFFFF","name":{"he":"הרצליה – באר שבע","en":"Herzliya – Be'er Sheva","ru":"Герцлия – Беэр-Шева","ar":"هرتسليا – بئر السبع"},"stationIds":["3500","2940","2960","9200","8700","8800","4250","4170","4100","3600","3700","4600","4900","4640","4660","4680","4690","9800","9000","5800","5900","9600","9650","9700","7300","7320"]},
+    {"id":"7","color":"#FF5FBF","textColor":"#FFFFFF","name":{"he":"חדרה מערב – ירושלים","en":"Hadera West – Jerusalem","ru":"Хадера-Запад – Иерусалим","ar":"حديرا غرب – أورشليم"},"stationIds":["3100","3300","3400","3500","3600","3700","4600","4900","8600","680"]},
+    {"id":"12","color":"#8FD0CA","textColor":"#1F3D3A","name":{"he":"חדרה מזרח – ראש העין","en":"Hadera East – Rosh Ha'Ayin","ru":"Хадера-Восток – Рош-ха-Аин","ar":"حديرا شرق – روش هعاين"},"stationIds":["3900","4300","4310","8800"]},
+    {"id":"9","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"לוד – ראשון לציון","en":"Lod – Rishon LeTsiyon","ru":"Лод – Ришон-ле-Цион","ar":"اللد – ريشون لتسيون"},"stationIds":["5000","9100"]},
+    {"id":"10","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"מודיעין – ירושלים","en":"Modi'in – Jerusalem","ru":"Модиин – Иерусалим","ar":"موديعين – أورشليم"},"stationIds":["400","300","680"]},
+    {"id":"11","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"בית שאן – עתלית","en":"Beit She'an – Atlit","ru":"Бейт-Шеан – Атлит","ar":"بيت شآن – عتليت"},"stationIds":["1280","1260","1250","1240","1220","2100","2200","2300","2500"]},
+    {"id":"8","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"באר שבע – דימונה","en":"Be'er Sheva – Dimona","ru":"Беэр-Шева – Димона","ar":"بئر السبع – ديمونا"},"stationIds":["7300","7500"]}
+  ],
+  "patterns": {
+    "weekday": {
+      "lines": ["1","10","11","12","2","25","3","3X","4","5","6","7","8","9"],
+      "irregular": [
+        {"lineId":"1","stationId":"2500"},
+        {"lineId":"3X","stationId":"8550"},
+        {"lineId":"6","stationId":"4640"},
+        {"lineId":"6","stationId":"4660"},
+        {"lineId":"6","stationId":"4680"},
+        {"lineId":"6","stationId":"4690"}
+      ],
+      "terminals": [
+        {"lineId":"2","stationId":"5200"},
+        {"lineId":"3","stationId":"3700"},
+        {"lineId":"3X","stationId":"3700"},
+        {"lineId":"4","stationId":"1220"},
+        {"lineId":"6","stationId":"5800"},
+        {"lineId":"6","stationId":"5900"},
+        {"lineId":"6","stationId":"9800"},
+        {"lineId":"7","stationId":"3300"}
+      ],
+      "skipped": [
+        {"lineId":"1","stationId":"2820"},
+        {"lineId":"1","stationId":"3100"},
+        {"lineId":"1","stationId":"3300"},
+        {"lineId":"1","stationId":"3400"},
+        {"lineId":"1","stationId":"3500"},
+        {"lineId":"3","stationId":"1300"},
+        {"lineId":"3","stationId":"2500"},
+        {"lineId":"3","stationId":"2800"},
+        {"lineId":"3","stationId":"700"}
+      ]
+    },
+    "weekend": {
+      "lines": ["1","10","11","2","3","4","5","6","7","8","9"],
+      "irregular": [
+        {"lineId":"2","stationId":"3310"},
+        {"lineId":"4","stationId":"700"},
+        {"lineId":"6","stationId":"2960"},
+        {"lineId":"6","stationId":"4640"},
+        {"lineId":"6","stationId":"4690"}
+      ],
+      "terminals": [
+        {"lineId":"1","stationId":"3700"},
+        {"lineId":"3","stationId":"3700"},
+        {"lineId":"3","stationId":"7000"},
+        {"lineId":"6","stationId":"3700"},
+        {"lineId":"7","stationId":"3500"}
+      ],
+      "skipped": [
+        {"lineId":"1","stationId":"2820"},
+        {"lineId":"1","stationId":"3100"},
+        {"lineId":"1","stationId":"3300"},
+        {"lineId":"1","stationId":"3400"},
+        {"lineId":"1","stationId":"3500"},
+        {"lineId":"1","stationId":"700"}
+      ]
+    },
+    "night": {
+      "lines": ["1","7"],
+      "irregular": [
+        {"lineId":"7","stationId":"4600"}
+      ],
+      "terminals": [
+        {"lineId":"7","stationId":"3500"},
+        {"lineId":"7","stationId":"8600"}
+      ],
+      "skipped": [
+        {"lineId":"1","stationId":"1220"},
+        {"lineId":"1","stationId":"1300"},
+        {"lineId":"1","stationId":"2200"},
+        {"lineId":"1","stationId":"2500"},
+        {"lineId":"1","stationId":"2820"},
+        {"lineId":"1","stationId":"300"},
+        {"lineId":"1","stationId":"3400"},
+        {"lineId":"1","stationId":"3600"},
+        {"lineId":"1","stationId":"4600"},
+        {"lineId":"1","stationId":"4900"},
+        {"lineId":"1","stationId":"700"},
+        {"lineId":"7","stationId":"3600"},
+        {"lineId":"7","stationId":"4900"}
+      ]
+    }
+  },
+  "retired": {}
+}

@@ -23,6 +23,16 @@ public enum Route: Hashable, Codable, Sendable {
     case voucher(VoucherStep)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
+    /// `app/service-status`: how every line is running
+    case serviceStatus
+    /// A line's page, pushed inside the service status modal
+    case serviceLine(lineId: String)
+    /// A station's card, over the service status modal
+    case serviceStation(stationId: String)
+    /// `(main)/station`: the same card over whatever is open, with no list of lines beneath it
+    case station(stationId: String)
+    /// `settings/notifications-station`: one followed station's alerts
+    case stationAlertSettings(stationId: String)
 }
 
 /// The route list's params (`route-list.tsx`). `deepLink` marks a list a link opened, which the next link replaces.
@@ -111,11 +121,13 @@ public enum RoutePresentation: Hashable, Sendable {
     case formSheet
     /// `presentation: "fullScreenModal"`
     case fullScreenCover
+    /// `stationSheetOptions`: a sheet at 70% of the screen that grows to all of it, like an Apple Maps place card
+    case stationSheet
 }
 
 /// A modal with its own stack (a nested `_layout.tsx`): its screens push inside it.
 public enum ModalFlow: Hashable, Sendable {
-    case settings, voucher, widgetOnboarding
+    case settings, voucher, widgetOnboarding, serviceStatus
 }
 
 extension Route {
@@ -124,16 +136,31 @@ extension Route {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
         case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .voucher, .buses: .sheet
+        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .stationAlertSettings: .sheet
         case .widgetOnboarding: .fullScreenCover
+        case .serviceStation, .station: .stationSheet
         }
     }
 
     public var flow: ModalFlow? {
         switch self {
+        case .settings(.notifications), .settings(.notificationsStations), .stationAlertSettings: .serviceStatus
         case .settings: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
+        case .serviceStatus, .serviceLine: .serviceStatus
+        default: nil
+        }
+    }
+
+    /// The screen a link straight to this one still gets beneath it (`unstable_settings.initialRouteName` in
+    /// `app/service-status/_layout.tsx`): the list of lines under a line's page, a station's card, or the station
+    /// alerts pages, which the list's bar opens.
+    public var initialRoute: Route? {
+        switch self {
+        case .serviceLine, .serviceStation, .settings(.notifications), .settings(.notificationsStations),
+            .stationAlertSettings:
+            .serviceStatus
         default: nil
         }
     }
@@ -157,6 +184,11 @@ extension Route {
         case .voucher(.passengers): "voucher/passengers"
         case .voucher(.ticket): "voucher/ticket"
         case .widgetOnboarding(let step): step.map { "widget-onboarding/step-\($0)" } ?? "widget-onboarding"
+        case .serviceStatus: "service-status"
+        case .serviceLine: "service-status/line"
+        case .serviceStation: "service-status/station"
+        case .station: "station"
+        case .stationAlertSettings: "settings/notifications-station"
         }
     }
 
@@ -184,6 +216,14 @@ extension Route {
         case .voucherPassengers(let phone): self = .voucher(.passengers(phone: phone))
         case .voucherTicket(let code): self = .voucher(.ticket(code: code))
         case .widgetOnboarding(let step): self = .widgetOnboarding(step: step)
+        case .serviceStatus: self = .serviceStatus
+        // `line-screen.tsx` redirects to the list without a line it knows
+        case .serviceLine(let lineId):
+            self = lineId.flatMap { RailLines.lineInForce($0) }.map { .serviceLine(lineId: $0.id) } ?? .serviceStatus
+        case .serviceStation(let stationId): self = stationId.map { .serviceStation(stationId: $0) } ?? .serviceStatus
+        case .station(let stationId): self = .station(stationId: stationId)
+        case .stationAlertSettings(let stationId):
+            self = stationId.map { .stationAlertSettings(stationId: $0) } ?? .settings(.notifications)
         }
     }
 }

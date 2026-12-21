@@ -20,6 +20,10 @@ struct RouteDestination: View {
         case .recurringRide(let params): RecurringRideScreen(params: params)
         case .voucher(let step): VoucherRoute(step: step)
         case .widgetOnboarding(let step): WidgetOnboardingScreen(step: step)
+        case .serviceStatus: ServiceStatusScreen()
+        case .serviceLine(let lineId): LineScreen(lineId: lineId)
+        case .serviceStation(let stationId), .station(let stationId): StationScreen(stationId: stationId)
+        case .stationAlertSettings(let stationId): StationAlertEditScreen(stationId: stationId)
         }
     }
 }

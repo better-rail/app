@@ -148,7 +148,7 @@ struct ActivityRouteTests {
         let response = try JSONDecoder().decode(RailAPI.SearchResponse.self, from: data)
         let day = try #require(IsraelTime.day(fromAPI: "2026-12-13"))
         let routes = RouteNormalization.routes(
-            from: try #require(response.result?.travels), requestDay: day, stations: try Stations.bundled.get()
+            from: try #require(response.result?.travels), requestDay: day, stations: try Stations.current.get()
         )
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let travels = try #require((json["result"] as? [String: Any])?["travels"] as? [Any])

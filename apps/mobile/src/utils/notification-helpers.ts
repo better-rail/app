@@ -5,6 +5,9 @@ import { RideApi } from "@/services/api/ride-api"
 import type { RouteItem } from "@/services/api/rail-api.types"
 import { ArrivalAlarmPush, getArrivalAlarm, isArrivalAlarmSupported, moveArrivalAlarm } from "./arrival-alarm-native"
 import { RideStartError } from "./helpers/ride-errors"
+import { isStationAlertPayload } from "./helpers/open-station-alert"
+import { isDelayGuardPayload } from "./helpers/open-delay-guard"
+import { DELAY_GUARD_CHANNEL, STATION_ALERTS_CHANNEL } from "./push-channels"
 import { getDevicePushTokenWithAuthRetry } from "./helpers/push-token-auth-retry"
 import { trackEvent } from "@/services/analytics"
 import { serverBaseURL } from "@/config/api-config"
@@ -19,13 +22,24 @@ let tokenSubscription: Notifications.Subscription | undefined
 // expo-notifications is the sole FCM receiver on Android. Live-ride updates arrive as
 // data-only FCM messages; LiveRideNotificationModule owns all display, so suppress
 // expo-notifications from rendering anything itself (prevents an empty/duplicate notification).
-// A recurring ride reminder is the exception: it shows while the app is open too.
+// A recurring ride reminder is the exception: it shows while the app is open too. So do station
+// alerts and Delay Notifications: plain APNs alerts on iOS, and on Android the local notification
+// the app posts for the data message (not the data message itself).
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const show = shouldPresentNotification(notification)
+    const show = shouldPresentNotification(notification) || shouldPresentAlert(notification)
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false }
   },
 })
+
+export { DELAY_GUARD_CHANNEL, STATION_ALERTS_CHANNEL }
+
+/** Whether a notification is a station alert or a Delay Notification that should show while the app is open. */
+const shouldPresentAlert = (notification: Notifications.Notification) => {
+  const data = notification.request.content.data
+  if (!isStationAlertPayload(data) && !isDelayGuardPayload(data)) return false
+  return Platform.OS === "ios" || (notification.request.trigger as { type?: string } | null)?.type !== "push"
+}
 
 const BACKGROUND_LIVE_RIDE_TASK = "better-rail-live-ride-notification"
 const BACKGROUND_ARRIVAL_ALARM_TASK = "better-rail-arrival-alarm-notification"
@@ -64,7 +78,36 @@ const handleFcmData = async (data: Record<string, string> | null): Promise<void>
   }
   if (data.type === "auto-start-ride") {
     await startAutoStartedRide(data)
+    return
   }
+  if (isStationAlertPayload(data)) {
+    await postAndroidServerAlert(data, STATION_ALERTS_CHANNEL)
+    return
+  }
+  if (isDelayGuardPayload(data)) {
+    await postAndroidServerAlert(data, DELAY_GUARD_CHANNEL)
+  }
+}
+
+/**
+ * A server alert on Android (station alert, Delay Notifications): it arrives as a data message whose `notifee`
+ * field holds the words, and is posted as a local notification carrying the rest for the tap, which reaches the
+ * expo-notifications response listener as it does on iOS.
+ */
+const postAndroidServerAlert = async (data: Record<string, string>, channelId: string) => {
+  if (!data.notifee) return
+  const { notifee: words, ...payload } = data
+  let text: { title?: string; body?: string }
+  try {
+    text = JSON.parse(words)
+  } catch {
+    return
+  }
+  if (!text.title) return
+  await Notifications.scheduleNotificationAsync({
+    content: { title: text.title, body: text.body, data: payload },
+    trigger: { channelId },
+  })
 }
 
 // Defined at module scope so it registers when index.js loads this file — including when
@@ -141,10 +184,24 @@ export const configureNotifications = async () => {
   }
 
   if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("better-rail", {
-      name: "Better Rail",
-      importance: Notifications.AndroidImportance.HIGH,
-    })
+    // Awaited: Android 13+ shows the notification permission prompt only once a channel exists,
+    // and the alerts' channels have to be there before the first alert arrives.
+    await Promise.all([
+      Notifications.setNotificationChannelAsync("better-rail", {
+        name: "Better Rail",
+        importance: Notifications.AndroidImportance.HIGH,
+      }),
+      Notifications.setNotificationChannelAsync(STATION_ALERTS_CHANNEL, {
+        name: "Station alerts",
+        description: "Disruptions at the stations you follow",
+        importance: Notifications.AndroidImportance.HIGH,
+      }),
+      Notifications.setNotificationChannelAsync(DELAY_GUARD_CHANNEL, {
+        name: "Delay Notifications",
+        description: "Your usual trains running late",
+        importance: Notifications.AndroidImportance.HIGH,
+      }),
+    ])
 
     // Background / killed: expo-notifications wakes the JS task defined at module scope. Every device needs it
     // for the recurring ride reminders; handleFcmData skips live-ride messages a device can't show.

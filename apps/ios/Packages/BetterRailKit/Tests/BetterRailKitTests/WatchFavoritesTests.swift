@@ -6,7 +6,7 @@ import Testing
 /// The watch must read what the phone sends and keep its `favorites` bytes as the legacy watch app
 /// (`apps/mobile/targets/watch/Models`) wrote them, or an update loses or rewrites the stored favorites.
 struct WatchFavoritesTests {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
 
     /// The phone's favorites, as the native app's `WatchSync` publishes them
     let phoneRoutes = [

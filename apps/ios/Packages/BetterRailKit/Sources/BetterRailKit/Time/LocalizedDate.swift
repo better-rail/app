@@ -25,6 +25,22 @@ public enum LocalizedDate {
         return String(format: "%@, %02d/%02d/%04d", weekday, parts.day ?? 1, parts.month ?? 1, parts.year ?? 0)
     }
 
+    /// date-fns' abbreviated name (`EEE`) of a day of the week, 1 = Sunday … 7 = Saturday: "Sun", "יום א׳". Empty for
+    /// a day out of range.
+    public static func shortWeekday(day: Int, language: AppLanguage) -> String {
+        let names = Table.of(language).shortWeekdays
+        return names.indices.contains(day - 1) ? names[day - 1] : ""
+    }
+
+    /// "EEE, d MMM HH:mm", when an announced disruption ends: "Sun, 23 Aug 04:00", "יום א׳, 23 אוג׳ 04:00"
+    public static func shortDayTime(_ date: Date, language: AppLanguage) -> String {
+        let parts = IsraelTime.calendar.dateComponents([.month, .day, .weekday, .hour, .minute], from: date)
+        let table = Table.of(language)
+        return String(
+            format: "%@, %d %@ %02d:%02d", table.shortWeekdays[(parts.weekday ?? 1) - 1], parts.day ?? 1,
+            table.shortMonths[(parts.month ?? 1) - 1], parts.hour ?? 0, parts.minute ?? 0)
+    }
+
     private struct Table {
         var shortWeekdays: [String]
         var weekdays: [String]

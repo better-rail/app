@@ -129,7 +129,7 @@ extension SectionHeader where Trailing == EmptyView {
 }
 
 #Preview("Recent searches") {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     VStack(spacing: Spacing[5]) {
         RecentSearchesBox(stations: ["3700", "680", "2300", "4600"].compactMap { stations[$0] })
         RecentSearchesBox(stations: [])

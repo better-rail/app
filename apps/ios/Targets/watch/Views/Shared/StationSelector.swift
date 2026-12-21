@@ -13,7 +13,7 @@ struct StationSelector: View {
 
   /// Every station by name, or the app's fuzzy station search (names in every language, aliases)
   var filteredStations: [Station] {
-    searchValue.isEmpty ? sortedStations : StationSearch.bundled.search(searchValue)
+    searchValue.isEmpty ? sortedStations : StationSearch.current.search(searchValue)
   }
 
   var body: some View {

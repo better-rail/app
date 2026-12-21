@@ -3,8 +3,8 @@ import { Platform } from "react-native"
 import { useUnistyles } from "react-native-unistyles"
 import { Stack } from "expo-router/stack"
 import { ThemeProvider, useTheme } from "expo-router/react-navigation"
-import { color, typography } from "@/theme"
-import { formSheetOptions } from "@/utils/form-sheet-options"
+import { typography } from "@/theme"
+import { formSheetOptions, stationSheetOptions } from "@/utils/sheet-options"
 
 export default function MainLayout() {
   const { theme: appTheme } = useUnistyles()
@@ -40,11 +40,12 @@ export default function MainLayout() {
           options={{ headerShown: false, animation: Platform.OS === "android" ? "fade" : undefined }}
         />
         <Stack.Screen name="route-details" options={{ headerShown: false }} />
-        <Stack.Screen name="station-hours" options={formSheetOptions} />
+        <Stack.Screen name="station" options={stationSheetOptions} />
         <Stack.Screen name="filter" options={formSheetOptions} />
         <Stack.Screen name="fares" options={formSheetOptions} />
         <Stack.Screen name="train-info-prompt" options={formSheetOptions} />
         <Stack.Screen name="live-permissions" options={formSheetOptions} />
+        <Stack.Screen name="delay-guard" options={formSheetOptions} />
         <Stack.Screen name="recurring-ride" options={formSheetOptions} />
       </Stack>
     </ThemeProvider>

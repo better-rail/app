@@ -11,7 +11,7 @@ struct RouteNormalizationTests {
         let response = try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Fixture.data("search-train-response"))
         let travels = try #require(response.result?.travels)
         let day = try #require(IsraelTime.day(fromAPI: "2026-12-13"))
-        routes = RouteNormalization.routes(from: travels, requestDay: day, stations: try Stations.bundled.get())
+        routes = RouteNormalization.routes(from: travels, requestDay: day, stations: try Stations.current.get())
     }
 
     @Test func keepsTheServiceDaysTravelsInOrder() {
@@ -83,7 +83,7 @@ struct RouteNormalizationTests {
         let json = "[\(departures.map(travel).joined(separator: ",")),{\"departureTime\":\"2026-12-13T06:00:00\",\"arrivalTime\":\"2026-12-13T07:00:00\",\"trains\":[]}]"
         let travels = try JSONDecoder().decode([RailAPI.Travel].self, from: Data(json.utf8))
         let day = try #require(IsraelTime.day(fromAPI: "2026-12-13"))
-        let kept = RouteNormalization.routes(from: travels, requestDay: day, stations: try Stations.bundled.get())
+        let kept = RouteNormalization.routes(from: travels, requestDay: day, stations: try Stations.current.get())
         // A travel without trains is skipped too
         #expect(kept.map(\.departureTimeString) == ["2026-12-13T05:00:00", "2026-12-14T01:59:00"])
         #expect(kept[0].trains[0].lastStopStationId == nil)

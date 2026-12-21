@@ -186,6 +186,10 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             awaitFirstFrame()
+            refreshStations()
+        }
+        scope.launch {
+            awaitFirstFrame()
             val stores = AppStores.get(this@BetterRailApplication)
             PerfTrace.async("BR:telemetryStart") { Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code) }
             // RN applyColorScheme / applyTheme: the appearance properties follow every change (only changes are sent)
@@ -246,6 +250,13 @@ class BetterRailApplication : Application() {
         }
         // A stop's alarm stopped ringing (it may have been the last): the ride's alarm follows without waiting to resume
         ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.get().refresh() } }
+    }
+
+    /** A station the railway opened or renamed since this build: the widgets and shortcuts that name it follow. */
+    private suspend fun refreshStations() {
+        if (!stations.get().refresh()) return
+        WidgetUpdates.redraw(this)
+        runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
 
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
@@ -328,6 +339,7 @@ class BetterRailApplication : Application() {
             runCatching { rides.get().reconcileToken() }
             vouchers.get().prune()
             deviceSync.get().sync(resetRetries = true)
+            refreshStations()
         }
     }
 }

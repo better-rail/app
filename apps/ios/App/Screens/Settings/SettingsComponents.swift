@@ -82,34 +82,22 @@ struct SettingsRowSeparator: View {
     }
 }
 
-/// A row's icon: a white SF Symbol on a rounded square in its color, as in the iOS Settings app
+/// A row's icon: an emoji before the title, as RN's `SettingBox` draws it
 struct SettingsIcon: Hashable {
-    let symbol: String
-    let color: Color
+    let emoji: String
 }
 
 struct SettingsIconTile: View {
     let icon: SettingsIcon
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 29
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 18
 
-    init(_ icon: SettingsIcon, size: CGFloat = 29) {
-        self.icon = icon
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
-    }
+    init(_ icon: SettingsIcon) { self.icon = icon }
 
     var body: some View {
-        Image(systemName: icon.symbol)
-            .font(.system(size: size * 0.52, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(icon.color.gradient, in: .rect(cornerRadius: size * 0.26, style: .continuous))
+        Text(verbatim: icon.emoji)
+            .font(.system(size: size))
             .accessibilityHidden(true)
     }
-}
-
-extension SettingsIcon {
-    /// Where an icon row's separator starts: the row's 12pt padding, the tile and the gap after it
-    static let separatorInset: CGFloat = 12 + 29 + 12
 }
 
 /// What a settings row shows at its end
@@ -137,7 +125,7 @@ struct SettingRow<Accessory: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !isFirst { SettingsRowSeparator(leadingInset: icon == nil ? 0 : SettingsIcon.separatorInset) }
+            if !isFirst { SettingsRowSeparator() }
             Button(action: action) {
                 SettingRowLabel(title: title, icon: icon) {
                     if let detail {
@@ -181,7 +169,7 @@ struct SettingToggleRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !isFirst { SettingsRowSeparator(leadingInset: icon == nil ? 0 : SettingsIcon.separatorInset) }
+            if !isFirst { SettingsRowSeparator() }
             Button { isOn.toggle() } label: {
                 SettingRowLabel(title: title, icon: icon) {
                     Toggle(title, isOn: $isOn)
@@ -198,7 +186,7 @@ struct SettingToggleRow: View {
     }
 }
 
-/// The row's content: 16 × 12 padding and a wrapping title (after the icon tile, 12pt from it), then the trailing views
+/// The row's content: 16 × 12 padding and a wrapping title (8pt after the emoji), then the trailing views
 struct SettingRowLabel<Trailing: View>: View {
     let title: String
     let icon: SettingsIcon?
@@ -208,19 +196,19 @@ struct SettingRowLabel<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: Spacing[3]) {
+            HStack(spacing: Spacing[2]) {
                 if let icon { SettingsIconTile(icon) }
                 Text(title)
                     .font(theme.labelFont(size: 16.5))
                     .foregroundStyle(theme.colors.text)
                     .multilineTextAlignment(.leading)
-                .padding(.leading, icon == nil ? Spacing[2] : 0)
+                    .padding(.leading, icon == nil ? Spacing[2] : 0)
             }
             .padding(.trailing, Spacing[2])
             Spacer(minLength: 0)
             trailing
         }
-        .padding(.vertical, icon == nil ? 16 : 11)
+        .padding(.vertical, 16)
         .padding(.horizontal, 12)
         .contentShape(.rect)
     }

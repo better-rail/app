@@ -176,11 +176,11 @@ private struct StationSearchField: ViewModifier {
 
 #Preview("Select station") {
     @Previewable @State var term = ""
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     NavigationStack {
         SelectStationContent(
             searchTerm: $term,
-            results: StationSearch.bundled.search(term),
+            results: StationSearch.current.search(term),
             recents: ["3700", "680", "2300"].compactMap { stations[$0] },
             favorites: [FavoriteRoute(originId: "3700", destinationId: "680", label: "Work")],
             showsFavorites: true
@@ -191,7 +191,7 @@ private struct StationSearchField: ViewModifier {
 }
 
 #Preview("Change station") {
-    let stations = try! Stations.bundled.get()
+    let stations = try! Stations.current.get()
     NavigationStack {
         SelectStationContent(
             searchTerm: .constant(""),

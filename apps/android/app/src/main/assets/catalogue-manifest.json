@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "parts": {
+    "stations": {
+      "version": "ea342e7bb2d041bd"
+    },
+    "lines": {
+      "version": "dedb8fb6b9b0dccc"
+    },
+    "network": {
+      "version": "f6578257a6875dc8"
+    },
+    "serviceLines": {
+      "version": "9141fc457d96f684"
+    }
+  }
+}
