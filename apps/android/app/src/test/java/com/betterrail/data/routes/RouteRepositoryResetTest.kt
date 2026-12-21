@@ -7,7 +7,11 @@ import com.betterrail.data.api.SearchTrainsRequest
 import com.betterrail.data.api.SearchTrainsResponse
 import com.betterrail.data.api.SearchTrainsResult
 import com.betterrail.data.cache.QueryClient
+import com.betterrail.data.prefs.AppSettings
+import com.betterrail.data.prefs.Favorites
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.ui.navigation.RouteListKey
+import com.betterrail.ui.routelist.cachedRouteList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,5 +90,10 @@ class RouteRepositoryResetTest {
         val result = routes.peekSearch("3700", "2300", time)!!
         // The list's first frame finds the rows without organizing them itself
         assertNotNull(routes.organizedIfReady(listOf(result)))
+
+        val key = RouteListKey("3700", "2300", time.toString(), "departure")
+        val firstFrame = cachedRouteList(key, listOf(time), routes, AppSettings(), Favorites())
+        assertTrue(firstFrame.data.any { it is RouteListItem.Route })
+        assertEquals(1, service.calls)
     }
 }

@@ -1,6 +1,5 @@
 package com.betterrail.ui.components
 
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -16,15 +15,12 @@ import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +64,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.zIndex
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import coil3.compose.AsyncImage
 import com.betterrail.R
 import com.betterrail.data.stations.AppLanguage
@@ -78,37 +72,10 @@ import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** The root SharedTransitionLayout, so the route list and route details can share their header. */
-val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
-
 val HeaderGlyph = Color(0xE6D3D3D3)
 
 /** The app has no "Back" string of its own; AppCompat's "Navigate up" is translated into all four languages. */
 val NavigateUpLabel = androidx.appcompat.R.string.abc_action_bar_up_description
-
-/** Pairs this element with the same key on the other screen while NavDisplay transitions between them. */
-@Composable
-fun Modifier.sharedHeaderPart(key: String): Modifier {
-    val shared = LocalSharedTransitionScope.current ?: return this
-    val animated = LocalNavAnimatedContentScope.current
-    return with(shared) {
-        this@sharedHeaderPart.sharedElement(rememberSharedContentState(key), animated)
-    }
-}
-
-/** Header buttons ride above the sliding screens and fade in/out instead of sliding with them. */
-@Composable
-fun Modifier.headerOverlay(): Modifier {
-    val shared = LocalSharedTransitionScope.current ?: return this
-    val animated = LocalNavAnimatedContentScope.current
-    return with(shared) {
-        with(animated) {
-            this@headerOverlay
-                .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 2f)
-                .animateEnterExit(enter = fadeIn(tween(220)), exit = fadeOut(tween(120)))
-        }
-    }
-}
 
 private const val PHOTO_HEIGHT = 200
 private const val ACTIVE_RIDE_PHOTO_HEIGHT = 155
@@ -127,7 +94,9 @@ fun rememberRouteHeaderScrollBehavior(canScroll: () -> Boolean): TopAppBarScroll
 
 /**
  * The origin's photo with the route's station pills overlapping its bottom edge (route-details-header.tsx).
- * The photo and pills are shared elements, so they hold still while the list and details screens swap.
+ * When [pinRole] is set, [PinnedRouteHeaderOverlay] pins an opaque copy over the sliding screens while both
+ * [RouteHeaderPinRole.RouteList] and [RouteHeaderPinRole.RouteDetails] are mounted with matching stations and
+ * expanded headers (iOS: PinnedStationHeader.swift).
  * With [scrollBehavior] (connected to the content's nested scroll) it collapses to a pinned bar titled with the route.
  */
 @Composable
@@ -144,9 +113,9 @@ fun RouteHeader(
     /** The active ride: a shorter photo and a close button instead of back */
     activeRide: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    pinRole: RouteHeaderPinRole? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val sharedKey = "route-header-${origin?.id}-${destination?.id}"
     val density = LocalDensity.current
     val photoHeight = if (activeRide) ACTIVE_RIDE_PHOTO_HEIGHT else PHOTO_HEIGHT
     val state = scrollBehavior?.state
@@ -154,12 +123,16 @@ fun RouteHeader(
     // Recomposes only when crossing these, not on every scrolled pixel
     val pillsShown by remember(state) { derivedStateOf { fraction() < 0.3f } }
     val titleShown by remember(state) { derivedStateOf { fraction() > 0.7f } }
-    // Only a fully open header pairs with the other screen's; a collapsed one comes and goes with its screen
-    val shared by remember(state) { derivedStateOf { fraction() == 0f } }
+    val isExpanded by remember(state, activeRide) { derivedStateOf { !activeRide && fraction() == 0f } }
+
+    val pinKey = if (pinRole != null && isExpanded && origin?.image != null && destination != null) {
+        HeaderKey(pinRole, origin.id, destination.id)
+    } else null
+
     Layout(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().pinRouteHeader(pinKey),
         content = {
-            Box(Modifier.fillMaxWidth().clipToBounds().then(if (shared) Modifier.sharedHeaderPart("$sharedKey-photo") else Modifier)) {
+            Box(Modifier.fillMaxWidth().clipToBounds()) {
                 // Full height whatever the box shows, moving at half the scroll speed
                 AsyncImage(
                     model = origin?.imageUri,
@@ -177,23 +150,29 @@ fun RouteHeader(
                 Box(Modifier.matchParentSize().graphicsLayer { alpha = fraction() }.background(Color.Black.copy(alpha = 0.4f)))
             }
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp).headerOverlay(),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
                     if (activeRide) Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
                     else Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(NavigateUpLabel), tint = HeaderGlyph)
                 }
-                RouteTitle(
-                    origin = origin,
-                    destination = destination,
-                    language = language,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .graphicsLayer { alpha = ((fraction() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
-                        .then(if (titleShown) Modifier else Modifier.clearAndSetSemantics { }),
-                )
+                // The expanded header shows the station pills. Skip the hidden title's
+                // subcomposition and up to four text measurements on the first frame.
+                if (isExpanded) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    RouteTitle(
+                        origin = origin,
+                        destination = destination,
+                        language = language,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                            .graphicsLayer { alpha = ((fraction() - 0.6f) / 0.4f).coerceIn(0f, 1f) }
+                            .then(if (titleShown) Modifier else Modifier.clearAndSetSemantics { }),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
             }
             StationPills(
@@ -208,8 +187,7 @@ fun RouteHeader(
                     .padding(horizontal = 12.dp)
                     .zIndex(5f)
                     .graphicsLayer { alpha = 1f - (fraction() / 0.6f).coerceIn(0f, 1f) }
-                    .then(if (pillsShown) Modifier else Modifier.clearAndSetSemantics { })
-                    .then(if (shared) Modifier.sharedHeaderPart("$sharedKey-stations") else Modifier),
+                    .then(if (pillsShown) Modifier else Modifier.clearAndSetSemantics { }),
             )
         },
     ) { measurables, constraints ->
