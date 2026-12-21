@@ -842,6 +842,35 @@
         }
       }
     },
+    "stationAlerts.stationLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can get alerts for up to 30 stations. Remove a station to add another."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую."
+          }
+        }
+      }
+    },
     "widgetGuide.doneHint" : {
       "extractionState" : "manual",
       "localizations" : {

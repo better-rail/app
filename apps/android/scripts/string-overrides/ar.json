@@ -67,6 +67,7 @@
     "updatedJustNow": "تم التحديث الآن"
   },
   "stationAlerts": {
-    "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه."
+    "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.",
+    "stationLimit": "يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى."
   }
 }

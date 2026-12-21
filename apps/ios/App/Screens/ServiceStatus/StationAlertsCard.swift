@@ -15,6 +15,7 @@ struct StationAlertsCard: View {
     /// On while the permission dialog is up, so the switch doesn't snap back under it
     @State private var isTurningOn = false
     @State private var showsDenied = false
+    @State private var showsLimit = false
     @State private var switches = 0
     @State private var choices = 0
 
@@ -38,6 +39,7 @@ struct StationAlertsCard: View {
         .haptic(.selection, trigger: choices)
         .readsNotificationPermission(into: $permission)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
+        .stationLimitAlert(isPresented: $showsLimit)
     }
 
     private func setOn(_ on: Bool) {
@@ -48,10 +50,14 @@ struct StationAlertsCard: View {
         }
         isTurningOn = true
         Task {
-            let followed = await environment.followStation(stationId, source: source)
+            let result = await environment.followStation(stationId, source: source)
             permission = await NotificationPermission.current()
             isTurningOn = false
-            if followed { switches += 1 } else { showsDenied = true }
+            switch result {
+            case .followed: switches += 1
+            case .notificationsOff: showsDenied = true
+            case .full: showsLimit = true
+            }
         }
     }
 }

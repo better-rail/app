@@ -57,6 +57,7 @@
     "updatedJustNow": "Updated just now"
   },
   "stationAlerts": {
-    "offWarningStations": "Notifications are off for Better Rail, so you won't get alerts for the stations below."
+    "offWarningStations": "Notifications are off for Better Rail, so you won't get alerts for the stations below.",
+    "stationLimit": "You can get alerts for up to 30 stations. Remove a station to add another."
   }
 }

@@ -87,11 +87,16 @@ class StationAlertActions(
 fun rememberStationAlert(stationId: String, source: String, alerts: List<StationAlert>, viewModel: NotificationsViewModel): StationAlertActions {
     val haptics = rememberHaptics()
     val permission = rememberPushPermission(Channels.STATION_ALERTS, onGranted = viewModel::syncAll)
+    val limit = rememberStationLimit()
     val alert = alerts.alertFor(stationId)
     return StationAlertActions(
         alert = alert,
         permission = permission,
-        turnOn = { onDone ->
+        turnOn = turnOn@{ onDone ->
+            if (!limit.allows(alerts, stationId)) {
+                onDone(false)
+                return@turnOn
+            }
             permission.ensure("station_alerts", R.string.stationAlerts_cardTitle, R.string.stationAlerts_permissionDenied) { allowed ->
                 if (allowed) {
                     haptics.perform(HapticFeedbackType.ToggleOn)

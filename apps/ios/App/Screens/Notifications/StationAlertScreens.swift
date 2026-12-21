@@ -12,6 +12,7 @@ struct NotificationsSelectStationsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchTerm = ""
     @State private var showsDenied = false
+    @State private var showsLimit = false
     @State private var taps = 0
 
     var body: some View {
@@ -44,6 +45,7 @@ struct NotificationsSelectStationsScreen: View {
         }
         .haptic(.impactLight, trigger: taps)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.settingsTitle"))
+        .stationLimitAlert(isPresented: $showsLimit)
     }
 
     /// Every station by name, or the ones the search finds
@@ -63,9 +65,13 @@ struct NotificationsSelectStationsScreen: View {
         }
         // Asked before the first station is added, as the station card does
         Task {
-            let followed = await environment.followStation(
+            switch await environment.followStation(
                 stationId, source: "select_stations", permissionSource: "select_stations")
-            if !followed { showsDenied = true }
+            {
+            case .followed: break
+            case .notificationsOff: showsDenied = true
+            case .full: showsLimit = true
+            }
         }
     }
 }

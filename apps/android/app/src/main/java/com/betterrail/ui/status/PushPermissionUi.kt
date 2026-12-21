@@ -26,7 +26,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.betterrail.R
+import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.push.PushPermission
+import com.betterrail.data.status.canFollow
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.findActivity
 import com.betterrail.ui.ride.SystemSettings
@@ -119,6 +121,31 @@ fun rememberPushPermission(channelId: String?, onGranted: () -> Unit = {}): Push
                 }) { Text(stringResource(R.string.stationAlerts_openSettings)) }
             },
             dismissButton = { TextButton(onClick = { denied = null }) { Text(stringResource(R.string.common_cancel)) } },
+        )
+    }
+    return state
+}
+
+/**
+ * The server takes a limited number of stations: [allows] says whether one more fits, and when it doesn't, says so in a
+ * dialog, so the list never holds more than the server would accept.
+ */
+@Stable
+class StationLimitState internal constructor() {
+    internal var shown by mutableStateOf(false)
+
+    fun allows(alerts: List<StationAlert>, stationId: String): Boolean = alerts.canFollow(stationId).also { if (!it) shown = true }
+}
+
+@Composable
+fun rememberStationLimit(): StationLimitState {
+    val state = remember { StationLimitState() }
+    if (state.shown) {
+        AlertDialog(
+            onDismissRequest = { state.shown = false },
+            title = { Text(stringResource(R.string.stationAlerts_settingsTitle)) },
+            text = { Text(stringResource(R.string.stationAlerts_stationLimit)) },
+            confirmButton = { TextButton(onClick = { state.shown = false }) { Text(stringResource(R.string.common_ok)) } },
         )
     }
     return state

@@ -153,8 +153,10 @@ fun NotificationsScreen(
         Analytics.track("station_alert_disabled", mapOf("stationId" to stationId, "source" to "settings"))
         viewModel.unfollowStation(stationId)
     }
-    val add = { stationId: String ->
+    val limit = rememberStationLimit()
+    val add = add@{ stationId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
+        if (!limit.allows(alerts, stationId)) return@add
         // Asked before the station is added, as the station card and the picker do: a muted station channel counts as refused
         stationsChannel.ensure("favorites", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) { allowed ->
             if (allowed) {
@@ -481,12 +483,13 @@ fun NotificationsStationsScreen(onBack: () -> Unit, viewModel: NotificationsView
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
 
+    val limit = rememberStationLimit()
     val toggle = { stationId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
         if (stationId in followed) {
             Analytics.track("station_alert_disabled", mapOf("stationId" to stationId, "source" to "select_stations"))
             viewModel.unfollowStation(stationId)
-        } else {
+        } else if (limit.allows(settings?.stationAlerts.orEmpty(), stationId)) {
             // Asked before the first station is added, as the station card does
             permission.ensure("select_stations", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) { allowed ->
                 if (allowed) {

@@ -12,6 +12,7 @@ struct NotificationsSetupScreen: View {
     @Environment(\.appLanguage) private var language
     @State private var permission: NotificationPermission?
     @State private var showsDenied = false
+    @State private var showsLimit = false
     @State private var taps = 0
 
     var body: some View {
@@ -42,6 +43,7 @@ struct NotificationsSetupScreen: View {
         .haptic(.impactLight, trigger: taps)
         .readsNotificationPermission(into: $permission)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.settingsTitle"))
+        .stationLimitAlert(isPresented: $showsLimit)
         .statusNavigationBar(title: Localized.string("stationAlerts.settingsTitle"))
     }
 
@@ -57,9 +59,13 @@ struct NotificationsSetupScreen: View {
     private func add(_ stationId: String) {
         taps += 1
         Task {
-            let followed = await environment.followStation(stationId, source: "favorites", permissionSource: "favorites")
+            let result = await environment.followStation(stationId, source: "favorites", permissionSource: "favorites")
             permission = await NotificationPermission.current()
-            if !followed { showsDenied = true }
+            switch result {
+            case .followed: break
+            case .notificationsOff: showsDenied = true
+            case .full: showsLimit = true
+            }
         }
     }
 }
