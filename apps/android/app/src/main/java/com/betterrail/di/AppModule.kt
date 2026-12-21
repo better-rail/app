@@ -103,6 +103,9 @@ object AppModule {
     @Provides
     @Singleton
     fun busesService(client: OkHttpClient): BusesService = retrofit(client).create(BusesService::class.java)
+
+    @Provides
+    @Singleton
     fun serviceStatusService(client: OkHttpClient): ServiceStatusService = retrofit(client).create(ServiceStatusService::class.java)
 
     @Provides

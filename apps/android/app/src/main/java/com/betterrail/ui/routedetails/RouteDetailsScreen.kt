@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.betterrail.ui.components.rememberRouteHeaderScrollBehavior
 import androidx.compose.foundation.background
@@ -427,18 +428,27 @@ fun RouteDetailsScreen(
                                 showRecurringRide = true
                             },
                         )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.delayGuard_title)) }, enabled = route != null, onClick = {
-                            menuOpen = false
-                            haptics.perform(HapticFeedbackType.ContextClick)
-                            delayGuard = route?.let { delayGuardDraftOf(it, "route_details") }
-                        })
+                        FloatingMenuItem(
+                            label = stringResource(R.string.delayGuard_title),
+                            icon = Icons.Outlined.Notifications,
+                            enabled = route != null,
+                            onClick = {
+                                menuOpen = false
+                                haptics.perform(HapticFeedbackType.ContextClick)
+                                delayGuard = route?.let { delayGuardDraftOf(it, "route_details") }
+                            },
+                        )
                         // The trip's two stations, each opening its card (status, entrances and hours)
                         listOf(key.originId to R.string.routes_aboutOrigin, key.destinationId to R.string.routes_aboutDestination).forEach { (stationId, title) ->
-                            DropdownMenuItem(text = { Text(stringResource(title)) }, onClick = {
-                                menuOpen = false
-                                Analytics.track("route_station_info_opened", mapOf("stationId" to stationId, "source" to "routeDetails"))
-                                onOpen(StationKey(stationId))
-                            })
+                            FloatingMenuItem(
+                                label = stringResource(title),
+                                icon = Icons.Outlined.Info,
+                                onClick = {
+                                    menuOpen = false
+                                    Analytics.track("route_station_info_opened", mapOf("stationId" to stationId, "source" to "routeDetails"))
+                                    onOpen(StationKey(stationId))
+                                },
+                            )
                         }
                     }
                 }

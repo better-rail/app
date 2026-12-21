@@ -28,7 +28,7 @@ val ServiceStatusLevel.isDisrupted: Boolean
         this == ServiceStatusLevel.PartSuspended || this == ServiceStatusLevel.Suspended
 
 /** Delay thresholds (minutes) the server applies; shown in the legend. */
-const val MINOR_DELAY_MINUTES = 5
+const val MINOR_DELAY_MINUTES = 7
 const val SEVERE_DELAY_MINUTES = 15
 
 @Serializable

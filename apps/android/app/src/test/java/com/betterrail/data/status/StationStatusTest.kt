@@ -125,7 +125,7 @@ class StationStatusTest {
         assertEquals(ServiceStatusLevel.GoodService, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(101, 10, 7), departure(103, 25))))))
         assertEquals(ServiceStatusLevel.GoodService, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(103, 25))))))
         // Two late trains in the next hour are delays; one badly late, or one cancelled, is enough alone
-        assertEquals(ServiceStatusLevel.MinorDelays, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(101, 10, 7), departure(103, 25, 6))))))
+        assertEquals(ServiceStatusLevel.MinorDelays, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(101, 10, 7), departure(103, 25, 8))))))
         assertEquals(ServiceStatusLevel.SevereDelays, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(101, 10, 18))))))
         assertEquals(ServiceStatusLevel.SevereDelays, level(snap, "1500", DayType.Weekday, loaded(board("1500", listOf(departure(101, 10, 0, true))))))
         // Late trains more than an hour off don't count yet
