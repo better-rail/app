@@ -34,7 +34,7 @@ final class Router {
         if route.presentation == .push {
             modals = []
             path.append(route)
-        } else if let flow = route.flow, let last = modals.indices.last, modals[last].root.flow == flow {
+        } else if let last = modals.indices.last, route.pushesIn(modals[last].root.flow) {
             modals[last].path.append(route)
         } else if let list = route.initialRoute {
             open(route, over: list)

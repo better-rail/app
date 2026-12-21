@@ -42,7 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.betterrail.notifications.Channels
+import com.betterrail.ui.status.rememberPushPermission
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -154,6 +157,7 @@ fun SettingsScreen(
     onLanguage: () -> Unit,
     onAppearance: () -> Unit,
     onLive: () -> Unit,
+    onNotifications: () -> Unit,
     onAbout: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -161,6 +165,14 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val alertsPermission = rememberPushPermission(Channels.STATION_ALERTS)
+    val followedCount = settings.stationAlerts.size
+    val alertsPaused = followedCount > 0 && alertsPermission.granted == false
+    val alertsStatus = when {
+        alertsPaused -> stringResource(R.string.stationAlerts_statusPaused)
+        followedCount > 0 -> pluralStringResource(R.plurals.stationAlerts_stationCount, followedCount, followedCount)
+        else -> stringResource(R.string.stationAlerts_statusOff)
+    }
     var supportLinkFailed by remember { mutableStateOf(false) }
     var widgetPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pinUnsupported by remember { mutableStateOf(false) }
@@ -171,6 +183,24 @@ fun SettingsScreen(
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_live), icon = "🚆", chevron = true, onClick = onLive)
+            SettingsDivider()
+            SettingRow(
+                stringResource(R.string.stationAlerts_settingsTitle),
+                icon = "🔔",
+                chevron = true,
+                accessory = {
+                    Text(
+                        alertsStatus,
+                        style = BetterRailTheme.skin.label(15f),
+                        color = if (alertsPaused) colors.destroy else colors.dim,
+                        maxLines = 1,
+                    )
+                },
+                onClick = {
+                    Analytics.track("station_alerts_settings_pressed", mapOf("source" to "settings"))
+                    onNotifications()
+                },
+            )
         }
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_supportBetterRail), icon = "💖", externalLink = true, onClick = {

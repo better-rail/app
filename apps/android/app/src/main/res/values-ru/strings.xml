@@ -2,4 +2,29 @@
 <!-- Strings only the native app has (RN i18n does not feed them) -->
 <resources>
     <string name="menu_share">Поделиться</string>
+    <!-- Native-only: redesigned station notifications -->
+    <string name="stationAlerts_add">Добавить</string>
+    <string name="stationAlerts_addStation">Добавить станцию</string>
+    <string name="stationAlerts_alertsOn">Оповещения включены</string>
+    <string name="stationAlerts_alertsPaused">Оповещения на паузе</string>
+    <string name="stationAlerts_allStations">Все станции</string>
+    <string name="stationAlerts_customize">Выбрать линии и дни</string>
+    <string name="stationAlerts_customizeDays">Выбрать дни</string>
+    <string name="stationAlerts_emptyTitle">Узнавайте о сбоях заранее</string>
+    <string name="stationAlerts_fromYourRoutes">Из ваших маршрутов</string>
+    <string name="stationAlerts_noMatchingStations">Подходящие станции не найдены</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="one">%d станция</item>
+        <item quantity="few">%d станции</item>
+        <item quantity="many">%d станций</item>
+        <item quantity="other">%d станции</item>
+    </plurals>
+    <string name="stationAlerts_statusOff">Выкл.</string>
+    <string name="stationAlerts_statusPaused">Пауза</string>
+    <string name="stationAlerts_turnOffAll">Выключить все оповещения</string>
+    <string name="stationAlerts_turnOffAllMessage">Вы перестанете получать оповещения о сбоях по всем выбранным станциям.</string>
+    <string name="stationAlerts_turnOffAllTitle">Выключить все оповещения о станциях?</string>
+    <string name="stationAlerts_turnOffConfirm">Выключить</string>
+    <string name="stationAlerts_turnOffStation">Выключить оповещения</string>
+    <string name="stationAlerts_weekdayIncludesNight">Включает ночные поезда (вс–чт)</string>
 </resources>

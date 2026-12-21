@@ -37,5 +37,33 @@ fun List<StationAlert>.withAlertDays(stationId: String, dayTypes: List<DayType>?
 
 fun List<StationAlert>.withoutStationAlert(stationId: String): List<StationAlert> = filterNot { it.stationId == stationId }
 
+/** Stops alerts for every followed station at once. */
+fun List<StationAlert>.withoutAllStationAlerts(): List<StationAlert> = emptyList()
+
 /** A station's alert from the list, when it's on it. */
 fun List<StationAlert>.alertFor(stationId: String): StationAlert? = firstOrNull { it.stationId == stationId }
+
+/**
+ * Pure station suggestion ordering for station alerts: the rider's currently planned route first, then favorite
+ * routes, deduplicated, excluding unknown and already-followed stations (iOS `StationAlertSuggestions`).
+ */
+fun suggestedAlertStationIds(
+    followed: List<StationAlert>,
+    plannedOriginId: String?,
+    plannedDestinationId: String?,
+    favoritePairs: List<Pair<String, String>>,
+    isKnownStation: (String) -> Boolean,
+    limit: Int? = null,
+): List<String> {
+    val seen = followed.map { it.stationId }.toMutableSet()
+    val candidates = buildList {
+        plannedOriginId?.let(::add)
+        plannedDestinationId?.let(::add)
+        for ((origin, destination) in favoritePairs) {
+            add(origin)
+            add(destination)
+        }
+    }
+    val ordered = candidates.filter { isKnownStation(it) && seen.add(it) }
+    return if (limit != null) ordered.take(limit) else ordered
+}

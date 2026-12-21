@@ -1,23 +1,13 @@
 package com.betterrail.ui.status
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.style.TextOverflow
-import com.betterrail.data.status.AlertDaySchedule
-import com.betterrail.ui.components.TintedIcon
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +20,14 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -54,7 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
@@ -63,16 +56,16 @@ import com.betterrail.data.status.DayType
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.alertFor
 import com.betterrail.data.status.alertLinesFor
-import com.betterrail.data.status.knownDayTypes
-import com.betterrail.data.status.toggleChoice
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
+import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
 /**
  * Following a station (RN use-station-alert.ts): whether it is followed, and turning that on (asking for the
- * notification permission first) or off. Shared by the bell on the station's card and the card's alerts section.
+ * notification permission first) or off. Shared by the bell on the station's card, the card's alerts section,
+ * and `StationAlertSheet`.
  */
 class StationAlertActions(
     val alert: StationAlert?,
@@ -125,26 +118,32 @@ fun rememberStationAlert(stationId: String, source: String, alerts: List<Station
 }
 
 /**
- * The card for being told about a station (RN station-alerts-card.tsx): a switch, and once on, whether every line
- * calling there counts or only some, and whether always or only on some of the timetable's days. The server watches
- * the station from then on and pushes when its status changes.
+ * Compact station alerts card on a station's page (iOS `StationAlertsCard`): a one-tap switch showing the active
+ * line/day summary, a warning strip if notifications are off, and a single row to customize lines & days in
+ * `StationAlertSheet`.
  */
 @Composable
-fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: RailLines, texts: StatusTexts) {
+fun StationAlertsCard(
+    stationId: String,
+    actions: StationAlertActions,
+    rail: RailLines,
+    texts: StatusTexts,
+    onCustomize: () -> Unit,
+) {
     val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val alert = actions.alert
-    val lines = remember(stationId) { rail.alertLinesFor(stationId) }
-    // On while the permission dialog is up, so the switch doesn't snap back under it
+    val hasMultipleLines = remember(stationId) { rail.alertLinesFor(stationId).size > 1 }
+    // Keeps the switch on while the OS permission dialog is up
     var turningOn by remember { mutableStateOf(false) }
     val on = alert != null || turningOn
     val denied = alert != null && actions.permission.granted == false
 
-    // One surface, as on iOS: 14 corners in the tertiary background
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.tertiaryBackground),
+        shape = StatusCardShape,
+        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -159,15 +158,51 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                             actions.turnOn { turningOn = false }
                         }
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(stringResource(R.string.stationAlerts_toggle), style = skin.label(16f, FontWeight.SemiBold), color = colors.text)
-                    Text(stringResource(R.string.stationAlerts_cardDescription), style = skin.label(14f), color = colors.label)
+                val badgeTint = when {
+                    denied -> colors.destroy
+                    on -> scheme.primary
+                    else -> scheme.onSurfaceVariant
                 }
-                // On in green with a plain white thumb, as iOS's system-green switch
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(badgeTint.tinted(if (colors.isDark) 0.22f else 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (denied) {
+                        TintedIcon(R.drawable.symbol_notifications_off, badgeTint, 18.dp)
+                    } else {
+                        Icon(
+                            if (on) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                            contentDescription = null,
+                            tint = badgeTint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(if (alert != null) R.string.stationAlerts_alertsOn else R.string.stationAlerts_toggle),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                        color = scheme.onSurface,
+                    )
+                    if (alert != null) {
+                        StationAlertSummaryRow(rememberAlertSummary(alert, rail, texts))
+                    } else {
+                        Text(
+                            stringResource(R.string.stationAlerts_cardDescription),
+                            style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 Switch(
                     checked = on,
                     onCheckedChange = null,
@@ -184,7 +219,6 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                // As on iOS: a bell with a slash and the words in the error colour, the way out in the link colour
                 Surface(
                     onClick = { openNotificationSettings(context, Channels.STATION_ALERTS) },
                     shape = StatusInsetShape,
@@ -192,14 +226,22 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 14.dp)
+                        .padding(bottom = 12.dp)
                         .semantics(mergeDescendants = true) { role = Role.Button },
                 ) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TintedIcon(R.drawable.symbol_notifications_off, colors.destroy, 18.dp, Modifier.padding(top = 1.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.stationAlerts_permissionDenied), style = skin.label(14f), color = colors.destroy)
-                            Text(stringResource(R.string.stationAlerts_openSettings), style = skin.label(14f, FontWeight.SemiBold), color = colors.link)
+                            Text(
+                                stringResource(R.string.stationAlerts_permissionDenied),
+                                style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
+                                color = colors.destroy,
+                            )
+                            Text(
+                                stringResource(R.string.stationAlerts_openSettings),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                                color = colors.link,
+                            )
                         }
                     }
                 }
@@ -210,104 +252,38 @@ fun StationAlertsCard(stationId: String, actions: StationAlertActions, rail: Rai
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                if (alert != null) {
-                    Column(Modifier.fillMaxWidth()) {
-                        // The lines only matter where more than one calls
-                        if (lines.size > 1) {
-                            SectionDivider()
-                            Hint(stringResource(R.string.stationAlerts_linesHint), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp))
-                            AlertLineRow(stringResource(R.string.stationAlerts_allLines), null, alert.lineIds == null) {
-                                if (alert.lineIds != null) actions.setLines(null)
-                            }
-                            lines.forEachIndexed { index, line ->
-                                SectionDivider(Modifier.padding(start = if (index == 0) 16.dp else 16.dp + 4.dp + 12.dp))
-                                AlertLineRow(line.name.forLanguage(texts.language), line.color, alert.lineIds?.contains(line.id) == true) {
-                                    actions.setLines(toggleChoice(alert.lineIds, line.id, lines.map { it.id }))
-                                }
-                            }
-                        }
-                        SectionDivider()
-                        // One schedule of three: Sun–Thu saves the night trains after them too
-                        val saved = knownDayTypes(alert.dayTypes)
-                        val current = AlertDaySchedule.of(saved)
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Hint(stringResource(R.string.stationAlerts_daysHint))
-                            val options = AlertDaySchedule.entries
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                options.forEachIndexed { index, schedule ->
-                                    SegmentedButton(
-                                        selected = schedule == current,
-                                        // Against what is saved, so a schedule shown as its nearest choice can still be replaced
-                                        onClick = { if (schedule.dayTypes != saved) actions.setDays(schedule.dayTypes) },
-                                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                                    ) {
-                                        Text(
-                                            when (schedule) {
-                                                AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
-                                                AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
-                                                AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
-                                            },
-                                            style = skin.label(14f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = Dp.Hairline,
+                        color = colors.separator,
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClick = onCustomize)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (hasMultipleLines) R.string.stationAlerts_customize else R.string.stationAlerts_customizeDays,
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                            color = colors.link,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SectionDivider(modifier: Modifier = Modifier) =
-    HorizontalDivider(modifier, thickness = Dp.Hairline, color = BetterRailTheme.colors.separator)
-
-/** A small header inside the card ("Lines", "When"): 13 semibold in the label colour, as on iOS */
-@Composable
-private fun Hint(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = BetterRailTheme.skin.label(13f, FontWeight.SemiBold), color = BetterRailTheme.colors.label, modifier = modifier)
-}
-
-/** One row of the lines checklist (iOS AlertLineRow): the line's colour bar, its name, and a check when chosen. */
-@Composable
-private fun AlertLineRow(label: String, color: String?, selected: Boolean, onClick: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val checkScale by animateFloatAsState(if (selected) 1f else 0.65f, label = "alertLineCheck")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (color != null) Box(Modifier.width(4.dp).height(20.dp).clip(CircleShape).background(parseHex(color)))
-        Text(
-            label,
-            style = BetterRailTheme.skin.label(15f, if (selected) FontWeight.SemiBold else FontWeight.Normal),
-            color = colors.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            Icons.Filled.Check,
-            contentDescription = null,
-            // iOS's accentText
-            tint = colors.accentText,
-            modifier = Modifier.size(20.dp).graphicsLayer {
-                alpha = if (selected) 1f else 0f
-                scaleX = checkScale
-                scaleY = checkScale
-            },
-        )
     }
 }

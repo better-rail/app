@@ -55,8 +55,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,6 +139,8 @@ fun StationScreen(
     val settings by notifications.settings.collectAsStateWithLifecycle()
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
     val alert = rememberStationAlert(stationId, "station_card", settings?.stationAlerts.orEmpty(), notifications)
+    val bellAlert = rememberStationAlert(stationId, "station_bell", settings?.stationAlerts.orEmpty(), notifications)
+    var showAlertSheet by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     // Where the sections start within the details, and where the details start within the scrolled content
@@ -182,7 +186,7 @@ fun StationScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-                StationDetails(stationId, ui, texts, alert, viewModel, track, openLine)
+                StationDetails(stationId, ui, texts, alert, viewModel, track, openLine, onCustomizeAlerts = { showAlertSheet = true })
             }
         }
 
@@ -192,10 +196,24 @@ fun StationScreen(
             scrolled = scrolledPastHeader,
             followed = alert.alert != null,
             onClose = onClose,
-            onShowAlerts = { showSection(StationSection.Alerts) },
+            onShowAlerts = {
+                if (alert.alert != null) showAlertSheet = true
+                else bellAlert.turnOn {}
+            },
             // As on iOS: directions to the station, in the maps app
             onDirections = station.lat?.let { lat -> station.lon?.let { lon -> { ExternalActions.openInMaps(context, lat, lon, name) } } },
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+
+    if (showAlertSheet) {
+        StationAlertSheet(
+            stationId = stationId,
+            actions = alert,
+            station = station,
+            rail = viewModel.rail,
+            texts = texts,
+            onDismiss = { showAlertSheet = false },
         )
     }
 }
@@ -209,6 +227,7 @@ private fun StationDetails(
     viewModel: StationCardViewModel,
     track: (StationSection) -> Modifier,
     onOpenLine: (String) -> Unit,
+    onCustomizeAlerts: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -270,7 +289,7 @@ private fun StationDetails(
     }
 
     Section(stringResource(R.string.stationAlerts_cardTitle), track(StationSection.Alerts)) {
-        StationAlertsCard(stationId, alert, viewModel.rail, texts)
+        StationAlertsCard(stationId, alert, viewModel.rail, texts, onCustomize = onCustomizeAlerts)
     }
 
     if (ui.infoLoading && info == null) {
@@ -707,7 +726,7 @@ private fun StationTopBar(
             }
         }
         RoundHeaderButton(
-            label = stringResource(R.string.stationAlerts_cardTitle),
+            label = stringResource(if (followed) R.string.stationAlerts_alertsOn else R.string.stationAlerts_toggle),
             selected = followed,
             overPhoto = lightOnBar && !scrolled,
             darkSurface = overPhoto && !dark && scrolled,

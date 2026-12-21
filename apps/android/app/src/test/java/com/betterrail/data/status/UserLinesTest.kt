@@ -207,5 +207,30 @@ class UserLinesTest {
         assertEquals(listOf(DayType.Weekday), knownDayTypes(listOf("weekday", "sometime")))
 
         assertEquals(listOf(StationAlert("3500")), alerts.withoutStationAlert("3700"))
+        assertEquals(emptyList<StationAlert>(), alerts.withoutAllStationAlerts())
+    }
+
+    @Test
+    fun suggestedStationsPrioritizePlannedRouteThenFavoritesWithoutDuplicatesOrFollowed() {
+        val known = setOf("3700", "2100", "680", "2800")
+        val favorites = listOf("2100" to "680", "2800" to "9999")
+        val suggested = suggestedAlertStationIds(
+            followed = listOf(StationAlert("3700")),
+            plannedOriginId = "3700",
+            plannedDestinationId = "2100",
+            favoritePairs = favorites,
+            isKnownStation = { it in known },
+        )
+        assertEquals(listOf("2100", "680", "2800"), suggested)
+
+        val capped = suggestedAlertStationIds(
+            followed = emptyList(),
+            plannedOriginId = "3700",
+            plannedDestinationId = "2100",
+            favoritePairs = favorites,
+            isKnownStation = { it in known },
+            limit = 2,
+        )
+        assertEquals(listOf("3700", "2100"), capped)
     }
 }

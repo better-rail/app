@@ -37,6 +37,7 @@ import com.betterrail.data.status.wallClockOf
 import com.betterrail.data.status.withAlertDays
 import com.betterrail.data.status.withAlertLines
 import com.betterrail.data.status.withStationAlert
+import com.betterrail.data.status.withoutAllStationAlerts
 import com.betterrail.data.status.withoutStationAlert
 import com.betterrail.data.time.IsraelTime
 import dagger.assisted.Assisted
@@ -217,6 +218,10 @@ class NotificationsViewModel @Inject constructor(
     /** Null until read, so a screen doesn't flash its empty state */
     val settings: StateFlow<AppSettings?> = userData.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val plannedStationIds: StateFlow<Pair<String?, String?>> = userData.routePlan
+        .map { it.origin?.id to it.destination?.id }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to null)
+
     val favorites: StateFlow<List<FavoriteRoute>> = userData.favorites.map { it.routes }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val syncStatus: StateFlow<Map<String, PushSyncStatus>> = subscriptions.status
@@ -229,6 +234,8 @@ class NotificationsViewModel @Inject constructor(
     fun followStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withStationAlert(stationId)) }
 
     fun unfollowStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withoutStationAlert(stationId)) }
+
+    fun unfollowAllStations() = update { it.copy(stationAlerts = it.stationAlerts.withoutAllStationAlerts()) }
 
     fun setAlertLines(stationId: String, lineIds: List<String>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertLines(stationId, lineIds)) }
 

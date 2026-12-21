@@ -3,4 +3,27 @@
     <string name="app_name" translatable="false">Better Rail</string>
     <!-- Native-only: the route menus' Share item -->
     <string name="menu_share">Share</string>
+    <!-- Native-only: redesigned station notifications -->
+    <string name="stationAlerts_add">Add</string>
+    <string name="stationAlerts_addStation">Add station</string>
+    <string name="stationAlerts_alertsOn">Alerts on</string>
+    <string name="stationAlerts_alertsPaused">Alerts paused</string>
+    <string name="stationAlerts_allStations">All stations</string>
+    <string name="stationAlerts_customize">Choose lines &amp; days</string>
+    <string name="stationAlerts_customizeDays">Choose days</string>
+    <string name="stationAlerts_emptyTitle">Stay ahead of delays</string>
+    <string name="stationAlerts_fromYourRoutes">From your routes</string>
+    <string name="stationAlerts_noMatchingStations">No matching stations</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="one">%d station</item>
+        <item quantity="other">%d stations</item>
+    </plurals>
+    <string name="stationAlerts_statusOff">Off</string>
+    <string name="stationAlerts_statusPaused">Paused</string>
+    <string name="stationAlerts_turnOffAll">Turn off all alerts</string>
+    <string name="stationAlerts_turnOffAllMessage">You\'ll stop receiving disruption alerts for all followed stations.</string>
+    <string name="stationAlerts_turnOffAllTitle">Turn off all station alerts?</string>
+    <string name="stationAlerts_turnOffConfirm">Turn off</string>
+    <string name="stationAlerts_turnOffStation">Turn off alerts</string>
+    <string name="stationAlerts_weekdayIncludesNight">Includes Sun–Thu night trains</string>
 </resources>

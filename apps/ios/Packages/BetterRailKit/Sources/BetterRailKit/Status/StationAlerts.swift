@@ -46,6 +46,55 @@ public struct StationAlert: Sendable, Hashable, Identifiable {
     }
 }
 
+/// The three mutually exclusive schedules offered for station alerts: always, Sunday–Thursday (including the night
+/// trains after them), or Friday–Saturday. Mirrors Android's `AlertDaySchedule`.
+public enum StationAlertDaySchedule: Hashable, CaseIterable, Sendable {
+    case always, weekday, weekend
+
+    public init(dayTypes: [DayType]?) {
+        guard let dayTypes, !dayTypes.isEmpty else {
+            self = .always
+            return
+        }
+        let hasWeekday = StationAlert.isChosen(.weekday, in: dayTypes)
+        let hasWeekend = StationAlert.isChosen(.weekend, in: dayTypes)
+        switch (hasWeekday, hasWeekend) {
+        case (true, false): self = .weekday
+        case (false, true): self = .weekend
+        default: self = .always
+        }
+    }
+
+    public var dayTypes: [DayType]? {
+        switch self {
+        case .always: nil
+        case .weekday: [.weekday, .night]
+        case .weekend: [.weekend]
+        }
+    }
+}
+
+/// Pure station suggestion ordering for station alerts: the rider's currently planned route first, then favorite
+/// routes, deduplicated, excluding unknown and already-followed stations.
+public enum StationAlertSuggestions {
+    public static func stationIds(
+        followed: [StationAlert],
+        plannedOriginId: String?,
+        plannedDestinationId: String?,
+        favorites: [FavoriteRoute],
+        knownStations: Stations,
+        limit: Int? = nil
+    ) -> [String] {
+        var seen = Set(followed.map(\.stationId))
+        let candidates =
+            [plannedOriginId, plannedDestinationId].compactMap(\.self)
+            + favorites.flatMap { [$0.originId, $0.destinationId] }
+        let ordered = candidates.filter { knownStations[$0] != nil && seen.insert($0).inserted }
+        if let limit { return Array(ordered.prefix(limit)) }
+        return ordered
+    }
+}
+
 /// On the wire the choices are always there: null for "every line" and "always"
 extension StationAlert: Codable {
     private enum CodingKeys: String, CodingKey { case stationId, lineIds, dayTypes }
@@ -101,6 +150,11 @@ extension [StationAlert] {
     /// `removeStationAlert`
     public mutating func unfollow(_ stationId: String) {
         removeAll { $0.stationId == stationId }
+    }
+
+    /// Stops alerts for every followed station at once
+    public mutating func unfollowAll() {
+        removeAll()
     }
 
     private mutating func put(_ alert: StationAlert) {

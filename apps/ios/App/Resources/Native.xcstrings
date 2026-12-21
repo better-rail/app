@@ -813,6 +813,96 @@
         }
       }
     },
+    "stationAlerts.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إضافة" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "הוספה" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить" } }
+      }
+    },
+    "stationAlerts.addStation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إضافة محطة" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add station" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "הוספת תחנה" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить станцию" } }
+      }
+    },
+    "stationAlerts.alertsOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "التنبيهات مفعّلة" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Alerts on" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "התראות פעילות" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Оповещения включены" } }
+      }
+    },
+    "stationAlerts.alertsPaused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "التنبيهات متوقفة مؤقتًا" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Alerts paused" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "ההתראות מושהות" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Оповещения на паузе" } }
+      }
+    },
+    "stationAlerts.allStations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "كل المحطات" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All stations" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כל התחנות" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все станции" } }
+      }
+    },
+    "stationAlerts.customize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "اختيار الخطوط والأيام" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose lines & days" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "בחירת קווים וימים" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выбрать линии и дни" } }
+      }
+    },
+    "stationAlerts.customizeDays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "اختيار الأيام" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose days" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "בחירת ימים" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выбрать дни" } }
+      }
+    },
+    "stationAlerts.emptyTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "كن على علم بالتأخيرات مسبقًا" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stay ahead of delays" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "הישארו מעודכנים לפני היציאה" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Узнавайте о сбоях заранее" } }
+      }
+    },
+    "stationAlerts.fromYourRoutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "من مساراتك" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "From your routes" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "מהמסלולים שלכם" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Из ваших маршрутов" } }
+      }
+    },
+    "stationAlerts.noMatchingStations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "لا توجد محطات مطابقة" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No matching stations" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "לא נמצאו תחנות תואמות" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подходящие станции не найдены" } }
+      }
+    },
     "stationAlerts.offWarningStations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -838,6 +928,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже."
+          }
+        }
+      }
+    },
+    "stationAlerts.stationCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld محطات" } },
+              "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld محطة" } },
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "محطة واحدة" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld محطة" } },
+              "two" : { "stringUnit" : { "state" : "translated", "value" : "محطتان" } },
+              "zero" : { "stringUnit" : { "state" : "translated", "value" : "لا محطات" } }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld station" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld stations" } }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "תחנה אחת" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld תחנות" } },
+              "two" : { "stringUnit" : { "state" : "translated", "value" : "2 תחנות" } }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld станции" } },
+              "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld станций" } },
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld станция" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld станции" } }
+            }
           }
         }
       }
@@ -869,6 +1003,78 @@
             "value" : "Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую."
           }
         }
+      }
+    },
+    "stationAlerts.statusOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "متوقف" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Off" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כבוי" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выкл." } }
+      }
+    },
+    "stationAlerts.statusPaused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "متوقف مؤقتًا" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Paused" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "מושהה" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пауза" } }
+      }
+    },
+    "stationAlerts.turnOffAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إيقاف جميع التنبيهات" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off all alerts" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כיבוי כל ההתראות" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выключить все оповещения" } }
+      }
+    },
+    "stationAlerts.turnOffAllMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "ستتوقف عن تلقي تنبيهات الاضطرابات لجميع المحطات المتابعة." } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You'll stop receiving disruption alerts for all followed stations." } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "תפסיקו לקבל התראות על שיבושים עבור כל התחנות שבחרתם." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вы перестанете получать оповещения о сбоях по всем выбранным станциям." } }
+      }
+    },
+    "stationAlerts.turnOffAllTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إيقاف جميع تنبيهات المحطات؟" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off all station alerts?" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "לכבות את כל התראות התחנות?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выключить все оповещения о станциях?" } }
+      }
+    },
+    "stationAlerts.turnOffConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إيقاف" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כיבוי" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выключить" } }
+      }
+    },
+    "stationAlerts.turnOffStation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إيقاف تنبيهات هذه المحطة" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turn off alerts" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כיבוי התראות לתחנה זו" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выключить оповещения" } }
+      }
+    },
+    "stationAlerts.weekdayIncludesNight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "يشمل قطارات الليل أيام الأحد–الخميس" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Includes Sun–Thu night trains" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כולל רכבות לילה בימים א׳–ה׳" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Включает ночные поезда (вс–чт)" } }
       }
     },
     "widgetGuide.doneHint" : {

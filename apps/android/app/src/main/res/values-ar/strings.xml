@@ -2,4 +2,31 @@
 <!-- Strings only the native app has (RN i18n does not feed them) -->
 <resources>
     <string name="menu_share">مشاركة</string>
+    <!-- Native-only: redesigned station notifications -->
+    <string name="stationAlerts_add">إضافة</string>
+    <string name="stationAlerts_addStation">إضافة محطة</string>
+    <string name="stationAlerts_alertsOn">التنبيهات مفعّلة</string>
+    <string name="stationAlerts_alertsPaused">التنبيهات متوقفة مؤقتًا</string>
+    <string name="stationAlerts_allStations">كل المحطات</string>
+    <string name="stationAlerts_customize">اختيار الخطوط والأيام</string>
+    <string name="stationAlerts_customizeDays">اختيار الأيام</string>
+    <string name="stationAlerts_emptyTitle">كن على علم بالتأخيرات مسبقًا</string>
+    <string name="stationAlerts_fromYourRoutes">من مساراتك</string>
+    <string name="stationAlerts_noMatchingStations">لا توجد محطات مطابقة</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="zero">لا محطات</item>
+        <item quantity="one">محطة واحدة</item>
+        <item quantity="two">محطتان</item>
+        <item quantity="few">%d محطات</item>
+        <item quantity="many">%d محطة</item>
+        <item quantity="other">%d محطة</item>
+    </plurals>
+    <string name="stationAlerts_statusOff">متوقف</string>
+    <string name="stationAlerts_statusPaused">متوقف مؤقتًا</string>
+    <string name="stationAlerts_turnOffAll">إيقاف جميع التنبيهات</string>
+    <string name="stationAlerts_turnOffAllMessage">ستتوقف عن تلقي تنبيهات الاضطرابات لجميع المحطات المتابعة.</string>
+    <string name="stationAlerts_turnOffAllTitle">إيقاف جميع تنبيهات المحطات؟</string>
+    <string name="stationAlerts_turnOffConfirm">إيقاف</string>
+    <string name="stationAlerts_turnOffStation">إيقاف تنبيهات هذه المحطة</string>
+    <string name="stationAlerts_weekdayIncludesNight">يشمل قطارات الليل أيام الأحد–الخميس</string>
 </resources>
