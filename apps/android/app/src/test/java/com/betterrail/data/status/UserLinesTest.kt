@@ -150,6 +150,20 @@ class UserLinesTest {
     }
 
     @Test
+    fun aRetiredLineOpensTheFirstLineThatTookOverFromIt() {
+        val lines = listOf(RailLine("1"), RailLine("2"), RailLine("3"))
+        val catalogue = RailLines(lines, emptyMap(), retired = mapOf("9" to listOf("8", "2"), "8" to listOf("7"), "6" to listOf("6")))
+        assertEquals("1", catalogue.lineInForce("1")?.id)
+        // A successor itself retired is followed on, and one that leads nowhere is passed over
+        assertEquals("2", catalogue.lineInForce("9")?.id)
+        // A loop, or a line never heard of, opens nothing
+        assertNull(catalogue.lineInForce("6"))
+        assertNull(catalogue.lineInForce("42"))
+        // The shipped catalogue reads its retired lines (none today)
+        assertEquals("1", rail.lineInForce("1")?.id)
+    }
+
+    @Test
     fun theLinesAStationsAlertsCanBeLimitedTo() {
         val ids = rail.alertLinesFor("3700").map { it.id }
         assertTrue("1" in ids && "2" in ids)

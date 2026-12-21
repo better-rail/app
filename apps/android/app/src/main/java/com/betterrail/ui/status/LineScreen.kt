@@ -1,11 +1,6 @@
 package com.betterrail.ui.status
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,18 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -49,7 +41,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -80,6 +71,8 @@ import com.betterrail.ui.theme.BetterRailTheme
 fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
     val state by viewModel.status.collectAsStateWithLifecycle()
     val rail = viewModel.rail
+    // A line the railway has since replaced opens the line that took over (iOS LinePanel)
+    val lineId = remember(lineId) { rail.lineInForce(lineId)?.id ?: lineId }
     val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
@@ -104,42 +97,9 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     }
 
     val scroll = rememberScrollState()
-    val collapseThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
-    val showLineInTopBar by remember { derivedStateOf { title.isNotEmpty() && scroll.value > collapseThresholdPx } }
-    val defaultTitle = stringResource(R.string.serviceStatus_lineDetails)
 
-    StatusScaffold(
-        title = defaultTitle,
-        onBack = onBack,
-        titleContent = {
-            AnimatedContent(
-                targetState = showLineInTopBar,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                label = "lineTopBarTitle",
-            ) { collapsed ->
-                if (collapsed) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.width(5.dp).height(20.dp).clip(CircleShape).background(bandColor))
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                            color = scheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
-                    Text(
-                        defaultTitle,
-                        style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        },
-    ) { modifier ->
+    // As on iOS, the bar keeps "Line details"; the band below names the line
+    StatusScaffold(title = stringResource(R.string.serviceStatus_lineDetails), onBack = onBack) { modifier ->
         Column(
             modifier
                 .verticalScroll(scroll)
@@ -177,7 +137,7 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     }
 }
 
-/** The line's expressive hero header in its own brand colour with a clean status pill underneath. */
+/** The line's expressive hero header in its own brand colour: its name, and its level in words. */
 @Composable
 private fun LineHeroBanner(title: String, levelText: String, bandColor: Color, bandText: Color) {
     val skin = BetterRailTheme.skin
@@ -188,7 +148,7 @@ private fun LineHeroBanner(title: String, levelText: String, bandColor: Color, b
         shadowElevation = if (dark) 0.dp else 2.dp,
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
     ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
@@ -196,23 +156,14 @@ private fun LineHeroBanner(title: String, levelText: String, bandColor: Color, b
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(bandText.copy(alpha = 0.16f))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(bandText))
-                Text(
-                    levelText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                    color = bandText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            // The level as plain words on the band, as on iOS
+            Text(
+                levelText,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                color = bandText.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -264,7 +215,7 @@ private fun StatusSummary(status: LineStatus, texts: StatusTexts) {
 
 private val ROW_HEIGHT = 56.dp
 private val DOT_SIZE = 13.dp
-private val BADGE_SIZE = 22.dp
+private val BADGE_SIZE = 20.dp
 
 /**
  * The line's stations top to bottom, as a strip in its colour, like a route diagram on a platform (RN
@@ -277,6 +228,7 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
     val cardBg = statusCardContainer()
     val lineColor = parseHex(line.color)
     val stops = remember(line, status, dayType) { rail.lineStops(line, status, dayType) }
+    val dark = BetterRailTheme.colors.isDark
     Surface(
         shape = StatusCardShape,
         color = cardBg,
@@ -286,7 +238,6 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
             stops.forEachIndexed { index, stop ->
                 val first = index == 0
                 val last = index == stops.lastIndex
-                val stopLevelColor = stop.level?.let { levelColor(it) }
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         Modifier
@@ -303,12 +254,12 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                                 Box(Modifier.weight(1f).fillMaxWidth().background(if (first) Color.Transparent else lineColor))
                                 Box(Modifier.weight(1f).fillMaxWidth().background(if (last) Color.Transparent else lineColor))
                             }
-                            if (stopLevelColor != null) {
-                                // A disruption badge on the track: high-contrast disc in the level's colour with a card halo
-                                val mark = contrastText(stopLevelColor)
+                            if (stop.level != null) {
+                                // As on iOS: a neutral disc with a "!" for a station a disruption names; the level is in words beside it
+                                val disc = if (dark) Color(0xFFF2F2F7) else Color(0xFF1C1C1F)
+                                val mark = if (dark) Color(0xFF0D1221) else Color.White
                                 Canvas(Modifier.size(BADGE_SIZE)) {
-                                    drawCircle(cardBg)
-                                    drawCircle(stopLevelColor, radius = size.minDimension / 2f - 1.5.dp.toPx())
+                                    drawCircle(disc)
                                     val unit = size.width / 24f
                                     drawLine(mark, Offset(12f * unit, 6.2f * unit), Offset(12f * unit, 13.4f * unit), strokeWidth = 3.0f * unit, cap = StrokeCap.Round)
                                     drawCircle(mark, radius = 1.7f * unit, center = Offset(12f * unit, 17.6f * unit))
@@ -350,19 +301,6 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                                 )
                             }
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = scheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (!last) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 52.dp, end = 16.dp),
-                            thickness = 0.5.dp,
-                            color = scheme.outlineVariant.copy(alpha = 0.45f),
-                        )
                     }
                 }
             }

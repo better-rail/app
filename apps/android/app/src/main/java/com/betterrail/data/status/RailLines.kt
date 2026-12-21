@@ -74,6 +74,8 @@ data class ServicePattern(
 @Serializable
 private data class RailLinesFile(
     val lines: List<RailLine> = emptyList(),
+    /** By retired line id: the lines that took over from it, first choice first */
+    val retired: Map<String, List<String>> = emptyMap(),
     /** By day type key; strings, so a day type a newer export adds doesn't fail the file */
     val servicePatterns: Map<String, ServicePattern> = emptyMap(),
 )
@@ -83,12 +85,32 @@ private data class RailLinesFile(
  * the network map from the same file, read the first time it's asked for (off the main thread by the status screen's
  * warm-up).
  */
-class RailLines(val lines: List<RailLine>, private val patterns: Map<String, ServicePattern>, private val source: String? = null) {
+class RailLines(
+    val lines: List<RailLine>,
+    private val patterns: Map<String, ServicePattern>,
+    private val source: String? = null,
+    private val retired: Map<String, List<String>> = emptyMap(),
+) {
     private val byId = lines.associateBy { it.id }
 
     val ids: List<String> get() = lines.map { it.id }
 
     fun line(id: String?): RailLine? = id?.let(byId::get)
+
+    /**
+     * The line an id stands for today (iOS `LineCatalogue.lineInForce`): itself, or the first line that took over from
+     * it once it was retired. A link or a push that names a line the railway has since replaced still opens a line.
+     */
+    fun lineInForce(id: String): RailLine? {
+        val seen = HashSet<String>()
+        fun follow(id: String): RailLine? {
+            byId[id]?.let { return it }
+            if (!seen.add(id)) return null
+            for (successor in retired[id].orEmpty()) follow(successor)?.let { return it }
+            return null
+        }
+        return follow(id)
+    }
 
     fun pattern(dayType: DayType): ServicePattern = patterns[dayType.key] ?: ServicePattern()
 
@@ -112,7 +134,7 @@ class RailLines(val lines: List<RailLine>, private val patterns: Map<String, Ser
 
         fun parse(text: String): RailLines {
             val file = json.decodeFromString(RailLinesFile.serializer(), text)
-            return RailLines(file.lines, file.servicePatterns, text)
+            return RailLines(file.lines, file.servicePatterns, text, file.retired)
         }
     }
 }
