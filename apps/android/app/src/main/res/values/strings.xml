@@ -12,8 +12,6 @@
     <string name="stationAlerts_noMatchingStations">No matching stations</string>
     <string name="stationAlerts_notificationsOff">Notifications off</string>
     <string name="stationAlerts_offline">Offline</string>
-    <string name="stationAlerts_removeAll">Remove all</string>
-    <string name="stationAlerts_removedAll">All alerts removed</string>
     <string name="stationAlerts_removedStation">Removed %s</string>
     <plurals name="stationAlerts_stationCount">
         <item quantity="one">%d station</item>

@@ -37,9 +37,7 @@ import com.betterrail.data.status.wallClockOf
 import com.betterrail.data.status.withAlertDays
 import com.betterrail.data.status.withAlertLines
 import com.betterrail.data.status.withRestoredStationAlert
-import com.betterrail.data.status.withRestoredStationAlerts
 import com.betterrail.data.status.withStationAlert
-import com.betterrail.data.status.withoutAllStationAlerts
 import com.betterrail.data.status.withoutStationAlert
 import com.betterrail.data.time.IsraelTime
 import dagger.assisted.Assisted
@@ -237,13 +235,8 @@ class NotificationsViewModel @Inject constructor(
 
     fun unfollowStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withoutStationAlert(stationId)) }
 
-    fun unfollowAllStations() = update { it.copy(stationAlerts = it.stationAlerts.withoutAllStationAlerts()) }
-
     fun restoreStationAlert(alert: com.betterrail.data.prefs.StationAlert, atIndex: Int? = null) =
         update { it.copy(stationAlerts = it.stationAlerts.withRestoredStationAlert(alert, atIndex)) }
-
-    fun restoreStationAlerts(alerts: List<com.betterrail.data.prefs.StationAlert>) =
-        update { it.copy(stationAlerts = it.stationAlerts.withRestoredStationAlerts(alerts)) }
 
     fun setAlertLines(stationId: String, lineIds: List<String>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertLines(stationId, lineIds)) }
 
