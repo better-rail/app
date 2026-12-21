@@ -41,14 +41,37 @@ fun routeStretch(line: RailLine, route: UserRoute): List<String> {
 /**
  * Whether the disruption is in the rider's way on the route: it names a stretch that overlaps the rider's, or it
  * concerns the whole line and is worse than a few minutes' delay (a few late trains somewhere along the line are not
- * worth a warning on the home screen).
+ * worth a warning on the home screen). Unlike RN, and as on iOS, a whole-line disruption that lists its live trains
+ * counts only when one of them still has both ends of the route ahead of it, in the rider's direction: one the rider
+ * could still be waiting for.
  */
 fun concernsRoute(line: RailLine, disruption: Disruption, route: UserRoute): Boolean {
     if (!disruption.level.isDisrupted) return false
-    val section = disruption.section ?: return disruption.level != ServiceStatusLevel.MinorDelays
     val stretch = routeStretch(line, route)
-    return section.stationIds.any { it in stretch }
+    disruption.section?.let { section -> return section.stationIds.any { it in stretch } }
+    if (disruption.level == ServiceStatusLevel.MinorDelays) return false
+    if (disruption.trains.isEmpty()) return true
+    // A train off this line's stations can't be placed, so it counts
+    return disruption.trains.any { hasAhead(line, route, it) ?: true }
 }
+
+/**
+ * Whether the train has still to run from the route's origin to its destination, from its next stop (its whole run
+ * when it never left) to where it was meant to end; null when either of those isn't on the line.
+ */
+private fun hasAhead(line: RailLine, route: UserRoute, train: AffectedTrain): Boolean? {
+    val stations = line.stationIds
+    val from = if (train.status == AffectedTrainStatus.Cancelled) train.originStationId else train.nextStationId ?: train.originStationId
+    val a = stations.indexOf(from).takeIf { it >= 0 } ?: return null
+    val b = stations.indexOf(train.destinationStationId).takeIf { it >= 0 } ?: return null
+    val o = stations.indexOf(route.originId)
+    val d = stations.indexOf(route.destinationId)
+    if (o < 0 || d < 0) return false
+    return if (a <= b) a <= o && o < d && d <= b else a >= o && o > d && d >= b
+}
+
+/** Something that stops the trains on a stretch: no service there, or trains turned back short of it. */
+val DisruptionKind.stopsService: Boolean get() = this == DisruptionKind.Suspension || this == DisruptionKind.Curtailment
 
 data class UserDisruption(val status: LineStatus, val disruption: Disruption, val route: UserRoute)
 
@@ -70,6 +93,13 @@ fun RailLines.userDisruptions(snapshotLines: List<LineStatus>?, routes: List<Use
     }
     return found.sortedByDescending { it.disruption.level.ordinal }
 }
+
+/**
+ * The planner icon's traffic light (iOS `UserLines.alertLevel`): the worst disruption in the rider's way, null while
+ * there is none, however the rest of the network runs.
+ */
+fun RailLines.alertLevel(snapshotLines: List<LineStatus>?, routes: List<UserRoute>): ServiceStatusLevel? =
+    trafficLight(userDisruptions(snapshotLines, routes).firstOrNull()?.disruption?.level)
 
 /**
  * The network's level as a traffic light: green while all is well, orange for minor delays, red for anything worse;

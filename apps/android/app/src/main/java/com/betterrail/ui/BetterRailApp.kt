@@ -265,8 +265,6 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 },
                                 onOpenSettings = { push(SettingsKey) },
                                 onOpenServiceStatus = { push(ServiceStatusKey) },
-                                // RN pushes the line's screen alone; Back returns to the planner
-                                onOpenLineStatus = { push(LineStatusKey(it)) },
                                 onOpenActiveRide = { push(ActiveRideKey(it)) },
                                 onOpenVoucher = { push(VoucherTicketKey(it)) },
                             )
@@ -307,6 +305,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                     push(details)
                                 },
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
+                                // As on iOS, the line's page pushes alone; Back returns to the list
+                                onOpenLine = { push(LineStatusKey(it)) },
                             )
                         }
                         entry<RouteDetailsKey> { key ->

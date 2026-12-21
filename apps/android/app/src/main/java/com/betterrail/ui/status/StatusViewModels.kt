@@ -21,7 +21,10 @@ import com.betterrail.data.status.StationInfo
 import com.betterrail.data.status.StationInfoLookup
 import com.betterrail.data.status.StationStatus
 import com.betterrail.data.status.StationStatusKind
+import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.UserDisruption
+import com.betterrail.data.status.UserRoute
+import com.betterrail.data.status.alertLevel
 import com.betterrail.data.status.WallClock
 import com.betterrail.data.status.dayTypeForStation
 import com.betterrail.data.status.stationOpenState
@@ -88,7 +91,10 @@ class ServiceStatusViewModel @Inject constructor(
     fun refresh() = repository.refreshServiceStatus()
 }
 
-/** The planner's glance at the status: the network's level for its icon, and what is in the rider's way for its banner. */
+/**
+ * A glance at the status: the planner's icon, coloured by the worst trouble on the rider's own routes, and the route
+ * list's disruption card, from the same snapshot.
+ */
 @HiltViewModel
 class ServiceStatusBannerViewModel @Inject constructor(
     repository: ServiceStatusRepository,
@@ -101,10 +107,14 @@ class ServiceStatusBannerViewModel @Inject constructor(
     val snapshot: StateFlow<ServiceStatusSnapshot?> = repository.serviceStatus(background = true).map { it.data }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The disruptions on the lines the rider travels, worst first */
-    val disruptions: StateFlow<List<UserDisruption>> = combine(snapshot, userData.routePlan, userData.favorites) { snapshot, plan, favorites ->
-        rail.userDisruptions(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** The worst disruption in the rider's way as a traffic light (iOS `UserLines.alertLevel`); null while there is none */
+    val alertLevel: StateFlow<ServiceStatusLevel?> = combine(snapshot, userData.routePlan, userData.favorites) { snapshot, plan, favorites ->
+        rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The disruptions in the way between the two stations, worst first */
+    fun disruptions(snapshot: ServiceStatusSnapshot?, originId: String, destinationId: String): List<UserDisruption> =
+        rail.userDisruptions(snapshot?.lines, listOf(UserRoute(originId, destinationId)))
 }
 
 /** Everything a station's card shows about how the station is doing right now (RN use-station-card-status.ts). */

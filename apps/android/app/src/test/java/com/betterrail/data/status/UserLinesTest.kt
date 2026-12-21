@@ -88,6 +88,56 @@ class UserLinesTest {
     }
 
     @Test
+    fun aLateTrainConcernsTheRouteOnlyWithBothEndsStillAhead() {
+        val route = UserRoute("2100", "2800")
+        fun late(next: String?, destination: String, status: AffectedTrainStatus = AffectedTrainStatus.Delayed) =
+            disruption("late", ServiceStatusLevel.SevereDelays, null).copy(
+                trains = listOf(
+                    AffectedTrain(
+                        trainNumber = 1, status = status, originStationId = "1600", destinationStationId = destination,
+                        departureTime = "2026-09-13T09:00:00", arrivalTime = "2026-09-13T11:00:00", delayMinutes = 20,
+                        nextStationId = next,
+                    ),
+                ),
+            )
+        // Still to call at Haifa Center and then Binyamina: in the way
+        assertTrue(concernsRoute(line1, late("1400", "3100"), route))
+        // Already past Haifa Center, past Binyamina, or ending at Haifa Center: not
+        assertFalse(concernsRoute(line1, late("2200", "3100"), route))
+        assertFalse(concernsRoute(line1, late("3100", "3600"), route))
+        assertFalse(concernsRoute(line1, late("1500", "2100"), route))
+        // Calling at both, but the other way
+        assertFalse(concernsRoute(line1, late("3100", "1600"), route))
+        // A cancelled train counts for its whole run, from Nahariya
+        assertTrue(concernsRoute(line1, late("3100", "3600", AffectedTrainStatus.Cancelled), route))
+        // A train off the line's stations can't be placed, so it counts
+        assertTrue(concernsRoute(line1, late("9999", "3100"), route))
+    }
+
+    @Test
+    fun theIconAlertsOnlyToTroubleInTheRidersWay() {
+        val rider = listOf(UserRoute("2100", "2800"))
+        // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert
+        val elsewhere = listOf(
+            lineStatus("1", listOf(disruption("far", ServiceStatusLevel.Suspended, listOf("300", "400")))),
+            lineStatus("2", listOf(disruption("x", ServiceStatusLevel.Suspended, null))),
+        )
+        assertNull(rail.alertLevel(elsewhere, rider))
+        // Minor delays on the rider's stretch are orange, a suspension on it red
+        val minor = listOf(lineStatus("1", listOf(disruption("minor", ServiceStatusLevel.MinorDelays, listOf("2200", "2300")))))
+        assertEquals(ServiceStatusLevel.MinorDelays, rail.alertLevel(minor, rider))
+        val suspended = listOf(
+            lineStatus(
+                "1",
+                listOf(disruption("minor", ServiceStatusLevel.MinorDelays, listOf("2200")), disruption("cut", ServiceStatusLevel.Suspended, listOf("2500"))),
+            ),
+        )
+        assertEquals(ServiceStatusLevel.SevereDelays, rail.alertLevel(suspended, rider))
+        assertNull(rail.alertLevel(suspended, emptyList()))
+        assertNull(rail.alertLevel(null, rider))
+    }
+
+    @Test
     fun theTrafficLight() {
         assertEquals(ServiceStatusLevel.GoodService, trafficLight(ServiceStatusLevel.GoodService))
         assertEquals(ServiceStatusLevel.MinorDelays, trafficLight(ServiceStatusLevel.MinorDelays))
