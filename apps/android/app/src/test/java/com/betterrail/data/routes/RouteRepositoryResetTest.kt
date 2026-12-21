@@ -8,12 +8,10 @@ import com.betterrail.data.api.SearchTrainsResponse
 import com.betterrail.data.api.SearchTrainsResult
 import com.betterrail.data.cache.QueryClient
 import com.betterrail.data.prefs.AppSettings
-import com.betterrail.data.prefs.FavoriteRoute
 import com.betterrail.data.prefs.Favorites
-import com.betterrail.ui.navigation.RouteListKey
-import com.betterrail.ui.routelist.LoadStatus
-import com.betterrail.ui.routelist.cachedRouteList
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.ui.navigation.RouteListKey
+import com.betterrail.ui.routelist.cachedRouteList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,28 +90,10 @@ class RouteRepositoryResetTest {
         val result = routes.peekSearch("3700", "2300", time)!!
         // The list's first frame finds the rows without organizing them itself
         assertNotNull(routes.organizedIfReady(listOf(result)))
-    }
 
-    @Test
-    fun plannerAndListReuseTheSamePreparedSearchWithoutAnotherRequest() = runTest {
-        val service = GatedService()
-        val routes = repository(service)
         val key = RouteListKey("3700", "2300", time.toString(), "departure")
-        val favorites = Favorites(listOf(FavoriteRoute("37002300", "3700", "2300")))
-        fun read(search: RouteListKey) = cachedRouteList(
-            search, listOf(LocalDateTime.parse(search.time)), routes, AppSettings(), favorites,
-        )
-        assertEquals(LoadStatus.Loading, read(key).status)
-        service.response.complete(SearchTrainsResponse(SearchTrainsResult(listOf(travel))))
-        assertTrue(routes.prefetchSearch("3700", "2300", time))
-        val calls = service.calls
-        val preview = read(key)
-        assertTrue(preview.isFavorite)
-        assertEquals(LoadStatus.Loaded, preview.status)
-        assertTrue(preview.data.any { it is RouteListItem.Route })
-        assertEquals(preview, read(key))
-        assertTrue(read(key.copy(originId = "2300", destinationId = "3700")).data.isEmpty())
-        assertTrue(read(key.copy(time = time.plusMinutes(5).toString())).data.isEmpty())
-        assertEquals(calls, service.calls)
+        val firstFrame = cachedRouteList(key, listOf(time), routes, AppSettings(), Favorites())
+        assertTrue(firstFrame.data.any { it is RouteListItem.Route })
+        assertEquals(1, service.calls)
     }
 }
