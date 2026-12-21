@@ -661,8 +661,23 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
     <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
     <string name="station_directions" formatted="false">الاتجاهات</string>
-    <string name="serviceStatus_lastUpdated">تم التحديث %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">تم التحديث الآن</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="zero">تم التحديث قبل %1$s دقيقة</item>
+        <item quantity="one">تم التحديث قبل دقيقة</item>
+        <item quantity="two">تم التحديث قبل دقيقتين</item>
+        <item quantity="few">تم التحديث قبل %1$s دقائق</item>
+        <item quantity="many">تم التحديث قبل %1$s دقيقة</item>
+        <item quantity="other">تم التحديث قبل %1$s دقيقة</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="zero">تم التحديث قبل %1$s ساعة</item>
+        <item quantity="one">تم التحديث قبل ساعة</item>
+        <item quantity="two">تم التحديث قبل ساعتين</item>
+        <item quantity="few">تم التحديث قبل %1$s ساعات</item>
+        <item quantity="many">تم التحديث قبل %1$s ساعة</item>
+        <item quantity="other">تم التحديث قبل %1$s ساعة</item>
+    </plurals>
     <string name="stationAlerts_offWarningStations" formatted="false">الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.</string>
     <string name="stationAlerts_stationLimit" formatted="false">يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى.</string>
 </resources>
