@@ -108,7 +108,8 @@ function escapeXml(text: string, argOrder: string[] | undefined) {
 }
 
 // Android picks a plural by the locale's CLDR categories; i18n-js (RN) uses "one" for exactly 1 and "other" otherwise.
-// Every category gets the text RN shows for it, so Russian 21 ("one" in CLDR) isn't given RN's text for 1.
+// Every category gets the text RN shows for it, so Russian 21 ("one" in CLDR) isn't given RN's text for 1. A "zero",
+// "two", "few" or "many" form a string gives (only the Android overrides do) is kept, e.g. Hebrew's "שעתיים".
 const pluralCategories = {
   en: { exactlyOne: true, categories: ["one", "other"] },
   he: { exactlyOne: true, categories: ["one", "two", "other"] },
@@ -120,7 +121,10 @@ function pluralItems(locale: keyof typeof pluralCategories, value: Record<string
   const { exactlyOne, categories } = pluralCategories[locale]
   const other = value.other ?? Object.values(value)[0]
   const items: Record<string, string> = {}
-  for (const category of categories) items[category] = category === "one" && exactlyOne ? (value.one ?? other) : other
+  for (const category of categories) {
+    if (category === "one") items[category] = exactlyOne ? (value.one ?? other) : other
+    else items[category] = value[category] ?? other
+  }
   return items
 }
 

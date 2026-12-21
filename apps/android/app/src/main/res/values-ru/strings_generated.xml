@@ -657,8 +657,19 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
     <string name="station_railwaysSite" formatted="false">Сайт Израильских железных дорог</string>
     <string name="station_directions" formatted="false">Маршрут</string>
-    <string name="serviceStatus_lastUpdated">Обновлено %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">Обновлено только что</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">Обновлено %1$s мин. назад</item>
+        <item quantity="few">Обновлено %1$s мин. назад</item>
+        <item quantity="many">Обновлено %1$s мин. назад</item>
+        <item quantity="other">Обновлено %1$s мин. назад</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">Обновлено %1$s ч назад</item>
+        <item quantity="few">Обновлено %1$s ч назад</item>
+        <item quantity="many">Обновлено %1$s ч назад</item>
+        <item quantity="other">Обновлено %1$s ч назад</item>
+    </plurals>
     <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
     <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>
 </resources>

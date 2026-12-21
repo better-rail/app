@@ -688,8 +688,17 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
     <string name="station_railwaysSite" formatted="false">אתר רכבת ישראל</string>
     <string name="station_directions" formatted="false">הוראות הגעה</string>
-    <string name="serviceStatus_lastUpdated">עודכן %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">עודכן עכשיו</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">עודכן לפני דקה</item>
+        <item quantity="two">עודכן לפני %1$s דק׳</item>
+        <item quantity="other">עודכן לפני %1$s דק׳</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">עודכן לפני שעה</item>
+        <item quantity="two">עודכן לפני שעתיים</item>
+        <item quantity="other">עודכן לפני %1$s שעות</item>
+    </plurals>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>
