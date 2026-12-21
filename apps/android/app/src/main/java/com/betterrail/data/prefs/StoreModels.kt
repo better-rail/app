@@ -28,9 +28,24 @@ data class AppSettings(
     val arrivalAlarmSound: String = "default",
     /** The app bus lines and stops open in (a `TransitApp` id); null asks every time. Native only: RN has none. */
     val transitApp: String? = null,
+    /** Stations to get pushed about when they're disrupted (RN settings `stationAlerts`) */
+    val stationAlerts: List<StationAlert> = emptyList(),
+    /**
+     * The push token the server holds this device's station alerts under (null: none), so an emptied list, a revoked
+     * permission or a new token can still be told to it
+     */
+    val stationAlertsToken: String? = null,
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
 }
+
+/**
+ * A station to get pushed about when it's disrupted: on every line calling there (null) or only on some, and always
+ * (null) or only on some of the timetable's days. Day types are kept as their keys ("weekday", "weekend", "night"), so a
+ * value this build doesn't know can't make the settings file unreadable.
+ */
+@Serializable
+data class StationAlert(val stationId: String, val lineIds: List<String>? = null, val dayTypes: List<String>? = null)
 
 @Serializable
 data class PlannedStation(val id: String)

@@ -494,13 +494,13 @@
       "unknown": "No live data"
     },
     "levelDescriptions": {
-      "goodService": "Trains are running to schedule",
-      "minorDelays": "Some trains are running a few minutes late",
-      "severeDelays": "Trains are running significantly late or some are cancelled",
-      "partSuspended": "Part of the line is not being served",
-      "suspended": "No trains are running on this line",
-      "noService": "No trains are scheduled on this line right now",
-      "unknown": "Live train data is not available at the moment"
+      "goodService": "No disruptions reported",
+      "minorDelays": "Minor delays reported",
+      "severeDelays": "Major delays or cancellations",
+      "partSuspended": "Part of the line is halted",
+      "suspended": "Service halted on this line",
+      "noService": "No scheduled trains right now",
+      "unknown": "Live train feed unavailable"
     },
     "disruptions": {
       "delays": "Delayed trains",
@@ -520,7 +520,10 @@
     "terminatesAt": "Terminates at %{station}",
     "skipsStations": "Skips %{stations}",
     "nextStation": "Next: %{station}",
-    "trainsActive": "%{count} trains active",
+    "trainsActive": {
+      "one": "1 train live on this line",
+      "other": "%{count} trains live on this line"
+    },
     "trainsDelayed": "%{count} delayed",
     "trainsCancelled": "%{count} cancelled",
     "thresholds": "Delays of %{minor}+ minutes count as minor, %{severe}+ minutes as severe.",

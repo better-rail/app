@@ -83,10 +83,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.betterrail.ui.status.RouteListDisruptionCard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -159,6 +162,7 @@ fun RouteListScreen(
     onSelectStation: (SelectionType) -> Unit,
     onOpenRoute: (RouteItem) -> Unit,
     onStationsChanged: (originId: String, destinationId: String) -> Unit,
+    onOpenLine: (lineId: String) -> Unit,
     viewModel: RouteListViewModel = hiltViewModel<RouteListViewModel, RouteListViewModel.Factory>(
         key = key.toString(),
         creationCallback = { it.create(key) },
@@ -181,6 +185,8 @@ fun RouteListScreen(
     val flags by FeatureFlags.state.collectAsStateWithLifecycle()
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var disruptionCardHeight by remember { mutableStateOf(0.dp) }
 
     // Once, after the second search, behind the "show-train-info-prompt" flag; after the push transition settles
     val promptDue = flags.isOn(FlagKeys.SHOW_TRAIN_INFO_PROMPT) && ui.settings.trainSearchCount >= 2 && !ui.settings.seenTrainInfoPrompt && ui.status == LoadStatus.Loaded
@@ -275,7 +281,7 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, key, language, rideRoute, stations, viewModel::loadNextDay, onOpenRoute = {
+                ui.data.isNotEmpty() -> RouteList(ui, key, language, rideRoute, stations, viewModel::loadNextDay, footerInset = disruptionCardHeight, onOpenRoute = {
                     viewModel.opening(it)
                     onOpenRoute(it)
                 }, onShare = { route ->
@@ -288,6 +294,16 @@ fun RouteListScreen(
                 ui.status == LoadStatus.NotFound -> Message(R.string.routes_noTrainsFound)
                 ui.status == LoadStatus.NoInternet -> Message(R.string.routes_noInternetConnection, onRetry = viewModel::retry)
                 ui.status == LoadStatus.RequestError -> Message(R.string.routes_routesError, onRetry = viewModel::retry)
+            }
+            // A disruption on this route's lines floats over the list's foot, above the date warning
+            // and the list's foot makes room for it; empty, the box measures nothing
+            Box(Modifier.align(Alignment.BottomCenter).onSizeChanged { disruptionCardHeight = with(density) { it.height.toDp() } }) {
+                RouteListDisruptionCard(
+                    originId = key.originId,
+                    destinationId = key.destinationId,
+                    onOpenLine = onOpenLine,
+                    modifier = Modifier.padding(bottom = if (ui.warning == null) 12.dp + navigationBarsBottom() else 12.dp),
+                )
             }
         }
 
@@ -322,6 +338,8 @@ internal fun RouteList(
     rideRoute: RouteItem?,
     stations: StationsRepository,
     onLoadNextDay: () -> Unit,
+    /** Room under the last row for the card floating over the list's foot */
+    footerInset: Dp = 0.dp,
     onOpenRoute: (RouteItem) -> Unit,
     onShare: (RouteItem) -> Unit,
     vouchersViewModel: VouchersViewModel = hiltViewModel(),
@@ -376,7 +394,7 @@ internal fun RouteList(
                 top = 16.dp,
                 start = 12.dp,
                 end = 12.dp,
-                bottom = 12.dp + navigationBarsBottom(),
+                bottom = 12.dp + maxOf(navigationBarsBottom(), footerInset),
             ),
         ) {
             data.forEachIndexed { index, item ->

@@ -47,5 +47,17 @@
   },
   "voucher": {
     "orderMayHaveGoneThrough": "ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת."
+  },
+  "station": {
+    "railwaysSite": "אתר רכבת ישראל",
+    "directions": "הוראות הגעה"
+  },
+  "serviceStatus": {
+    "lastUpdated": "עודכן %{time}",
+    "updatedJustNow": "עודכן עכשיו"
+  },
+  "stationAlerts": {
+    "offWarningStations": "ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.",
+    "stationLimit": "אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת."
   }
 }

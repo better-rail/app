@@ -73,9 +73,17 @@ extension [StationAlert] {
 
     public func isFollowing(_ stationId: String) -> Bool { alert(for: stationId) != nil }
 
-    /// Adds the station on every line, always; one already there stays as it is (`setStationAlert(stationId)`)
+    /// The most stations the server takes in one subscription (`StationAlertSubscriptionSchema`, apps/api
+    /// station-alerts.ts)
+    public static var maxStations: Int { 30 }
+
+    /// Whether the station can be followed: it already is, or the list has room for one more
+    public func canFollow(_ stationId: String) -> Bool { isFollowing(stationId) || count < Self.maxStations }
+
+    /// Adds the station on every line, always; one already there stays as it is (`setStationAlert(stationId)`), and
+    /// a full list stays full
     public mutating func follow(_ stationId: String) {
-        if !isFollowing(stationId) { append(StationAlert(stationId: stationId)) }
+        if !isFollowing(stationId) && canFollow(stationId) { append(StationAlert(stationId: stationId)) }
     }
 
     /// Limits the station's alerts to some lines, or nil for every line. Its days and its place in the list stay; a

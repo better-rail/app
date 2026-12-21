@@ -377,13 +377,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">متوقف</string>
     <string name="serviceStatus_levels_noService" formatted="false">لا توجد خدمة</string>
     <string name="serviceStatus_levels_unknown" formatted="false">لا توجد بيانات مباشرة</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">القطارات تعمل وفق الجدول الزمني</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">بعض القطارات متأخرة بضع دقائق</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">القطارات متأخرة بشكل كبير أو أُلغي بعضها</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">جزء من الخط لا تصله الخدمة</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">لا تعمل قطارات على هذا الخط</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">لا توجد قطارات مجدولة على هذا الخط الآن</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">بيانات القطارات المباشرة غير متوفرة حاليًا</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">لم تُسجّل اضطرابات على الخط</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">رُصدت تأخيرات طفيفة</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">تأخيرات كبيرة أو إلغاءات</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">توقف الحركة في جزء من الخط</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">توقف الحركة على هذا الخط</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">لا توجد قطارات مجدولة الآن</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">لا تتوفر بيانات مباشرة حاليًا</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">قطارات متأخرة</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">قطارات ملغاة</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">قطارات لا تتوقف</string>
@@ -400,7 +400,14 @@
     <string name="serviceStatus_terminatesAt">ينتهي في %1$s</string>
     <string name="serviceStatus_skipsStations">يتخطى %1$s</string>
     <string name="serviceStatus_nextStation">التالية: %1$s</string>
-    <string name="serviceStatus_trainsActive">%1$s قطارات نشطة</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="zero">القطارات المباشرة على الخط: %1$s</item>
+        <item quantity="one">قطار واحد مباشر على الخط</item>
+        <item quantity="two">القطارات المباشرة على الخط: %1$s</item>
+        <item quantity="few">القطارات المباشرة على الخط: %1$s</item>
+        <item quantity="many">القطارات المباشرة على الخط: %1$s</item>
+        <item quantity="other">القطارات المباشرة على الخط: %1$s</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s متأخرة</string>
     <string name="serviceStatus_trainsCancelled">%1$s ملغاة</string>
     <string name="serviceStatus_thresholds">التأخير %1$s+ دقائق يُعدّ طفيفًا، و%2$s+ دقيقة يُعدّ كبيرًا.</string>
@@ -652,4 +659,10 @@
     <string name="routes_noTrainsFound" formatted="false">لم يتم العثور على قطارات لهذا المسار في الأيام القادمة</string>
     <string name="routes_sameStationsMessage" formatted="false">اختر محطتي انطلاق ووصول مختلفتين</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
+    <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
+    <string name="station_directions" formatted="false">الاتجاهات</string>
+    <string name="serviceStatus_lastUpdated">تم التحديث %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">تم التحديث الآن</string>
+    <string name="stationAlerts_offWarningStations" formatted="false">الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.</string>
+    <string name="stationAlerts_stationLimit" formatted="false">يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى.</string>
 </resources>

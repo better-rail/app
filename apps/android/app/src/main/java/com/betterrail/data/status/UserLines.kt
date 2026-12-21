@@ -1,0 +1,159 @@
+package com.betterrail.data.status
+
+// The lines a rider travels, from the route they are planning and the ones they keep as favourites (RN
+// screens/service-status/user-lines.ts): the status list brings those lines up first, and the home screen warns of a
+// disruption in their way.
+
+data class UserRoute(val originId: String, val destinationId: String)
+
+/** The routes the rider travels: the one planned now, then the favourites, each pair once whichever way round. */
+fun userRoutes(planOriginId: String?, planDestinationId: String?, favorites: List<Pair<String, String>>): List<UserRoute> {
+    val routes = ArrayList<UserRoute>()
+    val seen = HashSet<String>()
+    fun add(originId: String?, destinationId: String?) {
+        if (originId.isNullOrEmpty() || destinationId.isNullOrEmpty() || originId == destinationId) return
+        if (seen.add(listOf(originId, destinationId).sorted().joinToString("-"))) routes += UserRoute(originId, destinationId)
+    }
+    add(planOriginId, planDestinationId)
+    for ((origin, destination) in favorites) add(origin, destination)
+    return routes
+}
+
+/** The lines calling at both ends of the route: the ones a train from the one to the other runs on. */
+fun RailLines.linesServing(route: UserRoute): List<RailLine> =
+    lines.filter { route.originId in it.stationIds && route.destinationId in it.stationIds }
+
+/** The rider's lines, in the order of their routes, each once. */
+fun RailLines.userLineIds(routes: List<UserRoute>): List<String> {
+    val ids = LinkedHashSet<String>()
+    for (route in routes) for (line in linesServing(route)) ids += line.id
+    return ids.toList()
+}
+
+/** The stations of [line] from one end of the route to the other, inclusive, in the line's order. */
+fun routeStretch(line: RailLine, route: UserRoute): List<String> {
+    val a = line.stationIds.indexOf(route.originId)
+    val b = line.stationIds.indexOf(route.destinationId)
+    if (a < 0 || b < 0) return emptyList()
+    return line.stationIds.subList(minOf(a, b), maxOf(a, b) + 1)
+}
+
+/**
+ * Whether the disruption is in the rider's way on the route: it names a stretch that overlaps the rider's, or it
+ * concerns the whole line and is worse than a few minutes' delay (a few late trains somewhere along the line are not
+ * worth a warning on the home screen). Unlike RN, and as on iOS, a whole-line disruption that lists its live trains
+ * counts only when one of them still has both ends of the route ahead of it, in the rider's direction: one the rider
+ * could still be waiting for.
+ */
+fun concernsRoute(line: RailLine, disruption: Disruption, route: UserRoute): Boolean {
+    if (!disruption.level.isDisrupted) return false
+    val stretch = routeStretch(line, route)
+    disruption.section?.let { section -> return section.stationIds.any { it in stretch } }
+    if (disruption.level == ServiceStatusLevel.MinorDelays) return false
+    if (disruption.trains.isEmpty()) return true
+    // A train off this line's stations can't be placed, so it counts
+    return disruption.trains.any { hasAhead(line, route, it) ?: true }
+}
+
+/**
+ * Whether the train has still to run from the route's origin to its destination, from its next stop (its whole run
+ * when it never left) to where it was meant to end; null when either of those isn't on the line.
+ */
+private fun hasAhead(line: RailLine, route: UserRoute, train: AffectedTrain): Boolean? {
+    val stations = line.stationIds
+    val from = if (train.status == AffectedTrainStatus.Cancelled) train.originStationId else train.nextStationId ?: train.originStationId
+    val a = stations.indexOf(from).takeIf { it >= 0 } ?: return null
+    val b = stations.indexOf(train.destinationStationId).takeIf { it >= 0 } ?: return null
+    val o = stations.indexOf(route.originId)
+    val d = stations.indexOf(route.destinationId)
+    if (o < 0 || d < 0) return false
+    return if (a <= b) a <= o && o < d && d <= b else a >= o && o > d && d >= b
+}
+
+/** Something that stops the trains on a stretch: no service there, or trains turned back short of it. */
+val DisruptionKind.stopsService: Boolean get() = this == DisruptionKind.Suspension || this == DisruptionKind.Curtailment
+
+data class UserDisruption(val status: LineStatus, val disruption: Disruption, val route: UserRoute)
+
+/** The disruptions in the rider's way, worst first, each once. */
+fun RailLines.userDisruptions(snapshotLines: List<LineStatus>?, routes: List<UserRoute>): List<UserDisruption> {
+    if (snapshotLines == null) return emptyList()
+    val found = ArrayList<UserDisruption>()
+    val seen = HashSet<String>()
+    for (route in routes) {
+        for (line in linesServing(route)) {
+            val status = snapshotLines.firstOrNull { it.lineId == line.id } ?: continue
+            for (disruption in status.disruptions) {
+                val key = "${line.id}:${disruption.id}"
+                if (key in seen || !concernsRoute(line, disruption, route)) continue
+                seen += key
+                found += UserDisruption(status, disruption, route)
+            }
+        }
+    }
+    return found.sortedByDescending { it.disruption.level.ordinal }
+}
+
+/**
+ * The planner icon's traffic light (iOS `UserLines.alertLevel`): the worst disruption in the rider's way, null while
+ * there is none, however the rest of the network runs.
+ */
+fun RailLines.alertLevel(snapshotLines: List<LineStatus>?, routes: List<UserRoute>): ServiceStatusLevel? =
+    trafficLight(userDisruptions(snapshotLines, routes).firstOrNull()?.disruption?.level)
+
+/**
+ * The network's level as a traffic light: green while all is well, orange for minor delays, red for anything worse;
+ * null when nothing runs or nothing is known, so the icon keeps its usual colour.
+ */
+fun trafficLight(level: ServiceStatusLevel?): ServiceStatusLevel? = when (level) {
+    ServiceStatusLevel.GoodService, ServiceStatusLevel.MinorDelays -> level
+    ServiceStatusLevel.SevereDelays, ServiceStatusLevel.PartSuspended, ServiceStatusLevel.Suspended -> ServiceStatusLevel.SevereDelays
+    ServiceStatusLevel.NoService, ServiceStatusLevel.Unknown, null -> null
+}
+
+// --- Station alerts' lines (RN station-alerts-lines.ts) --------------------------------------------------------
+
+/** The lines that call at the station on any of the day's timetables, in catalogue order. */
+fun RailLines.alertLinesFor(stationId: String): List<RailLine> {
+    val ids = DAY_TYPES.flatMap { day -> linesCallingAt(stationId, day).map { it.id } }.toSet()
+    return lines.filter { it.id in ids }
+}
+
+/**
+ * A choice among [all] after one of them was tapped: from every one (null) to just that one; then it joins or leaves
+ * the set. A set that empties, or grows to every one, means every one again. Used for the lines and for the days.
+ */
+fun <T> toggleChoice(chosen: List<T>?, id: T, all: List<T>): List<T>? {
+    val next = when {
+        chosen == null -> listOf(id)
+        id in chosen -> chosen - id
+        else -> chosen + id
+    }
+    if (next.isEmpty() || all.all { it in next }) return null
+    return all.filter { it in next }
+}
+
+/**
+ * The three schedules station alerts offer, one at a time (iOS StationAlertsCard `DaySchedule`): always, Sunday to
+ * Thursday with the night trains after them, or Friday and Saturday.
+ */
+enum class AlertDaySchedule(val dayTypes: List<DayType>?) {
+    Always(null),
+    Weekday(listOf(DayType.Weekday, DayType.Night)),
+    Weekend(listOf(DayType.Weekend)),
+    ;
+
+    companion object {
+        /** The schedule the saved days are, or the nearest one: the night trains alone count as Sunday to Thursday */
+        fun of(dayTypes: List<DayType>?): AlertDaySchedule {
+            if (dayTypes.isNullOrEmpty()) return Always
+            val weekday = dayTypes.any { it == DayType.Weekday || it == DayType.Night }
+            val weekend = DayType.Weekend in dayTypes
+            return when {
+                weekday && !weekend -> Weekday
+                weekend && !weekday -> Weekend
+                else -> Always
+            }
+        }
+    }
+}

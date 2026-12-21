@@ -1,0 +1,239 @@
+package com.betterrail.ui.status
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.betterrail.data.cache.QueryState
+import com.betterrail.data.prefs.AppSettings
+import com.betterrail.data.prefs.FavoriteRoute
+import com.betterrail.data.prefs.UserDataRepository
+import com.betterrail.data.push.PushSubscriptions
+import com.betterrail.data.push.PushSyncStatus
+import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.status.DayType
+import com.betterrail.data.status.DeparturesLookup
+import com.betterrail.data.status.DeparturesState
+import com.betterrail.data.status.OpenState
+import com.betterrail.data.status.RailLines
+import com.betterrail.data.status.RailLinesRepository
+import com.betterrail.data.status.ServiceStatusRepository
+import com.betterrail.data.status.ServiceStatusSnapshot
+import com.betterrail.data.status.StationInfo
+import com.betterrail.data.status.StationInfoLookup
+import com.betterrail.data.status.StationStatus
+import com.betterrail.data.status.StationStatusKind
+import com.betterrail.data.status.ServiceStatusLevel
+import com.betterrail.data.status.UserDisruption
+import com.betterrail.data.status.UserRoute
+import com.betterrail.data.status.alertLevel
+import com.betterrail.data.status.WallClock
+import com.betterrail.data.status.dayTypeForStation
+import com.betterrail.data.status.stationOpenState
+import com.betterrail.data.status.stationStatus
+import com.betterrail.data.status.stationStatusKind
+import com.betterrail.data.status.userDisruptions
+import com.betterrail.data.status.userLineIds
+import com.betterrail.data.status.userRoutes
+import com.betterrail.data.status.wallClockOf
+import com.betterrail.data.status.withAlertDays
+import com.betterrail.data.status.withAlertLines
+import com.betterrail.data.status.withStationAlert
+import com.betterrail.data.status.withoutStationAlert
+import com.betterrail.data.time.IsraelTime
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import javax.inject.Inject
+
+/** The current minute on Israel's clock, re-read at the start of every minute (RN use-now.ts). */
+fun israelMinutes(): Flow<LocalDateTime> = flow {
+    while (true) {
+        val now = IsraelTime.now()
+        emit(now)
+        delay(60_000L - (now.second * 1000L + now.nano / 1_000_000L))
+    }
+}
+
+private fun favoritePairs(routes: List<FavoriteRoute>) = routes.map { it.originId to it.destinationId }
+
+/** The Service Status list and a line's screen: the live status, and the rider's own lines. */
+@HiltViewModel
+class ServiceStatusViewModel @Inject constructor(
+    private val repository: ServiceStatusRepository,
+    railLines: RailLinesRepository,
+    val stations: StationsRepository,
+    userData: UserDataRepository,
+) : ViewModel() {
+    val rail: RailLines = railLines.catalog
+
+    val status: StateFlow<QueryState<ServiceStatusSnapshot>> =
+        repository.serviceStatus().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueryState(isFetching = true))
+
+    /** The rider's lines (the route being planned, the favourites), in that order */
+    val userLineIds: StateFlow<List<String>> = combine(userData.routePlan, userData.favorites) { plan, favorites ->
+        rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun refresh() = repository.refreshServiceStatus()
+}
+
+/**
+ * A glance at the status: the planner's icon, coloured by the worst trouble on the rider's own routes, and the route
+ * list's disruption card, from the same snapshot.
+ */
+@HiltViewModel
+class ServiceStatusBannerViewModel @Inject constructor(
+    repository: ServiceStatusRepository,
+    railLines: RailLinesRepository,
+    val stations: StationsRepository,
+    userData: UserDataRepository,
+) : ViewModel() {
+    val rail: RailLines = railLines.catalog
+
+    val snapshot: StateFlow<ServiceStatusSnapshot?> = repository.serviceStatus(background = true).map { it.data }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The worst disruption in the rider's way as a traffic light (iOS `UserLines.alertLevel`); null while there is none */
+    val alertLevel: StateFlow<ServiceStatusLevel?> = combine(snapshot, userData.routePlan, userData.favorites) { snapshot, plan, favorites ->
+        rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The disruptions in the way between the two stations, worst first */
+    fun disruptions(snapshot: ServiceStatusSnapshot?, originId: String, destinationId: String): List<UserDisruption> =
+        rail.userDisruptions(snapshot?.lines, listOf(UserRoute(originId, destinationId)))
+}
+
+/** Everything a station's card shows about how the station is doing right now (RN use-station-card-status.ts). */
+data class StationCardUi(
+    val dayType: DayType,
+    val snapshot: ServiceStatusSnapshot?,
+    val info: StationInfo?,
+    val infoLoading: Boolean,
+    val infoError: Boolean,
+    val departures: DeparturesState,
+    val now: LocalDateTime,
+    val status: StationStatus,
+    val kind: StationStatusKind?,
+    val clock: WallClock,
+    /** Null while the station's page loads */
+    val openState: OpenState?,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = StationCardViewModel.Factory::class)
+class StationCardViewModel @AssistedInject constructor(
+    @Assisted val stationId: String,
+    private val repository: ServiceStatusRepository,
+    railLines: RailLinesRepository,
+    val stations: StationsRepository,
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(stationId: String): StationCardViewModel
+    }
+
+    val rail: RailLines = railLines.catalog
+
+    /** The app language, from the screen: the station's page comes in it */
+    private val locale = MutableStateFlow<String?>(null)
+
+    fun setLocale(code: String) {
+        locale.value = code
+    }
+
+    private val info: Flow<QueryState<StationInfoLookup>> = locale.filterNotNull().flatMapLatest { repository.stationInfo(stationId, it) }
+
+    private val departures: Flow<QueryState<DeparturesLookup>> = repository.departures(stationId)
+
+    private fun departuresState(state: QueryState<DeparturesLookup>): DeparturesState = when {
+        state.data != null -> state.data.departures?.let(DeparturesState::Loaded) ?: DeparturesState.Unavailable
+        state.error != null && !state.isFetching -> DeparturesState.Unavailable
+        else -> DeparturesState.Loading
+    }
+
+    val ui: StateFlow<StationCardUi> = combine(repository.serviceStatus(), info, departures, israelMinutes()) { status, info, departures, now ->
+        val snapshot = status.data
+        val departuresState = departuresState(departures)
+        // The timetable the status is worked out from: today's, unless no line calls today. Every minute, so a card
+        // left open across the service day's change (04:30) moves to the new day's timetable
+        val dayType = rail.dayTypeForStation(stationId, now)
+        val stationStatus = rail.stationStatus(snapshot, stationId, dayType, departuresState, now)
+        val page = info.data?.info
+        val infoLoading = info.data == null && info.error == null
+        val clock = wallClockOf(now)
+        StationCardUi(
+            dayType = dayType,
+            snapshot = snapshot,
+            info = page,
+            infoLoading = infoLoading,
+            infoError = info.data == null && info.error != null,
+            departures = departuresState,
+            now = now,
+            status = stationStatus,
+            kind = stationStatusKind(stationStatus, page?.closed != null),
+            clock = clock,
+            openState = when {
+                page != null -> stationOpenState(page.entrances, clock)
+                infoLoading -> null
+                else -> OpenState.Unknown
+            },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial())
+
+    private fun initial(): StationCardUi {
+        val now = IsraelTime.now()
+        val dayType = rail.dayTypeForStation(stationId, now)
+        val status = rail.stationStatus(null, stationId, dayType, DeparturesState.Loading, now)
+        return StationCardUi(dayType, null, null, true, false, DeparturesState.Loading, now, status, null, wallClockOf(now), null)
+    }
+
+    fun retryInfo() = repository.retryStationInfo(stationId)
+}
+
+/** The station alerts list in the settings, and its sync with the server. */
+@HiltViewModel
+class NotificationsViewModel @Inject constructor(
+    private val userData: UserDataRepository,
+    private val subscriptions: PushSubscriptions,
+    railLines: RailLinesRepository,
+    val stations: StationsRepository,
+) : ViewModel() {
+    val rail: RailLines = railLines.catalog
+
+    /** Null until read, so a screen doesn't flash its empty state */
+    val settings: StateFlow<AppSettings?> = userData.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val favorites: StateFlow<List<FavoriteRoute>> = userData.favorites.map { it.routes }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val syncStatus: StateFlow<Map<String, PushSyncStatus>> = subscriptions.status
+
+    private fun update(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch { userData.updateSettings(transform) }
+    }
+
+    /** Follows the station on every line, always (or leaves its choice as it is). */
+    fun followStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withStationAlert(stationId)) }
+
+    fun unfollowStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withoutStationAlert(stationId)) }
+
+    fun setAlertLines(stationId: String, lineIds: List<String>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertLines(stationId, lineIds)) }
+
+    fun setAlertDays(stationId: String, dayTypes: List<DayType>?) = update { it.copy(stationAlerts = it.stationAlerts.withAlertDays(stationId, dayTypes)) }
+
+    /** Lists kept while notifications were off reach the server now, without waiting for a change. */
+    fun syncAll() = subscriptions.syncAll()
+}

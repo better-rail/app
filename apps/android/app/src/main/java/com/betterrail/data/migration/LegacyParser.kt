@@ -13,10 +13,12 @@ import com.betterrail.data.prefs.RecurringRide
 import com.betterrail.data.prefs.RecurringRidesData
 import com.betterrail.data.prefs.RideData
 import com.betterrail.data.prefs.RoutePlan
+import com.betterrail.data.prefs.StationAlert
 import com.betterrail.data.prefs.UserData
 import com.betterrail.data.prefs.Voucher
 import com.betterrail.data.prefs.VouchersData
 import com.betterrail.data.prefs.storeJson
+import com.betterrail.data.status.DAY_TYPES
 import com.betterrail.ui.theme.AccentThemes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -185,7 +187,29 @@ object LegacyParser {
             trainSearchCount = trainSearchCount,
             seenTrainInfoPrompt = node["seenTrainInfoPrompt"].bool() ?: false,
             arrivalAlarmSound = node["arrivalAlarmSound"].str()?.takeIf { it in alarmSounds } ?: "default",
+            stationAlerts = parseStationAlerts(node),
+            // RN `normalizeRegisteredToken`: an older build's `stationAlertsRegistered: true` kept no token ("": unknown)
+            stationAlertsToken = node["stationAlertsToken"].str() ?: if (node["stationAlertsRegistered"].bool() == true) "" else null,
         )
+    }
+
+    /**
+     * RN `normalizeStationAlerts` (iOS LegacyParser.stationAlerts): the alerts as persisted, dropping anything malformed
+     * and a station's second entry; an empty set of lines or days means every one. The old per-station list
+     * (`stationsNotifications`) migrates to every line, always.
+     */
+    private fun parseStationAlerts(node: JsonObject): List<StationAlert> {
+        val stored = node["stationAlerts"].array()
+        val alerts = stored?.mapNotNull { item ->
+            val alert = item.obj() ?: return@mapNotNull null
+            val stationId = alert["stationId"].str() ?: return@mapNotNull null
+            StationAlert(
+                stationId = stationId,
+                lineIds = alert["lineIds"].array()?.mapNotNull { it.str() }?.ifEmpty { null },
+                dayTypes = alert["dayTypes"].array()?.mapNotNull { day -> day.str()?.takeIf { key -> DAY_TYPES.any { it.key == key } } }?.ifEmpty { null },
+            )
+        } ?: node["stationsNotifications"].array().orEmpty().mapNotNull { it.str()?.let(::StationAlert) }
+        return alerts.distinctBy { it.stationId }
     }
 
     /** The ride's id and route aren't imported: the native prefs the RN app kept alongside are the live copy. */

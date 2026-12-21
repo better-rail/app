@@ -419,13 +419,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">Suspended</string>
     <string name="serviceStatus_levels_noService" formatted="false">No service</string>
     <string name="serviceStatus_levels_unknown" formatted="false">No live data</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Trains are running to schedule</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Some trains are running a few minutes late</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Trains are running significantly late or some are cancelled</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">Part of the line is not being served</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">No trains are running on this line</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">No trains are scheduled on this line right now</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Live train data is not available at the moment</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">No disruptions reported</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Minor delays reported</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Major delays or cancellations</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">Part of the line is halted</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Service halted on this line</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">No scheduled trains right now</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Live train feed unavailable</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">Delayed trains</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">Cancelled trains</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">Trains not stopping</string>
@@ -442,7 +442,10 @@
     <string name="serviceStatus_terminatesAt">Terminates at %1$s</string>
     <string name="serviceStatus_skipsStations">Skips %1$s</string>
     <string name="serviceStatus_nextStation">Next: %1$s</string>
-    <string name="serviceStatus_trainsActive">%1$s trains active</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">1 train live on this line</item>
+        <item quantity="other">%1$s trains live on this line</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s delayed</string>
     <string name="serviceStatus_trainsCancelled">%1$s cancelled</string>
     <string name="serviceStatus_thresholds">Delays of %1$s+ minutes count as minor, %2$s+ minutes as severe.</string>
@@ -680,4 +683,10 @@
     <string name="routes_alternativeTrainsFromTo">Trains from %1$s to %2$s</string>
     <string name="routes_alternativeTrainsTo">Trains to %1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
+    <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
+    <string name="station_directions" formatted="false">Directions</string>
+    <string name="serviceStatus_lastUpdated">Updated %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">Updated just now</string>
+    <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
+    <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

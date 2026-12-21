@@ -64,7 +64,8 @@ struct ServiceStatusTextTests {
         quiet.disruptions = []
         quiet.level = .goodService
         #expect(try text().lineLevels(quiet) == "Good service")
-        #expect(try text().levelDescription(.suspended) == "No trains are running on this line")
+        #expect(try text().levelDescription(.suspended) == "Service halted on this line")
+        #expect(try text().levelDescription(.goodService) == "No disruptions reported")
         #expect(try text(.hebrew).levelLabel(.unknown) == Localized.string("serviceStatus.levels.unknown", bundle: Localized.bundle(for: .hebrew)))
     }
 

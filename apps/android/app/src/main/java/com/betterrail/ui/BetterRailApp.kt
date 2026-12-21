@@ -59,6 +59,18 @@ import com.betterrail.ui.settings.LiveSettingsScreen
 import com.betterrail.ui.navigation.ActiveRideKey
 import com.betterrail.ui.navigation.AlarmSoundKey
 import com.betterrail.ui.navigation.LiveSettingsKey
+import com.betterrail.ui.navigation.LineStatusKey
+import com.betterrail.ui.navigation.NotificationsKey
+import com.betterrail.ui.navigation.NotificationsStationKey
+import com.betterrail.ui.navigation.NotificationsStationsKey
+import com.betterrail.ui.navigation.ServiceStatusKey
+import com.betterrail.ui.navigation.StationKey
+import com.betterrail.ui.status.LineScreen
+import com.betterrail.ui.status.NotificationsScreen
+import com.betterrail.ui.status.NotificationsStationScreen
+import com.betterrail.ui.status.NotificationsStationsScreen
+import com.betterrail.ui.status.ServiceStatusScreen
+import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.map.MapLayout
 import com.betterrail.ui.map.MapLayoutState
@@ -103,13 +115,23 @@ private fun NavKey.screenName(): String = when (this) {
     is VoucherCodeKey -> "voucher/code"
     is VoucherPassengersKey -> "voucher/passengers"
     is VoucherTicketKey -> "voucher/ticket"
+    is ServiceStatusKey -> "service-status"
+    is LineStatusKey -> "service-status/line"
+    is StationKey -> "station"
+    is NotificationsKey -> "settings/notifications"
+    is NotificationsStationsKey -> "settings/notifications-stations"
+    is NotificationsStationKey -> "settings/notifications-station"
     else -> "other"
 }
 
 /** Screens RN presents as modals over the main stack (settings, the active ride, the voucher sheet). */
 // The station picker too: a link arriving mid-pick replaces it, as RN dismissed its modal picker
 private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || this is ActiveRideKey || this is SettingsKey || this is LanguageKey ||
-    this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey
+    this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey || isStatusKey()
+
+/** The Service Status screens and the notifications settings, a modal stack of their own in RN. */
+private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is StationKey || this is NotificationsKey ||
+    this is NotificationsStationsKey || this is NotificationsStationKey
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
@@ -161,6 +183,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         when (val target = pendingNavigation.value) {
             is PendingNavigation.RouteList -> arrayOf(PlannerKey, target.key)
             is PendingNavigation.ActiveRide -> arrayOf(PlannerKey, target.key)
+            // RN: a station opened from an alert has the lines' list beneath it to go back to
+            is PendingNavigation.Station -> arrayOf(PlannerKey, ServiceStatusKey, target.key)
             null -> arrayOf<NavKey>(PlannerKey)
         }
     }
@@ -176,7 +200,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val placement = remember { RouteListPlacement() }
     val pinned = remember { PinnedHeaderState() }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    SystemBarIcons(backStack.lastOrNull(), isMapWindow())
+    SystemBarIcons(backStack.lastOrNull(), isMapWindow(), stations)
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
     val mapLayout = remember { MapLayoutState() }
     val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
@@ -213,6 +237,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 backStack.add(key)
             }
             is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
+            // A card already open on top is kept rather than stacked again
+            is PendingNavigation.Station -> if (backStack.last() != target.key) {
+                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey) backStack.add(ServiceStatusKey)
+                backStack.add(target.key)
+            }
         }
     }
 
@@ -235,6 +264,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                     push(RouteListKey(o, d, time.toString(), type.value))
                                 },
                                 onOpenSettings = { push(SettingsKey) },
+                                onOpenServiceStatus = { push(ServiceStatusKey) },
                                 onOpenActiveRide = { push(ActiveRideKey(it)) },
                                 onOpenVoucher = { push(VoucherTicketKey(it)) },
                             )
@@ -275,6 +305,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                     push(details)
                                 },
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
+                                // As on iOS, the line's page pushes alone; Back returns to the list
+                                onOpenLine = { push(LineStatusKey(it)) },
                             )
                         }
                         entry<RouteDetailsKey> { key ->
@@ -306,6 +338,29 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onLive = { push(LiveSettingsKey) },
                                 onAbout = { push(AboutKey) },
                             )
+                        }
+                        // The Service Status screens slide up like the RN modal sheet; a line and a station push within it
+                        entry<ServiceStatusKey>(metadata = slideUp) {
+                            ServiceStatusScreen(
+                                onClose = { popFrom(ServiceStatusKey) },
+                                onSelectLine = { push(LineStatusKey(it)) },
+                                onOpenNotifications = { push(NotificationsKey) },
+                            )
+                        }
+                        entry<LineStatusKey> { key ->
+                            LineScreen(key.lineId, onBack = { popFrom(key) }, onSelectStation = { push(StationKey(it)) })
+                        }
+                        entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
+                        entry<NotificationsKey> {
+                            NotificationsScreen(
+                                onBack = { popFrom(NotificationsKey) },
+                                onOpenStation = { push(NotificationsStationKey(it)) },
+                                onSelectStations = { push(NotificationsStationsKey) },
+                            )
+                        }
+                        entry<NotificationsStationsKey> { NotificationsStationsScreen(onBack = { popFrom(NotificationsStationsKey) }) }
+                        entry<NotificationsStationKey> { key ->
+                            NotificationsStationScreen(key.stationId, onBack = { popFrom(key) }, onOpenCard = { push(StationKey(it)) })
                         }
                         entry<AboutKey> { AboutScreen(onBack = { popFrom(AboutKey) }, onPrivacy = { push(PrivacyKey) }) }
                         entry<PrivacyKey> {
@@ -381,10 +436,12 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
  * the status bar is over the map, which is light or dark with the theme.
  */
 @Composable
-private fun SystemBarIcons(top: NavKey?, overMap: Boolean) {
+private fun SystemBarIcons(top: NavKey?, overMap: Boolean, stations: StationsRepository) {
     val view = LocalView.current
     val dark = BetterRailTheme.colors.isDark
-    val lightStatusIcons = dark || (!overMap && (top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey))
+    // A station's card puts its photo under the status bar
+    val photoHeader = top is StationKey && stations[top.stationId]?.imageUri != null
+    val lightStatusIcons = dark || (!overMap && (top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey || photoHeader))
     LaunchedEffect(view, lightStatusIcons, dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).apply {

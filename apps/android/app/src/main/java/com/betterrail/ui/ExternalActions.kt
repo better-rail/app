@@ -46,6 +46,12 @@ object ExternalActions {
         false
     }
 
+    /** RN openInMaps: whatever handles `geo:` (a maps app), on a place, named; else the place on the web. */
+    fun openInMaps(context: Context, lat: Double, lon: Double, name: String) {
+        val label = android.net.Uri.encode(name)
+        if (!openExternal(context, "geo:$lat,$lon?q=$lat,$lon($label)")) openLink(context, "https://www.google.com/maps/search/?api=1&query=$lat,$lon")
+    }
+
     /** RN app-share-sheet: the app's link with a short message. */
     fun shareApp(context: Context) {
         val text = "${context.getString(R.string.settings_shareMessage)} $WEBSITE_URL"
