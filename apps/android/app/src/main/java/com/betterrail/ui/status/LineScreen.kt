@@ -80,8 +80,10 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     val skin = BetterRailTheme.skin
     val line = rail.line(lineId)
     val status = state.data?.lines?.firstOrNull { it.lineId == lineId }
-    // The timetable the line's stations are listed from: today's, unless the line doesn't run today
-    val dayType = remember(lineId) { rail.dayTypeForLine(lineId, IsraelTime.now()) }
+    // The timetable the line's stations are listed from: today's, unless the line doesn't run today. Re-read every
+    // minute, so a page left open across the service day's change (04:30) moves to the new day's timetable
+    val minute by remember { israelMinutes() }.collectAsStateWithLifecycle(IsraelTime.now())
+    val dayType = remember(lineId, minute) { rail.dayTypeForLine(lineId, minute) }
     val select = { stationId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
         Analytics.track("service_status_station_pressed", mapOf("stationId" to stationId, "source" to "line"))

@@ -45,11 +45,14 @@ data class AlertWords(val title: String, val body: String) {
 
 /** Shows a station alert the server sent as a data message (RN `handleAlertNotification`). */
 object AlertNotifications {
+    /** Each station alert's notification tag starts with this, so "delete all data" can take them all down */
+    const val STATION_TAG_PREFIX = "station-alert-"
+
     fun post(context: Context, data: Map<String, String>) {
         val target = AlertTarget.parse(data) ?: return
         val words = AlertWords.parse(data["notifee"]) ?: return
         val (channel, tag) = when (target) {
-            is AlertTarget.Station -> Channels.STATION_ALERTS to "station-alert-${target.stationId}"
+            is AlertTarget.Station -> Channels.STATION_ALERTS to "$STATION_TAG_PREFIX${target.stationId}"
         }
         val open = PendingIntent.getActivity(
             context,
@@ -67,7 +70,7 @@ object AlertNotifications {
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        // One per station or train: a newer alert about it replaces the older
+        // One per station: a newer alert about it replaces the older
         runCatching { NotificationManagerCompat.from(context).notify(tag, 0, notification) }
             .onFailure { Log.w("Push", "Couldn't post an alert", it) }
     }

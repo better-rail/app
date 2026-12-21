@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.betterrail.R
+import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.ResetMarkers
 import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.recurring.reminderTag
@@ -18,6 +19,7 @@ import com.betterrail.liveride.LiveRideNotifier
 import com.betterrail.liveride.SemanticColorCompat
 import com.betterrail.notifications.Channels
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -71,6 +73,7 @@ class PushHandler @Inject constructor(
     private val alarms: ArrivalAlarms,
     private val routeApi: RouteApi,
     private val recurring: RecurringRidesRepository,
+    private val stores: AppStores,
 ) {
     private val deduplicator = PushDeduplicator()
 
@@ -83,9 +86,17 @@ class PushHandler @Inject constructor(
             "arrival-alarm" -> moveArrivalAlarm(data, sentAt)
             RecurringRideReminder.TYPE -> postReminder(data)
             "auto-start-ride" -> AutoStartWorker.enqueue(context, data)
-            // Station alerts; not after "delete all data" forgot the stations
-            AlertTarget.STATION_ALERT -> if (!ResetMarkers.isInProgress(context)) AlertNotifications.post(context, data)
+            // Station alerts, only for a station still followed: the server can go on pushing after the rider stopped
+            // following it, or after "delete all data" forgot the stations while the unsubscribe couldn't reach it
+            AlertTarget.STATION_ALERT -> if (!ResetMarkers.isInProgress(context) && followsStation(data)) AlertNotifications.post(context, data)
         }
+    }
+
+    /** Whether the alert is about a station the rider follows; an unreadable settings store doesn't drop the alert. */
+    private suspend fun followsStation(data: Map<String, String>): Boolean {
+        val target = AlertTarget.parse(data) as? AlertTarget.Station ?: return false
+        val alerts = runCatching { stores.settings.data.first().stationAlerts }.getOrElse { return true }
+        return alerts.any { it.stationId == target.stationId }
     }
 
     /** The server moved the arrival time: move the alarm, then tell the rider quietly. */

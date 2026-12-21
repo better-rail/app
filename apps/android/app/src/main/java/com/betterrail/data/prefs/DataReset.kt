@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.data.device.PendingDeletion
 import com.betterrail.data.migration.LegacyMigration
+import com.betterrail.data.push.AlertNotifications
 import com.betterrail.data.push.AutoStartWorker
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.routes.RouteRepository
@@ -153,7 +154,7 @@ class DataReset @Inject constructor(
             }
             step("notifications") {
                 LiveRideNotifier.cancel(context)
-                cancelReminders()
+                cancelPostedNotifications()
             }
             // Best effort: the server stops pushing station alerts before their tokens are forgotten
             step("pushSubscriptions") { pushSubscriptions.unsubscribeAll() }
@@ -209,10 +210,13 @@ class DataReset @Inject constructor(
         stores.ledger.clear()
     }
 
-    private fun cancelReminders() {
+    private fun cancelPostedNotifications() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {
-            manager.activeNotifications.filter { it.tag?.startsWith("recurring-ride-") == true }.forEach { manager.cancel(it.tag, it.id) }
+            // Recurring ride reminders, and station alerts about stations the reset forgets
+            manager.activeNotifications
+                .filter { it.tag?.startsWith("recurring-ride-") == true || it.tag?.startsWith(AlertNotifications.STATION_TAG_PREFIX) == true }
+                .forEach { manager.cancel(it.tag, it.id) }
         }
     }
 

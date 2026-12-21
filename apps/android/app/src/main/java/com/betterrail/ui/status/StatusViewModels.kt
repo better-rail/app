@@ -148,9 +148,6 @@ class StationCardViewModel @AssistedInject constructor(
 
     val rail: RailLines = railLines.catalog
 
-    /** The timetable the station's status is worked out from: today's, unless no line calls today */
-    val dayType: DayType = rail.dayTypeForStation(stationId, IsraelTime.now())
-
     /** The app language, from the screen: the station's page comes in it */
     private val locale = MutableStateFlow<String?>(null)
 
@@ -171,6 +168,9 @@ class StationCardViewModel @AssistedInject constructor(
     val ui: StateFlow<StationCardUi> = combine(repository.serviceStatus(), info, departures, israelMinutes()) { status, info, departures, now ->
         val snapshot = status.data
         val departuresState = departuresState(departures)
+        // The timetable the status is worked out from: today's, unless no line calls today. Every minute, so a card
+        // left open across the service day's change (04:30) moves to the new day's timetable
+        val dayType = rail.dayTypeForStation(stationId, now)
         val stationStatus = rail.stationStatus(snapshot, stationId, dayType, departuresState, now)
         val page = info.data?.info
         val infoLoading = info.data == null && info.error == null
@@ -196,6 +196,7 @@ class StationCardViewModel @AssistedInject constructor(
 
     private fun initial(): StationCardUi {
         val now = IsraelTime.now()
+        val dayType = rail.dayTypeForStation(stationId, now)
         val status = rail.stationStatus(null, stationId, dayType, DeparturesState.Loading, now)
         return StationCardUi(dayType, null, null, true, false, DeparturesState.Loading, now, status, null, wallClockOf(now), null)
     }
