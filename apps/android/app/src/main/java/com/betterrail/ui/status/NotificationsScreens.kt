@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -66,7 +67,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -92,6 +96,8 @@ import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.settings.SettingsScaffold
 import com.betterrail.ui.theme.BetterRailTheme
+import java.text.Collator
+import java.util.Locale
 
 /** "All lines", or how many of them, and the days when not always, for a station's row. */
 @Composable
@@ -176,9 +182,14 @@ fun NotificationsScreen(
                 color = if (warning) colors.destroy else scheme.onSurface,
             )
             if (app.granted == false) {
-                PrimaryButton(stringResource(R.string.stationAlerts_enableNotifications), onClick = {
-                    app.ensure("settings", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) {}
-                })
+                // As on iOS: once refused for good, only the settings can turn them on
+                if (app.canAsk) {
+                    PrimaryButton(stringResource(R.string.stationAlerts_enableNotifications), onClick = {
+                        app.ensure("settings", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) {}
+                    })
+                } else {
+                    PrimaryButton(stringResource(R.string.stationAlerts_openSettings), onClick = { openNotificationSettings(context, null) })
+                }
             }
             if (appAllowed && syncFailed) {
                 Text(
@@ -215,8 +226,12 @@ fun NotificationsScreen(
                         imageUri = station.imageUri,
                         onSelect = { haptics.perform(HapticFeedbackType.ContextClick); onOpenStation(alert.stationId) },
                         actions = listOf(
-                            RowAction(stringResource(R.string.stationAlerts_chooseLines)) { onOpenStation(alert.stationId) },
-                            RowAction(stringResource(R.string.stationAlerts_remove), destructive = true) { remove(alert.stationId) },
+                            RowAction(stringResource(R.string.stationAlerts_chooseLines), painterResource(R.drawable.symbol_train)) {
+                                onOpenStation(alert.stationId)
+                            },
+                            RowAction(stringResource(R.string.stationAlerts_remove), rememberVectorPainter(Icons.Outlined.Delete), destructive = true) {
+                                remove(alert.stationId)
+                            },
                         ),
                     )
                 }
@@ -323,7 +338,7 @@ private fun AddRow(label: String, onClick: () -> Unit) {
     }
 }
 
-internal class RowAction(val title: String, val destructive: Boolean = false, val onClick: () -> Unit)
+internal class RowAction(val title: String, val icon: Painter? = null, val destructive: Boolean = false, val onClick: () -> Unit)
 
 private val PHOTO = 48.dp
 
@@ -422,14 +437,16 @@ internal fun StationListItem(
                         containerColor = scheme.surfaceContainer,
                     ) {
                         actions.forEach { action ->
+                            val tint = if (action.destructive) colors.destroy else scheme.onSurface
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         action.title,
                                         style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
-                                        color = if (action.destructive) colors.destroy else scheme.onSurface,
+                                        color = tint,
                                     )
                                 },
+                                leadingIcon = action.icon?.let { icon -> { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) } },
                                 onClick = { menu = false; action.onClick() },
                             )
                         }
@@ -449,7 +466,15 @@ fun NotificationsStationsScreen(onBack: () -> Unit, viewModel: NotificationsView
     val permission = rememberPushPermission(Channels.STATION_ALERTS, onGranted = viewModel::syncAll)
     var query by rememberSaveable { mutableStateOf("") }
     val search = remember(viewModel.stations) { StationSearch(viewModel.stations.stations) }
-    val shown = remember(query, search) { search.search(query) }
+    // Every station by name, or the ones the search finds (iOS)
+    val shown = remember(query, search, language) {
+        if (query.isBlank()) {
+            val collator = Collator.getInstance(Locale.forLanguageTag(language.code))
+            viewModel.stations.stations.sortedWith { a, b -> collator.compare(a.name(language), b.name(language)) }
+        } else {
+            search.search(query)
+        }
+    }
     val followed = settings?.stationAlerts.orEmpty().map { it.stationId }.toSet()
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -540,9 +565,10 @@ fun NotificationsStationScreen(stationId: String, onBack: () -> Unit, onOpenCard
     SettingsScaffold(station.name(texts.language), onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                station.imageUri?.let {
-                    AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(CircleShape))
-                }
+                // The photo's place is kept, as on iOS, with a plain disc where a station has none
+                val photo = Modifier.size(52.dp).clip(CircleShape)
+                station.imageUri?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = photo) }
+                    ?: Box(photo.background(statusPillContainer()))
                 Text(
                     station.name(texts.language),
                     style = MaterialTheme.typography.headlineSmall.withSkin(skin.headingFont),

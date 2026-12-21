@@ -21,12 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.betterrail.R
 import com.betterrail.data.push.PushPermission
 import com.betterrail.data.telemetry.Analytics
+import com.betterrail.ui.findActivity
 import com.betterrail.ui.ride.SystemSettings
 
 /**
@@ -40,6 +42,13 @@ class PushPermissionState internal constructor(private val channelId: String?) {
     var granted by mutableStateOf<Boolean?>(null)
         internal set
 
+    /**
+     * Whether asking can still bring up the system's dialog: false once the permission was refused for good (or the
+     * notifications were turned off in the settings), when only the settings can turn them back on (iOS `.denied`).
+     */
+    var canAsk by mutableStateOf(false)
+        internal set
+
     internal var request: ((String, Int, Int, (Boolean) -> Unit) -> Unit)? = null
 
     /** Calls [onResult] with whether notifications are allowed, after asking if need be. [source] names the asker in analytics. */
@@ -49,6 +58,7 @@ class PushPermissionState internal constructor(private val channelId: String?) {
 
     internal fun read(context: Context) {
         granted = PushPermission.granted(context, channelId)
+        canAsk = granted != true && appMayAsk(context) && !refusedForGood(context)
     }
 }
 
@@ -87,6 +97,7 @@ fun rememberPushPermission(channelId: String?, onGranted: () -> Unit = {}): Push
             // Android 13+ asks; a permission refused for good answers at once, and the dialog then points at the settings
             appMayAsk(context) -> {
                 pending = Triple(source, Denied(title, message), onResult)
+                markAsked(context)
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             else -> {
@@ -117,6 +128,23 @@ fun rememberPushPermission(channelId: String?, onGranted: () -> Unit = {}): Push
 private fun appMayAsk(context: Context): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+private const val ASKED_PREFS = "push_permission"
+private const val ASKED_KEY = "asked"
+
+private fun markAsked(context: Context) {
+    context.getSharedPreferences(ASKED_PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED_KEY, true).apply()
+}
+
+/**
+ * Asked before, and the system no longer wants a rationale shown: the rider refused for good, and the dialog won't
+ * come up again. (Before the first ask the rationale is false too, hence the note that it was asked.)
+ */
+private fun refusedForGood(context: Context): Boolean {
+    val activity = context.findActivity() ?: return false
+    val asked = context.getSharedPreferences(ASKED_PREFS, Context.MODE_PRIVATE).getBoolean(ASKED_KEY, false)
+    return asked && !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+}
 
 /** The app's notification settings, or the feature's channel page when only that channel is off. */
 fun openNotificationSettings(context: Context, channelId: String?) {
