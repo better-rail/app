@@ -27,7 +27,7 @@ struct NotificationsSetupScreen: View {
 
     var body: some View {
         let alerts = environment.settings.settings.stationAlerts.filter { environment.stations[$0.stationId] != nil }
-        let isFull = alerts.count >= [StationAlert].maxStations
+        let isFull = environment.settings.settings.stationAlerts.count >= [StationAlert].maxStations
         let suggested =
             isFull
             ? []
@@ -60,7 +60,7 @@ struct NotificationsSetupScreen: View {
                     )
                     .accessibilityIdentifier("station-alerts-enable")
                 }
-            } else if isAllowed && !alerts.isEmpty && syncStatus == .failed {
+            } else if isAllowed && syncStatus == .failed {
                 Section {
                     CompactAlertStatusRow(
                         label: NativeStrings.string("stationAlerts.syncError"),
@@ -74,7 +74,7 @@ struct NotificationsSetupScreen: View {
                     )
                     .accessibilityIdentifier("push-sync-failed")
                 }
-            } else if isAllowed && !alerts.isEmpty && syncStatus == .offline {
+            } else if isAllowed && syncStatus == .offline {
                 Section {
                     CompactAlertStatusRow(
                         label: NativeStrings.string("stationAlerts.offline"),
@@ -130,7 +130,7 @@ struct NotificationsSetupScreen: View {
                     Spacer()
                     if alerts.count >= 2 {
                         Button(NativeStrings.string("stationAlerts.removeAll")) {
-                            removeAllWithUndo(alerts)
+                            removeAllWithUndo()
                         }
                         .font(.heebo(13, weight: .semibold))
                         .foregroundStyle(theme.colors.error)
@@ -371,7 +371,9 @@ struct NotificationsSetupScreen: View {
         }
     }
 
-    private func removeAllWithUndo(_ alerts: [StationAlert]) {
+    private func removeAllWithUndo() {
+        // The whole persisted list, stations this build doesn't know included, so Undo brings all of them back
+        let alerts = environment.settings.settings.stationAlerts
         taps += 1
         environment.unfollowAllStations(source: "settings")
         showUndo(

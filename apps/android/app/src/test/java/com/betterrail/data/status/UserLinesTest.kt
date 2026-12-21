@@ -217,6 +217,10 @@ class UserLinesTest {
         // Restoring all brings back the full list after Remove all
         val cleared = restored.withoutAllStationAlerts()
         assertEquals(restored, cleared.withRestoredStationAlerts(restored))
+
+        // A station followed again before Undo keeps its newer lines and days
+        val readded = listOf(StationAlert("3700"))
+        assertEquals(readded, readded.withRestoredStationAlert(removed, atIndex = 0))
     }
 
     @Test

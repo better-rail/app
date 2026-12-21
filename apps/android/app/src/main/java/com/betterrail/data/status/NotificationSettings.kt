@@ -40,12 +40,13 @@ fun List<StationAlert>.withoutStationAlert(stationId: String): List<StationAlert
 /** Stops alerts for every followed station at once. */
 fun List<StationAlert>.withoutAllStationAlerts(): List<StationAlert> = emptyList()
 
-/** Restores a removed alert with its exact lines and days, reinserting near its original index when possible. */
+/**
+ * Restores a removed alert with its exact lines and days, reinserting near its original index when possible. A
+ * station followed again since it was removed keeps its newer lines and days.
+ */
 fun List<StationAlert>.withRestoredStationAlert(alert: StationAlert, atIndex: Int? = null): List<StationAlert> {
-    if (!canFollow(alert.stationId)) return this
+    if (alertFor(alert.stationId) != null || !canFollow(alert.stationId)) return this
     val cleaned = alert.copy(lineIds = someOrNull(alert.lineIds), dayTypes = someOrNull(alert.dayTypes))
-    val existing = indexOfFirst { it.stationId == alert.stationId }
-    if (existing >= 0) return toMutableList().also { it[existing] = cleaned }
     val pos = atIndex?.coerceIn(0, size) ?: size
     return toMutableList().also { it.add(pos, cleaned) }
 }

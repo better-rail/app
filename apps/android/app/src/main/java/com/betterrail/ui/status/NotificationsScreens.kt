@@ -311,7 +311,7 @@ fun NotificationsScreen(
     val alerts = remember(current?.stationAlerts) {
         current?.stationAlerts.orEmpty().filter { viewModel.stations[it.stationId] != null }
     }
-    val isFull = alerts.size >= MAX_ALERT_STATIONS
+    val isFull = current?.stationAlerts.orEmpty().size >= MAX_ALERT_STATIONS
     val appAllowed = appPermission.granted == true
     val channelMuted = appAllowed && stationsChannel.granted == false
     val alertsPaused = alerts.isNotEmpty() && (appPermission.granted == false || channelMuted)
@@ -356,7 +356,8 @@ fun NotificationsScreen(
     }
 
     val removeAllWithUndo = {
-        val snapshot = alerts.toList()
+        // The whole persisted list, stations this build doesn't know included, so Undo brings all of them back
+        val snapshot = current?.stationAlerts.orEmpty()
         snapshot.forEach { swipeVersion[it.stationId] = (swipeVersion[it.stationId] ?: 0) + 1 }
         haptics.perform(HapticFeedbackType.ContextClick)
         Analytics.track("station_alerts_cleared_all", mapOf("source" to "settings", "count" to snapshot.size))
@@ -471,7 +472,7 @@ fun NotificationsScreen(
                         )
                     }
                 }
-                appAllowed && alerts.isNotEmpty() && syncFailed -> {
+                appAllowed && syncFailed -> {
                     item(key = "banner-sync-failed") {
                         CompactStatusBanner(
                             label = stringResource(R.string.stationAlerts_syncError),
@@ -485,7 +486,7 @@ fun NotificationsScreen(
                         )
                     }
                 }
-                appAllowed && alerts.isNotEmpty() && syncOffline -> {
+                appAllowed && syncOffline -> {
                     item(key = "banner-sync-offline") {
                         CompactStatusBanner(
                             label = stringResource(R.string.stationAlerts_offline),

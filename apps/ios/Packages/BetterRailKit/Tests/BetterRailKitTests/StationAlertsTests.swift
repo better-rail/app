@@ -146,6 +146,13 @@ struct StationAlertsTests {
         #expect(alerts == snapshot)
     }
 
+    @Test func restoringKeepsAStationFollowedAgain() {
+        let removed = StationAlert(stationId: "3700", lineIds: ["7"], dayTypes: [.weekday])
+        var alerts = [StationAlert(stationId: "3700")]
+        alerts.restore(removed, at: 0)
+        #expect(alerts == [StationAlert(stationId: "3700")])
+    }
+
     @Test func suggestedStationsPrioritizePlannedRouteThenFavoritesWithoutDuplicatesOrFollowed() {
         let stations = Stations([
             Station(id: "3700", hebrew: "תל אביב סבידור", english: "Tel Aviv Savidor", russian: "", arabic: "", lat: 0, lon: 0),
