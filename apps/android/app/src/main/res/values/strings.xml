@@ -19,7 +19,6 @@
         <item quantity="one">%d station</item>
         <item quantity="other">%d stations</item>
     </plurals>
-    <string name="stationAlerts_statusOff">Off</string>
     <string name="stationAlerts_statusPaused">Paused</string>
     <string name="stationAlerts_syncError">Not synced</string>
     <string name="stationAlerts_undo">Undo</string>

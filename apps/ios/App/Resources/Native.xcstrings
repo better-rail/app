@@ -1005,15 +1005,6 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалена: %@" } }
       }
     },
-    "stationAlerts.statusOff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : { "stringUnit" : { "state" : "translated", "value" : "متوقف" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Off" } },
-        "he" : { "stringUnit" : { "state" : "translated", "value" : "כבוי" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выкл." } }
-      }
-    },
     "stationAlerts.statusPaused" : {
       "extractionState" : "manual",
       "localizations" : {

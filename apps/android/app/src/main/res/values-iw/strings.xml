@@ -19,7 +19,6 @@
         <item quantity="two">2 תחנות</item>
         <item quantity="other">%d תחנות</item>
     </plurals>
-    <string name="stationAlerts_statusOff">כבוי</string>
     <string name="stationAlerts_statusPaused">מושהה</string>
     <string name="stationAlerts_syncError">לא מסונכרן</string>
     <string name="stationAlerts_undo">ביטול</string>

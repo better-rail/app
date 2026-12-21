@@ -30,27 +30,17 @@ struct SettingsScreen: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.requestReview) private var requestReview
     @Environment(\.settingsSplit) private var split
-    @State private var notificationPermission: NotificationPermission?
 
     var body: some View {
-        let followedCount = environment.settings.settings.stationAlerts.filter { environment.stations[$0.stationId] != nil }.count
-        let alertsPaused = followedCount > 0 && notificationPermission != nil && notificationPermission != .granted
         SettingsContent(
             language: language, accentTheme: environment.settings.settings.accentTheme,
-            stationAlertsCount: followedCount, stationAlertsPaused: alertsPaused,
             showsWidgetGuide: showsWidgetGuide, selected: split?.selected,
-            open: { page in
-                if page == .notifications {
-                    environment.telemetry.track("station_alerts_settings_pressed", ["source": "settings"])
-                }
-                open(page)
-            },
+            open: open,
             openWidgetGuide: { router.open(.widgetOnboarding(step: nil)) },
             rate: rate,
             openSocial: openSocial,
             testArrivalAlarm: { Task { await environment.arrivalAlarms.scheduleTestAlarm(seconds: 10) } }
         )
-        .readsNotificationPermission(into: $notificationPermission)
         .legacyOpaqueNavigationBar(title: Localized.string("settings.title"))
     }
 
@@ -101,8 +91,6 @@ enum SocialNetwork: String {
 struct SettingsContent: View {
     var language = AppLanguage.hebrew
     var accentTheme = AccentTheme.default
-    var stationAlertsCount = 0
-    var stationAlertsPaused = false
     var showsWidgetGuide = true
     /// The page beside the list in the split settings
     var selected: AppScreen.Settings?
@@ -124,7 +112,6 @@ struct SettingsContent: View {
         }
         SettingsGroup {
             pageRow(.live, isFirst: true, identifier: "settings-live")
-            stationAlertsRow
             if showsWidgetGuide {
                 SettingRow(
                     title: Localized.string("settings.widget"), icon: .widget, identifier: "settings-widget",
@@ -157,36 +144,6 @@ struct SettingsContent: View {
             title: page.title, icon: page.icon, detail: detail, isFirst: isFirst,
             trailing: selected == nil ? .chevron : .none, isSelected: selected == page, identifier: identifier
         ) { open(page) }
-    }
-
-    private var stationAlertsRow: some View {
-        let statusText =
-            if stationAlertsPaused {
-                NativeStrings.string("stationAlerts.statusPaused")
-            } else if stationAlertsCount > 0 {
-                NativeStrings.plural("stationAlerts.stationCount", stationAlertsCount)
-            } else {
-                NativeStrings.string("stationAlerts.statusOff")
-            }
-        return SettingRow(
-            title: AppScreen.Settings.notifications.title,
-            icon: .stationAlerts,
-            detail: stationAlertsPaused ? nil : statusText,
-            trailing: selected == nil ? .chevron : .none,
-            isSelected: selected == .notifications,
-            identifier: "settings-station-alerts",
-            accessibilityValue: statusText
-        ) {
-            open(.notifications)
-        } accessory: {
-            if stationAlertsPaused {
-                Text(statusText)
-                    .font(theme.labelFont(size: 16.5))
-                    .foregroundStyle(theme.colors.error)
-                    .lineLimit(1)
-                    .padding(.trailing, Spacing[2])
-            }
-        }
     }
 
     /// `shareApp`: the app's pitch and the website, with "Better Rail" as the subject

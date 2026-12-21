@@ -329,7 +329,6 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onLanguage = { push(LanguageKey) },
                                 onAppearance = { push(AppearanceKey) },
                                 onLive = { push(LiveSettingsKey) },
-                                onNotifications = { push(NotificationsKey) },
                                 onAbout = { push(AboutKey) },
                             )
                         }

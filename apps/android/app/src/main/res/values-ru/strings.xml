@@ -20,7 +20,6 @@
         <item quantity="many">%d станций</item>
         <item quantity="other">%d станции</item>
     </plurals>
-    <string name="stationAlerts_statusOff">Выкл.</string>
     <string name="stationAlerts_statusPaused">Пауза</string>
     <string name="stationAlerts_syncError">Не синхронизировано</string>
     <string name="stationAlerts_undo">Отменить</string>

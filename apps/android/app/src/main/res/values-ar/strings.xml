@@ -22,7 +22,6 @@
         <item quantity="many">%d محطة</item>
         <item quantity="other">%d محطة</item>
     </plurals>
-    <string name="stationAlerts_statusOff">متوقف</string>
     <string name="stationAlerts_statusPaused">متوقف مؤقتًا</string>
     <string name="stationAlerts_syncError">غير متزامن</string>
     <string name="stationAlerts_undo">تراجع</string>
