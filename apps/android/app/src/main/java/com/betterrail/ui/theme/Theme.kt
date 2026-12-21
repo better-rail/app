@@ -14,6 +14,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -152,8 +153,8 @@ private fun BetterRailColors.toColorScheme(): ColorScheme {
         surfaceDim = background,
         surfaceContainerLowest = secondaryBackground,
         surfaceContainerLow = inputBackground,
-        surfaceContainer = inputBackground,
-        surfaceContainerHigh = if (isDark) inputBackground else secondaryBackground,
+        surfaceContainer = if (isDark) lerp(inputBackground, inputPlaceholderBackground, 0.35f) else inputBackground,
+        surfaceContainerHigh = if (isDark) lerp(inputBackground, inputPlaceholderBackground, 0.65f) else lerp(secondaryBackground, background, 0.35f),
         surfaceContainerHighest = inputPlaceholderBackground,
         outline = dim,
         outlineVariant = separator,

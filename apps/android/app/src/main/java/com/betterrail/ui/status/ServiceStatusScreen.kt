@@ -1,13 +1,29 @@
 package com.betterrail.ui.status
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,18 +38,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,17 +69,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,52 +105,131 @@ import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
-/** A status screen's frame: a title bar with close or back, on the grey page colour. */
+/**
+ * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a proper M3 back or tonal close
+ * control, on the surface canvas.
+ */
 @Composable
-internal fun StatusScaffold(title: String, onBack: () -> Unit, close: Boolean = false, content: @Composable (Modifier) -> Unit) {
-    val colors = BetterRailTheme.colors
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+internal fun StatusScaffold(
+    title: String,
+    onBack: () -> Unit,
+    close: Boolean = false,
+    collapsing: Boolean = false,
+    actions: @Composable RowScope.() -> Unit = {},
+    titleContent: (@Composable () -> Unit)? = null,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val scrollBehavior = if (collapsing) {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
+    val navIcon: @Composable () -> Unit = {
+        if (close) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.padding(start = 4.dp).size(48.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = scheme.surfaceContainerHighest,
+                    contentColor = scheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.common_close),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(NavigateUpLabel),
+                    tint = scheme.onSurface,
+                )
+            }
+        }
+    }
+    val topBarColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = scheme.surface,
+        scrolledContainerColor = scheme.surfaceContainer,
+        navigationIconContentColor = scheme.onSurface,
+        titleContentColor = scheme.onSurface,
+        actionIconContentColor = scheme.onSurfaceVariant,
+    )
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = colors.background,
+        containerColor = scheme.surface,
         topBar = {
-            TopAppBar(
-                title = { Text(title, style = BetterRailTheme.skin.heading(19f, FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
-                            tint = colors.accentText,
+            if (collapsing) {
+                MediumTopAppBar(
+                    title = titleContent ?: {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.headlineSmall.withSkin(skin.headingFont),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background, titleContentColor = colors.text),
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    navigationIcon = navIcon,
+                    actions = actions,
+                    colors = topBarColors,
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                TopAppBar(
+                    title = titleContent ?: {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = navIcon,
+                    actions = actions,
+                    colors = topBarColors,
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding -> content(Modifier.fillMaxSize().padding(padding)) }
 }
 
-/** A heading over a rounded card of rows, as a grouped settings list. */
+/** A Material 3 section heading over an expressive segmented group of rows. */
 @Composable
 internal fun StatusSection(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (title != null) Text(title, style = BetterRailTheme.skin.label(13f, FontWeight.SemiBold), color = colors.label, modifier = Modifier.padding(horizontal = 16.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.secondaryBackground), content = content)
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+            )
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 
 @Composable
-internal fun RowSeparator(startPadding: androidx.compose.ui.unit.Dp = 16.dp) {
-    Box(Modifier.fillMaxWidth().padding(start = startPadding).height(0.5.dp).background(BetterRailTheme.colors.separator))
+internal fun RowSeparator(startPadding: Dp = 16.dp) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = startPadding),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
 }
 
 /**
- * Every line's status, as a plain list (RN service-status-screen.tsx and line-list.tsx): a headline card for the
- * whole network, the rider's own lines first, then the disrupted ones, worst first, and one row saying the rest run
- * well. Under the rider's own lines the others fold away. Tap a line for its details.
+ * Every line's status (RN service-status-screen.tsx and line-list.tsx): a headline card for the whole network,
+ * the rider's own lines first, then the disrupted ones, worst first, and one row saying the rest run well. Under the
+ * rider's own lines the others fold away. Tap a line for its details.
  */
 @Composable
 fun ServiceStatusScreen(onClose: () -> Unit, onSelectLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
@@ -126,21 +243,40 @@ fun ServiceStatusScreen(onClose: () -> Unit, onSelectLine: (String) -> Unit, vie
         Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "list"))
         onSelectLine(lineId)
     }
+    val pullState = rememberPullToRefreshState()
+    val refreshing = data != null && state.isFetching
 
-    StatusScaffold(stringResource(R.string.serviceStatus_title), onClose, close = true) { modifier ->
+    StatusScaffold(stringResource(R.string.serviceStatus_title), onClose, close = true, collapsing = true) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
         RailMapWarmup(viewModel.rail, viewModel.stations)
         // A pull refreshes once the first load is in; before that the list shows its own spinner
-        PullToRefreshBox(isRefreshing = data != null && state.isFetching, onRefresh = viewModel::refresh, modifier = modifier) {
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = viewModel::refresh,
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
+            modifier = modifier,
+        ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 24.dp).navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 28.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 when {
                     data != null -> LineList(data, userLineIds, viewModel.rail, texts, select)
                     state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
-                    else -> Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
-                        LoadingIndicator(Modifier.size(56.dp), color = BetterRailTheme.colors.dim)
+                    else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                        LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -163,7 +299,15 @@ private fun LineList(snapshot: ServiceStatusSnapshot, userLineIds: List<String>,
     if (mine.isNotEmpty()) {
         StatusSection(stringResource(R.string.serviceStatus_yourLines)) {
             mine.forEachIndexed { index, line ->
-                LineStatusRow(line, rail, texts, compact = line.level == ServiceStatusLevel.Unknown, last = index == mine.lastIndex) { onSelectLine(line.lineId) }
+                LineStatusRow(
+                    status = line,
+                    rail = rail,
+                    texts = texts,
+                    compact = line.level == ServiceStatusLevel.Unknown,
+                    last = index == mine.lastIndex,
+                    shape = statusGroupedItemShape(index, mine.size),
+                    onClick = { onSelectLine(line.lineId) },
+                )
             }
         }
     }
@@ -171,23 +315,41 @@ private fun LineList(snapshot: ServiceStatusSnapshot, userLineIds: List<String>,
         if (mine.isNotEmpty()) {
             OtherLines(disrupted, showRestGood, rail, texts, onSelectLine)
         } else {
-            StatusSection(stringResource(R.string.serviceStatus_allLines)) { OtherLineRows(disrupted, showRestGood, rail, texts, onSelectLine) }
+            val total = disrupted.size + if (showRestGood) 1 else 0
+            StatusSection(stringResource(R.string.serviceStatus_allLines)) {
+                OtherLineRows(disrupted, showRestGood, startIndex = 0, totalCount = total, rail = rail, texts = texts, onSelectLine = onSelectLine)
+            }
         }
     }
 }
 
 @Composable
-private fun OtherLineRows(disrupted: List<LineStatus>, showRestGood: Boolean, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
+private fun OtherLineRows(
+    disrupted: List<LineStatus>,
+    showRestGood: Boolean,
+    startIndex: Int,
+    totalCount: Int,
+    rail: RailLines,
+    texts: StatusTexts,
+    onSelectLine: (String) -> Unit,
+) {
     disrupted.forEachIndexed { index, line ->
-        LineStatusRow(line, rail, texts, last = !showRestGood && index == disrupted.lastIndex) { onSelectLine(line.lineId) }
+        LineStatusRow(
+            status = line,
+            rail = rail,
+            texts = texts,
+            last = !showRestGood && index == disrupted.lastIndex,
+            shape = statusGroupedItemShape(startIndex + index, totalCount),
+            onClick = { onSelectLine(line.lineId) },
+        )
     }
-    if (showRestGood) RestGoodRow()
+    if (showRestGood) RestGoodRow(shape = statusGroupedItemShape(totalCount - 1, totalCount))
 }
 
 /** The lines other than the rider's, folded into one row that says how many are disrupted; a tap opens them. */
 @Composable
 private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     var open by rememberSaveable { mutableStateOf(false) }
     val summary = when (disrupted.size) {
@@ -195,24 +357,75 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
         1 -> stringResource(R.string.serviceStatus_disruptedLine)
         else -> stringResource(R.string.serviceStatus_disruptedLines, disrupted.size.toString())
     }
-    StatusSection(null) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable(role = Role.Button) { open = !open }
-                .semantics { if (open) collapse { open = false; true } else expand { open = true; true } }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val worstLevel = disrupted.firstOrNull()?.level
+    val bottomRadius by animateDpAsState(
+        targetValue = if (open) StatusGroupInnerRadius else StatusGroupOuterRadius,
+        label = "otherLinesCorner",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        label = "otherLinesChevron",
+    )
+    val headerShape = RoundedCornerShape(
+        topStart = StatusGroupOuterRadius,
+        topEnd = StatusGroupOuterRadius,
+        bottomStart = bottomRadius,
+        bottomEnd = bottomRadius,
+    )
+    val totalCount = 1 + disrupted.size + if (showRestGood) 1 else 0
+
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Surface(
+            onClick = { open = !open },
+            shape = headerShape,
+            color = statusCardContainer(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    if (open) collapse { open = false; true } else expand { open = true; true }
+                },
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.serviceStatus_otherLines), style = skin.label(17f, FontWeight.SemiBold), color = colors.text)
-                Text(summary, style = skin.label(15f), color = colors.label)
-            }
-            // Points to the row's trailing side while folded, and down while open
-            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = colors.label)
+            ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                headlineContent = {
+                    Text(
+                        stringResource(R.string.serviceStatus_otherLines),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                        color = scheme.onSurface,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (worstLevel != null) FontWeight.Medium else FontWeight.Normal,
+                        ).withSkin(skin.labelFont),
+                        color = worstLevel?.let { levelInk(it) } ?: scheme.onSurfaceVariant,
+                    )
+                },
+                trailingContent = {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(statusPillContainer()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronRotation },
+                        )
+                    }
+                },
+            )
         }
-        AnimatedVisibility(open) {
-            Column {
-                RowSeparator(0.dp)
-                OtherLineRows(disrupted, showRestGood, rail, texts, onSelectLine)
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OtherLineRows(disrupted, showRestGood, startIndex = 1, totalCount = totalCount, rail = rail, texts = texts, onSelectLine = onSelectLine)
             }
         }
     }
@@ -220,15 +433,33 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
 
 /** The lines running well, summed up in one row instead of listed. */
 @Composable
-private fun RestGoodRow() {
-    val colors = BetterRailTheme.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun RestGoodRow(shape: Shape = StatusCardShape) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val goodColor = levelColor(ServiceStatusLevel.GoodService)
+    Surface(
+        shape = shape,
+        color = statusCardContainer(),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     ) {
-        Icon(Icons.Filled.Check, contentDescription = null, tint = levelColor(ServiceStatusLevel.GoodService), modifier = Modifier.size(18.dp))
-        Text(stringResource(R.string.serviceStatus_restGood), style = BetterRailTheme.skin.label(17f), color = colors.text, modifier = Modifier.weight(1f))
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(goodColor.tinted(0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = goodColor, modifier = Modifier.size(16.dp))
+                }
+            },
+            headlineContent = {
+                Text(
+                    stringResource(R.string.serviceStatus_restGood),
+                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                    color = scheme.onSurfaceVariant,
+                )
+            },
+        )
     }
 }
 
@@ -237,60 +468,130 @@ private fun RestGoodRow() {
  * words in the level's colour. A line whose state isn't known gets just its name, on one line.
  */
 @Composable
-fun LineStatusRow(status: LineStatus, rail: RailLines, texts: StatusTexts, compact: Boolean = false, last: Boolean = false, onClick: () -> Unit) {
-    val colors = BetterRailTheme.colors
+fun LineStatusRow(
+    status: LineStatus,
+    rail: RailLines,
+    texts: StatusTexts,
+    compact: Boolean = false,
+    last: Boolean = false,
+    shape: Shape = StatusCardShape,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val lineColor = parseHex(rail.line(status.lineId)?.color ?: status.line.color)
     val name = texts.lineName(status)
     val label = "$name, ${texts.levelLabel(status.level)}"
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = statusCardContainer(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = label
+            },
     ) {
-        Box(
-            Modifier.width(5.dp).then(if (compact) Modifier.height(22.dp) else Modifier.height(40.dp)).clip(RoundedCornerShape(2.5.dp)).background(lineColor),
-        )
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Column(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(end = 16.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.Center) {
-                if (compact) {
-                    Text(name, style = skin.label(17f), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
-                    Text(name, style = skin.label(17f, FontWeight.SemiBold), color = colors.text)
-                    Text(texts.lineLevels(status), style = skin.label(15f, FontWeight.Medium), color = levelInk(status.level))
+        ListItem(
+            modifier = Modifier.heightIn(min = if (compact) 56.dp else 68.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                Box(
+                    Modifier
+                        .width(6.dp)
+                        .height(if (compact) 24.dp else 38.dp)
+                        .clip(CircleShape)
+                        .background(lineColor),
+                )
+            },
+            headlineContent = {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (compact) FontWeight.Normal else FontWeight.SemiBold,
+                    ).withSkin(skin.labelFont),
+                    color = scheme.onSurface,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = if (compact) {
+                null
+            } else {
+                {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 2.dp),
+                    ) {
+                        if (status.level.isDisrupted) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(levelColor(status.level)))
+                        }
+                        Text(
+                            texts.lineLevels(status),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                            color = levelInk(status.level),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-            }
-            if (!last) RowSeparator(0.dp)
-        }
+            },
+            trailingContent = {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        )
     }
 }
+
+private data class HeadlineState(val level: ServiceStatusLevel, val title: String, val detail: String?, val realtime: RealtimeState)
 
 /** The whole network in a line: that all is well, how many lines are disrupted, or that nothing runs, and how live that is. */
 @Composable
 private fun NetworkHeadline(snapshot: ServiceStatusSnapshot, nothingRunning: Boolean, texts: StatusTexts) {
     val disruptedCount = snapshot.lines.count { it.level.isDisrupted }
     val allGood = snapshot.lines.isNotEmpty() && snapshot.lines.all { it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.NoService }
-    when {
-        nothingRunning -> NetworkSummary(ServiceStatusLevel.NoService, texts.levelLabel(ServiceStatusLevel.NoService), stringResource(R.string.serviceStatus_noServiceNow), snapshot.realtime)
-        disruptedCount > 0 -> NetworkSummary(
+    val model = when {
+        nothingRunning -> HeadlineState(
+            ServiceStatusLevel.NoService,
+            texts.levelLabel(ServiceStatusLevel.NoService),
+            stringResource(R.string.serviceStatus_noServiceNow),
+            snapshot.realtime,
+        )
+        disruptedCount > 0 -> HeadlineState(
             snapshot.network.level,
             if (disruptedCount == 1) stringResource(R.string.serviceStatus_disruptedLine) else stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString()),
             null,
             snapshot.realtime,
         )
-        else -> NetworkSummary(
+        else -> HeadlineState(
             if (allGood) ServiceStatusLevel.GoodService else ServiceStatusLevel.Unknown,
             if (allGood) stringResource(R.string.serviceStatus_allLinesGood) else texts.levelLabel(ServiceStatusLevel.Unknown),
             null,
             snapshot.realtime,
         )
     }
+    AnimatedContent(
+        targetState = model,
+        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+        label = "networkHeadline",
+    ) { current ->
+        NetworkSummary(current.level, current.title, current.detail, current.realtime)
+    }
 }
 
 /** The headline card: a check, an exclamation mark, or a clock in the level's colour, a few words, and how live that is. */
 @Composable
 private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: String?, realtime: RealtimeState) {
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
+    val dark = BetterRailTheme.colors.isDark
     val color = levelColor(level)
     // With no live data the title already says so; the line under it says where the numbers come from
     val source = stringResource(
@@ -300,29 +601,99 @@ private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: Str
             else -> R.string.serviceStatus_liveUnavailable
         },
     )
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.secondaryBackground).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    Card(
+        shape = StatusHeroShape,
+        colors = CardDefaults.cardColors(containerColor = statusHeroContainer(level)),
+        border = BorderStroke(1.dp, statusAccentBorder(color)),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(color.tinted()), contentAlignment = Alignment.Center) {
-            when (level) {
-                ServiceStatusLevel.GoodService -> Icon(Icons.Filled.Check, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                ServiceStatusLevel.Unknown -> Text("🕒", style = skin.label(20f))
-                // Drawn, not typed: a glyph's font metrics put it off the badge's centre
-                else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(color))
-                    Box(Modifier.size(4.dp).clip(CircleShape).background(color))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(color.tinted(if (dark) 0.22f else 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (level) {
+                    ServiceStatusLevel.GoodService -> Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    ServiceStatusLevel.Unknown -> ClockGlyph(color, Modifier.size(24.dp))
+                    // Drawn, not typed: a glyph's font metrics put it off the badge's centre
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
+                        Box(Modifier.width(4.dp).height(15.dp).clip(CircleShape).background(color))
+                        Box(Modifier.size(4.5.dp).clip(CircleShape).background(color))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
+                    color = scheme.onSurface,
+                )
+                detail?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                if (realtime.available) {
+                    val liveColor = levelColor(ServiceStatusLevel.GoodService)
+                    val pulse = rememberInfiniteTransition(label = "livePulse")
+                    val dotAlpha by pulse.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.45f,
+                        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
+                        label = "liveDotAlpha",
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clip(CircleShape)
+                            .background(liveColor.tinted(if (dark) 0.18f else 0.13f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Box(Modifier.size(7.dp).alpha(dotAlpha).clip(CircleShape).background(liveColor))
+                        Text(
+                            source,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                            color = levelInk(ServiceStatusLevel.GoodService),
+                        )
+                    }
+                } else {
+                    Text(
+                        source,
+                        style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = skin.label(20f, FontWeight.Bold), color = colors.text)
-            detail?.let { Text(it, style = skin.label(15f), color = colors.text) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
-                if (realtime.available) Box(Modifier.size(8.dp).clip(CircleShape).background(levelColor(ServiceStatusLevel.GoodService)))
-                Text(source, style = skin.label(13f), color = colors.label)
-            }
-        }
+    }
+}
+
+/** Crisp vector clock glyph for unknown / timetable-only status, avoiding platform emoji. */
+@Composable
+private fun ClockGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = size.minDimension * 0.1f
+        val radius = size.minDimension / 2f - stroke
+        val center = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(color, radius = radius, center = center, style = Stroke(width = stroke))
+        drawLine(color, center, Offset(center.x, center.y - radius * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, center, Offset(center.x + radius * 0.38f, center.y + radius * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }

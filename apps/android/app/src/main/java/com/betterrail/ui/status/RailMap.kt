@@ -9,6 +9,8 @@ import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -804,7 +806,11 @@ fun DisruptionMap(lineId: String, disruption: Disruption, rail: RailLines, stati
             focusSection = section,
             sectionExitLabel = { beyond, framed -> disruptionExitLabel(beyond, framed, cityName, texts::stationName) },
             interactive = false,
-            modifier = Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(10.dp)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(StatusInsetShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), StatusInsetShape),
         )
     }
 }

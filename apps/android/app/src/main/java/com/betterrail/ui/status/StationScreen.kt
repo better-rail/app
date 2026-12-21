@@ -1,8 +1,11 @@
 package com.betterrail.ui.status
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,35 +29,54 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -64,6 +86,7 @@ import com.betterrail.R
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.status.OpenState
+import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationHours
 import com.betterrail.data.status.StationHoursKind
@@ -76,6 +99,7 @@ import com.betterrail.data.status.hoursOfKind
 import com.betterrail.data.status.openBadgeOf
 import com.betterrail.data.status.stationOpenState
 import com.betterrail.ui.ExternalActions
+import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.launch
@@ -86,8 +110,8 @@ import java.util.Locale
 /** The card's sections the header's pills and bell scroll to. */
 private enum class StationSection { Disruptions, Entrances, Alerts }
 
-private val HEADER_HEIGHT = 200.dp
-private val PHOTO_HEIGHT = 180.dp..300.dp
+private val HEADER_HEIGHT = 204.dp
+private val PHOTO_HEIGHT = 210.dp..300.dp
 
 /**
  * A station's card, like a place card in a maps app (RN station-screen.tsx): its photo with its name and how it is
@@ -108,30 +132,52 @@ fun StationScreen(stationId: String, onClose: () -> Unit, notifications: Notific
     // Where the sections start within the details, and where the details start within the scrolled content
     val sectionTops = remember { mutableStateMapOf<StationSection, Int>() }
     var detailsTop by remember { mutableIntStateOf(0) }
-    val showSection = { section: StationSection -> sectionTops[section]?.let { scope.launch { scroll.animateScrollTo(detailsTop + it) } }; Unit }
+    val topBarOffsetPx = with(LocalDensity.current) { 72.dp.toPx().toInt() }
+    val showSection = { section: StationSection ->
+        sectionTops[section]?.let { scope.launch { scroll.animateScrollTo((detailsTop + it - topBarOffsetPx).coerceAtLeast(0)) } }
+        Unit
+    }
     val station = viewModel.stations[stationId] ?: return
-    val colors = BetterRailTheme.colors
+    val name = texts.stationName(stationId)
+    val overPhoto = station.imageUri != null
+    val collapseThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
+    val scrolledPastHeader by remember { derivedStateOf { scroll.value > collapseThresholdPx } }
 
-    Column(Modifier.fillMaxSize().background(colors.background).verticalScroll(scroll)) {
-        StationHeader(
-            name = texts.stationName(stationId),
-            imageUri = station.imageUri,
-            ui = ui,
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            StationHeader(
+                name = name,
+                imageUri = station.imageUri,
+                scrollOffsetPx = { scroll.value },
+                ui = ui,
+                texts = texts,
+                // The status pill goes to what is wrong at the station, when anything is; the open pill to its entrances
+                onShowStatus = { showSection(StationSection.Disruptions) },
+                onShowOpen = { showSection(StationSection.Entrances) },
+            )
+            Column(
+                Modifier
+                    .onGloballyPositioned { detailsTop = it.positionInParent().y.toInt() }
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 16.dp, bottom = 28.dp)
+                    .navigationBarsPadding()
+                    .animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
+                StationDetails(stationId, ui, texts, alert, viewModel, track)
+            }
+        }
+
+        StationTopBar(
+            name = name,
+            overPhoto = overPhoto,
+            scrolled = scrolledPastHeader,
             followed = alert.alert != null,
-            texts = texts,
             onClose = onClose,
             onShowAlerts = { showSection(StationSection.Alerts) },
-            // The status pill goes to what is wrong at the station, when anything is; the open pill to its entrances
-            onShowStatus = { showSection(StationSection.Disruptions) },
-            onShowOpen = { showSection(StationSection.Entrances) },
+            modifier = Modifier.align(Alignment.TopCenter),
         )
-        Column(
-            Modifier.onGloballyPositioned { detailsTop = it.positionInParent().y.toInt() }.padding(16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-            StationDetails(stationId, ui, texts, alert, viewModel, track)
-        }
     }
 }
 
@@ -145,6 +191,7 @@ private fun StationDetails(
     track: (StationSection) -> Modifier,
 ) {
     val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val info = ui.info
@@ -154,19 +201,36 @@ private fun StationDetails(
     val lineOf = { d: Disruption -> ui.snapshot?.lines?.firstOrNull { line -> line.disruptions.any { it.id == d.id } }?.lineId }
 
     info?.closed?.let { closed ->
-        Column(
-            Modifier.fillMaxWidth().clip(CardShape).border(1.dp, colors.destroy, CardShape).background(colors.secondaryBackground).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        OutlinedCard(
+            shape = StatusCardShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = colors.destroy.tinted(if (colors.isDark) 0.14f else 0.08f)),
+            border = BorderStroke(1.dp, colors.destroy.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         ) {
-            Text(stringResource(R.string.serviceStatus_station_stationClosed), style = skin.label(17f, FontWeight.Bold), color = colors.destroy)
-            closed.until?.let { until ->
-                val date = runCatching { LocalDate.parse(until.take(10)) }.getOrNull()
-                if (date != null) {
-                    val label = date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag(texts.language.code)))
-                    Text(stringResource(R.string.serviceStatus_station_stationClosedUntil, label), style = skin.label(15f), color = colors.text)
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(20.dp))
+                    Text(
+                        stringResource(R.string.serviceStatus_station_stationClosed),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
+                        color = colors.destroy,
+                    )
+                }
+                closed.until?.let { until ->
+                    val date = runCatching { LocalDate.parse(until.take(10)) }.getOrNull()
+                    if (date != null) {
+                        val label = date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag(texts.language.code)))
+                        Text(
+                            stringResource(R.string.serviceStatus_station_stationClosedUntil, label),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                            color = scheme.onSurface,
+                        )
+                    }
+                }
+                closed.text?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont), color = scheme.onSurface)
                 }
             }
-            closed.text?.let { Text(it, style = skin.label(15f), color = colors.text) }
         }
     }
 
@@ -185,10 +249,17 @@ private fun StationDetails(
     }
 
     if (ui.infoLoading && info == null) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp), color = colors.dim) }
+        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            LoadingIndicator(Modifier.size(40.dp), color = scheme.primary)
+        }
     }
     if (ui.infoError && info == null) {
-        Text(stringResource(R.string.serviceStatus_station_infoUnavailable), style = skin.label(15f), color = colors.label)
+        Text(
+            stringResource(R.string.serviceStatus_station_infoUnavailable),
+            style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 
     if (info != null && info.entrances.isNotEmpty()) {
@@ -202,21 +273,40 @@ private fun StationDetails(
     if (lat != null && lon != null) {
         // RN's Android has no map box either: the way into the maps app is a link
         Section(stringResource(R.string.serviceStatus_station_location)) {
-            LinkRow(stringResource(R.string.serviceStatus_station_openInMaps)) { ExternalActions.openInMaps(context, lat, lon, name) }
+            LinkRow(
+                label = stringResource(R.string.serviceStatus_station_openInMaps),
+                leadingIcon = Icons.Filled.Place,
+                onClick = { ExternalActions.openInMaps(context, lat, lon, name) },
+            )
         }
     }
 
     if (info != null) {
         Information(info)
-        if (info.link.isNotEmpty()) Section(null) { LinkRow(stringResource(R.string.serviceStatus_station_moreInfo)) { ExternalActions.openLink(context, info.link) } }
+        if (info.link.isNotEmpty()) {
+            Section(null) {
+                LinkRow(
+                    label = stringResource(R.string.serviceStatus_station_moreInfo),
+                    leadingIcon = Icons.Filled.Info,
+                    onClick = { ExternalActions.openLink(context, info.link) },
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (title != null) {
-            Text(title, style = BetterRailTheme.skin.label(19f, FontWeight.Bold), color = BetterRailTheme.colors.text, modifier = Modifier.semantics { heading() })
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+            )
         }
         content()
     }
@@ -225,10 +315,32 @@ private fun Section(title: String?, modifier: Modifier = Modifier, content: @Com
 /** A notice from the station's page. Its date is left off: the page keeps it from the notice's first posting, long stale. */
 @Composable
 private fun NoticeCard(notice: StationNotice) {
-    val colors = BetterRailTheme.colors
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.secondaryBackground).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (notice.header.isNotEmpty()) Text(notice.header, style = BetterRailTheme.skin.label(16f, FontWeight.SemiBold), color = colors.text)
-        if (notice.content.isNotEmpty()) Text(notice.content, style = BetterRailTheme.skin.label(15f), color = colors.text)
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    Card(
+        shape = StatusCardShape,
+        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (notice.header.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Info, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+                    Text(
+                        notice.header,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                        color = scheme.onSurface,
+                    )
+                }
+            }
+            if (notice.content.isNotEmpty()) {
+                Text(
+                    notice.content,
+                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -242,76 +354,204 @@ private fun Information(info: StationInfo) {
         R.string.serviceStatus_station_bikeParkingCost to info.parking.bikeCost,
     ).mapNotNull { (label, value) -> value?.takeIf { it.isNotEmpty() }?.let { label to it } }
     if (rows.isEmpty()) return
-    val colors = BetterRailTheme.colors
-    Section(stringResource(R.string.serviceStatus_station_information)) {
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.secondaryBackground)) {
-            rows.forEachIndexed { index, (label, value) ->
-                if (index > 0) RowSeparator()
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(label), style = BetterRailTheme.skin.label(14f), color = colors.label, modifier = Modifier.weight(1f))
-                    Text(value, style = BetterRailTheme.skin.label(14f), color = colors.text, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LinkRow(label: String, onClick: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    Box(Modifier.fillMaxWidth().clip(CardShape).background(colors.secondaryBackground).clickable(role = Role.Button, onClick = onClick).padding(16.dp)) {
-        Text(label, style = BetterRailTheme.skin.label(16f, FontWeight.SemiBold), color = colors.link)
-    }
-}
-
-/**
- * One entrance (RN entrance-card.tsx): whether it is open and until when, the gates' hours with today's row picked
- * out, so a "Closed" on another day's row doesn't read as now, and what is there. The ticket office's and the
- * customer-service desk's hours are left off.
- */
-@Composable
-private fun EntranceCard(entrance: StationEntrance, clock: WallClock, texts: StatusTexts) {
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    val rows = hoursOfKind(entrance, StationHoursKind.Entrance)
-    val state = stationOpenState(listOf(entrance), clock)
-    val badge = openBadgeOf(state, clock)
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.secondaryBackground).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(entrance.name, style = skin.label(16f, FontWeight.SemiBold), color = colors.text, modifier = Modifier.weight(1f))
-            badge?.let { OpenBadgeLabel(it, openBadgeText(it, texts.openStateDetail(state, clock.day))) }
-        }
-        entrance.address?.takeIf { it != entrance.name }?.let { Text(it, style = skin.label(14f), color = colors.label) }
-        if (rows.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                rows.forEach { row ->
-                    val today = clock.day in row.days
-                    val style = skin.label(14f, if (today) FontWeight.SemiBold else FontWeight.Normal)
-                    val color = if (today) colors.text else colors.label
-                    Row(Modifier.fillMaxWidth()) {
-                        Text(dayRangeLabel(row.days, texts::dayName), style = style, color = color, modifier = Modifier.weight(1f))
-                        Text(hoursLabel(row), style = style, color = color)
+    Section(stringResource(R.string.serviceStatus_station_information)) {
+        Card(
+            shape = StatusCardShape,
+            colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                rows.forEachIndexed { index, (label, value) ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = scheme.outlineVariant.copy(alpha = 0.55f),
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(label),
+                            style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            value,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                            color = scheme.onSurface,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
         }
-        entrance.inactiveElevators?.let {
-            Text("${stringResource(R.string.serviceStatus_station_elevatorsOut)}: $it", style = skin.label(14f), color = colors.destroy)
+    }
+}
+
+@Composable
+private fun LinkRow(label: String, leadingIcon: ImageVector, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val dark = BetterRailTheme.colors.isDark
+    Surface(
+        onClick = onClick,
+        shape = StatusCardShape,
+        color = statusCardContainer(),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
+    ) {
+        ListItem(
+            modifier = Modifier.heightIn(min = 56.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(scheme.primary.tinted(if (dark) 0.20f else 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(leadingIcon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                }
+            },
+            headlineContent = {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                    color = scheme.onSurface,
+                )
+            },
+            trailingContent = {
+                TintedIcon(R.drawable.symbol_open_in_new, scheme.onSurfaceVariant.copy(alpha = 0.75f), 18.dp)
+            },
+        )
+    }
+}
+
+/**
+ * One entrance (RN entrance-card.tsx): whether it is open and until when, and the gates' hours with today's row
+ * picked out, so a "Closed" on another day's row doesn't read as now. The ticket office's and the customer-service
+ * desk's hours are left off.
+ */
+@Composable
+private fun EntranceCard(entrance: StationEntrance, clock: WallClock, texts: StatusTexts) {
+    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val rows = hoursOfKind(entrance, StationHoursKind.Entrance)
+    val state = stationOpenState(listOf(entrance), clock)
+    val badge = openBadgeOf(state, clock)
+    Card(
+        shape = StatusCardShape,
+        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    entrance.name,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.labelFont),
+                    color = scheme.onSurface,
+                )
+                badge?.let { OpenBadgeLabel(it, openBadgeText(it, texts.openStateDetail(state, clock.day))) }
+            }
+            entrance.address?.takeIf { it != entrance.name }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont), color = scheme.onSurfaceVariant)
+            }
+            if (rows.isNotEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(StatusInsetShape)
+                        .background(statusInsetContainer())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    rows.forEach { row ->
+                        val today = clock.day in row.days
+                        val weight = if (today) FontWeight.SemiBold else FontWeight.Normal
+                        val color = if (today) scheme.onSurface else scheme.onSurfaceVariant
+                        Row(
+                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                dayRangeLabel(row.days, texts::dayName),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = weight).withSkin(skin.labelFont),
+                                color = color,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                hoursLabel(row),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = weight,
+                                    fontFeatureSettings = "tnum",
+                                ).withSkin(skin.labelFont),
+                                color = color,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
+            }
+            entrance.inactiveElevators?.let {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.destroy.tinted(if (colors.isDark) 0.16f else 0.10f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(16.dp))
+                    Text(
+                        "${stringResource(R.string.serviceStatus_station_elevatorsOut)}: $it",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                        color = colors.destroy,
+                    )
+                }
+            }
         }
     }
 }
 
-/** Open (green), closing soon (orange) or closed (red), as a dot and a few words. */
+/** Open (green), closing soon (orange) or closed (red), as a tonal pill with a dot and a few words. */
 @Composable
 private fun OpenBadgeLabel(badge: OpenBadge, text: String) {
+    val dark = BetterRailTheme.colors.isDark
     val level = when (badge) {
-        OpenBadge.Open -> com.betterrail.data.status.ServiceStatusLevel.GoodService
-        OpenBadge.ClosingSoon -> com.betterrail.data.status.ServiceStatusLevel.MinorDelays
-        OpenBadge.Closed -> com.betterrail.data.status.ServiceStatusLevel.SevereDelays
+        OpenBadge.Open -> ServiceStatusLevel.GoodService
+        OpenBadge.ClosingSoon -> ServiceStatusLevel.MinorDelays
+        OpenBadge.Closed -> ServiceStatusLevel.SevereDelays
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.widthIn(max = 200.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(levelColor(level)))
-        Text(text, style = BetterRailTheme.skin.label(13f, FontWeight.SemiBold), color = levelInk(level), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val dot = levelColor(level)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .widthIn(max = 220.dp)
+            .clip(CircleShape)
+            .background(dot.tinted(if (dark) 0.18f else 0.12f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(BetterRailTheme.skin.labelFont),
+            color = levelInk(level),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -345,60 +585,171 @@ private fun hoursLabel(row: StationHours): String {
     return row.note?.let { "$label · $it" } ?: label
 }
 
-// --- The header ---------------------------------------------------------------------------------------------
+// --- The header & pinned floating controls ------------------------------------------------------------------
 
 private val GREEN_DOT = Color(0xFF4CD964)
 private val GREY_DOT = Color(0xFFAEAEB2)
 
 /**
+ * Floating top bar over the station header: keeps 48dp Close (start) and Alert Bell (end) buttons accessible at all
+ * times, fading in a tonal bar and the station's name once the hero header scrolls off-screen.
+ */
+@Composable
+private fun StationTopBar(
+    name: String,
+    overPhoto: Boolean,
+    scrolled: Boolean,
+    followed: Boolean,
+    onClose: () -> Unit,
+    onShowAlerts: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    val dark = BetterRailTheme.colors.isDark
+    // SystemBarIcons keeps status bar icons light whenever overPhoto is true, so the scrolled bar stays dark over a photo
+    val barBgTarget = when {
+        !scrolled -> Color.Transparent
+        overPhoto && !dark -> Color(0xFF1C1C1E).copy(alpha = 0.94f)
+        else -> scheme.surfaceContainer
+    }
+    val barBg by animateColorAsState(barBgTarget, tween(200), label = "stationBarBg")
+    val titleAlpha by animateFloatAsState(if (scrolled) 1f else 0f, tween(200), label = "stationBarTitle")
+    val lightOnBar = overPhoto && (!dark || !scrolled)
+    val titleColor = if (overPhoto && !dark) Color.White else scheme.onSurface
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(barBg)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        RoundHeaderButton(
+            label = stringResource(R.string.common_close),
+            overPhoto = lightOnBar && !scrolled,
+            darkSurface = overPhoto && !dark && scrolled,
+            onClick = onClose,
+        ) { tint ->
+            Icon(Icons.Filled.Close, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            name,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).alpha(titleAlpha),
+        )
+        RoundHeaderButton(
+            label = stringResource(R.string.stationAlerts_cardTitle),
+            selected = followed,
+            overPhoto = lightOnBar && !scrolled,
+            darkSurface = overPhoto && !dark && scrolled,
+            onClick = onShowAlerts,
+        ) { tint ->
+            Icon(
+                if (followed) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoundHeaderButton(
+    label: String,
+    selected: Boolean = false,
+    overPhoto: Boolean,
+    darkSurface: Boolean,
+    onClick: () -> Unit,
+    content: @Composable (tint: Color) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected -> scheme.primary
+            overPhoto -> Color.Black.copy(alpha = 0.48f)
+            darkSurface -> Color.White.copy(alpha = 0.14f)
+            else -> statusPillContainer()
+        },
+        animationSpec = tween(200),
+        label = "headerBtnBg",
+    )
+    val tint = when {
+        selected -> scheme.onPrimary
+        overPhoto || darkSurface -> Color.White
+        else -> scheme.onSurface
+    }
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp).semantics {
+            contentDescription = label
+            this.selected = selected
+        },
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+            content(tint)
+        }
+    }
+}
+
+/**
  * The top of a station's card (RN station-header.tsx): the station's photo across the screen, its name over it, and
- * two pills saying how it is doing and whether it is open. The bell (lit while the station is followed) and the
- * close button float over the photo's top corner. Without a photo, the same layout on the page's own colour.
+ * two pills saying how it is doing and whether it is open. Without a photo, the same layout on the surface colour.
  */
 @Composable
 private fun StationHeader(
     name: String,
     imageUri: String?,
+    scrollOffsetPx: () -> Int,
     ui: StationCardUi,
-    followed: Boolean,
     texts: StatusTexts,
-    onClose: () -> Unit,
-    onShowAlerts: () -> Unit,
     onShowStatus: () -> Unit,
     onShowOpen: () -> Unit,
 ) {
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val overPhoto = imageUri != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The photos are about 3:2; the header keeps the photo's shape within reason
         val height = if (overPhoto) (maxWidth * (2f / 3f)).coerceIn(PHOTO_HEIGHT.start, PHOTO_HEIGHT.endInclusive) else HEADER_HEIGHT
-        Box(Modifier.fillMaxWidth().height(height)) {
+        Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(0.dp))) {
             if (imageUri != null) {
-                AsyncImage(imageUri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.7f)))))
+                AsyncImage(
+                    model = imageUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = scrollOffsetPx() * 0.28f },
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.42f),
+                            0.35f to Color.Black.copy(alpha = 0.08f),
+                            0.72f to Color.Black.copy(alpha = 0.56f),
+                            1f to Color.Black.copy(alpha = 0.84f),
+                        ),
+                    ),
+                )
             }
-            Row(
-                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                RoundButton(stringResource(R.string.stationAlerts_cardTitle), selected = followed, overPhoto = overPhoto, onClick = onShowAlerts) {
-                    Icon(
-                        if (followed) Icons.Filled.Notifications else Icons.Outlined.Notifications,
-                        contentDescription = null,
-                        tint = if (followed || overPhoto) Color.White else colors.text,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                RoundButton(stringResource(R.string.common_close), overPhoto = overPhoto, onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = null, tint = if (overPhoto) Color.White else colors.text, modifier = Modifier.size(22.dp))
-                }
-            }
-            Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     name,
-                    style = skin.heading(28f),
-                    color = if (overPhoto) Color.White else colors.text,
+                    style = MaterialTheme.typography.headlineMedium.withSkin(skin.headingFont),
+                    color = if (overPhoto) Color.White else scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
@@ -412,37 +763,38 @@ private fun StationHeader(
     }
 }
 
-@Composable
-private fun RoundButton(label: String, selected: Boolean = false, overPhoto: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val background = when {
-        selected -> Color(0xFF0A84FF)
-        overPhoto -> Color.Black.copy(alpha = 0.45f)
-        else -> colors.secondaryBackground
-    }
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).background(background)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label; this.selected = selected },
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
-
-/** A dot in a colour and a few words, on a translucent pill. [heading] is read out before the words, not drawn. */
+/** A dot in a colour and a few words, on an interactive M3 pill. [heading] is read out before the words, not drawn. */
 @Composable
 private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, onClick: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    Row(
-        Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (overPhoto) Color.Black.copy(alpha = 0.4f) else colors.secondaryBackground)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "$heading: $text" }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val scheme = MaterialTheme.colorScheme
+    val skin = BetterRailTheme.skin
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (overPhoto) Color.Black.copy(alpha = 0.50f) else statusCardContainer(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (overPhoto) Color.White.copy(alpha = 0.24f) else scheme.outlineVariant.copy(alpha = 0.7f),
+        ),
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            role = Role.Button
+            contentDescription = "$heading: $text"
+        },
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Text(text, style = BetterRailTheme.skin.label(14f, FontWeight.SemiBold), color = if (overPhoto) Color.White else colors.text, maxLines = 1)
+        Row(
+            Modifier.heightIn(min = 36.dp).padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                color = if (overPhoto) Color.White else scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

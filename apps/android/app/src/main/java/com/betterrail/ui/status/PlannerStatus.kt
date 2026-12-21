@@ -1,7 +1,14 @@
 package com.betterrail.ui.status
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,21 +17,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,14 +66,31 @@ fun ServiceStatusButton(onOpen: () -> Unit, viewModel: ServiceStatusBannerViewMo
     val light = trafficLight(networkLevel)
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
     val label = listOfNotNull(stringResource(R.string.serviceStatus_title), networkLevel?.let(texts::levelLabel)).joinToString(", ")
+
+    val iconTint by animateColorAsState(
+        targetValue = light?.let { levelInk(it) } ?: colors.accentText.copy(alpha = 0.75f),
+        animationSpec = tween(250),
+        label = "statusButtonTint",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = light?.let { levelColor(it).tinted(if (colors.isDark) 0.20f else 0.14f) } ?: Color.Transparent,
+        animationSpec = tween(250),
+        label = "statusButtonBg",
+    )
+
     IconButton(
         onClick = {
             onOpen()
             Analytics.track("service_status_icon_pressed")
         },
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(48.dp),
     ) {
-        TintedIcon(R.drawable.symbol_route, light?.let { levelColor(it) } ?: colors.accentText.copy(alpha = 0.7f), 24.dp, contentDescription = label)
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(R.drawable.symbol_route, iconTint, 22.dp, contentDescription = label)
+        }
     }
 }
 
@@ -71,33 +104,82 @@ fun ServiceDisruptionBanner(onOpenLine: (String) -> Unit, modifier: Modifier = M
     val first = found.firstOrNull() ?: return
     val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
     val haptics = rememberHaptics()
-    val colors = BetterRailTheme.colors
+    val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    val status = first.status
-    val disruption = first.disruption
-    val lineColor = parseHex(viewModel.rail.line(status.lineId)?.color ?: status.line.color)
-    val title = "${texts.disruptionTitle(disruption)} · ${texts.lineName(status)}"
-    val summary = texts.disruptionSummary(disruption) ?: texts.levelLabel(disruption.level)
-    val more = found.size - 1
-    val spoken = "$title. $summary"
+    val dark = BetterRailTheme.colors.isDark
 
-    Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(colors.secondaryBackground)
-            .clickable(role = Role.Button) {
+    AnimatedContent(
+        targetState = first to (found.size - 1),
+        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) },
+        modifier = modifier.fillMaxWidth().animateContentSize(),
+        label = "disruptionBanner",
+    ) { (item, more) ->
+        val status = item.status
+        val disruption = item.disruption
+        val lineColor = parseHex(viewModel.rail.line(status.lineId)?.color ?: status.line.color)
+        val severityColor = levelColor(disruption.level)
+        val title = "${texts.disruptionTitle(disruption)} · ${texts.lineName(status)}"
+        val summary = texts.disruptionSummary(disruption) ?: texts.levelLabel(disruption.level)
+        val spoken = "$title. $summary"
+
+        Surface(
+            onClick = {
                 haptics.perform(HapticFeedbackType.ContextClick)
                 Analytics.track("service_status_banner_pressed", mapOf("lineId" to status.lineId, "disruptionId" to disruption.id))
                 onOpenLine(status.lineId)
+            },
+            shape = RoundedCornerShape(16.dp),
+            color = statusCardContainer(),
+            border = BorderStroke(1.dp, statusAccentBorder(severityColor)),
+            shadowElevation = if (dark) 0.dp else 1.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = spoken
+                },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 58.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(lineColor))
+                Column(
+                    Modifier.weight(1f).padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(severityColor))
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (more > 0) {
+                        Text(
+                            stringResource(R.string.serviceStatus_moreDisruptions, more.toString()),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                            color = levelInk(disruption.level),
+                        )
+                    }
+                }
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(end = 12.dp).size(20.dp),
+                )
             }
-            .semantics(mergeDescendants = true) { contentDescription = spoken },
-    ) {
-        Box(Modifier.width(5.dp).fillMaxHeight().background(lineColor))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(levelColor(disruption.level)))
-                Text(title, style = skin.label(15f, FontWeight.SemiBold), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(summary, style = skin.label(14f), color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (more > 0) Text(stringResource(R.string.serviceStatus_moreDisruptions, more.toString()), style = skin.label(13f), color = colors.label)
         }
     }
 }
