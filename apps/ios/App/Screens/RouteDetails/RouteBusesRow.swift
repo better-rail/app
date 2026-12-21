@@ -30,7 +30,7 @@ struct RouteBusesRow: View {
             EmptyView()
         case .loading(let favorites):
             section {
-                header()
+                header(opensBoard: favorites > 0)
                 group {
                     // Before any line is starred the answer is the same row, which opens the board whatever it holds
                     if favorites == 0 {
@@ -61,7 +61,7 @@ struct RouteBusesRow: View {
             .transition(.opacity)
         case .departures(let next, let favorites, let quiet):
             section {
-                header()
+                header(opensBoard: favorites > 0)
                 group {
                     if favorites == 0 { choose }
                     ForEach(Array(next.enumerated()), id: \.element.id) { index, row in
@@ -169,21 +169,44 @@ struct RouteBusesRow: View {
     /// Before any line is starred: opens the board, where they are starred
     private var choose: some View {
         Button(action: onOpenBoard) {
-            HStack(spacing: Spacing[2]) {
-                Text(NativeStrings.string("buses.row.choose")).font(theme.labelFont(size: 16))
+            HStack(spacing: Spacing[3]) {
+                chooseBadge
+                Text(NativeStrings.string("buses.row.choose"))
+                    .font(theme.labelFont(size: 16, weight: .semibold))
+                    .foregroundStyle(theme.colors.text)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.colors.label)
-                    .accessibilityHidden(true)
             }
-            .foregroundStyle(theme.colors.text)
-            .padding(.horizontal, Spacing[3])
-            .frame(minHeight: 52)
+            .padding(Spacing[3])
             .contentShape(.rect)
         }
         .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+        .accessibilityHint(NativeStrings.string("buses.row.hint"))
         .accessibilityIdentifier("route-buses-choose")
+    }
+
+    private var chooseBadge: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(theme.colors.accentText.color.opacity(0.12))
+                .frame(width: 42, height: 42)
+                .overlay {
+                    Image(systemName: "bus.fill")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(theme.colors.accentText)
+                }
+            Circle()
+                .fill(theme.colors.secondaryBackground.color)
+                .frame(width: 18, height: 18)
+                .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
+                .overlay {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Palette.orangeMuted.color)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }
+        .frame(width: 45, height: 45)
+        .accessibilityHidden(true)
     }
 }
 

@@ -26,9 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -253,7 +255,7 @@ private fun RouteBusesRow(
         when (summary) {
             BusSummary.Hidden -> Unit
             is BusSummary.Loading -> {
-                BusesHeader(onOpenBoard)
+                BusesHeader(if (summary.favorites > 0) onOpenBoard else null)
                 val loading = stringResource(R.string.buses_row_loading)
                 BusGroup {
                     // Before any line is starred the answer is the same row, which opens the board whatever it holds
@@ -280,7 +282,7 @@ private fun RouteBusesRow(
                 BusGroup { Caption(stringResource(text)) }
             }
             is BusSummary.Departures -> {
-                BusesHeader(onOpenBoard)
+                BusesHeader(if (summary.favorites > 0) onOpenBoard else null)
                 BusGroup {
                     if (summary.favorites == 0) Choose(onOpenBoard)
                     summary.next.forEachIndexed { index, row ->
@@ -434,11 +436,46 @@ private fun Caption(text: String) {
 private fun Choose(onOpen: () -> Unit) {
     val colors = BetterRailTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = stringResource(R.string.buses_row_hint), role = Role.Button, onClick = onOpen)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.buses_row_choose), style = BetterRailTheme.skin.label(16f), color = colors.text, modifier = Modifier.weight(1f))
-        TintedIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, colors.label, 20.dp)
+        ChooseBadge()
+        Text(
+            stringResource(R.string.buses_row_choose),
+            style = BetterRailTheme.skin.label(16f, FontWeight.SemiBold),
+            color = colors.text,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ChooseBadge() {
+    val colors = BetterRailTheme.colors
+    Box(Modifier.size(45.dp)) {
+        Box(
+            Modifier
+                .size(42.dp)
+                .align(Alignment.TopStart)
+                .background(colors.accentText.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(R.drawable.ic_bus, colors.accentText, 22.dp)
+        }
+        Box(
+            Modifier
+                .size(18.dp)
+                .align(Alignment.BottomEnd)
+                .shadow(1.5.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
+                .background(colors.secondaryBackground, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(Icons.Filled.Star, colors.yellow, 11.dp)
+        }
     }
 }
 
