@@ -78,9 +78,11 @@ class StationStatusTest {
         assertEquals(listOf("1", "7"), rail.linesCallingAt("3700", DayType.Night).map { it.id }.sorted())
         // Herzliya: line 1 runs through it on weekdays without calling
         assertFalse("1" in rail.linesCallingAt("3500", DayType.Weekday).map { it.id })
-        assertTrue("1" in rail.linesCallingAt("3500", DayType.Weekend).map { it.id })
-        // HaShalom at night: both lines run through it
-        assertEquals(emptyList<RailLine>(), rail.linesCallingAt("4600", DayType.Night))
+        // Binyamina: line 3 runs through it on weekdays, and calls at the weekend
+        assertFalse("3" in rail.linesCallingAt("2800", DayType.Weekday).map { it.id })
+        assertTrue("3" in rail.linesCallingAt("2800", DayType.Weekend).map { it.id })
+        // University at night: both lines run through it (iOS StationStatusTests)
+        assertEquals(emptyList<RailLine>(), rail.linesCallingAt("3600", DayType.Night))
     }
 
     @Test
@@ -219,7 +221,8 @@ class StationStatusTest {
         assertEquals(DayType.Weekday, rail.dayTypeForLine("2", night))
         assertEquals(DayType.Night, rail.dayTypeForLine("1", night))
         assertEquals(DayType.Night, rail.dayTypeForStation("3700", night))
-        assertEquals(DayType.Weekday, rail.dayTypeForStation("4600", night))
+        // University's night trains only run through it
+        assertEquals(DayType.Weekday, rail.dayTypeForStation("3600", night))
     }
 
     @Test
