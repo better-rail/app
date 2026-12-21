@@ -39,11 +39,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -106,7 +104,7 @@ import kotlinx.coroutines.delay
 import java.io.IOException
 
 /**
- * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a proper M3 back or tonal close
+ * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a standard M3 back or close
  * control, on the surface canvas.
  */
 @Composable
@@ -127,29 +125,12 @@ internal fun StatusScaffold(
         TopAppBarDefaults.pinnedScrollBehavior()
     }
     val navIcon: @Composable () -> Unit = {
-        if (close) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                modifier = Modifier.padding(start = 4.dp).size(48.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = scheme.surfaceContainerHighest,
-                    contentColor = scheme.onSurface,
-                ),
-            ) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.common_close),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        } else {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(NavigateUpLabel),
-                    tint = scheme.onSurface,
-                )
-            }
+        IconButton(onClick = onBack) {
+            Icon(
+                if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
+                tint = scheme.onSurface,
+            )
         }
     }
     val topBarColors = TopAppBarDefaults.topAppBarColors(
