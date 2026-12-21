@@ -298,18 +298,6 @@ private fun EntranceCard(entrance: StationEntrance, clock: WallClock, texts: Sta
         entrance.inactiveElevators?.let {
             Text("${stringResource(R.string.serviceStatus_station_elevatorsOut)}: $it", style = skin.label(14f), color = colors.destroy)
         }
-        if (entrance.services.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                entrance.services.forEach { service ->
-                    Text(
-                        service,
-                        style = skin.label(13f),
-                        color = colors.text,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.tertiaryBackground).padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
     }
 }
 
