@@ -36,10 +36,6 @@ struct SettingsScreen: View {
             language: language, accentTheme: environment.settings.settings.accentTheme,
             showsWidgetGuide: showsWidgetGuide, selected: split?.selected,
             open: open,
-            openServiceStatus: {
-                environment.telemetry.track("service_status_icon_pressed", ["source": "settings"])
-                router.open(.serviceStatus)
-            },
             openWidgetGuide: { router.open(.widgetOnboarding(step: nil)) },
             rate: rate,
             openSocial: openSocial,
@@ -52,7 +48,6 @@ struct SettingsScreen: View {
 
     /// Pushed in the stack; in the split settings, shown beside the list in place of the open page
     private func open(_ page: AppScreen.Settings) {
-        if page == .notifications { environment.telemetry.track("station_alerts_settings_pressed") }
         if let split { split.select(page) } else { router.open(.settings(page)) }
     }
 
@@ -100,7 +95,6 @@ struct SettingsContent: View {
     /// The page beside the list in the split settings
     var selected: AppScreen.Settings?
     var open: (AppScreen.Settings) -> Void = { _ in }
-    var openServiceStatus: () -> Void = {}
     var openWidgetGuide: () -> Void = {}
     var rate: () -> Void = {}
     var openSocial: (SocialNetwork) -> Void = { _ in }
@@ -115,12 +109,6 @@ struct SettingsContent: View {
                 .language, isFirst: true, detail: LanguageSettingsContent.languages.first { $0.0 == language }?.1,
                 identifier: "settings-language")
             pageRow(.uiSettings, detail: Localized.string(accentTheme.labelKey), identifier: "settings-appearance")
-        }
-        SettingsGroup {
-            SettingRow(
-                title: Localized.string("settings.serviceStatus"), icon: .serviceStatus, isFirst: true,
-                identifier: "settings-service-status", action: openServiceStatus)
-            pageRow(.notifications, identifier: "settings-station-alerts")
         }
         SettingsGroup {
             pageRow(.live, isFirst: true, identifier: "settings-live")
@@ -140,7 +128,7 @@ struct SettingsContent: View {
         if !ProcessInfo.processInfo.isiOSAppOnMac {
             SettingsGroup {
                 SettingRow(
-                    title: "Test arrival alarms (10s, 40s)", icon: SettingsIcon(symbol: "alarm.waves.left.and.right", color: .red),
+                    title: "Test arrival alarms (10s, 40s)", icon: .testAlarm,
                     isFirst: true, action: testArrivalAlarm)
             }
         }
@@ -162,7 +150,7 @@ struct SettingsContent: View {
     private var shareRow: some View {
         let message = Localized.string("settings.shareMessage")
         return VStack(spacing: 0) {
-            SettingsRowSeparator(leadingInset: SettingsIcon.separatorInset)
+            SettingsRowSeparator()
             ShareLink(
                 item: "\(message) \(WebLinks.websiteOrigin)/", subject: Text(verbatim: "Better Rail"),
                 preview: SharePreview(message)

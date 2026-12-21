@@ -223,13 +223,14 @@ extension View {
     }
 }
 
-/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger
+/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger, square so only the card rounds it
 struct StatusRowButtonStyle: ButtonStyle {
     @Environment(\.appTheme) private var theme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear)
+            .background(
+                configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear, in: Rectangle())
     }
 }
 

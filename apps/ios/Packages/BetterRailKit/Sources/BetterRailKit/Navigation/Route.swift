@@ -144,7 +144,8 @@ extension Route {
 
     public var flow: ModalFlow? {
         switch self {
-        case .settings, .stationAlertSettings: .settings
+        case .settings(.notifications), .settings(.notificationsStations), .stationAlertSettings: .serviceStatus
+        case .settings: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
         case .serviceStatus, .serviceLine: .serviceStatus
@@ -153,10 +154,13 @@ extension Route {
     }
 
     /// The screen a link straight to this one still gets beneath it (`unstable_settings.initialRouteName` in
-    /// `app/service-status/_layout.tsx`): the list of lines under a line's page or a station's card.
+    /// `app/service-status/_layout.tsx`): the list of lines under a line's page, a station's card, or the station
+    /// alerts pages, which the list's bar opens.
     public var initialRoute: Route? {
         switch self {
-        case .serviceLine, .serviceStation: .serviceStatus
+        case .serviceLine, .serviceStation, .settings(.notifications), .settings(.notificationsStations),
+            .stationAlertSettings:
+            .serviceStatus
         default: nil
         }
     }

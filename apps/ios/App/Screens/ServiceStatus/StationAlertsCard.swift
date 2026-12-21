@@ -72,133 +72,218 @@ struct StationAlertsCardContent: View {
     @Environment(\.appLanguage) private var language
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing[3]) {
-            Toggle(isOn: Binding(get: { isOn }, set: setOn)) {
-                VStack(alignment: .leading, spacing: 2) {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle(isOn: Binding(get: { isOn }, set: { setOn($0) })) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(Localized.string("stationAlerts.toggle"))
                         .font(.heebo(16, weight: .semibold))
                         .foregroundStyle(theme.colors.text)
                     Text(Localized.string("stationAlerts.cardDescription"))
                         .font(.heebo(14))
                         .foregroundStyle(theme.colors.label)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(.green)
+            .tint(Color(uiColor: .systemGreen))
+            .padding(.horizontal, Spacing[4])
+            .padding(.vertical, 14)
             .accessibilityIdentifier("station-alerts-switch")
 
             if isDenied {
                 Button(action: openSettings) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Localized.string("stationAlerts.permissionDenied"))
-                            .font(.heebo(14))
+                    HStack(alignment: .top, spacing: Spacing[3]) {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(theme.colors.error)
-                        Text(Localized.string("stationAlerts.openSettings"))
-                            .font(.heebo(14, weight: .semibold))
-                            .foregroundStyle(theme.colors.link)
+                            .padding(.top, 2)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Localized.string("stationAlerts.permissionDenied"))
+                                .font(.heebo(14))
+                                .foregroundStyle(theme.colors.error)
+                            Text(Localized.string("stationAlerts.openSettings"))
+                                .font(.heebo(14, weight: .semibold))
+                                .foregroundStyle(theme.colors.link)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
+                    .padding(Spacing[3])
+                    .background(
+                        theme.colors.error.color.opacity(0.09), in: .rect(cornerRadius: 10, style: .continuous)
+                    )
+                    .contentShape(.rect(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.7))
+                .padding(.horizontal, Spacing[4])
+                .padding(.bottom, Spacing[3])
             }
 
             if let alert {
-                if !lines.isEmpty {
-                    group(Localized.string("stationAlerts.linesHint")) {
-                        ChoiceChip(label: Localized.string("stationAlerts.allLines"), isSelected: alert.lineIds == nil) {
-                            if alert.lineIds != nil { setLines(nil) }
-                        }
-                        ForEach(lines) { line in
-                            ChoiceChip(
-                                label: line.name(in: language), color: line.fill.color,
-                                isSelected: alert.lineIds?.contains(line.id) == true
-                            ) {
-                                setLines(StationAlert.toggle(line.id, in: alert.lineIds, of: lines.map(\.id)))
-                            }
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("station-alerts-lines")
+                if lines.count > 1 {
+                    sectionDivider
+                    linesSection(alert)
                 }
-                VStack(alignment: .leading, spacing: Spacing[2]) {
-                    group(Localized.string("stationAlerts.daysHint")) {
-                        ChoiceChip(label: Localized.string("stationAlerts.always"), isSelected: alert.dayTypes == nil) {
-                            if alert.dayTypes != nil { setDays(nil) }
-                        }
-                        ForEach(DayType.allCases, id: \.self) { day in
-                            ChoiceChip(
-                                label: Localized.string("serviceStatus.dayType.\(day.rawValue)"),
-                                isSelected: alert.dayTypes?.contains(day) == true
-                            ) {
-                                setDays(StationAlert.toggle(day, in: alert.dayTypes, of: DayType.allCases))
-                            }
-                        }
-                    }
-                    Text(Localized.string("stationAlerts.nightHint"))
-                        .font(.heebo(13))
-                        .foregroundStyle(theme.colors.label)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("station-alerts-days")
+                sectionDivider
+                daysSection(alert)
             }
         }
-        .padding(Spacing[4])
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.tertiaryBackground, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(theme.colors.tertiaryBackground, in: shape)
+        .clipShape(shape)
+        .animation(.snappy(duration: 0.25), value: alert != nil)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("station-alerts-card")
     }
 
-    /// A choice under a line across the card: its name, then its options as chips that wrap
-    private func group(_ hint: String, @ViewBuilder chips: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Spacing[2]) {
-            Rectangle().fill(theme.colors.separator).frame(height: 1 / 3)
-            Text(hint)
-                .font(.heebo(14, weight: .semibold))
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(theme.colors.separator)
+            .frame(height: 1 / 3)
+            .accessibilityHidden(true)
+    }
+
+    private func linesSection(_ alert: StationAlert) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(Localized.string("stationAlerts.linesHint"))
+                .font(.heebo(13, weight: .semibold))
                 .foregroundStyle(theme.colors.label)
-                .padding(.top, Spacing[1])
-            WrappingRow(spacing: Spacing[2]) { chips() }
+                .padding(.horizontal, Spacing[4])
+                .padding(.top, Spacing[3])
+                .padding(.bottom, 2)
+
+            AlertLineRow(
+                label: Localized.string("stationAlerts.allLines"),
+                color: nil,
+                isSelected: alert.lineIds == nil,
+                identifier: "station-alerts-all-lines"
+            ) {
+                if alert.lineIds != nil { setLines(nil) }
+            }
+
+            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                Rectangle()
+                    .fill(theme.colors.separator)
+                    .frame(height: 1 / 3)
+                    .padding(.leading, index == 0 ? Spacing[4] : Spacing[4] + 4 + Spacing[3])
+                    .accessibilityHidden(true)
+
+                AlertLineRow(
+                    label: line.name(in: language),
+                    color: line.fill.color,
+                    isSelected: alert.lineIds?.contains(line.id) == true,
+                    identifier: "station-alerts-line-\(line.id)"
+                ) {
+                    setLines(StationAlert.toggle(line.id, in: alert.lineIds, of: lines.map(\.id)))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("station-alerts-lines")
+    }
+
+    private func daysSection(_ alert: StationAlert) -> some View {
+        let current = DaySchedule(dayTypes: alert.dayTypes)
+        let selection = Binding<DaySchedule>(
+            get: { current },
+            // Against what is saved, so a schedule shown as its nearest choice (night only) can still be replaced
+            set: { next in
+                if next.dayTypes != alert.dayTypes { setDays(next.dayTypes) }
+            }
+        )
+        return VStack(alignment: .leading, spacing: Spacing[2]) {
+            Text(Localized.string("stationAlerts.daysHint"))
+                .font(.heebo(13, weight: .semibold))
+                .foregroundStyle(theme.colors.label)
+
+            Picker(Localized.string("stationAlerts.daysHint"), selection: selection) {
+                Text(Localized.string("stationAlerts.always")).tag(DaySchedule.always)
+                Text(Localized.string("serviceStatus.dayType.weekday")).tag(DaySchedule.weekday)
+                Text(Localized.string("serviceStatus.dayType.weekend")).tag(DaySchedule.weekend)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        .padding(.horizontal, Spacing[4])
+        .padding(.top, Spacing[3])
+        .padding(.bottom, Spacing[4])
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("station-alerts-days")
+    }
+}
+
+/// The three mutually exclusive schedules offered for station alerts
+private enum DaySchedule: Hashable {
+    case always, weekday, weekend
+
+    init(dayTypes: [DayType]?) {
+        guard let dayTypes, !dayTypes.isEmpty else {
+            self = .always
+            return
+        }
+        let hasWeekday = StationAlert.isChosen(.weekday, in: dayTypes)
+        let hasWeekend = StationAlert.isChosen(.weekend, in: dayTypes)
+        switch (hasWeekday, hasWeekend) {
+        case (true, false): self = .weekday
+        case (false, true): self = .weekend
+        default: self = .always
+        }
+    }
+
+    var dayTypes: [DayType]? {
+        switch self {
+        case .always: nil
+        case .weekday: [.weekday, .night]
+        case .weekend: [.weekend]
         }
     }
 }
 
-/// One option: a pill, filled while chosen, with the line's colour as a dot when it is a line
-private struct ChoiceChip: View {
+/// One selectable row in the lines list: the line's colour bar, its name, and a trailing checkmark when chosen
+private struct AlertLineRow: View {
     let label: String
     var color: Color?
     let isSelected: Bool
+    let identifier: String
     let action: () -> Void
 
     @Environment(\.appTheme) private var theme
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: Spacing[3]) {
                 if let color {
-                    Circle().fill(color).frame(width: 10, height: 10)
-                        .overlay { Circle().strokeBorder(.white.opacity(isSelected ? 0.9 : 0), lineWidth: 1) }
+                    Capsule()
+                        .fill(color)
+                        .frame(width: 4, height: 20)
                         .accessibilityHidden(true)
                 }
                 Text(label)
-                    .font(.heebo(14, weight: .medium))
-                    .foregroundStyle(isSelected ? Color.white : theme.colors.text.color)
-                    .lineLimit(1)
+                    .font(.heebo(15, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.colors.accentText)
+                    .opacity(isSelected ? 1 : 0)
+                    .scaleEffect(isSelected ? 1 : 0.65)
+                    .animation(.snappy(duration: 0.2), value: isSelected)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, Spacing[3])
-            .padding(.vertical, 6)
-            .background(
-                isSelected ? theme.colors.primary.color : theme.colors.inputPlaceholderBackground.color, in: .capsule
-            )
-            // On a raised dark sheet the chip's grey is the card's own
-            .overlay { Capsule().strokeBorder(theme.colors.separator.color.opacity(isSelected ? 0 : 1), lineWidth: 0.5) }
-            .contentShape(.capsule)
+            .padding(.horizontal, Spacing[4])
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
-        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.7))
+        .buttonStyle(StatusRowButtonStyle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier("station-alerts-chip\(isSelected ? "-selected" : "")")
+        .accessibilityIdentifier("\(identifier)\(isSelected ? "-selected" : "")")
     }
 }
 
@@ -208,11 +293,15 @@ private struct ChoiceChip: View {
         VStack(spacing: Spacing[4]) {
             StationAlertsCardContent(alert: nil, lines: [], isOn: false)
             StationAlertsCardContent(
-                alert: StationAlert(stationId: "3700", lineIds: ["1"], dayTypes: [.weekday]),
-                lines: RailLines.callingOnAnyDay(at: "3700"), isOn: true, isDenied: true)
+                alert: StationAlert(stationId: "3700", lineIds: ["2"], dayTypes: [.weekday, .night]),
+                lines: Array(RailLines.callingOnAnyDay(at: "3700").prefix(3)), isOn: true)
+            StationAlertsCardContent(
+                alert: StationAlert(stationId: "3700", lineIds: nil, dayTypes: nil),
+                lines: Array(RailLines.callingOnAnyDay(at: "3700").prefix(3)), isOn: true, isDenied: true)
         }
         .padding(Spacing[4])
     }
-    .appLanguage(.english)
+    .background(AppTheme.default.colors.background)
+    .appLanguage(.hebrew)
 }
 #endif

@@ -93,6 +93,12 @@ public enum UserLines {
         }
         return found.worstFirst(\.disruption.level)
     }
+
+    /// The planner icon's traffic light: the worst disruption in the rider's way, nil while there is none, however
+    /// the rest of the network runs
+    public static func alertLevel(in snapshot: ServiceStatusSnapshot?, routes: [UserRoute]) -> ServiceStatusLevel? {
+        disruptions(in: snapshot, routes: routes).first?.disruption.level.trafficLight
+    }
 }
 
 extension RailLine {
@@ -106,12 +112,28 @@ extension RailLine {
 
     /// Whether the disruption is in the rider's way on the route: it names a stretch that overlaps the rider's, or it
     /// concerns the whole line and is worse than a few minutes' delay (a few late trains somewhere along the line
-    /// aren't worth a warning on the home screen) (`concernsRoute`).
+    /// aren't worth a warning on the home screen) (`concernsRoute`). Unlike RN, a whole-line disruption that lists its
+    /// live trains counts only when one of them still has both ends of the route ahead of it, in the rider's
+    /// direction: one the rider could still be waiting for.
     public func isConcerned(by disruption: Disruption, on route: UserRoute) -> Bool {
         guard disruption.level.isDisrupted else { return false }
-        guard let section = disruption.section else { return disruption.level != .minorDelays }
         let stretch = stretch(of: route)
-        return section.stationIds.contains(where: stretch.contains)
+        if let section = disruption.section { return section.stationIds.contains(where: stretch.contains) }
+        guard disruption.level != .minorDelays else { return false }
+        guard !disruption.trains.isEmpty else { return true }
+        // A train off this line's stations can't be placed, so it counts
+        return disruption.trains.contains { hasAhead(route, train: $0) ?? true }
+    }
+
+    /// Whether the train has still to run from the route's origin to its destination, from its next stop (its whole
+    /// run when it never left) to where it was meant to end; nil when either of those isn't on the line
+    private func hasAhead(_ route: UserRoute, train: AffectedTrain) -> Bool? {
+        let from = train.status == .cancelled ? train.originStationId : (train.nextStationId ?? train.originStationId)
+        guard let a = stationIds.firstIndex(of: from), let b = stationIds.firstIndex(of: train.destinationStationId)
+        else { return nil }
+        guard let o = stationIds.firstIndex(of: route.originId), let d = stationIds.firstIndex(of: route.destinationId)
+        else { return false }
+        return a <= b ? (a <= o && o < d && d <= b) : (a >= o && o > d && d >= b)
     }
 }
 

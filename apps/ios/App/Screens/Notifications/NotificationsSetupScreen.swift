@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `notifications-setup-screen.tsx`: the station notifications page in the settings: the permission when it is still
-/// to be given, the stations being followed (tap one to choose its lines and days), suggestions from the favourite
-/// routes, and the way to add more. Each row's edit button opens a menu of what can be changed about it. RN's section
+/// `notifications-setup-screen.tsx`: the station notifications page, opened from the service status bar: the
+/// permission when it is still to be given, the stations being followed (tap one to choose its lines and days),
+/// suggestions from the favourite routes, and the way to add more. Each row's edit button opens a menu of what can be changed about it. RN's section
 /// for trains watched for delays isn't here: Delay Notifications aren't in the native app.
 struct NotificationsSetupScreen: View {
     @Environment(AppEnvironment.self) private var environment
@@ -42,7 +42,7 @@ struct NotificationsSetupScreen: View {
         .haptic(.impactLight, trigger: taps)
         .readsNotificationPermission(into: $permission)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.settingsTitle"))
-        .legacyOpaqueNavigationBar(title: Localized.string("stationAlerts.settingsTitle"))
+        .statusNavigationBar(title: Localized.string("stationAlerts.settingsTitle"))
     }
 
     /// Stations of the favourite routes not followed yet, as suggestions

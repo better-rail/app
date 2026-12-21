@@ -3,7 +3,7 @@ import BetterRailUI
 import SwiftUI
 
 /// `components/entrance-card.tsx`: one entrance of the station: whether it is open and until when, the gates' hours
-/// with today's row picked out (so a "Closed" on another day's row doesn't read as now), and what is there. The ticket
+/// with today's row picked out (so a "Closed" on another day's row doesn't read as now). The ticket
 /// office's and the customer-service desk's hours are left off.
 struct EntranceCard: View {
     let entrance: StationEntrance
@@ -52,20 +52,6 @@ struct EntranceCard: View {
                 Text(verbatim: "\(Localized.string("serviceStatus.station.elevatorsOut")): \(elevators)")
                     .font(.heebo(14))
                     .foregroundStyle(theme.colors.error)
-            }
-            if !entrance.services.isEmpty {
-                WrappingRow(spacing: Spacing[2]) {
-                    ForEach(entrance.services, id: \.self) { service in
-                        Text(service)
-                            .font(.heebo(13))
-                            .foregroundStyle(theme.colors.text)
-                            .padding(.horizontal, Spacing[3])
-                            .padding(.vertical, Spacing[1])
-                            .background(theme.colors.inputPlaceholderBackground, in: .capsule)
-                            // On a raised dark sheet the chip's grey is the card's own
-                            .overlay { Capsule().strokeBorder(theme.colors.separator, lineWidth: 0.5) }
-                    }
-                }
             }
         }
         .multilineTextAlignment(.leading)

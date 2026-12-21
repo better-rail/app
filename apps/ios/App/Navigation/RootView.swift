@@ -178,7 +178,7 @@ private struct ModalHost: View {
         if modal.root.presentation == .formSheet {
             RouteDestination(route: modal.root).formSheet()
         } else if modal.root.presentation == .stationSheet {
-            // The card sets its own detents and draws its own close button
+            // The card sets its own detents and toolbar, over its photo
             RouteDestination(route: modal.root)
         } else if modal.root == .settings(nil) {
             SettingsModalLayout(modalID: modal.id, close: { router.dismiss(modal.id) }) { stack }

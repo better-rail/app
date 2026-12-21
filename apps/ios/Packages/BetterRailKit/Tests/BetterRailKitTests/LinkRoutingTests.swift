@@ -119,12 +119,15 @@ struct LinkRoutingTests {
         #expect(route("betterrail://station?stationId=1")?.initialRoute == nil)
         #expect(AppLink.parse("betterrail://station") == nil)
 
-        // The settings pages for followed stations push inside the settings modal
+        // The pages for followed stations push inside the service status modal, with the list beneath a link to them
         #expect(route("betterrail://settings/notifications") == .settings(.notifications))
+        #expect(route("betterrail://settings/notifications")?.flow == .serviceStatus)
+        #expect(route("betterrail://settings/notifications")?.initialRoute == .serviceStatus)
         #expect(route("betterrail://settings/notifications-stations") == .settings(.notificationsStations))
         let alert = route("betterrail://settings/notifications-station?stationId=1")
         #expect(alert == .stationAlertSettings(stationId: "1"))
-        #expect(alert?.flow == .settings)
+        #expect(alert?.flow == .serviceStatus)
+        #expect(alert?.initialRoute == .serviceStatus)
         #expect(alert?.presentation == .sheet)
         #expect(route("betterrail://settings/notifications-station") == .settings(.notifications))
     }

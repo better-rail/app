@@ -1,6 +1,5 @@
 import BetterRailKit
 import BetterRailUI
-import MapKit
 import SwiftUI
 
 /// `station-screen.tsx` over `use-station-card-status.ts`: a station's card, like a place card in Apple Maps: its
@@ -93,11 +92,8 @@ struct StationPanel: View {
 }
 
 extension EnvironmentValues {
-    /// Closes the station's card: set by the screen that presents the panel, which then draws RN's close button
-    /// beside the bell
-    @Entry var closeStationPanel: (() -> Void)?
     /// Scrolls the caller's scroll view to one of the panel's sections (`StationSection.id`): set by a caller whose
-    /// scroll view can, so the header's pills and bell take the card to their sections as in RN
+    /// scroll view can, so the header's pills take the card to their sections as in RN
     @Entry var showStationSection: ((StationSection) -> Void)?
 }
 
@@ -151,8 +147,7 @@ struct StationContent: View {
         let palette = StatusPalette(theme: theme, density: .full)
         return VStack(spacing: 0) {
             StationPanelHeader(
-                stationId: stationId, name: station.name(in: language), card: card, text: text, isFollowed: isFollowed,
-                onShowAlerts: { showSection?(.alerts) },
+                stationId: stationId, name: station.name(in: language), card: card, text: text,
                 onShowStatus: { showSection?(.disruptions) },
                 onShowOpen: { showSection?(.entrances) })
             VStack(alignment: .leading, spacing: Spacing[5]) {
@@ -196,27 +191,32 @@ struct StationContent: View {
                     }
                 }
 
-                section(Localized.string("serviceStatus.station.location")) {
-                    StationLocationMap(
-                        name: station.name(in: language),
-                        coordinate: CLLocationCoordinate2D(latitude: station.lat, longitude: station.lon),
-                        entrances: info.value?.entrances ?? [])
-                }
-
                 if let info = info.value {
                     information(info, palette: palette)
                     if let link = URL(string: info.link) {
                         Button {
                             openURL(link)
                         } label: {
-                            Text(Localized.string("serviceStatus.station.moreInfo"))
-                                .font(.heebo(16, weight: .semibold))
-                                .foregroundStyle(theme.colors.link)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, Spacing[2])
-                                .contentShape(.rect)
+                            HStack(spacing: Spacing[3]) {
+                                Image(systemName: "safari")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundStyle(theme.colors.link)
+                                    .frame(width: 24)
+                                    .accessibilityHidden(true)
+                                Text(NativeStrings.string("station.railwaysSite"))
+                                    .font(.heebo(16))
+                                    .foregroundStyle(palette.text)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, Spacing[4])
+                            .padding(.vertical, Spacing[2])
+                            .frame(minHeight: 50)
+                            .contentShape(.rect)
                         }
-                        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                        .buttonStyle(StatusRowButtonStyle())
+                        .background(palette.card, in: .rect(cornerRadius: 14, style: .continuous))
+                        .clipShape(.rect(cornerRadius: 14, style: .continuous))
                         .accessibilityAddTraits(.isLink)
                         .accessibilityIdentifier("station-page-link")
                     }

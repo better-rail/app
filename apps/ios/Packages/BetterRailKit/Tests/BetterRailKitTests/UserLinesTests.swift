@@ -119,6 +119,52 @@ struct UserLinesTests {
         #expect(UserLines.disruptions(in: nil, routes: [route("2100", "2800")]).isEmpty)
     }
 
+    @Test func aLateTrainConcernsTheRouteOnlyWithBothEndsStillAhead() throws {
+        let line1 = try #require(RailLines.line("1"))
+        let rider = route("2100", "2800")
+        func late(_ next: String?, to destination: String, status: AffectedTrainStatus = .delayed) -> Disruption {
+            var delays = disruption("late", .severeDelays, nil)
+            delays.trains = [
+                AffectedTrain(
+                    trainNumber: 1, status: status, originStationId: "1600", destinationStationId: destination,
+                    departureTime: "2026-09-13T09:00:00", arrivalTime: "2026-09-13T11:00:00", delayMinutes: 20,
+                    nextStationId: next)
+            ]
+            return delays
+        }
+        // Still to call at Haifa Center and then Binyamina: in the way
+        #expect(line1.isConcerned(by: late("1400", to: "3100"), on: rider))
+        // Already past Haifa Center, past Binyamina, or ending at Haifa Center: not
+        #expect(!line1.isConcerned(by: late("2200", to: "3100"), on: rider))
+        #expect(!line1.isConcerned(by: late("3100", to: "3600"), on: rider))
+        #expect(!line1.isConcerned(by: late("1500", to: "2100"), on: rider))
+        // Calling at both, but the other way
+        #expect(!line1.isConcerned(by: late("3100", to: "1600"), on: rider))
+        // A cancelled train counts for its whole run, from Nahariya
+        #expect(line1.isConcerned(by: late("3100", to: "3600", status: .cancelled), on: rider))
+        // A train off the line's stations can't be placed, so it counts
+        #expect(line1.isConcerned(by: late("9999", to: "3100"), on: rider))
+    }
+
+    @Test func theIconAlertsOnlyToTroubleInTheRidersWay() {
+        let rider = [route("2100", "2800")]
+        // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert
+        let elsewhere = Fix.snapshot([
+            lineStatus("1", [disruption("far", .suspended, ["300", "400"])]),
+            lineStatus("2", [disruption("x", .suspended, nil)]),
+        ])
+        #expect(UserLines.alertLevel(in: elsewhere, routes: rider) == nil)
+        // Minor delays on the rider's stretch are orange, a suspension on it red
+        let minor = Fix.snapshot([lineStatus("1", [disruption("minor", .minorDelays, ["2200", "2300"])])])
+        #expect(UserLines.alertLevel(in: minor, routes: rider) == .minorDelays)
+        let suspended = Fix.snapshot([
+            lineStatus("1", [disruption("minor", .minorDelays, ["2200"]), disruption("cut", .suspended, ["2500"])])
+        ])
+        #expect(UserLines.alertLevel(in: suspended, routes: rider) == .severeDelays)
+        #expect(UserLines.alertLevel(in: suspended, routes: []) == nil)
+        #expect(UserLines.alertLevel(in: nil, routes: rider) == nil)
+    }
+
     @Test func theTrafficLightIsGreenOrangeRedOrNothing() {
         #expect(ServiceStatusLevel.goodService.trafficLight == .goodService)
         #expect(ServiceStatusLevel.minorDelays.trafficLight == .minorDelays)

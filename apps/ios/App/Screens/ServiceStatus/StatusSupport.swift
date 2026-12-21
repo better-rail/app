@@ -12,7 +12,7 @@ extension AppEnvironment {
         return await queryClient.observe(ServiceStatusKey(), options: options) { try await api.getServiceStatus() }
     }
 
-    /// Asks for the status again and waits for the answer (pull to refresh, "Try Again")
+    /// Asks for the status again and waits for the answer ("Try Again")
     func refetchServiceStatus() async {
         let api = ServiceStatusAPI(client: api)
         _ = try? await queryClient.fetch(ServiceStatusKey(), options: QueryOptions(staleTime: 0)) {

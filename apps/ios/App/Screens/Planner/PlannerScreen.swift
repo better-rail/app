@@ -20,8 +20,8 @@ struct PlannerScreen: View {
     @State private var now = Date.now
     @State private var resets = 0
     @State private var voucherTaps = 0
-    /// The network's status, glanced at for the header's icon; nil until it is known, and for good where the server
-    /// has none
+    /// The network's status, glanced at for the header's icon, which turns orange or red only for trouble on the
+    /// rider's own routes; nil until it is known, and for good where the server has none
     @State private var serviceStatus: ServiceStatusSnapshot?
 
     var body: some View {
@@ -71,7 +71,11 @@ struct PlannerScreen: View {
                     }
                     // The map layout has them in the side strip
                     if sideStrip == nil {
-                        PlannerStatusButton(level: serviceStatus?.network?.level, action: openServiceStatus)
+                        PlannerStatusButton(
+                            level: UserLines.alertLevel(
+                                in: serviceStatus,
+                                routes: UserLines.routes(plan: plan, favorites: environment.favorites.routes)),
+                            action: openServiceStatus)
                             .padding(.leading, Spacing[1])
                         PlannerSettingsButton(action: openSettings)
                             .padding(.leading, Spacing[1])
@@ -93,7 +97,7 @@ struct PlannerScreen: View {
             sideStrip?.actions = [
                 BarAction(
                     id: "service-status", title: Localized.string("serviceStatus.title"),
-                    systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill"
+                    systemImage: "point.topleft.down.to.point.bottomright.curvepath"
                 ) {
                     openServiceStatus()
                 },

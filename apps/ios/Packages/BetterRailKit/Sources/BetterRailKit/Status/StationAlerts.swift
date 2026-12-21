@@ -39,6 +39,11 @@ public struct StationAlert: Sendable, Hashable, Identifiable {
         if next.isEmpty || all.allSatisfy(next.contains) { return nil }
         return all.filter(next.contains)
     }
+
+    /// Whether a day choice is on, counting a night-only set as the weekdays: the night trains run after Sun–Thu
+    public static func isChosen(_ day: DayType, in chosen: [DayType]?) -> Bool {
+        chosen.map { Set($0.map { $0 == .night ? .weekday : $0 }).contains(day) } ?? false
+    }
 }
 
 /// On the wire the choices are always there: null for "every line" and "always"

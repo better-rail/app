@@ -106,8 +106,13 @@ struct StationAlertsTests {
         #expect(StationAlert.toggle("1", in: ["2", "7"], of: all) == nil)
         #expect(StationAlert.toggle("2", in: ["2"], of: all) == nil)
         #expect(StationAlert.toggle("2", in: ["7", "2"], of: all) == ["7"])
-        // The days are chosen the same way
-        #expect(StationAlert.toggle(.night, in: nil, of: DayType.allCases) == [.night])
+    }
+
+    @Test func theWeekdaysCarryTheNightTrains() {
+        // A night-only choice saved before shows as the weekdays
+        #expect(StationAlert.isChosen(.weekday, in: [.night]))
+        #expect(!StationAlert.isChosen(.weekend, in: [.night]))
+        #expect(!StationAlert.isChosen(.weekday, in: nil))
     }
 
     // MARK: The endpoints

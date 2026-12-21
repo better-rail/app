@@ -3,22 +3,18 @@ import BetterRailUI
 import SwiftUI
 
 /// `components/station-header.tsx`: the top of a station's card, like a place card in Apple Maps: the station's photo
-/// across the sheet, its name over it, and two pills saying how it is doing and whether it is open. The bell (lit while
-/// the station is followed) and the close button float over the photo's top corner, on glass. A station without a
-/// photo gets the same layout on the sheet's own colour.
+/// across the sheet, its name over it, and two pills saying how it is doing and whether it is open. The bell and the
+/// close button are the sheet's toolbar items (`StationScreen`). A station without a photo gets the same layout on the
+/// sheet's own colour.
 struct StationPanelHeader: View {
     let stationId: String
     let name: String
     let card: StationCardStatus
     let text: ServiceStatusText
-    let isFollowed: Bool
-    /// The bell was tapped: the card shows its notifications section, where following is switched on and tuned
-    var onShowAlerts: () -> Void = {}
     var onShowStatus: () -> Void = {}
     var onShowOpen: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.closeStationPanel) private var close
     @State private var width: CGFloat = 0
 
     /// The header's height without a photo, and the least and most it may be with one
@@ -29,23 +25,6 @@ struct StationPanelHeader: View {
         let photo = StationPhotos.uiImage(for: stationId)
         let overPhoto = photo != nil
         VStack(alignment: .leading, spacing: 0) {
-            GlassEffectContainer {
-                HStack(spacing: Spacing[2]) {
-                    Spacer(minLength: 0)
-                    roundButton(
-                        symbol: isFollowed ? "bell.fill" : "bell", label: Localized.string("stationAlerts.cardTitle"),
-                        isSelected: isFollowed, overPhoto: overPhoto, action: onShowAlerts
-                    )
-                    .accessibilityIdentifier(isFollowed ? "station-bell-on" : "station-bell-off")
-                    if let close {
-                        roundButton(
-                            symbol: "xmark", label: Localized.string("common.close"), isSelected: false,
-                            overPhoto: overPhoto, action: close
-                        )
-                        .accessibilityIdentifier("station-close")
-                    }
-                }
-            }
             Spacer(minLength: Spacing[3])
             Text(name)
                 .font(.heebo(24, weight: .bold))
@@ -68,7 +47,7 @@ struct StationPanelHeader: View {
                 }
             }
         }
-        // Room for the sheet's grabber above the buttons
+        // Room for the sheet's grabber and toolbar above the name
         .padding(.top, Spacing[5])
         .padding(.bottom, Spacing[3])
         .padding(.horizontal, Spacing[4])
@@ -105,31 +84,6 @@ struct StationPanelHeader: View {
         let natural = (width * photo.size.height / photo.size.width).rounded()
         return min(max(natural, Self.photoHeights.lowerBound), Self.photoHeights.upperBound)
     }
-
-    /// A round control over the photo, on glass; the bell is filled in the app's blue while the station is followed
-    private func roundButton(
-        symbol: String, label: String, isSelected: Bool, overPhoto: Bool, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isSelected || overPhoto ? Color.white : theme.colors.text.color.opacity(0.8))
-                .frame(width: 38, height: 38)
-                .glassEffect(
-                    isSelected
-                        ? .regular.tint(Color(red: 10 / 255, green: 132 / 255, blue: 1)).interactive()
-                        : .regular.interactive(),
-                    in: .circle
-                )
-                .environment(\.colorScheme, isSelected || overPhoto ? .dark : colorScheme)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    @Environment(\.colorScheme) private var colorScheme
 }
 
 /// How a pill of the station's header is drawn

@@ -31,7 +31,7 @@ struct NotificationsSelectStationsScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .background(theme.colors.background)
         .searchable(text: $searchTerm, placement: .navigationBarDrawer(displayMode: .always))
-        .legacyOpaqueNavigationBar(title: Localized.string("stationAlerts.selectStations"))
+        .statusNavigationBar(title: Localized.string("stationAlerts.selectStations"))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -115,7 +115,7 @@ struct StationAlertEditScreen: View {
             }
             .scrollIndicators(.hidden)
             .background(theme.colors.background)
-            .legacyOpaqueNavigationBar(title: name)
+            .statusNavigationBar(title: name)
             .haptic(.impactLight, trigger: taps)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("station-alert-edit")
