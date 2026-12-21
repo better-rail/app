@@ -55,5 +55,8 @@
   "serviceStatus": {
     "lastUpdated": "עודכן %{time}",
     "updatedJustNow": "עודכן עכשיו"
+  },
+  "stationAlerts": {
+    "offWarningStations": "ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה."
   }
 }

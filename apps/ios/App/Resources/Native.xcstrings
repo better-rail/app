@@ -813,6 +813,35 @@
         }
       }
     },
+    "stationAlerts.offWarningStations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off for Better Rail, so you won't get alerts for the stations below."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже."
+          }
+        }
+      }
+    },
     "widgetGuide.doneHint" : {
       "extractionState" : "manual",
       "localizations" : {

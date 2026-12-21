@@ -136,7 +136,7 @@ fun NotificationsScreen(
     val skin = BetterRailTheme.skin
     val app = rememberPushPermission(null, onGranted = viewModel::syncAll)
     // The station alerts' channel muted, while the app's own permission is on
-    val stationsChannel = rememberPushPermission(Channels.STATION_ALERTS)
+    val stationsChannel = rememberPushPermission(Channels.STATION_ALERTS, onGranted = viewModel::syncAll)
     val current = settings
     if (current == null) {
         SettingsScaffold(stringResource(R.string.stationAlerts_settingsTitle), onBack) {}
@@ -155,8 +155,8 @@ fun NotificationsScreen(
     }
     val add = { stationId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
-        // Asked before the station is added, as the station card does
-        app.ensure("favorites", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) { allowed ->
+        // Asked before the station is added, as the station card and the picker do: a muted station channel counts as refused
+        stationsChannel.ensure("favorites", R.string.stationAlerts_settingsTitle, R.string.stationAlerts_permissionDenied) { allowed ->
             if (allowed) {
                 Analytics.track("station_alert_enabled", mapOf("stationId" to stationId, "source" to "favorites"))
                 viewModel.followStation(stationId)
@@ -174,7 +174,8 @@ fun NotificationsScreen(
                 stringResource(
                     when {
                         appAllowed || app.granted == null -> R.string.stationAlerts_setupContent
-                        hasItems -> R.string.stationAlerts_offWarning
+                        // The RN warning also names trains, from the Delay Notifications the native apps dropped
+                        hasItems -> R.string.stationAlerts_offWarningStations
                         else -> R.string.stationAlerts_requestPermission
                     },
                 ),

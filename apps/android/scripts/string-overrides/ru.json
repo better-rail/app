@@ -64,5 +64,8 @@
   "serviceStatus": {
     "lastUpdated": "Обновлено %{time}",
     "updatedJustNow": "Обновлено только что"
+  },
+  "stationAlerts": {
+    "offWarningStations": "Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже."
   }
 }

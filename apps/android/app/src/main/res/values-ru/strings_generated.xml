@@ -659,4 +659,5 @@
     <string name="station_directions" formatted="false">Маршрут</string>
     <string name="serviceStatus_lastUpdated">Обновлено %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">Обновлено только что</string>
+    <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
 </resources>

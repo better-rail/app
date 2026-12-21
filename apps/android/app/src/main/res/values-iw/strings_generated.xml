@@ -690,4 +690,5 @@
     <string name="station_directions" formatted="false">הוראות הגעה</string>
     <string name="serviceStatus_lastUpdated">עודכן %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">עודכן עכשיו</string>
+    <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
 </resources>

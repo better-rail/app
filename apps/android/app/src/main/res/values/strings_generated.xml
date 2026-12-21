@@ -687,4 +687,5 @@
     <string name="station_directions" formatted="false">Directions</string>
     <string name="serviceStatus_lastUpdated">Updated %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">Updated just now</string>
+    <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
 </resources>

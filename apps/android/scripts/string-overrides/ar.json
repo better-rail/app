@@ -65,5 +65,8 @@
   "serviceStatus": {
     "lastUpdated": "تم التحديث %{time}",
     "updatedJustNow": "تم التحديث الآن"
+  },
+  "stationAlerts": {
+    "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه."
   }
 }

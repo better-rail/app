@@ -88,10 +88,12 @@ struct NotificationsSetupContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing[5]) {
                 Text(
-                    Localized.string(
-                        !isOff
-                            ? "stationAlerts.setupContent"
-                            : alerts.isEmpty ? "stationAlerts.requestPermission" : "stationAlerts.offWarning")
+                    !isOff
+                        ? Localized.string("stationAlerts.setupContent")
+                        : alerts.isEmpty
+                            ? Localized.string("stationAlerts.requestPermission")
+                            // Native-only: the RN warning also names trains, from the Delay Notifications the native apps dropped
+                            : NativeStrings.string("stationAlerts.offWarningStations")
                 )
                 .font(.heebo(15))
                 .foregroundStyle(isOff && !alerts.isEmpty ? theme.colors.error : theme.colors.label)
