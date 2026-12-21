@@ -173,14 +173,14 @@ export const config = {
 
   // --- service status ---------------------------------------------------------
   /**
-   * Whether this deployment takes station alert / Delay Notifications subscriptions and
+   * Whether this deployment takes station alert subscriptions and
    * watches them (src/alerts/alerts-do.ts). They push to real riders' devices, so like
    * the rides it is on unless STATION_ALERTS_ENABLED=false (a Preview, a local run).
    */
   get stationAlertsEnabled() {
     return variable("STATION_ALERTS_ENABLED") !== "false"
   },
-  /** How often the subscribed stations and guarded trains are checked. */
+  /** How often the subscribed stations are checked. */
   get stationAlertsCheckSeconds() {
     return num("STATION_ALERTS_CHECK_SECONDS", 60)
   },

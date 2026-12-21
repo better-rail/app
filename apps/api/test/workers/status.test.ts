@@ -95,7 +95,6 @@ describe("push subscriptions", () => {
     const clock = israelServiceClock()
     await seedFeed(makeFeed({ departureOffsetSec: clock.offsetSec + 10 * 60, serviceDate: clock.serviceDate }))
     await SELF.fetch(`${api}/station-alerts`, jsonInit("DELETE", { token: TOKEN }))
-    await SELF.fetch(`${api}/delay-guards`, jsonInit("DELETE", { token: TOKEN }))
   })
 
   it("keeps a device's station alerts in the alerts object and checks them without pushing", async () => {
@@ -132,32 +131,6 @@ describe("push subscriptions", () => {
     const unsubscribe = await SELF.fetch(`${api}/station-alerts`, jsonInit("DELETE", { token: TOKEN }))
     expect(unsubscribe.status).toBe(200)
     expect((await alerts().getStatus()).stationAlerts).toBe(0)
-  })
-
-  it("keeps a device's Delay Notifications, one per train and boarding station", async () => {
-    const guard = (trainNumber: number, originStationId = "3700") => ({
-      trainNumber,
-      originStationId,
-      destinationStationId: "3500",
-      departureTime: "08:00",
-      thresholdMinutes: 3,
-    })
-    const subscribe = await SELF.fetch(
-      `${api}/delay-guards`,
-      jsonInit("PUT", { token: TOKEN, provider: "android", locale: "en", guards: [guard(100), guard(100), guard(102)] }),
-    )
-    expect(subscribe.status).toBe(200)
-    expect((await alerts().getStatus()).delayGuards).toBe(1)
-
-    const checks = await alerts().runChecks()
-    expect(checks.delayGuards).toEqual({ subscriptions: 1, guards: 2, pushed: 0, dropped: 0 })
-
-    const unknown = await SELF.fetch(
-      `${api}/delay-guards`,
-      jsonInit("PUT", { token: TOKEN, provider: "android", locale: "en", guards: [guard(100, "1")] }),
-    )
-    expect(unknown.status).toBe(400)
-    expect(await unknown.json()).toEqual({ success: false, reason: "unknown_station" })
   })
 })
 

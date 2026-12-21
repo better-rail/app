@@ -1,6 +1,6 @@
 /**
  * subscription-routes.ts — PUT / DELETE of a device's push subscription, for the
- * station alerts and Delay Notifications.
+ * station alerts.
  *
  * A PUT replaces the device's whole subscription, so the app sends its full list
  * every time (the alerts object keeps what the device was told for the items
@@ -22,7 +22,7 @@ export type SubscriptionRoutesOptions<S extends { token: string; provider: strin
   prefix: string
   subscriptionSchema: ZodSchema<S>
   unsubscribeSchema: ZodSchema<{ token: string }>
-  /** The subscription's items (stations, guards). */
+  /** The subscription's items (stations). */
   itemsOf: (subscription: S) => Item[]
   /** A 400 reason for an item the server cannot serve (an unknown station), or undefined when all are fine. */
   reject: (item: Item) => Record<string, string> | undefined

@@ -25,7 +25,7 @@ Wrangler. TypeScript runs directly; there is no build step.
 | apns2's one provider token per process                            | A singleton Durable Object (`src/push/apns-token-do.ts`): one token per 50 min for all isolates        |
 | `bun run service-status` (announcements + timetable check)        | A singleton Durable Object (`src/service-status/status-do.ts`): both polls as tasks on one alarm       |
 | redis `status:*` (announced disruptions, timetable check)         | The gatherer object's storage, read over RPC with a 10 s per-isolate cache                             |
-| redis `station-alerts:*` / `delay-guards:*` + in-process watchers | A singleton Durable Object (`src/alerts/alerts-do.ts`): the subscriptions and both checks on one alarm |
+| redis `station-alerts:*` + in-process watcher                     | A singleton Durable Object (`src/alerts/alerts-do.ts`): the subscriptions and their check on one alarm |
 | redis `station-info:*` cache                                      | KV                                                                                                     |
 | `@sentry/bun` + winston                                           | `@sentry/cloudflare` + console (Workers Logs)                                                          |
 | The poller's registered egress IP, TLS CA                         | [`apps/egress-proxy`](../egress-proxy/README.md): a fixed-IP relay for the MOT SIRI API                |
@@ -58,8 +58,7 @@ answers a request without one with an HTML challenge page, verified from the dep
 - `GET /api/v1/stations/:id/departures` — the station's next trains per line and direction (`src/status/departures.ts`).
 - `GET /api/v1/stations/:id/info?locale=he` — the station's page from the Israel Railways API (entrances and their hours,
   facilities, notices), cached in KV for six hours and served stale for a day; 503 while the rail API is unset.
-- `PUT|DELETE /api/v1/station-alerts`, `PUT|DELETE /api/v1/delay-guards` — a device's push subscriptions (its
-  stations and lines; the trains it guards). 503 `station_alerts_disabled` while `STATION_ALERTS_ENABLED=false`.
+- `PUT|DELETE /api/v1/station-alerts` — a device's push subscription (its stations and lines). 503 `station_alerts_disabled` while `STATION_ALERTS_ENABLED=false`.
 - `GET /api/v1/stations/:id/buses?time=&locale=` — the buses leaving a train station's stops in the hour from
   `time` (epoch ms), from Israel Railways' onward-transport endpoint. Needs `RAIL_URL` / `RAIL_API_KEY` whatever
   `RAIL_DATA_SOURCE` is.
@@ -82,7 +81,7 @@ Point the app at it with `env = "local"` in `apps/mobile/src/config/api-config.t
 with `bun run ingest --gtfs <extracted feed dir> --target http://localhost:8787` (set `INGEST_TOKEN` in `.dev.vars` and
 the shell), or `bun run ingest --out feed.json` to only build the payload. Ride tracking is off in `.dev.vars.example`
 (`RIDES_ENABLED=false`); switch it on only to test against your own device, since pushes really go out. The station
-alert / Delay Notifications subscriptions are off the same way (`STATION_ALERTS_ENABLED=false`). The service-status
+alert subscriptions are off the same way (`STATION_ALERTS_ENABLED=false`). The service-status
 gatherer needs `RAIL_URL` / `RAIL_API_KEY`, and `ANTHROPIC_API_KEY` for the announcements half; without them
 `/service-status` still answers from the timetable and SIRI.
 
@@ -97,8 +96,7 @@ src/
   siri/                            poller-do (Durable Object), client, correlate, snapshot, platform-store
   status/                          the Service Status derivation, station departures and the line catalogue
   service-status/                  status-do (Durable Object): announcements (Claude extraction) + the timetable check
-  alerts/, station-alerts/, delay-guards/
-                                   alerts-do (Durable Object): push subscriptions and the two watchers
+  alerts/, station-alerts/         alerts-do (Durable Object): push subscriptions and their watcher
   ingest/                          Worker half of the ingest: payload contract, D1 loader, the container's Durable Object
   push/                            APNs + FCM clients
   db/                              D1 helpers + schema.sql
@@ -255,10 +253,9 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   station-pair searches; a scheduled train missing from it is cancelled, one with fewer stops skips them, one the
   schedule lacks is extra, and the result is trusted for `TIMETABLE_STALE_SECONDS` (default 900).
   `GET /siri/announcements`, `GET /siri/timetable` and `GET /siri/tasks` show the stored states and the schedules.
-- **Station alerts and Delay Notifications**: the alerts object checks every subscription each
+- **Station alerts**: the alerts object checks every subscription each
   `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and the SIRI snapshot and pushes (a plain
-  APNs alert, a data-only FCM message) when a station's state changes in a way the rider would want to know, or a
-  guarded train runs late enough; what each device was told is kept beside its subscription. A token the push
+  APNs alert, a data-only FCM message) when a station's state changes in a way the rider would want to know; what each device was told is kept beside its subscription. A token the push
   service rejects drops the subscription.
 - **Logs and errors**: Workers Logs (observability is on) and Sentry (`SENTRY_DSN`); push tokens are scrubbed as before.
 

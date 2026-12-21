@@ -1,6 +1,5 @@
 import { useRef, useEffect } from "react"
 import { Image, ImageBackground, Platform, View, Animated as RNAnimated, Pressable } from "react-native"
-import { openDelayGuardSheet } from "@/utils/helpers/delay-guard-helpers"
 import type { ViewStyle } from "react-native"
 import Animated, { SharedTransitionBoundary } from "react-native-reanimated"
 import { StyleSheet } from "react-native-unistyles"
@@ -262,11 +261,6 @@ export function RouteDetailsHeader(props: RouteDetailsHeaderProps) {
       title: translate(hasRecurringRide ? "recurringRides.menuEdit" : "recurringRides.menuAction"),
       systemIcon: "repeat" as const,
       onPress: openRecurringRideSheet,
-    },
-    {
-      title: translate("delayGuard.title"),
-      systemIcon: "bell.badge" as const,
-      onPress: () => routeItem && openDelayGuardSheet(routeItem, "route_details"),
     },
     ...stationActions,
   ]

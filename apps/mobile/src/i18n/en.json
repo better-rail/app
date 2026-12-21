@@ -625,26 +625,6 @@
     "syncFailed": "This device couldn't be registered for notifications yet. Better Rail will keep trying.",
     "syncOffline": "You're offline. Your notification choices will be sent once you're back online."
   },
-  "delayGuard": {
-    "title": "Delay Notifications",
-    "intro": "Get notified when this train runs late, so you can still catch it if you're running behind.",
-    "train": "Train %{trainNumber} · %{time}",
-    "fromTo": "%{origin} → %{destination}",
-    "notifyFrom": "Notify me from",
-    "changeThreshold": "Change delay threshold",
-    "minutes": "%{minutes} min",
-    "minutesLate": "%{minutes} min late",
-    "reminder": "Keep in mind: trains can make up time, so a delay can shrink before you arrive.",
-    "save": "Turn on Delay Notifications",
-    "update": "Save",
-    "remove": "Turn off",
-    "on": "Delay Notifications are on for this train",
-    "settingsTitle": "Delay Notifications",
-    "noGuards": "No trains yet. Open a train's menu on the route list to get notified about it.",
-    "permissionDenied": "Notifications are turned off for Better Rail. Turn them on in your device settings to use Delay Notifications.",
-    "channelMuted": "Delay Notifications are muted in your device settings, so you won't get them.",
-    "onButOff": "Saved for this train, but notifications are turned off, so you won't be notified."
-  },
   "voucher": {
     "titleTo": "Jerusalem travel voucher",
     "titleFrom": "Jerusalem travel voucher",

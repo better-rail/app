@@ -496,24 +496,6 @@
     <string name="stationAlerts_channelMuted" formatted="false">تنبيهات المحطات مكتومة في إعدادات جهازك، لذلك لن تصلك.</string>
     <string name="stationAlerts_syncFailed" formatted="false">لم نتمكن بعد من تسجيل هذا الجهاز لتلقي الإشعارات. سيواصل Better Rail المحاولة.</string>
     <string name="stationAlerts_syncOffline" formatted="false">لا يوجد اتصال بالإنترنت. سيتم إرسال اختياراتك عند عودة الاتصال.</string>
-    <string name="delayGuard_title" formatted="false">إشعارات التأخير</string>
-    <string name="delayGuard_intro" formatted="false">احصل على إشعار عندما يتأخر هذا القطار، لتتمكن من اللحاق به حتى لو كنت متأخرًا.</string>
-    <string name="delayGuard_train">القطار %1$s · %2$s</string>
-    <string name="delayGuard_fromTo">%1$s ← %2$s</string>
-    <string name="delayGuard_notifyFrom" formatted="false">أعلمني ابتداءً من تأخير</string>
-    <string name="delayGuard_changeThreshold" formatted="false">تغيير حدّ التأخير</string>
-    <string name="delayGuard_minutes">%1$s د</string>
-    <string name="delayGuard_minutesLate">تأخير %1$s د</string>
-    <string name="delayGuard_reminder" formatted="false">تذكّر: يمكن للقطارات تعويض الوقت، فقد يتقلص التأخير قبل وصولك.</string>
-    <string name="delayGuard_save" formatted="false">تشغيل إشعارات التأخير</string>
-    <string name="delayGuard_update" formatted="false">حفظ</string>
-    <string name="delayGuard_remove" formatted="false">إيقاف</string>
-    <string name="delayGuard_on" formatted="false">إشعارات التأخير مفعّلة لهذا القطار</string>
-    <string name="delayGuard_settingsTitle" formatted="false">إشعارات التأخير</string>
-    <string name="delayGuard_noGuards" formatted="false">لا توجد قطارات بعد. افتح قائمة قطار في قائمة المسارات لتلقّي إشعارات عنه.</string>
-    <string name="delayGuard_permissionDenied" formatted="false">إشعارات Better Rail مغلقة. فعّلها في إعدادات الجهاز لاستخدام إشعارات التأخير.</string>
-    <string name="delayGuard_channelMuted" formatted="false">إشعارات التأخير مكتومة في إعدادات جهازك، لذلك لن تصلك.</string>
-    <string name="delayGuard_onButOff" formatted="false">تم الحفظ لهذا القطار، لكن الإشعارات متوقفة، لذلك لن يصلك تنبيه.</string>
     <string name="voucher_titleTo" formatted="false">قسيمة سفر إلى القدس</string>
     <string name="voucher_titleFrom" formatted="false">قسيمة سفر من القدس</string>
     <string name="voucher_orderTitle" formatted="false">طلب قسيمة</string>

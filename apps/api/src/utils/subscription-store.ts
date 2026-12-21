@@ -1,9 +1,9 @@
 /**
  * subscription-store.ts — push subscriptions and what each device was last told,
- * in a Durable Object's storage, for the station alerts and Delay Notifications.
+ * in a Durable Object's storage, for the station alerts.
  *
  * Two key ranges, both by the device's push token: one holds what each device
- * asked for, the other what it was told per item (a station, a guarded train). A
+ * asked for, the other what it was told per item (a station). A
  * device that unsubscribes, or whose token the push service rejects, loses both.
  * What the redis hashes were on the Bun server; the watcher reads every
  * subscription each cycle, which is one `list` here.

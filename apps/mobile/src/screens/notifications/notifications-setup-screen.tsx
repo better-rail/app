@@ -7,13 +7,11 @@ import HapticFeedback from "react-native-haptic-feedback"
 import { Button, Screen, Text } from "@/components"
 import type { ContextMenuAction } from "@/components/context-menu/context-menu"
 import { translate } from "@/i18n"
-import { getStationById, stationName } from "@/data/stations"
-import { type DelayGuard, type StationAlert, useFavoritesStore, useSettingsStore } from "@/models"
-import { useNavigationParamsStore } from "@/models/navigation-params/navigation-params"
-import { guardKey } from "@/services/api"
+import { getStationById } from "@/data/stations"
+import { type StationAlert, useFavoritesStore, useSettingsStore } from "@/models"
 import { trackEvent } from "@/services/analytics"
 import { usePushPermission } from "@/hooks"
-import { DELAY_GUARD_CHANNEL, STATION_ALERTS_CHANNEL } from "@/utils/push-channels"
+import { STATION_ALERTS_CHANNEL } from "@/utils/push-channels"
 import { usePushSyncStatus } from "@/utils/push-subscription-sync"
 import { StationListItem } from "./station-list-item"
 
@@ -29,35 +27,24 @@ export const alertSummary = (alert: StationAlert): string => {
   return days ? `${lines} · ${days}` : (lines ?? "")
 }
 
-/** "Train 407 · 09:08 · 10 min late": the train, when it leaves, and from how late the rider hears. */
-export const guardSummary = (guard: DelayGuard): string =>
-  `${translate("delayGuard.train", { trainNumber: guard.trainNumber, time: guard.departureTime })} · ${translate(
-    "delayGuard.minutesLate",
-    { minutes: guard.thresholdMinutes },
-  )}`
-
 /**
  * The station notifications page in the settings: the permission when it is still to be given, the
  * stations being followed (tap one to choose its lines and days), suggestions from the favourite
- * routes, the way to add more, and the trains watched for delays. Each row's edit button opens a
- * menu of what can be changed about it.
+ * routes and the way to add more. Each row's edit button opens a menu of what can be changed about it.
  */
 export function NotificationsSetupScreen() {
   const router = useRouter()
-  const { alerts, setStationAlert, removeStationAlert, guards, removeDelayGuard } = useSettingsStore(
+  const { alerts, setStationAlert, removeStationAlert } = useSettingsStore(
     useShallow((s) => ({
       alerts: s.stationAlerts,
       setStationAlert: s.setStationAlert,
       removeStationAlert: s.removeStationAlert,
-      guards: s.delayGuards,
-      removeDelayGuard: s.removeDelayGuard,
     })),
   )
   const favoriteRoutes = useFavoritesStore((s) => s.routes)
   const { permission, ensure } = usePushPermission()
-  // A muted Android channel of either feature, while the app's own permission is on.
+  // The alerts' Android channel muted, while the app's own permission is on.
   const stationsPermission = usePushPermission(STATION_ALERTS_CHANNEL).permission
-  const guardsPermission = usePushPermission(DELAY_GUARD_CHANNEL).permission
   const syncStatus = usePushSyncStatus()
   const syncFailed = Object.values(syncStatus).includes("failed")
   const syncOffline = !syncFailed && Object.values(syncStatus).includes("offline")
@@ -65,10 +52,9 @@ export function NotificationsSetupScreen() {
   const requestPermission = () =>
     ensure("settings", { title: "stationAlerts.settingsTitle", message: "stationAlerts.permissionDenied" })
 
-  const hasItems = alerts.length > 0 || guards.length > 0
+  const hasItems = alerts.length > 0
   const appAllowed = permission === "granted"
   const stationsMuted = appAllowed && stationsPermission !== undefined && stationsPermission !== "granted"
-  const guardsMuted = appAllowed && guardsPermission !== undefined && guardsPermission !== "granted"
 
   const openStation = (stationId: string) => {
     HapticFeedback.trigger("impactLight")
@@ -89,26 +75,9 @@ export function NotificationsSetupScreen() {
     setStationAlert(stationId)
   }
 
-  const openGuard = (guard: DelayGuard) => {
-    HapticFeedback.trigger("impactLight")
-    useNavigationParamsStore.getState().setDelayGuardDraft(guard)
-    router.push("/settings/notifications-train")
-  }
-
-  const removeGuard = (guard: DelayGuard) => {
-    HapticFeedback.trigger("impactLight")
-    trackEvent("delay_guard_disabled", { trainNumber: guard.trainNumber, source: "settings" })
-    removeDelayGuard(guardKey(guard))
-  }
-
   const stationActions = (stationId: string): ContextMenuAction[] => [
     { title: translate("stationAlerts.chooseLines") ?? "", systemIcon: "tram", onPress: () => openStation(stationId) },
     { title: translate("stationAlerts.remove") ?? "", systemIcon: "trash", destructive: true, onPress: () => remove(stationId) },
-  ]
-
-  const guardActions = (guard: DelayGuard): ContextMenuAction[] => [
-    { title: translate("delayGuard.changeThreshold") ?? "", systemIcon: "clock.badge", onPress: () => openGuard(guard) },
-    { title: translate("stationAlerts.remove") ?? "", systemIcon: "trash", destructive: true, onPress: () => removeGuard(guard) },
   ]
 
   // Stations of the favourite routes not followed yet, as suggestions.
@@ -191,29 +160,6 @@ export function NotificationsSetupScreen() {
           </View>
         )}
 
-        <View style={styles.section}>
-          <Text tx="delayGuard.settingsTitle" style={styles.sectionTitle} accessibilityRole="header" />
-          {guardsMuted && guards.length > 0 && <MutedNotice tx="delayGuard.channelMuted" testID="delay-guards-muted" />}
-          {guards.length === 0 && <Text tx="delayGuard.noGuards" style={styles.empty} preset="small" />}
-          {guards.map((guard) => {
-            const origin = getStationById(guard.originStationId)
-            return (
-              <StationListItem
-                key={guardKey(guard)}
-                title={`${origin?.name ?? guard.originStationId}\n${translate("common.toStationName", {
-                  stationName: stationName(guard.destinationStationId),
-                })}`}
-                titleLines={2}
-                subtitle={guardSummary(guard)}
-                image={origin?.image}
-                onSelect={() => openGuard(guard)}
-                actions={guardActions(guard)}
-                testID={`delay-guard-${guardKey(guard)}`}
-              />
-            )
-          })}
-        </View>
-
         <Text tx="stationAlerts.note" style={styles.footnote} preset="small" />
       </ScrollView>
     </Screen>
@@ -243,7 +189,7 @@ function AddRow({ label, onPress, testID }: { label: string; onPress: () => void
 }
 
 /** A feature's own notifications are muted in the device settings: say so, with the way there. */
-function MutedNotice({ tx, testID }: { tx: "stationAlerts.channelMuted" | "delayGuard.channelMuted"; testID: string }) {
+function MutedNotice({ tx, testID }: { tx: "stationAlerts.channelMuted"; testID: string }) {
   return (
     <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button" testID={testID}>
       <Text tx={tx} style={styles.warning} preset="small" />
