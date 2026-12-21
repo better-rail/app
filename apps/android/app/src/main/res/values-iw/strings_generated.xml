@@ -419,13 +419,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">מושבת</string>
     <string name="serviceStatus_levels_noService" formatted="false">אין שירות</string>
     <string name="serviceStatus_levels_unknown" formatted="false">אין נתוני זמן אמת</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">הרכבות פועלות לפי לוח הזמנים</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">חלק מהרכבות מאחרות בכמה דקות</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">רכבות מאחרות באופן משמעותי או שחלקן בוטלו</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">חלק מהקו אינו מקבל שירות</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">לא פועלות רכבות בקו זה</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">אין רכבות מתוכננות בקו זה כרגע</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">נתוני זמן אמת על הרכבות אינם זמינים כרגע</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">לא דווחו שיבושים בקו</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">דווחו עיכובים קלים בקו</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">עיכובים כבדים או ביטולים</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">התנועה הופסקה בחלק מהקו</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">התנועה בקו הופסקה</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">אין רכבות מתוכננות כרגע</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">אין נתוני זמן אמת כרגע</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">רכבות מאחרות</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">רכבות שבוטלו</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">רכבות שאינן עוצרות</string>
@@ -442,7 +442,11 @@
     <string name="serviceStatus_terminatesAt">מסתיימת ב%1$s</string>
     <string name="serviceStatus_skipsStations">מדלגת על %1$s</string>
     <string name="serviceStatus_nextStation">הבאה: %1$s</string>
-    <string name="serviceStatus_trainsActive">%1$s רכבות פעילות</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">רכבת אחת על הקו בזמן אמת</item>
+        <item quantity="two">%1$s רכבות על הקו בזמן אמת</item>
+        <item quantity="other">%1$s רכבות על הקו בזמן אמת</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s מאחרות</string>
     <string name="serviceStatus_trainsCancelled">%1$s בוטלו</string>
     <string name="serviceStatus_thresholds">איחור של %1$s+ דקות נחשב קל, %2$s+ דקות נחשב משמעותי.</string>

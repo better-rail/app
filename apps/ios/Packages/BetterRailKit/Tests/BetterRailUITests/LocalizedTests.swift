@@ -33,6 +33,17 @@ struct LocalizedTests {
         #expect(Localized.plural("voucher.forPassengers", count: count, bundle: try bundle(language)) == expected)
     }
 
+    /// The line page's summary card: one train reads in the singular
+    @Test(arguments: [
+        ("en", 1, "1 train live on this line"), ("en", 12, "12 trains live on this line"),
+        ("he", 1, "רכבת אחת על הקו בזמן אמת"), ("he", 12, "12 רכבות על הקו בזמן אמת"),
+        ("ar", 1, "قطار واحد مباشر على الخط"),
+        ("ru", 1, "Поездов на линии сейчас: 1"), ("ru", 12, "Поездов на линии сейчас: 12"),
+    ])
+    func trainsActiveIsAPlural(language: String, count: Int, expected: String) throws {
+        #expect(Localized.plural("serviceStatus.trainsActive", count: count, bundle: try bundle(language)) == expected)
+    }
+
     @Test func lookupsFollowAnInAppLanguageSwitch() {
         defer { Localized.language = nil }
         Localized.language = .hebrew

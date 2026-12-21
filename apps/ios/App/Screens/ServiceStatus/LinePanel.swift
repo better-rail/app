@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `line-screen.tsx` and `components/line-details.tsx`: a line's status: a band in its colour with its name and
-/// level, what is wrong on it (and where, on the map), and its stations. Plain vertical content: the caller scrolls it
-/// and gives it its margins.
+/// `line-screen.tsx` and `components/line-details.tsx`: a line's status: a band in its colour with its name, how it
+/// is running or what is wrong on it (and where, on the map), and its stations. Plain vertical content: the caller
+/// scrolls it and gives it its margins.
 struct LinePanel: View {
     let lineId: String
     let density: StatusDensity
@@ -108,34 +108,23 @@ struct LineContent: View {
         .accessibilityIdentifier("line-status-details")
     }
 
-    /// The line's name and level on its colour
+    /// The line's name on its colour. The summary or disruption cards under it say how it is running, so the band
+    /// doesn't repeat the level
     private func band(line: RailLine?, text: ServiceStatusText) -> some View {
         let fill = line?.fill ?? status?.line?.fill ?? ThemeColor(argb: 0xFF8E_8E93)
         let ink = line?.textOnFill ?? fill.contrastingText
         let title = line?.name(in: language) ?? status.map(text.lineName) ?? ""
-        let level: String =
-            switch state {
-            case .loading: "…"
-            case .failed: text.levelLabel(.unknown)
-            case .loaded(let status): text.levelLabel(status?.level ?? .unknown)
-            }
         let compact = density == .compact
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.heebo(compact ? 18 : 22, weight: .bold))
-                .lineLimit(2)
-            Text(level)
-                .font(.heebo(compact ? 14 : 16, weight: .medium))
-                .opacity(0.9)
-        }
-        .foregroundStyle(ink)
-        .multilineTextAlignment(.leading)
-        .padding(compact ? Spacing[3] : Spacing[4])
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill, in: .rect(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("line-status-header")
+        return Text(title)
+            .font(.heebo(compact ? 18 : 22, weight: .bold))
+            .lineLimit(2)
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.leading)
+            .padding(compact ? Spacing[3] : Spacing[4])
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(fill, in: .rect(cornerRadius: 14, style: .continuous))
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("line-status-header")
     }
 
     /// Nothing wrong on the line: how it is running, in a sentence, and how many trains are out
@@ -158,7 +147,7 @@ struct LineContent: View {
                     .font(.heebo(16, weight: .semibold))
                     .foregroundStyle(palette.text)
                 if status.trains.active > 0 {
-                    Text(Localized.string("serviceStatus.trainsActive", status.trains.active))
+                    Text(Localized.plural("serviceStatus.trainsActive", count: status.trains.active))
                         .font(.heebo(14))
                         .foregroundStyle(palette.secondary)
                 }

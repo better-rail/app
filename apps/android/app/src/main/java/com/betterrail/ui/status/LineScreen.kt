@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -64,8 +65,8 @@ import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
 /**
- * A line's status (RN line-screen.tsx, line-details.tsx): a band in its colour with its name and level, what is wrong
- * on it (and where, on the map), or that nothing is, then its stations. Tap a station for its card.
+ * A line's status (RN line-screen.tsx, line-details.tsx): a band in its colour with its name, then how it is running
+ * or what is wrong on it (and where, on the map), then its stations. Tap a station for its card.
  */
 @Composable
 fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
@@ -90,11 +91,6 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     val title = line?.name?.forLanguage(texts.language) ?: status?.let(texts::lineName).orEmpty()
     val bandColor = parseHex(line?.color ?: status?.line?.color)
     val bandText = line?.textColor?.let(::parseHex) ?: contrastText(bandColor)
-    val levelText = when {
-        status != null -> texts.levelLabel(status.level)
-        state.data == null && state.error == null -> "…"
-        else -> texts.levelLabel(ServiceStatusLevel.Unknown)
-    }
 
     val scroll = rememberScrollState()
 
@@ -109,7 +105,7 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            LineHeroBanner(title = title, levelText = levelText, bandColor = bandColor, bandText = bandText)
+            LineHeroBanner(title = title, bandColor = bandColor, bandText = bandText)
 
             when {
                 state.data == null && state.error == null -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
@@ -137,9 +133,12 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     }
 }
 
-/** The line's expressive hero header in its own brand colour: its name, and its level in words. */
+/**
+ * The line's header in its own colour: just its name. The summary or disruption cards under it say how it is running,
+ * so the band doesn't repeat the level (as on iOS).
+ */
 @Composable
-private fun LineHeroBanner(title: String, levelText: String, bandColor: Color, bandText: Color) {
+private fun LineHeroBanner(title: String, bandColor: Color, bandText: Color) {
     val skin = BetterRailTheme.skin
     val dark = BetterRailTheme.colors.isDark
     Surface(
@@ -148,23 +147,14 @@ private fun LineHeroBanner(title: String, levelText: String, bandColor: Color, b
         shadowElevation = if (dark) 0.dp else 2.dp,
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
     ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                color = bandText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // The level as plain words on the band, as on iOS
-            Text(
-                levelText,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
-                color = bandText.copy(alpha = 0.9f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
+            color = bandText,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+        )
     }
 }
 
@@ -203,7 +193,7 @@ private fun StatusSummary(status: LineStatus, texts: StatusTexts) {
                 )
                 if (status.trains.active > 0) {
                     Text(
-                        stringResource(R.string.serviceStatus_trainsActive, status.trains.active.toString()),
+                        pluralStringResource(R.plurals.serviceStatus_trainsActive, status.trains.active, status.trains.active.toString()),
                         style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
                         color = scheme.onSurfaceVariant,
                     )

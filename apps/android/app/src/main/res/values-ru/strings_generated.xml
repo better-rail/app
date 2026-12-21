@@ -380,13 +380,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">Приостановлено</string>
     <string name="serviceStatus_levels_noService" formatted="false">Нет движения</string>
     <string name="serviceStatus_levels_unknown" formatted="false">Нет данных</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Поезда ходят по расписанию</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Некоторые поезда опаздывают на несколько минут</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Поезда значительно опаздывают или частично отменены</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">На части линии движение не осуществляется</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Поезда по этой линии не ходят</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">Сейчас на этой линии нет поездов по расписанию</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Данные о поездах в реальном времени сейчас недоступны</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">О сбоях не сообщается</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Отмечены небольшие задержки</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Серьёзные задержки или отмены</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">На части линии нет движения</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Движение на линии остановлено</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">По расписанию поездов нет</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Нет данных в реальном времени</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">Опаздывающие поезда</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">Отменённые поезда</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">Поезда без остановки</string>
@@ -403,7 +403,12 @@
     <string name="serviceStatus_terminatesAt">Следует до %1$s</string>
     <string name="serviceStatus_skipsStations">Пропускает %1$s</string>
     <string name="serviceStatus_nextStation">Следующая: %1$s</string>
-    <string name="serviceStatus_trainsActive">Поездов в движении: %1$s</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">Поездов на линии сейчас: %1$s</item>
+        <item quantity="few">Поездов на линии сейчас: %1$s</item>
+        <item quantity="many">Поездов на линии сейчас: %1$s</item>
+        <item quantity="other">Поездов на линии сейчас: %1$s</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">опаздывают: %1$s</string>
     <string name="serviceStatus_trainsCancelled">отменены: %1$s</string>
     <string name="serviceStatus_thresholds">Опоздание от %1$s минут считается небольшим, от %2$s минут — серьёзным.</string>

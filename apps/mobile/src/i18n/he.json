@@ -496,13 +496,13 @@
       "unknown": "אין נתוני זמן אמת"
     },
     "levelDescriptions": {
-      "goodService": "הרכבות פועלות לפי לוח הזמנים",
-      "minorDelays": "חלק מהרכבות מאחרות בכמה דקות",
-      "severeDelays": "רכבות מאחרות באופן משמעותי או שחלקן בוטלו",
-      "partSuspended": "חלק מהקו אינו מקבל שירות",
-      "suspended": "לא פועלות רכבות בקו זה",
-      "noService": "אין רכבות מתוכננות בקו זה כרגע",
-      "unknown": "נתוני זמן אמת על הרכבות אינם זמינים כרגע"
+      "goodService": "לא דווחו שיבושים בקו",
+      "minorDelays": "דווחו עיכובים קלים בקו",
+      "severeDelays": "עיכובים כבדים או ביטולים",
+      "partSuspended": "התנועה הופסקה בחלק מהקו",
+      "suspended": "התנועה בקו הופסקה",
+      "noService": "אין רכבות מתוכננות כרגע",
+      "unknown": "אין נתוני זמן אמת כרגע"
     },
     "disruptions": {
       "delays": "רכבות מאחרות",
@@ -522,7 +522,10 @@
     "terminatesAt": "מסתיימת ב%{station}",
     "skipsStations": "מדלגת על %{stations}",
     "nextStation": "הבאה: %{station}",
-    "trainsActive": "%{count} רכבות פעילות",
+    "trainsActive": {
+      "one": "רכבת אחת על הקו בזמן אמת",
+      "other": "%{count} רכבות על הקו בזמן אמת"
+    },
     "trainsDelayed": "%{count} מאחרות",
     "trainsCancelled": "%{count} בוטלו",
     "thresholds": "איחור של %{minor}+ דקות נחשב קל, %{severe}+ דקות נחשב משמעותי.",
