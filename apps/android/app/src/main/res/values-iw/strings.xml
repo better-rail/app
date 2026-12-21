@@ -11,8 +11,6 @@
     <string name="stationAlerts_noMatchingStations">לא נמצאו תחנות תואמות</string>
     <string name="stationAlerts_notificationsOff">ההתראות כבויות</string>
     <string name="stationAlerts_offline">אין חיבור</string>
-    <string name="stationAlerts_removeAll">הסרת הכל</string>
-    <string name="stationAlerts_removedAll">כל ההתראות הוסרו</string>
     <string name="stationAlerts_removedStation">הוסרה: %s</string>
     <plurals name="stationAlerts_stationCount">
         <item quantity="one">תחנה אחת</item>

@@ -2,12 +2,13 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// Summary of a station's active alert filters: selected lines (for leading line-color bars and single-line name)
-/// and localized schedule label. Shared by the hub and compact station card.
+/// Summary of a station's active alert filters: the lines alerted on (every calling line when watching all, for the
+/// leading line-color bars) and localized schedule label. Shared by the hub and compact station card.
 struct StationAlertSummary {
     let selectedLines: [RailLine]
     let linesLabel: String
     let scheduleLabel: String
+    private let isAlways: Bool
 
     init(alert: StationAlert, language: AppLanguage) {
         let calling = RailLines.callingOnAnyDay(at: alert.stationId)
@@ -21,11 +22,12 @@ struct StationAlertSummary {
                 linesLabel = Localized.string("stationAlerts.someLines", ids.count)
             }
         } else {
-            selectedLines = []
+            selectedLines = calling
             linesLabel = Localized.string("stationAlerts.allLines")
         }
 
         let schedule = StationAlertDaySchedule(dayTypes: alert.dayTypes)
+        isAlways = schedule == .always
         scheduleLabel =
             switch schedule {
             case .always: Localized.string("stationAlerts.always")
@@ -34,12 +36,13 @@ struct StationAlertSummary {
             }
     }
 
-    var label: String { "\(linesLabel) · \(scheduleLabel)" }
+    /// The lines, plus the schedule only when limited ("Always" is the default)
+    var label: String { isAlways ? linesLabel : "\(linesLabel) · \(scheduleLabel)" }
     var accessibilityText: String { "\(linesLabel), \(scheduleLabel)" }
 }
 
-/// Leading indicator for station alert rows: vertical official line-color bars when filtered to specific lines,
-/// or a clean SF Symbol bell icon when watching all lines (or paused). Replaces circular station photos.
+/// Leading indicator for station alert rows: vertical official line-color bars for the lines alerted on, a slashed
+/// bell when paused, or a bell when off or the station has no known lines. Replaces circular station photos.
 struct StationAlertLeadingIndicator: View {
     let selectedLines: [RailLine]
     var isActive = true

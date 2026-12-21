@@ -125,8 +125,12 @@ internal data class StationAlertSummaryData(
     val selectedLines: List<RailLine>,
     val linesLabel: String,
     val scheduleLabel: String,
+    private val isAlways: Boolean,
 ) {
-    val label: String get() = "$linesLabel · $scheduleLabel"
+    /** The lines, plus the schedule only when limited ("Always" is the default) */
+    val label: String get() = if (isAlways) linesLabel else "$linesLabel · $scheduleLabel"
+
+    val accessibilityText: String get() = "$linesLabel, $scheduleLabel"
 }
 
 @Composable
@@ -134,7 +138,7 @@ internal fun rememberAlertSummary(alert: StationAlert, rail: RailLines, texts: S
     val calling = remember(alert.stationId) { rail.alertLinesFor(alert.stationId) }
     val lineIds = alert.lineIds
     val selectedLines = remember(calling, lineIds) {
-        if (lineIds == null) emptyList() else calling.filter { it.id in lineIds }
+        if (lineIds == null) calling else calling.filter { it.id in lineIds }
     }
     val linesLabel = when {
         lineIds == null -> stringResource(R.string.stationAlerts_allLines)
@@ -148,12 +152,12 @@ internal fun rememberAlertSummary(alert: StationAlert, rail: RailLines, texts: S
         AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
         AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
     }
-    return StationAlertSummaryData(selectedLines, linesLabel, scheduleLabel)
+    return StationAlertSummaryData(selectedLines, linesLabel, scheduleLabel, schedule == AlertDaySchedule.Always)
 }
 
 /**
- * Leading indicator for a station alert row: vertical official line-color bars when filtered to specific lines,
- * or a clean Material bell icon when watching all lines (or paused). Replaces noisy circular station photos.
+ * Leading indicator for a station alert row: vertical official line-color bars for the lines alerted on (every
+ * calling line when watching all), a slashed bell when paused, or a bell when off or the station has no known lines.
  */
 @Composable
 internal fun StationAlertLeadingIndicator(
@@ -331,7 +335,6 @@ fun NotificationsScreen(
     }
 
     val undoLabel = stringResource(R.string.stationAlerts_undo)
-    val removedAllMsg = stringResource(R.string.stationAlerts_removedAll)
 
     val removeWithUndo = { alert: StationAlert, index: Int ->
         val stationName = viewModel.stations[alert.stationId]?.name(texts.language).orEmpty()
@@ -350,28 +353,6 @@ fun NotificationsScreen(
             if (result == SnackbarResult.ActionPerformed) {
                 Analytics.track("station_alert_restored", mapOf("stationId" to alert.stationId, "source" to "settings"))
                 viewModel.restoreStationAlert(alert, atIndex = index)
-            }
-        }
-        Unit
-    }
-
-    val removeAllWithUndo = {
-        // The whole persisted list, stations this build doesn't know included, so Undo brings all of them back
-        val snapshot = current?.stationAlerts.orEmpty()
-        snapshot.forEach { swipeVersion[it.stationId] = (swipeVersion[it.stationId] ?: 0) + 1 }
-        haptics.perform(HapticFeedbackType.ContextClick)
-        Analytics.track("station_alerts_cleared_all", mapOf("source" to "settings", "count" to snapshot.size))
-        viewModel.unfollowAllStations()
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(
-                message = removedAllMsg,
-                actionLabel = undoLabel,
-                duration = SnackbarDuration.Long,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                Analytics.track("station_alerts_restored_all", mapOf("source" to "settings", "count" to snapshot.size))
-                viewModel.restoreStationAlerts(snapshot)
             }
         }
         Unit
@@ -511,15 +492,6 @@ fun NotificationsScreen(
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    if (alerts.size >= 2) {
-                        TextButton(onClick = removeAllWithUndo) {
-                            Text(
-                                stringResource(R.string.stationAlerts_removeAll),
-                                style = MaterialTheme.typography.labelLarge.withSkin(skin.buttonFont),
-                                color = scheme.error,
-                            )
-                        }
-                    }
                 }
             }
 
@@ -564,7 +536,7 @@ fun NotificationsScreen(
                                         editingStationId = alert.stationId
                                     }
                                     .semantics(mergeDescendants = true) {
-                                        contentDescription = "$name, ${summary.label}"
+                                        contentDescription = "$name, ${summary.accessibilityText}"
                                     },
                                 colors = ListItemDefaults.colors(containerColor = scheme.surface),
                                 leadingContent = {

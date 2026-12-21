@@ -1187,15 +1187,6 @@
         }
       }
     },
-    "stationAlerts.removeAll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : { "stringUnit" : { "state" : "translated", "value" : "إزالة الكل" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove all" } },
-        "he" : { "stringUnit" : { "state" : "translated", "value" : "הסרת הכל" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить все" } }
-      }
-    },
     "stationAlerts.removedAll" : {
       "extractionState" : "manual",
       "localizations" : {

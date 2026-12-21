@@ -68,13 +68,6 @@ extension AppEnvironment {
         try? settings.update { $0.stationAlerts.unfollow(stationId) }
     }
 
-    func unfollowAllStations(source: String) {
-        let count = settings.settings.stationAlerts.count
-        guard count > 0 else { return }
-        telemetry.track("station_alerts_cleared_all", ["source": source, "count": String(count)])
-        try? settings.update { $0.stationAlerts.unfollowAll() }
-    }
-
     func restoreStationAlert(_ alert: StationAlert, at index: Int? = nil, source: String) {
         telemetry.track("station_alert_restored", ["stationId": alert.stationId, "source": source])
         try? settings.update { $0.stationAlerts.restore(alert, at: index) }

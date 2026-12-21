@@ -6,11 +6,11 @@ A rider following stations wants disruption alerts without noise from irrelevant
 
 1. **Continuous single-screen structure (0 ↔ 1 ↔ N):** No separate onboarding hero screen that swaps out when the first station is added. The Hub keeps the same layout, top bar, and `Your stations` section at all counts—at 0 stations it simply holds the `Add station` row, and adding a station smoothly inserts a row directly above it.
 2. **Labels over sentences:** Cut hero paragraphs, sheet subtitles, explanatory hints, disclaimers, and confirmation dialogs. Every element is a concise label or direct action; no instruction appears twice.
-3. **Native swipe-to-remove + Undo:** Removing a station uses platform-native swipe (`SwipeToDismissBox` on Android, `.swipeActions` / `.onDelete` + `EditButton` on iOS) plus a clear `Remove` action inside the station's sheet. Both single-station removal and `Remove all` take effect immediately with an **Undo** action (M3 `Snackbar` on Android, bottom Undo bar on iOS) that restores the exact `StationAlert` (preserving lines, days, and list position) rather than gating behind a confirmation dialog.
+3. **Native swipe-to-remove + Undo:** Removing a station uses platform-native swipe (`SwipeToDismissBox` on Android, `.swipeActions` / `.onDelete` + `EditButton` on iOS) plus a clear `Remove` action inside the station's sheet. Removal takes effect immediately with an **Undo** action (M3 `Snackbar` on Android, bottom Undo bar on iOS) that restores the exact `StationAlert` (preserving lines, days, and list position) rather than gating behind a confirmation dialog.
 4. **Native platform primitives:**
    - **Android (Material 3):** `Scaffold` + collapsing `LargeTopAppBar`, `LazyColumn` with `animateItem()`, `SwipeToDismissBox`, `ListItem`, `HorizontalDivider`, `ModalBottomSheet`, `FilterChip`, `Checkbox`, `SingleChoiceSegmentedButtonRow`, `Switch`, `Snackbar`.
    - **iOS (SwiftUI):** `List(.insetGrouped)`, `Section`, `.swipeActions`, `.onDelete`, `EditButton`, `Form`, `Picker(.segmented)`, `Toggle`, `.searchable`, `.sheet` with detents.
-5. **Leading line-color indicators instead of station photos:** At 40dp list scale, circular station photos are visually noisy concrete/sky thumbnails that don't help distinguish stations. Replacing photos with standard native list rows—using leading official line-color bars when a station is filtered to specific lines (or a clean bell icon when watching all lines)—makes the list calmer, faster to scan, and immediately communicates active filters.
+5. **Leading line-color indicators instead of station photos:** At 40dp list scale, circular station photos are visually noisy concrete/sky thumbnails that don't help distinguish stations. Replacing photos with standard native list rows—using leading official line-color bars for the lines each station alerts on—makes the list calmer and faster to scan.
 
 ---
 
@@ -20,7 +20,7 @@ A rider following stations wants disruption alerts without noise from irrelevant
 2. **Settings:** `🔔 Station Notifications` row in the features group with concise trailing status (`Off`, `<N> stations`, or error-tinted `Paused`).
 3. **Station Card:**
    - **Header bell:** 1-tap follow when off; opens `StationAlertSheet` directly when on.
-   - **Compact `StationAlertsCard`:** Single native list/toggle row (no inline expanding checklist). When off: `Notify me` + Switch. When on: `Alerts on` + active summary (`All lines · Always` or `<Line> · Sun–Thu`) + Switch; tapping the row opens `StationAlertSheet` (and a compact settings banner appears if permission is off).
+   - **Compact `StationAlertsCard`:** Single native list/toggle row (no inline expanding checklist). When off: `Notify me` + Switch. When on: `Alerts on` + active summary (`All lines`, `<Line>`, or `2 lines`, plus `· Sun–Thu` / `· Fri–Sat` when limited) + Switch; tapping the row opens `StationAlertSheet` (and a compact settings banner appears if permission is off).
 
 ---
 
@@ -32,8 +32,7 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
 - **Top bar:** Title (`Station Notifications`) + persistent `+` button (and iOS `Edit` button when ≥1 station).
 - **Compact status banner (only when relevant):** 1-line tonal row with a direct action (`Notifications off` → `Settings`/`Enable`, `Alerts muted` → `Settings`, `Not synced` → `Try Again`, `Offline`).
 - **Section 1 — `Your stations`:**
-  - Optional trailing `Remove all` text button when ≥2 stations (immediate + Undo).
-  - Followed stations as native list rows: leading line-color bars (or bell icon for all lines), station name, concise `<lines> · <schedule>` supporting text, trailing chevron. Swipe to remove with Undo; tap to open `StationAlertSheet`.
+  - Followed stations as native list rows: leading line-color bars (every calling line when watching all lines), station name, `<lines>` supporting text (`All lines`, `<Line>`, `2 lines`), plus `· <schedule>` only when limited, trailing chevron. Swipe to remove with Undo; tap to open `StationAlertSheet`.
   - Persistent `+ Add station` row at the end of the section (hidden when at the 30-station limit, replaced by the limit label).
 - **Section 2 — `From your routes` (when unfollowed stations exist from planned route or favorites):**
   - Standard native list rows with station name and trailing `+` icon button for 1-tap add.
@@ -56,6 +55,6 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
 ## What was removed or merged
 
 - Removed the separate pushed `NotificationsSelectStationsScreen` / `NotificationsStationsScreen` and `StationAlertEditScreen` / `NotificationsStationScreen` (replaced by modal `AddStationsSheet` and `StationAlertSheet`; legacy iOS deep links open the Hub with the corresponding sheet).
-- Removed the empty-state onboarding hero card, disclaimer footer, sheet subtitle, night-train helper sentence, confirmation dialog for removing all, and pencil dropdown menus.
+- Removed the empty-state onboarding hero card, disclaimer footer, sheet subtitle, night-train helper sentence, `Remove all`, and pencil dropdown menus.
 - Removed circular station photos from all notification list rows and sheets.
 - Removed the inline expanding line/day checklist from `StationAlertsCard`.

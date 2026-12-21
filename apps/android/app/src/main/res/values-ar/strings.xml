@@ -11,8 +11,6 @@
     <string name="stationAlerts_noMatchingStations">لا توجد محطات مطابقة</string>
     <string name="stationAlerts_notificationsOff">الإشعارات متوقفة</string>
     <string name="stationAlerts_offline">غير متصل</string>
-    <string name="stationAlerts_removeAll">إزالة الكل</string>
-    <string name="stationAlerts_removedAll">تمت إزالة كل التنبيهات</string>
     <string name="stationAlerts_removedStation">تمت إزالة %s</string>
     <plurals name="stationAlerts_stationCount">
         <item quantity="zero">لا محطات</item>

@@ -95,6 +95,7 @@ struct NotificationsSetupScreen: View {
                             } label: {
                                 Label(Localized.string("stationAlerts.remove"), systemImage: "trash")
                             }
+                            .tint(.red)
                         }
                 }
                 .onDelete { offsets in
@@ -125,19 +126,7 @@ struct NotificationsSetupScreen: View {
                     .accessibilityIdentifier("station-alerts-select")
                 }
             } header: {
-                HStack {
-                    Text(Localized.string("stationAlerts.stations"))
-                    Spacer()
-                    if alerts.count >= 2 {
-                        Button(NativeStrings.string("stationAlerts.removeAll")) {
-                            removeAllWithUndo()
-                        }
-                        .font(.heebo(13, weight: .semibold))
-                        .foregroundStyle(theme.colors.error)
-                        .textCase(nil)
-                        .accessibilityIdentifier("station-alerts-remove-all")
-                    }
-                }
+                Text(Localized.string("stationAlerts.stations"))
             } footer: {
                 if isFull {
                     Text(NativeStrings.string("stationAlerts.stationLimit"))
@@ -369,17 +358,6 @@ struct NotificationsSetupScreen: View {
                 restore: { environment.restoreStationAlerts(removed.map(\.0), source: "settings") }
             )
         }
-    }
-
-    private func removeAllWithUndo() {
-        // The whole persisted list, stations this build doesn't know included, so Undo brings all of them back
-        let alerts = environment.settings.settings.stationAlerts
-        taps += 1
-        environment.unfollowAllStations(source: "settings")
-        showUndo(
-            message: NativeStrings.string("stationAlerts.removedAll"),
-            restore: { environment.restoreStationAlerts(alerts, source: "settings") }
-        )
     }
 
     private func showUndo(message: String, restore: @escaping () -> Void) {
