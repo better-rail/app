@@ -49,6 +49,11 @@
     "orderMayHaveGoneThrough": "ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת."
   },
   "station": {
-    "railwaysSite": "אתר רכבת ישראל"
+    "railwaysSite": "אתר רכבת ישראל",
+    "directions": "הוראות הגעה"
+  },
+  "serviceStatus": {
+    "lastUpdated": "עודכן %{time}",
+    "updatedJustNow": "עודכן עכשיו"
   }
 }

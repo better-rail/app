@@ -49,6 +49,11 @@
     "orderMayHaveGoneThrough": "The order may have gone through. Check for an SMS from Israel Railways before ordering again."
   },
   "station": {
-    "railwaysSite": "Israel Railways site"
+    "railwaysSite": "Israel Railways site",
+    "directions": "Directions"
+  },
+  "serviceStatus": {
+    "lastUpdated": "Updated %{time}",
+    "updatedJustNow": "Updated just now"
   }
 }

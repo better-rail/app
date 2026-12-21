@@ -1,5 +1,7 @@
 package com.betterrail.ui.status
 
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.util.ULocale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -37,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -64,6 +65,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -88,6 +90,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -102,8 +105,12 @@ import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.isDisrupted
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.NavigateUpLabel
+import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
+import kotlinx.coroutines.delay
+import java.io.IOException
+import java.util.Locale
 
 /**
  * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a proper M3 back or tonal close
@@ -250,6 +257,8 @@ fun ServiceStatusScreen(
     }
     val pullState = rememberPullToRefreshState()
     val refreshing = data != null && state.isFetching
+    // iOS tells a missing connection apart from a failed request; a network failure is the app's sign of the former
+    val offline = state.error is IOException
 
     StatusScaffold(
         stringResource(R.string.serviceStatus_title),
@@ -272,38 +281,94 @@ fun ServiceStatusScreen(
     ) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
         RailMapWarmup(viewModel.rail, viewModel.stations)
-        // A pull refreshes once the first load is in; before that the list shows its own spinner
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = viewModel::refresh,
-            state = pullState,
-            indicator = {
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = pullState,
-                    isRefreshing = refreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-            },
-            modifier = modifier,
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 28.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+        Column(modifier) {
+            // A pull refreshes once the first load is in; before that the list shows its own spinner
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = viewModel::refresh,
+                state = pullState,
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        state = pullState,
+                        isRefreshing = refreshing,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                when {
-                    data != null -> LineList(data, userLineIds, viewModel.rail, texts, select)
-                    state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
-                    else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                        LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp, bottom = 28.dp)
+                        .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    when {
+                        data != null -> LineList(data, userLineIds, viewModel.rail, texts, select)
+                        state.error != null && !state.isFetching && offline -> NoInternet()
+                        state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
+                        else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                            LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
+            if (data != null && state.dataUpdatedAt > 0) LastUpdated(state.dataUpdatedAt, texts)
         }
+    }
+}
+
+/** "Updated 5 minutes ago" under the list, ticking over every half minute (iOS LastUpdatedLabel). */
+@Composable
+private fun LastUpdated(updatedAt: Long, texts: StatusTexts) {
+    val now by produceState(System.currentTimeMillis(), updatedAt) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+    val minutes = ((now - updatedAt) / 60_000).coerceAtLeast(0)
+    val text = if (minutes == 0L) {
+        stringResource(R.string.serviceStatus_updatedJustNow)
+    } else {
+        stringResource(R.string.serviceStatus_lastUpdated, minutesAgo(minutes, Locale.forLanguageTag(texts.language.code)))
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall.withSkin(BetterRailTheme.skin.labelFont),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
+    )
+}
+
+/** "5 minutes ago", "2 hours ago", "3 days ago" in the app's language, as iOS's relative date formatter says it */
+private fun minutesAgo(minutes: Long, locale: Locale): String {
+    val formatter = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale))
+    return when {
+        minutes < 60 -> formatter.format(minutes.toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.MINUTES)
+        minutes < 24 * 60 -> formatter.format((minutes / 60).toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.HOURS)
+        else -> formatter.format((minutes / (24 * 60)).toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.DAYS)
+    }
+}
+
+/** No connection (iOS RouteListError's no-internet state): a crossed-out wifi and the route list's words. */
+@Composable
+private fun NoInternet() {
+    val colors = BetterRailTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        TintedIcon(R.drawable.symbol_wifi_off, colors.dim.copy(alpha = 0.75f), 45.dp, Modifier.padding(bottom = 16.dp))
+        Text(
+            stringResource(R.string.routes_noInternetConnection),
+            style = MaterialTheme.typography.bodyLarge.withSkin(BetterRailTheme.skin.labelFont),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -380,7 +445,6 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
         1 -> stringResource(R.string.serviceStatus_disruptedLine)
         else -> stringResource(R.string.serviceStatus_disruptedLines, disrupted.size.toString())
     }
-    val worstLevel = disrupted.firstOrNull()?.level
     val bottomRadius by animateDpAsState(
         targetValue = if (open) StatusGroupInnerRadius else StatusGroupOuterRadius,
         label = "otherLinesCorner",
@@ -421,10 +485,8 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
                 supportingContent = {
                     Text(
                         summary,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (worstLevel != null) FontWeight.Medium else FontWeight.Normal,
-                        ).withSkin(skin.labelFont),
-                        color = worstLevel?.let { levelInk(it) } ?: scheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                        color = scheme.onSurfaceVariant,
                     )
                 },
                 trailingContent = {
@@ -543,31 +605,15 @@ fun LineStatusRow(
                 null
             } else {
                 {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Text(
+                        texts.lineLevels(status),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                        color = levelInk(status.level),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
-                    ) {
-                        if (status.level.isDisrupted) {
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(levelColor(status.level)))
-                        }
-                        Text(
-                            texts.lineLevels(status),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
-                            color = levelInk(status.level),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    )
                 }
-            },
-            trailingContent = {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.size(20.dp),
-                )
             },
         )
     }

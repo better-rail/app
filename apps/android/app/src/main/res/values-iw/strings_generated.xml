@@ -683,4 +683,7 @@
     <string name="routes_alternativeTrainsTo">רכבות ל%1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
     <string name="station_railwaysSite" formatted="false">אתר רכבת ישראל</string>
+    <string name="station_directions" formatted="false">הוראות הגעה</string>
+    <string name="serviceStatus_lastUpdated">עודכן %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">עודכן עכשיו</string>
 </resources>

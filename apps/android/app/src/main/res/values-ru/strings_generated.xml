@@ -651,4 +651,7 @@
     <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
     <string name="station_railwaysSite" formatted="false">Сайт Израильских железных дорог</string>
+    <string name="station_directions" formatted="false">Маршрут</string>
+    <string name="serviceStatus_lastUpdated">Обновлено %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">Обновлено только что</string>
 </resources>

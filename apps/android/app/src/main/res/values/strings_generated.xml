@@ -681,4 +681,7 @@
     <string name="routes_alternativeTrainsTo">Trains to %1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
     <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
+    <string name="station_directions" formatted="false">Directions</string>
+    <string name="serviceStatus_lastUpdated">Updated %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">Updated just now</string>
 </resources>

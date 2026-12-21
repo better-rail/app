@@ -18,8 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -339,12 +338,8 @@ fun StatusError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).background(colors.destroy.tinted(if (colors.isDark) 0.20f else 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(28.dp))
-            }
+            // As on iOS: an info circle in the error colour
+            Icon(Icons.Filled.Info, contentDescription = null, tint = colors.destroy, modifier = Modifier.size(56.dp))
             Text(
                 stringResource(R.string.serviceStatus_error),
                 style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
@@ -366,8 +361,6 @@ fun StatusError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
                     contentColor = colors.link,
                 ),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.common_tryAgain),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),

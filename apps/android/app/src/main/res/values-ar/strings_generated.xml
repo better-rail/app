@@ -653,4 +653,7 @@
     <string name="routes_sameStationsMessage" formatted="false">اختر محطتي انطلاق ووصول مختلفتين</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
     <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
+    <string name="station_directions" formatted="false">الاتجاهات</string>
+    <string name="serviceStatus_lastUpdated">تم التحديث %1$s</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">تم التحديث الآن</string>
 </resources>
