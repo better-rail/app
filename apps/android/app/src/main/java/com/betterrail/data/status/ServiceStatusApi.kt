@@ -88,7 +88,7 @@ class ServiceStatusRepository @Inject constructor(
         }
     }
 
-    /** A pull to refresh, or a retry after an error. */
+    /** A retry after an error. */
     fun refreshServiceStatus() = client.invalidate { it == ServiceStatusQueryKey }
 
     fun stationInfo(stationId: String, locale: String): Flow<QueryState<StationInfoLookup>> =

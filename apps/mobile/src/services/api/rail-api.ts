@@ -7,7 +7,7 @@ import {
   AnnouncementApiResult,
   PopUpMessagesApiResult,
   StationInfoApiResult,
-  LegacyStationInfo,
+  StationInfo,
 } from "./rail-api.types"
 import { API_CONFIG } from "@/config/api-config"
 import { setAnalyticsUserProperty } from "@/services/analytics"
@@ -47,7 +47,7 @@ export class RailApi {
     )
   }
 
-  async getStationInfo(languageCode: LanguageCode, stationId: string): Promise<LegacyStationInfo> {
+  async getStationInfo(languageCode: LanguageCode, stationId: string): Promise<StationInfo> {
     const languageId = railApiLocales[languageCode]
 
     const response: AxiosResponse<StationInfoApiResult> = await this.axiosInstance.get(

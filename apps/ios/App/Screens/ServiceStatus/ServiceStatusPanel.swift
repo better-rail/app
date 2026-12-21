@@ -21,6 +21,7 @@ struct ServiceStatusPanel: View {
     var body: some View {
         LineListContent(
             state: state,
+            updatedAt: status.dataUpdatedAt,
             userLineIds: UserLines.lineIds(plan: environment.settings.routePlan, favorites: environment.favorites.routes),
             density: density,
             onSelectLine: select,
@@ -56,6 +57,8 @@ struct LineListContent: View {
     }
 
     let state: LoadState
+    /// When the snapshot was fetched, which the headline gives in place of "Live"
+    var updatedAt: Date?
     /// The rider's own lines, brought up first in this order
     var userLineIds: [String] = []
     var density = StatusDensity.full
@@ -93,7 +96,7 @@ struct LineListContent: View {
         // With none of the rider's lines and nothing disrupted, the headline already says every line is fine
         let showsRestGood = others.contains { $0.level == .goodService } && (!disrupted.isEmpty || !mine.isEmpty)
 
-        NetworkHeadline(snapshot: snapshot, text: text, density: density)
+        NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text, density: density)
 
         if !mine.isEmpty {
             section(Localized.string("serviceStatus.yourLines")) {
@@ -235,9 +238,10 @@ struct StatusRowButtonStyle: ButtonStyle {
 }
 
 /// `NetworkHeadline`: the whole network in a line (that all is well, how many lines are disrupted, or that nothing
-/// runs right now) with how live the data is.
+/// runs right now) with how fresh the data is.
 private struct NetworkHeadline: View {
     let snapshot: ServiceStatusSnapshot
+    let updatedAt: Date?
     let text: ServiceStatusText
     let density: StatusDensity
 
@@ -278,11 +282,13 @@ private struct NetworkHeadline: View {
                 if let detail {
                     Text(detail).font(.heebo(15)).foregroundStyle(theme.colors.label)
                 }
-                HStack(spacing: 6) {
-                    if isLive {
-                        Circle().fill(ServiceStatusLevel.goodService.fill).frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                if isLive, let updatedAt {
+                    TimelineView(.periodic(from: updatedAt, by: 30)) { context in
+                        Text(Self.updated(updatedAt, now: context.date))
+                            .font(.heebo(13)).foregroundStyle(theme.colors.label)
                     }
+                    .accessibilityIdentifier("service-status-updated")
+                } else {
                     Text(source).font(.heebo(13)).foregroundStyle(theme.colors.label)
                 }
             }
@@ -292,6 +298,14 @@ private struct NetworkHeadline: View {
         .listCard(theme: theme, density: density)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("service-status-summary-\(level.rawValue)")
+    }
+
+    /// "Updated just now", "Updated 2 min ago", "Updated 1 hr ago"
+    static func updated(_ date: Date, now: Date) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        if minutes == 0 { return NativeStrings.string("serviceStatus.updatedJustNow") }
+        if minutes < 60 { return NativeStrings.plural("serviceStatus.updatedMinutesAgo", minutes) }
+        return NativeStrings.plural("serviceStatus.updatedHoursAgo", minutes / 60)
     }
 }
 

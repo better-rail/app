@@ -685,8 +685,15 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
     <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
     <string name="station_directions" formatted="false">Directions</string>
-    <string name="serviceStatus_lastUpdated">Updated %1$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">Updated just now</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">Updated 1 min ago</item>
+        <item quantity="other">Updated %1$s min ago</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">Updated 1 hr ago</item>
+        <item quantity="other">Updated %1$s hr ago</item>
+    </plurals>
     <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
     <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

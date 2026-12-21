@@ -6,13 +6,12 @@ import SwiftUI
 // The phone's screens around the panels (`app/service-status/_layout.tsx`): the list in a modal with its close button
 // (the modal host's), a line pushed inside it, and a station's card on a sheet over it.
 
-/// `service-status-screen.tsx`: how every line is running, and when it was last fetched. The bell in the bar opens
-/// the station alerts hub and reflects whether alerts are active or paused.
+/// `service-status-screen.tsx`: how every line is running. The bell in the bar opens the station alerts hub and
+/// reflects whether alerts are active or paused.
 struct ServiceStatusScreen: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @Environment(\.appTheme) private var theme
-    @State private var updatedAt: Date?
     @State private var permission: NotificationPermission?
 
     var body: some View {
@@ -25,9 +24,6 @@ struct ServiceStatusScreen: View {
                 .padding(.horizontal, Spacing[4])
                 .padding(.top, Spacing[3])
                 .padding(.bottom, Spacing[5])
-        }
-        .safeAreaInset(edge: .bottom) {
-            if let updatedAt { LastUpdatedLabel(date: updatedAt) }
         }
         .background(theme.colors.background)
         .statusNavigationBar(title: Localized.string("serviceStatus.title"))
@@ -47,11 +43,6 @@ struct ServiceStatusScreen: View {
             }
         }
         .readsNotificationPermission(into: $permission)
-        .task {
-            for await state in await environment.observeServiceStatus() {
-                updatedAt = state.data == nil ? nil : state.dataUpdatedAt
-            }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("service-status-screen")
     }
@@ -203,32 +194,6 @@ extension View {
     /// The service status stack's bar: the title in the heading font and the text colour, over the page's grey
     func statusNavigationBar(title: String) -> some View {
         modifier(StatusNavigationBar(title: title))
-    }
-}
-
-/// "Last updated 5 minutes ago", ticking over every half minute
-private struct LastUpdatedLabel: View {
-    let date: Date
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        TimelineView(.periodic(from: date, by: 30)) { context in
-            Text(text(now: context.date))
-                .font(.heebo(13))
-                .foregroundStyle(theme.colors.label)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Spacing[2])
-        }
-        .accessibilityIdentifier("service-status-updated")
-    }
-
-    private func text(now: Date) -> String {
-        let minutes = Int(now.timeIntervalSince(date) / 60)
-        guard minutes > 0 else { return NativeStrings.string("serviceStatus.updatedJustNow") }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Localized.locale
-        formatter.unitsStyle = .full
-        return NativeStrings.string("serviceStatus.lastUpdated", formatter.localizedString(fromTimeInterval: -Double(minutes * 60)))
     }
 }
 

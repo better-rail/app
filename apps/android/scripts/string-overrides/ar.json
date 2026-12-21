@@ -63,8 +63,23 @@
     "directions": "الاتجاهات"
   },
   "serviceStatus": {
-    "lastUpdated": "تم التحديث %{time}",
-    "updatedJustNow": "تم التحديث الآن"
+    "updatedJustNow": "تم التحديث الآن",
+    "updatedMinutesAgo": {
+      "zero": "تم التحديث قبل %{count} دقيقة",
+      "one": "تم التحديث قبل دقيقة",
+      "two": "تم التحديث قبل دقيقتين",
+      "few": "تم التحديث قبل %{count} دقائق",
+      "many": "تم التحديث قبل %{count} دقيقة",
+      "other": "تم التحديث قبل %{count} دقيقة"
+    },
+    "updatedHoursAgo": {
+      "zero": "تم التحديث قبل %{count} ساعة",
+      "one": "تم التحديث قبل ساعة",
+      "two": "تم التحديث قبل ساعتين",
+      "few": "تم التحديث قبل %{count} ساعات",
+      "many": "تم التحديث قبل %{count} ساعة",
+      "other": "تم التحديث قبل %{count} ساعة"
+    }
   },
   "stationAlerts": {
     "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.",

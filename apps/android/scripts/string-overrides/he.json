@@ -53,8 +53,16 @@
     "directions": "הוראות הגעה"
   },
   "serviceStatus": {
-    "lastUpdated": "עודכן %{time}",
-    "updatedJustNow": "עודכן עכשיו"
+    "updatedJustNow": "עודכן עכשיו",
+    "updatedMinutesAgo": {
+      "one": "עודכן לפני דקה",
+      "other": "עודכן לפני %{count} דק׳"
+    },
+    "updatedHoursAgo": {
+      "one": "עודכן לפני שעה",
+      "two": "עודכן לפני שעתיים",
+      "other": "עודכן לפני %{count} שעות"
+    }
   },
   "stationAlerts": {
     "offWarningStations": "ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.",

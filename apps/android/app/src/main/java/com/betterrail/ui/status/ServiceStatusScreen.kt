@@ -1,16 +1,10 @@
 package com.betterrail.ui.status
 
-import android.icu.text.RelativeDateTimeFormatter
-import android.icu.util.ULocale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -46,24 +40,18 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -72,7 +60,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -113,53 +100,30 @@ import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.delay
 import java.io.IOException
-import java.util.Locale
 
 /**
- * A status screen's Material 3 frame: a pinned or collapsing Medium TopAppBar with a proper M3 back or tonal close
- * control, on the surface canvas.
+ * A status screen's Material 3 frame: a pinned TopAppBar with a standard M3 back or close control, on the surface
+ * canvas.
  */
 @Composable
 internal fun StatusScaffold(
     title: String,
     onBack: () -> Unit,
     close: Boolean = false,
-    collapsing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    val scrollBehavior = if (collapsing) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    } else {
-        TopAppBarDefaults.pinnedScrollBehavior()
-    }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val navIcon: @Composable () -> Unit = {
-        if (close) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                modifier = Modifier.padding(start = 4.dp).size(48.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = scheme.surfaceContainerHighest,
-                    contentColor = scheme.onSurface,
-                ),
-            ) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.common_close),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        } else {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(NavigateUpLabel),
-                    tint = scheme.onSurface,
-                )
-            }
+        IconButton(onClick = onBack) {
+            Icon(
+                if (close) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(if (close) R.string.common_close else NavigateUpLabel),
+                tint = scheme.onSurface,
+            )
         }
     }
     val topBarColors = TopAppBarDefaults.topAppBarColors(
@@ -174,37 +138,20 @@ internal fun StatusScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.surface,
         topBar = {
-            if (collapsing) {
-                MediumTopAppBar(
-                    title = titleContent ?: {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.headlineSmall.withSkin(skin.headingFont),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = navIcon,
-                    actions = actions,
-                    colors = topBarColors,
-                    scrollBehavior = scrollBehavior,
-                )
-            } else {
-                TopAppBar(
-                    title = titleContent ?: {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = navIcon,
-                    actions = actions,
-                    colors = topBarColors,
-                    scrollBehavior = scrollBehavior,
-                )
-            }
+            TopAppBar(
+                title = titleContent ?: {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = navIcon,
+                actions = actions,
+                colors = topBarColors,
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { padding -> content(Modifier.fillMaxSize().padding(padding)) }
 }
@@ -264,8 +211,6 @@ fun ServiceStatusScreen(
         Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "list"))
         onSelectLine(lineId)
     }
-    val pullState = rememberPullToRefreshState()
-    val refreshing = data != null && state.isFetching
     // iOS tells a missing connection apart from a failed request; a network failure is the app's sign of the former
     val offline = state.error is IOException
     val bellDescription = when {
@@ -278,7 +223,6 @@ fun ServiceStatusScreen(
         stringResource(R.string.serviceStatus_title),
         onClose,
         close = true,
-        collapsing = true,
         // As on iOS, the bell opens the station alerts hub and reflects active or paused state
         actions = {
             IconButton(onClick = {
@@ -303,76 +247,40 @@ fun ServiceStatusScreen(
     ) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
         RailMapWarmup(viewModel.rail, viewModel.stations)
-        Column(modifier) {
-            // A pull refreshes once the first load is in; before that the list shows its own spinner
-            PullToRefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = viewModel::refresh,
-                state = pullState,
-                indicator = {
-                    PullToRefreshDefaults.LoadingIndicator(
-                        state = pullState,
-                        isRefreshing = refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 8.dp, bottom = 28.dp)
-                        .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    when {
-                        data != null -> LineList(data, userLineIds, viewModel.rail, texts, select)
-                        state.error != null && !state.isFetching && offline -> NoInternet()
-                        state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
-                        else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                            LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+        Column(
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 28.dp)
+                .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when {
+                data != null -> LineList(data, state.dataUpdatedAt, userLineIds, viewModel.rail, texts, select)
+                state.error != null && !state.isFetching && offline -> NoInternet()
+                state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
+                else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                    LoadingIndicator(Modifier.size(56.dp), color = MaterialTheme.colorScheme.primary)
                 }
             }
-            if (data != null && state.dataUpdatedAt > 0) LastUpdated(state.dataUpdatedAt, texts)
         }
     }
 }
 
-/** "Updated 5 minutes ago" under the list, ticking over every half minute (iOS LastUpdatedLabel). */
+/** "Updated just now", "Updated 2 min ago", "Updated 1 hr ago", ticking over as each minute since the fetch passes (iOS NetworkHeadline). */
 @Composable
-private fun LastUpdated(updatedAt: Long, texts: StatusTexts) {
+private fun updatedAgo(updatedAt: Long): String {
     val now by produceState(System.currentTimeMillis(), updatedAt) {
         while (true) {
             value = System.currentTimeMillis()
-            delay(30_000)
+            delay(60_000 - (value - updatedAt).mod(60_000L))
         }
     }
-    val minutes = ((now - updatedAt) / 60_000).coerceAtLeast(0)
-    val text = if (minutes == 0L) {
-        stringResource(R.string.serviceStatus_updatedJustNow)
-    } else {
-        stringResource(R.string.serviceStatus_lastUpdated, minutesAgo(minutes, Locale.forLanguageTag(texts.language.code)))
-    }
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall.withSkin(BetterRailTheme.skin.labelFont),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp),
-    )
-}
-
-/** "5 minutes ago", "2 hours ago", "3 days ago" in the app's language, as iOS's relative date formatter says it */
-private fun minutesAgo(minutes: Long, locale: Locale): String {
-    val formatter = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale))
+    val minutes = ((now - updatedAt) / 60_000).coerceAtLeast(0).toInt()
     return when {
-        minutes < 60 -> formatter.format(minutes.toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.MINUTES)
-        minutes < 24 * 60 -> formatter.format((minutes / 60).toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.HOURS)
-        else -> formatter.format((minutes / (24 * 60)).toDouble(), RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.DAYS)
+        minutes == 0 -> stringResource(R.string.serviceStatus_updatedJustNow)
+        minutes < 60 -> pluralStringResource(R.plurals.serviceStatus_updatedMinutesAgo, minutes, minutes.toString())
+        else -> pluralStringResource(R.plurals.serviceStatus_updatedHoursAgo, minutes / 60, (minutes / 60).toString())
     }
 }
 
@@ -395,7 +303,7 @@ private fun NoInternet() {
 }
 
 @Composable
-private fun LineList(snapshot: ServiceStatusSnapshot, userLineIds: List<String>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
+private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineIds: List<String>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
     val lines = snapshot.lines
     val mine = userLineIds.mapNotNull { id -> lines.firstOrNull { it.lineId == id } }
     val others = lines.filter { it.lineId !in userLineIds }
@@ -405,7 +313,7 @@ private fun LineList(snapshot: ServiceStatusSnapshot, userLineIds: List<String>,
     // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
     val nothingRunning = lines.none { it.level.isDisrupted || it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.Unknown }
 
-    NetworkHeadline(snapshot, nothingRunning, texts)
+    NetworkHeadline(snapshot, updatedAt, nothingRunning, texts)
     if (mine.isNotEmpty()) {
         StatusSection(stringResource(R.string.serviceStatus_yourLines)) {
             mine.forEachIndexed { index, line ->
@@ -645,7 +553,7 @@ private data class HeadlineState(val level: ServiceStatusLevel, val title: Strin
 
 /** The whole network in a line: that all is well, how many lines are disrupted, or that nothing runs, and how live that is. */
 @Composable
-private fun NetworkHeadline(snapshot: ServiceStatusSnapshot, nothingRunning: Boolean, texts: StatusTexts) {
+private fun NetworkHeadline(snapshot: ServiceStatusSnapshot, updatedAt: Long, nothingRunning: Boolean, texts: StatusTexts) {
     val disruptedCount = snapshot.lines.count { it.level.isDisrupted }
     val allGood = snapshot.lines.isNotEmpty() && snapshot.lines.all { it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.NoService }
     val model = when {
@@ -673,13 +581,13 @@ private fun NetworkHeadline(snapshot: ServiceStatusSnapshot, nothingRunning: Boo
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
         label = "networkHeadline",
     ) { current ->
-        NetworkSummary(current.level, current.title, current.detail, current.realtime)
+        NetworkSummary(current.level, current.title, current.detail, current.realtime, updatedAt)
     }
 }
 
 /** The headline card: a check, an exclamation mark, or a clock in the level's colour, a few words, and how live that is. */
 @Composable
-private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: String?, realtime: RealtimeState) {
+private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: String?, realtime: RealtimeState, updatedAt: Long) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val dark = BetterRailTheme.colors.isDark
@@ -724,7 +632,7 @@ private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: Str
                     }
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
@@ -737,39 +645,12 @@ private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: Str
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                if (realtime.available) {
-                    val liveColor = levelColor(ServiceStatusLevel.GoodService)
-                    val pulse = rememberInfiniteTransition(label = "livePulse")
-                    val dotAlpha by pulse.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 0.45f,
-                        animationSpec = infiniteRepeatable(tween(1300), RepeatMode.Reverse),
-                        label = "liveDotAlpha",
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clip(CircleShape)
-                            .background(liveColor.tinted(if (dark) 0.18f else 0.13f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Box(Modifier.size(7.dp).alpha(dotAlpha).clip(CircleShape).background(liveColor))
-                        Text(
-                            source,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                            color = levelInk(ServiceStatusLevel.GoodService),
-                        )
-                    }
-                } else {
-                    Text(
-                        source,
-                        style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
+                Text(
+                    // When the live snapshot was fetched, in place of "Live"
+                    if (realtime.available && updatedAt > 0) updatedAgo(updatedAt) else source,
+                    style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
+                    color = scheme.onSurfaceVariant,
+                )
             }
         }
     }
