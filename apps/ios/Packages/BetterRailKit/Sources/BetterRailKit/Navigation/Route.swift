@@ -18,6 +18,8 @@ public enum Route: Hashable, Codable, Sendable {
     case settings(AppScreen.Settings?)
     case activeRide
     case trainInfo
+    /// The buses leaving a station's stops around `time` (a train's arrival there), `line` opened. Native only.
+    case buses(stationId: Int, time: Date, line: String? = nil)
     case voucher(VoucherStep)
     /// nil is the announcement, then steps 1 to 3
     case widgetOnboarding(step: Int?)
@@ -134,7 +136,7 @@ extension Route {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
         case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .voucher, .serviceStatus, .serviceLine, .stationAlertSettings: .sheet
+        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .stationAlertSettings: .sheet
         case .widgetOnboarding: .fullScreenCover
         case .serviceStation, .station: .stationSheet
         }
@@ -172,6 +174,7 @@ extension Route {
         case .settings(let page): page.map { "settings/\($0.rawValue)" } ?? "settings"
         case .activeRide: "active-ride"
         case .trainInfo: "train-info"
+        case .buses: "buses"
         case .voucher(.order): "voucher"
         case .voucher(.code): "voucher/code"
         case .voucher(.passengers): "voucher/passengers"

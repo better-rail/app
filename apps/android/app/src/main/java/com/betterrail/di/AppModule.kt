@@ -8,6 +8,7 @@ import com.betterrail.data.api.RailRequestLogger
 import com.betterrail.data.cache.QueryClient
 import com.betterrail.data.telemetry.Telemetry
 import com.betterrail.data.fares.FaresService
+import com.betterrail.data.buses.BusesService
 import com.betterrail.data.vouchers.FakeVoucherBackend
 import com.betterrail.data.vouchers.RailVoucherApi
 import com.betterrail.data.vouchers.VoucherBackend
@@ -97,6 +98,10 @@ object AppModule {
     @Provides
     @Singleton
     fun faresService(client: OkHttpClient): FaresService = retrofit(client).create(FaresService::class.java)
+
+    @Provides
+    @Singleton
+    fun busesService(client: OkHttpClient): BusesService = retrofit(client).create(BusesService::class.java)
 
     @Provides
     @Singleton

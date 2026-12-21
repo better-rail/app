@@ -37,6 +37,8 @@ public struct AppSettings: Sendable, Hashable {
     /// permission or a new token can still be told to it. "" is a subscription an older RN build made without keeping
     /// its token: the current one is assumed. Bookkeeping, set through `SettingsStore.setStationAlertsToken`.
     public var stationAlertsToken: String?
+    /// The app a bus line or stop opens in; nil asks each time, and the rider's pick is then kept. Native only.
+    public var busTransitApp: TransitApp?
 
     public init() {}
 
@@ -125,6 +127,7 @@ public final class SettingsStore: TipLedgerStore {
         /// A list of `{stationId, lineIds?, dayTypes?}`; a missing choice is "every one"
         public static let stationAlerts = "stationAlerts"
         public static let stationAlertsToken = "stationAlertsToken"
+        public static let busTransitApp = "busTransitApp"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
         /// `[originId, destinationId]` as strings, read by the `StationIntent` extension (`saveCurrentRoute`)
@@ -355,6 +358,8 @@ public final class SettingsStore: TipLedgerStore {
         keep(Key.stationAlerts, \.stationAlerts)
         // The server may hold RN's subscription even when the rider already made a native one
         merged.stationAlertsToken = stored.stationAlertsToken ?? imported.stationAlertsToken
+        // RN has no such settings, so an import leaves them as they are
+        merged.busTransitApp = stored.busTransitApp
         merged.trainSearchCount = max(stored.trainSearchCount, imported.trainSearchCount)
         merged.seenTrainInfoPrompt = stored.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
         merged.seenUrgentMessagesIds =
@@ -533,6 +538,7 @@ public final class SettingsStore: TipLedgerStore {
                 return entry
             },
             Key.stationAlertsToken: settings.stationAlertsToken,
+            Key.busTransitApp: settings.busTransitApp?.rawValue,
         ]
     }
 
@@ -574,6 +580,7 @@ public final class SettingsStore: TipLedgerStore {
             }
             .normalized()
         settings.stationAlertsToken = value(Key.stationAlertsToken)
+        settings.busTransitApp = value(Key.busTransitApp, String.self).flatMap(TransitApp.init)
         return settings
     }
 }

@@ -67,7 +67,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.betterrail.ui.navigation.RouteListKey
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.LifecycleOwner
@@ -90,7 +94,6 @@ import com.betterrail.ui.components.screenHeightDp
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.BarAction
 import com.betterrail.ui.map.LocalMapLayout
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.theme.BetterRailTheme
@@ -104,6 +107,7 @@ import kotlin.math.sin
 @Composable
 fun PlannerScreen(
     onSelectStation: (SelectionType) -> Unit,
+    onPrepared: (RouteListKey?) -> Unit,
     onFindRoutes: (originId: String, destinationId: String, time: LocalDateTime, dateType: DateType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenActiveRide: (RouteDetailsKey) -> Unit,
@@ -135,6 +139,17 @@ fun PlannerScreen(
     val activity = LocalActivity.current as? LifecycleOwner
     if (activity != null) LifecycleEventEffect(Lifecycle.Event.ON_STOP, lifecycleOwner = activity) { viewModel.onAppBackground() }
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, viewModel) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                viewModel.preparedSearch.collect(onPrepared)
+            } finally {
+                onPrepared(null)
+            }
+        }
+    }
+
     val swap = rememberStationSwap()
     val nudge = remember { Animatable(0f) }
 
@@ -162,10 +177,10 @@ fun PlannerScreen(
         val planned by viewModel.plannedSearch.collectAsStateWithLifecycle()
         val settingsTitle = stringResource(R.string.settings_title)
         LaunchedEffect(mapLayout, planned) { mapLayout.planned = planned }
-        DisposableEffect(mapLayout, inStrip, settingsTitle) {
+        LifecycleStartEffect(mapLayout, inStrip, settingsTitle) {
             val owner = Any()
             if (inStrip) mapLayout.setActions(owner, listOf(BarAction("settings", settingsTitle, Icons.Outlined.Settings) { openSettings() }))
-            onDispose { mapLayout.clearActions(owner) }
+            onStopOrDispose { mapLayout.clearActions(owner) }
         }
     }
 

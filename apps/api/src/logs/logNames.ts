@@ -150,6 +150,10 @@ export const logNames = {
       error: "D1 query failed",
     },
   },
+  stationBuses: {
+    unavailable: "Failed to fetch a station's buses from the Israel Railways API",
+    cacheFailed: "Failed to read or store a station's buses in the cache",
+  },
   fares: {
     pulled: "Pulled fares from the Israel Railways API into KV",
     pullFailed: "Failed to pull fares from the Israel Railways API",

@@ -1,5 +1,9 @@
 # Agent notes
 
+## Pull request titles
+
+Use Conventional Commits for PR titles, for example `perf(android): smooth route transitions and preload results`.
+
 ## Change the native apps, not React Native
 
 `apps/ios` (native SwiftUI) and `apps/android` (native Kotlin + Compose) are rewrites of the React Native app in `apps/mobile`, which they replace. A change to app behavior goes into `apps/ios` and `apps/android` together, unless the request explicitly says otherwise:

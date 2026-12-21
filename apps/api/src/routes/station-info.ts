@@ -1,5 +1,5 @@
 /**
- * station-info.ts — a station's page for GET /api/v1/stations/:stationId/info.
+ * station-info.ts — a station's page for GET /api/v1/stations/:id/info.
  *
  * The page comes from the Israel Railways API (requests/station-info.ts), in
  * the language asked for, for the app's station card on the network map. It

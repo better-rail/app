@@ -45,8 +45,9 @@ function copyCatalogue() {
 // ---------------------------------------------------------------------------
 // The JPEGs as RN bundles them (one scale, original size), named by the station's `image` key under `Stations/`, plus
 // RN's colored icons under `Glyphs/` as drawn and full-color images under `Brand/`. The generator owns those folders.
-// RN's single-color glyphs are SF Symbols in the native app.
+// RN's single-color glyphs are SF Symbols in the native app, except the ones below, tinted at their call sites.
 const colorGlyphs = ["important", "clock", "walking"]
+const templateGlyphs = ["railway-station"]
 const brandImages = ["app-icon"]
 
 function generateImages() {
@@ -82,6 +83,11 @@ function generateImages() {
   for (const glyph of colorGlyphs) {
     imageSet(join(catalog, `Glyphs/${glyph}.imageset`), join(mobile, `assets/${glyph}.png`), {
       "template-rendering-intent": "original",
+    })
+  }
+  for (const glyph of templateGlyphs) {
+    imageSet(join(catalog, `Glyphs/${glyph}.imageset`), join(mobile, `assets/${glyph}.png`), {
+      "template-rendering-intent": "template",
     })
   }
   folder(join(catalog, "Brand"))

@@ -9,6 +9,7 @@ import com.betterrail.data.stations.Station
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.map.MapSearch
+import com.betterrail.ui.navigation.RouteListKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,7 +53,7 @@ class PlannerViewModel @Inject constructor(
     // The search the prefetch last ran, kept while the planner is covered by another screen (the station picker, the
     // list) or the activity only paused (a dialog, a link arriving): coming back to an unchanged planner doesn't search
     // again. Leaving the app clears it.
-    private var prefetched: Triple<String, String, LocalDateTime>? = null
+    private val prefetched = MutableStateFlow<Triple<String, String, LocalDateTime>?>(null)
     private val dateType = MutableStateFlow(DateType.entries.find { it.value == savedState.get<String>(KEY_DATE_TYPE) } ?: DateType.Departure)
     // Saved too: a process death in the background still counts toward the hour that resets a picked time
     private var backgroundedAt: Long? = savedState.get<Long>(KEY_BACKGROUNDED_AT)
@@ -74,6 +75,12 @@ class PlannerViewModel @Inject constructor(
         if (origin == null || destination == null || origin == destination) null else MapSearch(origin, destination, picked ?: now, type)
         // Kept current while another screen covers the planner, so coming back doesn't blank the map for a moment
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // A date type change uses the same timetable but opens it at a different row.
+    internal val preparedSearch = combine(plannedSearch, prefetched) { plan, ready ->
+        if (plan == null || ready != Triple(plan.originId, plan.destinationId, plan.time)) null
+        else RouteListKey(plan.originId, plan.destinationId, plan.time.toString(), plan.dateType.value)
+    }.distinctUntilChanged()
 
     init {
         viewModelScope.launch { date.collect { savedState[KEY_DATE] = it?.toString() } }
@@ -141,10 +148,10 @@ class PlannerViewModel @Inject constructor(
                     val (origin, destination, time) = planned ?: return@collectLatest
                     if (origin == null || destination == null || origin == destination) return@collectLatest
                     val key = Triple(origin, destination, time)
-                    if (key == prefetched) return@collectLatest
-                    prefetched = key
-                    // A failed prefetch is tried again the next time the planner shows
-                    if (!routes.prefetchSearch(origin, destination, time) && prefetched == key) prefetched = null
+                    if (key == prefetched.value) return@collectLatest
+                    // A cancelled or failed attempt must not suppress the next prefetch.
+                    prefetched.value = null
+                    if (routes.prefetchSearch(origin, destination, time)) prefetched.value = key
                 }
         }
     }
@@ -175,7 +182,7 @@ class PlannerViewModel @Inject constructor(
 
     /** The app left the foreground: back on the planner, it searches again (RN refetches on app focus). */
     fun onAppBackground() {
-        prefetched = null
+        prefetched.value = null
     }
 
     /** A date picked long ago is stale: after an hour in the background the planner returns to "now". */

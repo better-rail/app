@@ -4,9 +4,9 @@
  * - GET /service-status: the network's health per line (status/service-status.ts) — the
  *   timetable in D1 laid over with the SIRI snapshot and the gatherer's announcements and
  *   timetable check, both read over RPC. No feed degrades to a 503 rather than a hang.
- * - GET /stations/:stationId/departures: the next trains calling at a station, per line
+ * - GET /stations/:id/departures: the next trains calling at a station, per line
  *   and direction (status/departures.ts); 404 for a station the catalogue does not know.
- * - GET /stations/:stationId/info?locale=he: the station's page from the Israel Railways
+ * - GET /stations/:id/info?locale=he: the station's page from the Israel Railways
  *   API, cached in KV (station-info.ts); 503 while the rail API is unset.
  *
  * All three are short-lived cacheable.
@@ -47,9 +47,9 @@ export const serviceStatusRoutes = new Elysia()
     { beforeHandle: rateLimited(statusLimiter) },
   )
   .get(
-    "/stations/:stationId/departures",
+    "/stations/:id/departures",
     async (ctx) => {
-      const { stationId } = ctx.params
+      const { id: stationId } = ctx.params
       if (!stationsObject[stationId]) return json(ctx, 404, { error: "Unknown station" })
       try {
         const departures = await getStationDepartures(stationId)
@@ -64,12 +64,12 @@ export const serviceStatusRoutes = new Elysia()
     { beforeHandle: rateLimited(stationsLimiter) },
   )
   .get(
-    "/stations/:stationId/info",
+    "/stations/:id/info",
     async (ctx) => {
       if (!isRailApiConfigured()) return json(ctx, 503, { error: "Station information unavailable" })
 
       // Only stations the app knows: the API answers an unknown id with a 500, not a 404.
-      const { stationId } = ctx.params
+      const { id: stationId } = ctx.params
       if (!stationsObject[stationId]) return json(ctx, 404, { error: "Unknown station" })
       const locale = toLocale(ctx.query.locale)
 

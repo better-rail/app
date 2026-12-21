@@ -20,6 +20,10 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// The "Background Pattern" setting
     var showsThemeBackground = false
     var now = Date.now
+    /// The buses leaving the destination station, shown under it (`RouteBusesRow`)
+    var buses = BusSummary.hidden
+    /// What the buses section opens: the board, and a line in another app
+    var busesActions = RouteBusesActions()
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
     var onChangeStation: (_ index: Int, _ tipShown: Bool) -> Void = { _, _ in }
@@ -57,6 +61,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                     }
                     .padding(.top, Spacing[4])
                     .padding(.bottom, Spacing[4])
+                    .animation(reduceMotion ? nil : .default, value: buses)
                 }
                 .onChange(of: showEntireRoute) { _, expanded in
                     guard isSplitDetail else { return }
@@ -116,6 +121,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                 }
             }
             destinationCard(train)
+            busesBlock(after: index)
             ForEach(Array(run.after.enumerated()), id: \.element.stationId) { offset, station in
                 runStop(train, station, top: .idle, bottom: offset == run.after.count - 1 ? .hidden : .idle)
                     .opacity(0.7)
@@ -136,6 +142,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                 }
             }
             destinationCard(train)
+            busesBlock(after: index)
         }
         if route.isExchange, index < route.trains.count - 1 {
             let next = route.trains[index + 1]
@@ -193,6 +200,7 @@ struct RouteDetailsView<BottomBar: View>: View {
         .background(theme.colors.secondaryBackground)
         .clipShape(.rect(cornerRadius: 20, style: .continuous))
         .padding(.horizontal, Spacing[4])
+        busesBlock(after: index)
         if let run {
             ForEach(Array(run.after.enumerated()), id: \.element.stationId) { offset, station in
                 runStop(train, station, top: .idle, bottom: offset == run.after.count - 1 ? .hidden : .idle)
@@ -251,6 +259,13 @@ struct RouteDetailsView<BottomBar: View>: View {
             platform: train.originPlatform, platformChanged: train.originPlatformChanged,
             trainNumber: train.trainNumber, lastStop: Stations.app.name(train.lastStopStationId, language),
             lastStopChanged: train.isLastStopChanged)
+    }
+
+    /// Under the route's last station only: a change station's buses aren't the rider's
+    @ViewBuilder private func busesBlock(after index: Int) -> some View {
+        if index == route.trains.count - 1 {
+            RouteBusesRow(summary: buses, actions: busesActions)
+        }
     }
 
     private func destinationCard(_ train: Train) -> some View {

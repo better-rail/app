@@ -1,0 +1,162 @@
+{
+  "stationId": 3100,
+  "time": 1797596580000,
+  "stops": [
+    {
+      "code": "42220",
+      "lat": 32.438802,
+      "lon": 34.900417,
+      "distance": 123,
+      "name": "ת.רכבת חדרה מערב/רציפים"
+    },
+    {
+      "code": "42221",
+      "name": "ת.רכבת חדרה מערב/הורדה",
+      "distance": 240,
+      "lat": 32.4395,
+      "lon": 34.9012
+    }
+  ],
+  "departures": [
+    {
+      "lineId": "18:60א:1",
+      "routeId": "12240",
+      "line": "60א",
+      "destinationLat": 32.462767,
+      "destinationLon": 35.058217,
+      "stopCode": "42220",
+      "time": 1797597000000,
+      "scheduledTime": 1797597000000,
+      "live": false,
+      "operator": "קווים",
+      "color": "#03296A",
+      "destination": "קידמה/התמדה"
+    },
+    {
+      "lineId": "18:52:2",
+      "routeId": "12226",
+      "line": "52",
+      "destinationLat": 32.396669,
+      "destinationLon": 35.042081,
+      "stopCode": "42220",
+      "time": 1797597360000,
+      "scheduledTime": 1797597360000,
+      "live": false,
+      "operator": "קווים",
+      "color": "#03296A",
+      "destination": "קופ\"ח כללית"
+    },
+    {
+      "lineId": "3:20:2",
+      "routeId": "27980",
+      "line": "20",
+      "destinationLat": 32.441333,
+      "destinationLon": 34.89632,
+      "stopCode": "42221",
+      "time": 1797597360000,
+      "scheduledTime": 1797597360000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "מתחם אנרג'י"
+    },
+    {
+      "lineId": "3:20:2",
+      "routeId": "27980",
+      "line": "20",
+      "destinationLat": 32.441333,
+      "destinationLon": 34.89632,
+      "stopCode": "42220",
+      "time": 1797597720000,
+      "scheduledTime": 1797597600000,
+      "live": true,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "מתחם אנרג'י"
+    },
+    {
+      "lineId": "18:63:2",
+      "routeId": "12239",
+      "line": "63",
+      "destinationLat": 32.471023,
+      "destinationLon": 35.038527,
+      "stopCode": "42220",
+      "time": 1797597900000,
+      "scheduledTime": null,
+      "live": false,
+      "operator": "קווים",
+      "color": "#03296A",
+      "destination": "מסוף חריש/הורדה"
+    },
+    {
+      "lineId": "3:8א:2",
+      "routeId": "44072",
+      "line": "8א",
+      "destinationLat": 32.435381,
+      "destinationLon": 34.914408,
+      "stopCode": "42220",
+      "time": 1797597960000,
+      "scheduledTime": 1797597960000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "ת. מרכזית חדרה"
+    },
+    {
+      "lineId": "3:8:1",
+      "routeId": "44071",
+      "line": "8",
+      "destinationLat": 32.459947,
+      "destinationLon": 34.898398,
+      "stopCode": "42220",
+      "time": 1797598260000,
+      "scheduledTime": 1797598260000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "חפציבה מרכז/מבצע יונתן"
+    },
+    {
+      "lineId": "3:15:1",
+      "routeId": "37684",
+      "line": "15",
+      "destinationLat": 32.415714,
+      "destinationLon": 34.951186,
+      "stopCode": "42220",
+      "time": 1797598320000,
+      "scheduledTime": 1797598320000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "קניון גני הדרים/הפרדס"
+    },
+    {
+      "lineId": "3:22:2",
+      "routeId": "27978",
+      "line": "22",
+      "destinationLat": 32.427633,
+      "destinationLon": 34.933375,
+      "stopCode": "42220",
+      "time": 1797598380000,
+      "scheduledTime": 1797598380000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "משמר הגבול/שניר"
+    },
+    {
+      "lineId": "3:20:2",
+      "routeId": "27980",
+      "line": "20",
+      "destinationLat": 32.441333,
+      "destinationLon": 34.89632,
+      "stopCode": "42220",
+      "time": 1797598920000,
+      "scheduledTime": 1797598920000,
+      "live": false,
+      "operator": "אגד",
+      "color": "#008761",
+      "destination": "מתחם אנרג'י"
+    }
+  ]
+}

@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -53,6 +51,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import com.betterrail.ui.components.FloatingDropdownMenu
+import com.betterrail.ui.components.FloatingMenuItem
+import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.ride.StartRideButton
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.delay
@@ -170,16 +171,28 @@ private fun MapStrip(actions: List<BarAction>, modifier: Modifier) {
 private fun StripButton(action: BarAction) {
     val colors = BetterRailTheme.colors
     var open by remember(action.id) { mutableStateOf(false) }
+    val tint = colors.text.copy(alpha = if (action.enabled) 1f else 0.4f)
     Box {
         IconButton(onClick = { if (action.menu.isEmpty()) action.onClick() else open = true }, enabled = action.enabled) {
-            action.icon?.let { Icon(it, contentDescription = action.title, tint = colors.text.copy(alpha = if (action.enabled) 1f else 0.4f)) }
+            when {
+                action.icon != null -> Icon(action.icon, contentDescription = action.title, tint = tint)
+                action.iconRes != null -> TintedIcon(action.iconRes, tint, 24.dp, contentDescription = action.title)
+            }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            action.menu.forEach { item ->
-                DropdownMenuItem(text = { Text(item.title) }, enabled = item.enabled, onClick = {
-                    open = false
-                    item.onClick()
-                })
+        if (action.menu.isNotEmpty()) {
+            FloatingDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                action.menu.forEach { item ->
+                    FloatingMenuItem(
+                        label = item.title,
+                        icon = item.icon,
+                        iconRes = item.iconRes,
+                        enabled = item.enabled,
+                        onClick = {
+                            open = false
+                            item.onClick()
+                        },
+                    )
+                }
             }
         }
     }

@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Surface
@@ -49,7 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
@@ -68,7 +67,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -89,12 +87,16 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.ride.isOnRideTrains
 import com.betterrail.ui.ride.RideViewModel
 import com.betterrail.R
 import com.betterrail.data.routes.AlternativeStations
 import com.betterrail.data.routes.ReplacedStations
+import com.betterrail.data.routes.DateType
+import java.time.LocalDateTime
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteListItem
 import com.betterrail.data.routes.ResultType
@@ -108,11 +110,16 @@ import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.FilterActiveAmber
+import com.betterrail.ui.components.FloatingDropdownMenu
+import com.betterrail.ui.components.FloatingMenuItem
 import com.betterrail.ui.components.HeaderGlyph
+import com.betterrail.ui.components.rememberFloatingMenuColors
 import com.betterrail.ui.components.RouteCard
 import com.betterrail.ui.components.alternativeRowDivider
 import com.betterrail.ui.components.alternativeRowSurface
 import com.betterrail.ui.components.RouteHeader
+import com.betterrail.ui.components.RouteHeaderPinRole
 import com.betterrail.ui.components.ThemeBackground
 import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
@@ -177,18 +184,28 @@ fun RouteListScreen(
 
     // Once, after the second search, behind the "show-train-info-prompt" flag; after the push transition settles
     val promptDue = flags.isOn(FlagKeys.SHOW_TRAIN_INFO_PROMPT) && ui.settings.trainSearchCount >= 2 && !ui.settings.seenTrainInfoPrompt && ui.status == LoadStatus.Loaded
-    LaunchedEffect(promptDue) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(promptDue, lifecycle) {
         if (!promptDue) return@LaunchedEffect
-        delay(600)
-        viewModel.markTrainInfoPromptSeen()
-        showTrainInfoPrompt = true
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(600)
+            viewModel.markTrainInfoPromptSeen()
+            showTrainInfoPrompt = true
+        }
     }
     // A website link to a trip opens its route details once the day loads
-    LaunchedEffect(Unit) { viewModel.openTrip.collect(onOpenRoute) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.openTrip.collect(onOpenRoute) }
+    }
 
     val headerScroll = rememberRouteHeaderScrollBehavior { true }
     // The empty, loading and error states don't scroll, so nothing else could bring the station pills back
     val showsList = ui.data.isNotEmpty()
+    // A preloaded list is composed at CREATED. Count it only when the rider opens it.
+    LifecycleStartEffect(viewModel, ui.status) {
+        if (ui.status == LoadStatus.Loaded) viewModel.firstRowsShown() else viewModel.listOpened()
+        onStopOrDispose { }
+    }
     LaunchedEffect(showsList) {
         if (!showsList) animate(headerScroll.state.heightOffset, 0f) { value, _ -> headerScroll.state.heightOffset = value }
     }
@@ -200,6 +217,7 @@ fun RouteListScreen(
             onBack = onBack,
             editable = true,
             scrollBehavior = headerScroll,
+            pinRole = RouteHeaderPinRole.RouteList,
             onOriginClick = { onSelectStation(SelectionType.Origin) },
             onDestinationClick = { onSelectStation(SelectionType.Destination) },
             onSwap = {
@@ -227,20 +245,24 @@ fun RouteListScreen(
                     Icon(
                         Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.routes_routeActions),
-                        tint = if (filterCount > 0) Color(0xFFFBA928) else HeaderGlyph,
+                        tint = if (filterCount > 0) FilterActiveAmber else HeaderGlyph,
                     )
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.fares_title)) },
+                FloatingDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    FloatingMenuItem(
+                        label = stringResource(R.string.fares_title),
+                        iconRes = R.drawable.symbol_shekel,
                         onClick = {
                             menuOpen = false
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (filterCount > 0) "${stringResource(R.string.routes_filter)} ($filterCount)" else stringResource(R.string.routes_filter)) },
+                    FloatingMenuItem(
+                        label = stringResource(R.string.routes_filter),
+                        iconRes = R.drawable.symbol_filter_list,
+                        iconTint = if (filterCount > 0) colors.voucherText else null,
+                        badge = filterCount.takeIf { it > 0 }?.toString(),
                         onClick = {
                             menuOpen = false
                             showFilter = true
@@ -253,7 +275,10 @@ fun RouteListScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ThemeBackground(fade = ThemeBackgroundFade.None)
             when {
-                ui.data.isNotEmpty() -> RouteList(ui, viewModel, language, rideRoute, stations, onOpenRoute, onShare = { route ->
+                ui.data.isNotEmpty() -> RouteList(ui, key, language, rideRoute, stations, viewModel::loadNextDay, onOpenRoute = {
+                    viewModel.opening(it)
+                    onOpenRoute(it)
+                }, onShare = { route ->
                     // Another station's train is shared with the stations it runs between
                     val alternative = route.alternative
                     shareLink = RouteShareLink.make(route, alternative?.originId ?: key.originId, alternative?.destinationId ?: key.destinationId, language, stations::get)
@@ -290,27 +315,30 @@ fun RouteListScreen(
 }
 
 @Composable
-private fun RouteList(
+internal fun RouteList(
     ui: RouteListUi,
-    viewModel: RouteListViewModel,
+    key: RouteListKey,
     language: AppLanguage,
     rideRoute: RouteItem?,
     stations: StationsRepository,
+    onLoadNextDay: () -> Unit,
     onOpenRoute: (RouteItem) -> Unit,
     onShare: (RouteItem) -> Unit,
     vouchersViewModel: VouchersViewModel = hiltViewModel(),
 ) {
+    val requestedTime = remember(key.time) { LocalDateTime.parse(key.time) }
+    val dateType = DateType.entries.firstOrNull { it.value == key.dateType } ?: DateType.Departure
     val colors = BetterRailTheme.colors
     val vouchers by vouchersViewModel.all.collectAsStateWithLifecycle()
-    val voucherLabel = voucherTitle(viewModel.key.originId.toIntOrNull() ?: 0)
+    val voucherLabel = voucherTitle(key.originId.toIntOrNull() ?: 0)
     val context = LocalContext.current
     val density = LocalDensity.current
     val data = ui.data
     val today = IsraelTime.now().toLocalDate()
     // Trains from the evening before, still running after midnight, sit above the searched day
-    val searchedDay = viewModel.requestedTime.toLocalDate()
+    val searchedDay = requestedTime.toLocalDate()
     // Opens on the train closest to the requested time
-    val initialIndex = remember { initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType) ?: 0 }
+    val initialIndex = remember { initialScrollIndex(data, requestedTime, dateType) ?: 0 }
     val stickyOffset = with(density) { DATE_HEADER_HEIGHT.roundToPx() }
     val topPadding = with(density) { 16.dp.roundToPx() }
     // Another station's trains share one unified, warm-tinted card per run framed in the app's warning orange, so
@@ -333,12 +361,11 @@ private fun RouteList(
     val dashedLines = remember(data, ui.settings.hideSlowTrains) { showsDashedLines(data, ui.settings.hideSlowTrains) }
     val now = rememberClock()
     val twelveHour = use12HourClock()
-    SideEffect { viewModel.firstRowsShown() }
     // The list stays put across filter changes, so re-anchor on the closest train
     var firstFilter by remember { mutableStateOf(true) }
     LaunchedEffect(ui.settings.hideSlowTrains, ui.settings.maxChanges) {
         if (firstFilter) { firstFilter = false; return@LaunchedEffect }
-        initialScrollIndex(data, viewModel.requestedTime, viewModel.dateType)?.let { listState.animateScrollToItem(it, scrollOffsetFor(it)) }
+        initialScrollIndex(data, requestedTime, dateType)?.let { listState.animateScrollToItem(it, scrollOffsetFor(it)) }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -364,7 +391,7 @@ private fun RouteList(
                         // A run always starts with its first train, which keys the header
                         val first = (data.getOrNull(index + 1) as? RouteListItem.Route)?.route?.id ?: index.toString()
                         item(key = "alternative-$first", contentType = "alternative") {
-                            AlternativeRunHeader(item.stations, viewModel.key.originId, viewModel.key.destinationId, stations, language, rowSurface, colors.voucherBorder, Modifier.animateItem())
+                            AlternativeRunHeader(item.stations, key.originId, key.destinationId, stations, language, rowSurface, colors.voucherBorder, Modifier.animateItem())
                         }
                     }
                     is RouteListItem.Route -> item(key = item.route.id, contentType = "route") {
@@ -393,10 +420,7 @@ private fun RouteList(
                                 showHeader = showHeader,
                                 hideSlowTrains = ui.settings.hideSlowTrains,
                                 isPast = isRouteInThePast(route.trains.last().arrivalTime, route.trains.last().delay, now),
-                                onClick = {
-                                    viewModel.opening(route)
-                                    onOpenRoute(route)
-                                },
+                                onClick = { onOpenRoute(route) },
                                 onLongClick = { menu = true },
                                 isActiveRide = isOnRideTrains(rideRoute, route),
                                 voucherLabel = voucherLabel.takeIf { vouchers?.let { findRouteVoucher(it, route) } != null },
@@ -423,7 +447,7 @@ private fun RouteList(
             }
             item(key = "footer") {
                 val next = ui.nextDay
-                if (next != null) NextDayButton(DateFormatting.dayHeader(next.toLocalDate(), language), ui.loadingNextDay, viewModel::loadNextDay)
+                if (next != null) NextDayButton(DateFormatting.dayHeader(next.toLocalDate(), language), ui.loadingNextDay, onLoadNextDay)
             }
         }
         if (showHourIndex) {
@@ -462,34 +486,24 @@ private fun RouteActionPillMenu(
     onShare: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
-    val containerColor = if (colors.isDark) {
-        lerp(colors.inputPlaceholderBackground, colors.primary, 0.18f)
-    } else {
-        lerp(colors.secondaryBackground, colors.primary, 0.06f)
-    }
-    val borderColor = if (colors.isDark) {
-        lerp(colors.separator, colors.primary, 0.35f)
-    } else {
-        lerp(colors.separator, colors.primary, 0.2f)
-    }
-    val iconTint = if (colors.isDark) colors.primaryLighter else colors.primary
+    val style = rememberFloatingMenuColors()
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         offset = offset,
         shape = CircleShape,
-        containerColor = containerColor,
+        containerColor = style.container,
         shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, style.border),
     ) {
         Row(
             Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), iconTint, onAddToCalendar)
+            PillMenuAction(Icons.Filled.DateRange, stringResource(R.string.routeDetails_addToCalendar), style.iconTint, onAddToCalendar)
             VerticalDivider(Modifier.height(22.dp), color = colors.separator)
-            PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), iconTint, onShare)
+            PillMenuAction(Icons.Filled.Share, stringResource(R.string.menu_share), style.iconTint, onShare)
         }
     }
 }
@@ -513,9 +527,9 @@ private fun PillMenuAction(icon: ImageVector, label: String, iconTint: Color, on
 /** Israel time, ticking every 30 s while the screen is started, so departed trains grey out on their own. */
 @Composable
 private fun rememberClock(): java.time.LocalDateTime {
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now by androidx.compose.runtime.produceState(IsraelTime.now(), lifecycle) {
-        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = IsraelTime.now()
                 delay(30_000)
