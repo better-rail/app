@@ -523,8 +523,8 @@
     "skipsStations": "מדלגת על %{stations}",
     "nextStation": "הבאה: %{station}",
     "trainsActive": {
-      "one": "רכבת אחת על הקו בזמן אמת",
-      "other": "%{count} רכבות על הקו בזמן אמת"
+      "one": "רכבת אחת נוסעת עכשיו בקו",
+      "other": "%{count} רכבות נוסעות עכשיו בקו"
     },
     "trainsDelayed": "%{count} מאחרות",
     "trainsCancelled": "%{count} בוטלו",

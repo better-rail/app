@@ -13149,19 +13149,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "רכבת אחת על הקו בזמן אמת"
+                  "value" : "רכבת אחת נוסעת עכשיו בקו"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld רכבות על הקו בזמן אמת"
+                  "value" : "%1$lld רכבות נוסעות עכשיו בקו"
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld רכבות על הקו בזמן אמת"
+                  "value" : "%1$lld רכבות נוסעות עכשיו בקו"
                 }
               }
             }

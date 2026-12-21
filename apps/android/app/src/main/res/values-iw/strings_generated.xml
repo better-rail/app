@@ -443,9 +443,9 @@
     <string name="serviceStatus_skipsStations">מדלגת על %1$s</string>
     <string name="serviceStatus_nextStation">הבאה: %1$s</string>
     <plurals name="serviceStatus_trainsActive">
-        <item quantity="one">רכבת אחת על הקו בזמן אמת</item>
-        <item quantity="two">%1$s רכבות על הקו בזמן אמת</item>
-        <item quantity="other">%1$s רכבות על הקו בזמן אמת</item>
+        <item quantity="one">רכבת אחת נוסעת עכשיו בקו</item>
+        <item quantity="two">%1$s רכבות נוסעות עכשיו בקו</item>
+        <item quantity="other">%1$s רכבות נוסעות עכשיו בקו</item>
     </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s מאחרות</string>
     <string name="serviceStatus_trainsCancelled">%1$s בוטלו</string>

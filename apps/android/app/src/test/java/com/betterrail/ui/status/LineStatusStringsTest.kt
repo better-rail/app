@@ -31,7 +31,7 @@ class LineStatusStringsTest {
         val english = plural("values", "serviceStatus_trainsActive")
         assertEquals("1 train live on this line", english["one"])
         assertEquals("%1\$s trains live on this line", english["other"])
-        assertEquals("רכבת אחת על הקו בזמן אמת", plural("values-iw", "serviceStatus_trainsActive")["one"])
+        assertEquals("רכבת אחת נוסעת עכשיו בקו", plural("values-iw", "serviceStatus_trainsActive")["one"])
         assertEquals("قطار واحد مباشر على الخط", plural("values-ar", "serviceStatus_trainsActive")["one"])
         // Every language has both forms, and the other form shows the count
         for (dir in listOf("values", "values-iw", "values-ar", "values-ru")) {
