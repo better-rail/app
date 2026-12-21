@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -227,8 +226,7 @@ private fun StatusSummary(status: LineStatus, texts: StatusTexts) {
     val color = levelColor(status.level)
     Card(
         shape = StatusCardShape,
-        colors = CardDefaults.cardColors(containerColor = statusHeroContainer(status.level)),
-        border = BorderStroke(1.dp, statusAccentBorder(color)),
+        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     ) {
         Row(

@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -603,8 +602,7 @@ private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: Str
     )
     Card(
         shape = StatusHeroShape,
-        colors = CardDefaults.cardColors(containerColor = statusHeroContainer(level)),
-        border = BorderStroke(1.dp, statusAccentBorder(color)),
+        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     ) {
         Row(

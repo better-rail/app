@@ -43,7 +43,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -201,10 +200,9 @@ private fun StationDetails(
     val lineOf = { d: Disruption -> ui.snapshot?.lines?.firstOrNull { line -> line.disruptions.any { it.id == d.id } }?.lineId }
 
     info?.closed?.let { closed ->
-        OutlinedCard(
+        Card(
             shape = StatusCardShape,
-            colors = CardDefaults.outlinedCardColors(containerColor = colors.destroy.tinted(if (colors.isDark) 0.14f else 0.08f)),
-            border = BorderStroke(1.dp, colors.destroy.copy(alpha = 0.45f)),
+            colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
             modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

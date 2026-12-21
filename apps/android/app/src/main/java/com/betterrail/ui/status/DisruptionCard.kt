@@ -1,7 +1,6 @@
 package com.betterrail.ui.status
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,7 +92,6 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
     Card(
         shape = StatusCardShape,
         colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-        border = BorderStroke(1.dp, statusAccentBorder(severityColor)),
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

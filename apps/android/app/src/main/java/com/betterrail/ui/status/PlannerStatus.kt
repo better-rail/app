@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,7 +129,6 @@ fun ServiceDisruptionBanner(onOpenLine: (String) -> Unit, modifier: Modifier = M
             },
             shape = RoundedCornerShape(16.dp),
             color = statusCardContainer(),
-            border = BorderStroke(1.dp, statusAccentBorder(severityColor)),
             shadowElevation = if (dark) 0.dp else 1.dp,
             modifier = Modifier
                 .fillMaxWidth()

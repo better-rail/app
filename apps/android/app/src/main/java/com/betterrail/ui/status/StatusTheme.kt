@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -123,20 +122,6 @@ internal fun statusInsetContainer(): Color =
 @Composable
 @ReadOnlyComposable
 internal fun statusPillContainer(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
-
-/** Tonal hero container softly tinted toward a status level's colour while keeping high text contrast. */
-@Composable
-@ReadOnlyComposable
-internal fun statusHeroContainer(level: ServiceStatusLevel): Color {
-    val dark = BetterRailTheme.colors.isDark
-    return lerp(statusCardContainer(), levelColor(level), if (dark) 0.11f else 0.07f)
-}
-
-/** Delicate border for status-tinted hero and alert cards. */
-@Composable
-@ReadOnlyComposable
-internal fun statusAccentBorder(color: Color): Color =
-    color.copy(alpha = if (BetterRailTheme.colors.isDark) 0.28f else 0.20f)
 
 /** Preserves a city theme's custom typeface on top of the Material 3 type scale. */
 internal fun TextStyle.withSkin(font: ResolvedFont?): TextStyle =
