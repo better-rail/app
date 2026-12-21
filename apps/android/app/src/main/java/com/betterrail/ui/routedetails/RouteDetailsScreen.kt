@@ -1,6 +1,5 @@
 package com.betterrail.ui.routedetails
 
-import com.betterrail.ui.navigation.StationKey
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -253,17 +252,6 @@ fun RouteDetailsScreen(
         }
     }
 
-    // A station on the route opens its card. Not from the live ride screen, as in RN, where the card has no stack of
-    // its own to open on
-    val openStation: ((Int) -> Unit)? = if (activeRide) null else { stationId ->
-        val id = stationId.toString()
-        if (stations[id] != null) {
-            haptics.perform(HapticFeedbackType.ContextClick)
-            Analytics.track("route_station_pressed", mapOf("stationId" to id))
-            onOpen(StationKey(id))
-        }
-    }
-
     // The one way into a ride, so the departure window holds however the start was reached (e.g. after Settings)
     val beginRide = { target: RouteItem ->
         val blocked = startBlockedReason(target, IsraelTime.now())
@@ -423,18 +411,6 @@ fun RouteDetailsScreen(
                                 showRecurringRide = true
                             },
                         )
-                        // The trip's two stations, each opening its card (status, entrances and hours)
-                        listOf(key.originId to R.string.routes_aboutOrigin, key.destinationId to R.string.routes_aboutDestination).forEach { (stationId, title) ->
-                            FloatingMenuItem(
-                                label = stringResource(title),
-                                icon = Icons.Outlined.Info,
-                                onClick = {
-                                    menuOpen = false
-                                    Analytics.track("route_station_info_opened", mapOf("stationId" to stationId, "source" to "routeDetails"))
-                                    onOpen(StationKey(stationId))
-                                },
-                            )
-                        }
                     }
                 }
             }
@@ -488,7 +464,7 @@ fun RouteDetailsScreen(
                 val tipIndex = tipTarget.takeIf { showChangeStationTip }
                 route.trains.forEachIndexed { index, train ->
                     TrainLeg(
-                        train, showEntireRoute, twelveHour, name, lineStates, openStation,
+                        train, showEntireRoute, twelveHour, name, lineStates,
                         // The buses the rider can take on from where the journey ends
                         afterDestination = if (index == route.trains.lastIndex) ({ DestinationBuses(train, name(train.destinationStationId), now) }) else null,
                     )
@@ -664,11 +640,9 @@ private fun TrainLeg(
     twelveHour: Boolean,
     name: (Int) -> String,
     lineStates: Map<Int, StopLineState>?,
-    onStation: ((Int) -> Unit)?,
     /** Shown under the station the rider gets off at, as part of it */
     afterDestination: (@Composable () -> Unit)? = null,
 ) {
-    val press = { id: Int -> onStation?.let { open -> { open(id) } } }
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
     val bottom = { id: Int -> lineStates?.get(id)?.bottom ?: LineState.Idle }
     Column {
@@ -684,7 +658,6 @@ private fun TrainLeg(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
                     DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour),
                     top = if (i == 0) LineState.Hidden else LineState.Idle, outsideJourney = true, cancelled = station.cancelled,
-                    onClick = press(station.stationId),
                 )
             }
         }
@@ -697,7 +670,6 @@ private fun TrainLeg(
             trainNumber = train.trainNumber,
             lastStop = train.lastStopStationId?.let(name),
             lastStopChanged = train.isLastStopChanged,
-            onClick = press(train.originStationId),
         )
         if (entire) {
             val between = routeStations.subList(originIndex + 1, destinationIndex.coerceAtLeast(originIndex + 1))
@@ -707,7 +679,6 @@ private fun TrainLeg(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
                     DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour), cancelled = station.cancelled,
                     top = top(station.stationId), bottom = bottom(station.stationId),
-                    onClick = press(station.stationId),
                 )
             }
         } else if (train.stopStations.isEmpty()) {
@@ -718,7 +689,6 @@ private fun TrainLeg(
                     name(stop.stationId), DateFormatting.time(stop.departureTime, twelveHour),
                     DateFormatting.delayedTime(stop.departureTime, displayedStationDelay(train, stop.stationId), twelveHour), cancelled = stop.cancelled,
                     top = top(stop.stationId), bottom = bottom(stop.stationId),
-                    onClick = press(stop.stationId),
                 )
             }
         }
@@ -728,7 +698,6 @@ private fun TrainLeg(
             delayedTime = DateFormatting.delayedTime(train.arrivalTime, displayedStationDelay(train, train.destinationStationId), twelveHour),
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
-            onClick = press(train.destinationStationId),
         )
         afterDestination?.invoke()
         if (entire) {
@@ -738,7 +707,6 @@ private fun TrainLeg(
                     name(station.stationId), DateFormatting.clockTime(station.arrivalTime, twelveHour),
                     DateFormatting.delayedClockTime(station.arrivalTime, displayedStationDelay(train, station.stationId), twelveHour),
                     bottom = if (i == after.lastIndex) LineState.Hidden else LineState.Idle, outsideJourney = true, cancelled = station.cancelled,
-                    onClick = press(station.stationId),
                 )
             }
         }
