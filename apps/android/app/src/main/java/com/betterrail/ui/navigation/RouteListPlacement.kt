@@ -1,5 +1,7 @@
 package com.betterrail.ui.navigation
 
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -28,6 +31,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.betterrail.ui.screenFadeIn
+import com.betterrail.ui.screenFadeOut
 
 internal val listMetadata = mapOf("betterrail.routePane" to "list")
 
@@ -43,6 +49,7 @@ internal class RouteListPlacement {
     // Keep outgoing and incoming lists independent when swapping stations.
     internal class Destination(val entry: NavEntry<NavKey>) {
         var position by mutableStateOf<Offset?>(null)
+        var alpha by mutableStateOf<State<Float>?>(null)
     }
 
     val pinHeader get() = !plannerVisible && mounted.size == 1
@@ -65,11 +72,18 @@ internal class RouteListPlacement {
         list == null -> entries
         else -> entries.mapIndexed { index, entry ->
             if (index != 1) entry else NavEntry(navEntry = entry) {
-                DisposableEffect(list) {
+                // The list draws outside NavDisplay, so follow the spacer's transition for opacity too.
+                val alpha = LocalNavAnimatedContentScope.current.transition.animateFloat(
+                    transitionSpec = { if (targetState == EnterExitState.Visible) screenFadeIn else screenFadeOut },
+                    label = "Route list opacity",
+                ) { if (it == EnterExitState.Visible) 1f else 0f }
+                DisposableEffect(list, alpha) {
+                    list.alpha = alpha
                     mounted.add(list)
                     onDispose {
                         mounted.remove(list)
                         list.position = null
+                        list.alpha = null
                     }
                 }
                 // The parent moves during the transition even when this node isn't placed again.
@@ -94,6 +108,7 @@ internal class RouteListPlacement {
                     .then(hidden).onGloballyPositioned { origin = it.positionInRoot() }) {
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         val target = destination.position
+                        alpha = destination.alpha?.value ?: 0f
                         translationX = if (target == null) size.width else target.x - origin.x
                         translationY = if (target == null) 0f else target.y - origin.y
                     }.pointerInput(Unit) {}) {

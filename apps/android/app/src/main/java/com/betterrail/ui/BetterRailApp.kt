@@ -4,11 +4,12 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.unveilIn
-import androidx.compose.animation.veilOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -25,7 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -135,24 +137,32 @@ private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatu
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
-private const val PUSH_MS = 240
+private val emphasized by lazy {
+    PathEasing(Path().apply {
+        moveTo(0f, 0f)
+        cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+        cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+    })
+}
+private val emphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val emphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-// NavDisplay seeks this timeline during a gesture and plays the remaining fraction on commit.
-// Start at finger speed and ease to rest. A spring or a long ease-in here makes short swipes lag.
-private val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
-private val backScrim = Color.Black.copy(alpha = 0.16f)
+// A brief overlap avoids a blank frame if the user holds a back gesture mid-fade.
+internal val screenFadeIn = tween<Float>(150, delayMillis = 50, easing = LinearEasing)
+internal val screenFadeOut = tween<Float>(100, easing = LinearEasing)
 
-// NavDisplay keeps the top scene above its predecessor. Slide it fully offscreen on back.
-private fun AnimatedContentTransitionScope<*>.pushScreen(direction: SlideDirection, duration: Int = PUSH_MS) =
-    slideIntoContainer(direction, tween(duration)) togetherWith
-        slideOutOfContainer(direction, tween(duration)) { it / 10 } + veilOut(tween(duration), backScrim)
-
-private fun AnimatedContentTransitionScope<*>.popScreen(direction: SlideDirection, predictive: Boolean): ContentTransform {
-    val duration = if (predictive) 170 else 210
-    val easing = if (predictive) backEasing else FastOutSlowInEasing
-    return slideIntoContainer(direction, tween(duration, easing = easing)) { it / 10 } +
-        unveilIn(tween(duration, easing = easing), backScrim) togetherWith
-        slideOutOfContainer(direction, tween(duration, easing = easing))
+private fun AnimatedContentTransitionScope<*>.sharedAxis(
+    direction: SlideDirection,
+    predictive: Boolean = false,
+): ContentTransform {
+    // NavDisplay seeks the gesture timeline directly, including on short swipes.
+    val slide = if (predictive) {
+        tween<IntOffset>(200, easing = LinearEasing)
+    } else {
+        tween<IntOffset>(450, easing = emphasized)
+    }
+    return slideIntoContainer(direction, slide) { it / 8 } + fadeIn(screenFadeIn) togetherWith
+        slideOutOfContainer(direction, slide) { it / 8 } + fadeOut(screenFadeOut)
 }
 
 // Gesture edges are physical, even in RTL. Button back follows reading order.
@@ -163,11 +173,14 @@ internal fun backDirection(edge: Int) = when (edge) {
 }
 
 private val slideUp = NavDisplay.transitionSpec {
-    pushScreen(SlideDirection.Up)
+    slideIntoContainer(SlideDirection.Up, tween(400, easing = emphasizedDecelerate)) { it / 12 } +
+        fadeIn(screenFadeIn) togetherWith fadeOut(screenFadeOut)
 } + NavDisplay.popTransitionSpec {
-    popScreen(SlideDirection.Down, predictive = false)
-} + NavDisplay.predictivePopTransitionSpec {
-    popScreen(SlideDirection.Down, predictive = true)
+    fadeIn(screenFadeIn) togetherWith
+        slideOutOfContainer(SlideDirection.Down, tween(200, easing = emphasizedAccelerate)) { it / 12 } +
+        fadeOut(tween(150, easing = LinearEasing))
+} + NavDisplay.predictivePopTransitionSpec { edge ->
+    sharedAxis(backDirection(edge), predictive = true)
 }
 
 private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
@@ -330,7 +343,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 activeRide = true,
                             )
                         }
-                        entry<SettingsKey> {
+                        // Settings slides up like the Service Status sheet; its pages push within it
+                        entry<SettingsKey>(metadata = slideUp) {
                             SettingsScreen(
                                 onBack = { popFrom(SettingsKey) },
                                 onLanguage = { push(LanguageKey) },
@@ -417,10 +431,10 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 NavDisplay(
                     entries = visible,
                     onBack = goBack,
-                    transitionSpec = { pushScreen(SlideDirection.Start) },
-                    popTransitionSpec = { popScreen(SlideDirection.End, predictive = false) },
+                    transitionSpec = { sharedAxis(SlideDirection.Start) },
+                    popTransitionSpec = { sharedAxis(SlideDirection.End) },
                     predictivePopTransitionSpec = { edge ->
-                        popScreen(backDirection(edge), predictive = true)
+                        sharedAxis(backDirection(edge), predictive = true)
                     },
                 )
                 placement.Content(destination, active = preload == null && list === entries.last())
