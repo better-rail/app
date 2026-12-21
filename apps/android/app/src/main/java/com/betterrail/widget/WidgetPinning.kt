@@ -2,6 +2,7 @@ package com.betterrail.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -9,9 +10,8 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.util.SizeF
 import android.widget.RemoteViews
-import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.composeForPreview
 import com.betterrail.BetterRailApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,11 +63,10 @@ object WidgetPinning {
 
     /** The route's preview in each of the family's preview sizes, for the launcher to pick the one that fits its cells. */
     private suspend fun previewViews(context: Context, family: WidgetFamily, originId: String, destinationId: String): RemoteViews {
-        val preview = WidgetPreview(family, originId, destinationId)
         // A RemoteViews keyed by size needs Android 12
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return preview.compose(context, size = family.previewSize)
-        val sizes = family.previewSizes.mapTo(ArrayList()) { SizeF(it.width.value, it.height.value) }
-        return preview.compose(context, options = Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, sizes) })
+        val sizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) family.previewSizes.toSet() else setOf(family.previewSize)
+        return WidgetPreview(family, originId, destinationId, sizes)
+            .composeForPreview(context, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     }
 
     /** The widget families on the home screen (RN getInstalledWidgets). */
