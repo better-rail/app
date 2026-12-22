@@ -30,13 +30,13 @@ struct StationAlertSummary {
         isAlways = schedule == .always
         scheduleLabel =
             switch schedule {
-            case .always: Localized.string("stationAlerts.always")
+            case .always: NativeStrings.string("stationAlerts.everyDay")
             case .weekday: Localized.string("serviceStatus.dayType.weekday")
             case .weekend: Localized.string("serviceStatus.dayType.weekend")
             }
     }
 
-    /// The lines, plus the schedule only when limited ("Always" is the default)
+    /// The lines, plus the schedule only when limited ("Every day" is the default)
     var label: String { isAlways ? linesLabel : "\(linesLabel) · \(scheduleLabel)" }
     var accessibilityText: String { "\(linesLabel), \(scheduleLabel)" }
 }

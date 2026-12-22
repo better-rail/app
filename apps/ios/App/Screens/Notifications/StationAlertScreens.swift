@@ -216,7 +216,7 @@ struct StationAlertSheet: View {
                             .accessibilityIdentifier("station-alerts-lines")
                         }
 
-                        Section(Localized.string("stationAlerts.daysHint")) {
+                        Section(NativeStrings.string("stationAlerts.travelDays")) {
                             let current = StationAlertDaySchedule(dayTypes: alert.dayTypes)
                             let selection = Binding<StationAlertDaySchedule>(
                                 get: { current },
@@ -227,8 +227,8 @@ struct StationAlertSheet: View {
                                     }
                                 }
                             )
-                            Picker(Localized.string("stationAlerts.daysHint"), selection: selection) {
-                                Text(Localized.string("stationAlerts.always")).tag(StationAlertDaySchedule.always)
+                            Picker(NativeStrings.string("stationAlerts.travelDays"), selection: selection) {
+                                Text(NativeStrings.string("stationAlerts.everyDay")).tag(StationAlertDaySchedule.always)
                                 Text(Localized.string("serviceStatus.dayType.weekday")).tag(StationAlertDaySchedule.weekday)
                                 Text(Localized.string("serviceStatus.dayType.weekend")).tag(StationAlertDaySchedule.weekend)
                             }

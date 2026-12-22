@@ -29,6 +29,8 @@ export const sendAlertPush = async (
   message: AlertMessage,
   data: Record<string, string> & { type: string },
   collapseId: string,
+  /** How long Android's push may wait for a phone that is offline. */
+  ttlMs = 60 * 60 * 1000,
 ): Promise<SendResult> => {
   if (provider === "ios") {
     try {
@@ -45,7 +47,7 @@ export const sendAlertPush = async (
   const fcm: FcmMessage = {
     token,
     data: { ...data, notifee: JSON.stringify({ title: message.title, body: message.body }) },
-    android: { priority: "high", ttl: 60 * 60 * 1000, collapseKey: collapseId },
+    android: { priority: "high", ttl: ttlMs, collapseKey: collapseId },
   }
   try {
     await sendFcmNotification(fcm)
@@ -60,3 +62,20 @@ export const sendAlertPush = async (
 
 export const sendStationAlert = (token: string, provider: AlertProvider, stationId: string, message: AlertMessage) =>
   sendAlertPush(token, provider, message, { type: "station-alert", stationId }, `station-${stationId}`)
+
+/** The evening-before notice. Kept apart from the station's live alerts, so neither takes the other off the screen. */
+export const sendUpcomingNotice = (
+  token: string,
+  provider: AlertProvider,
+  stationId: string,
+  message: AlertMessage,
+  ttlMs: number,
+) =>
+  sendAlertPush(
+    token,
+    provider,
+    message,
+    { type: "station-alert", stationId, stage: "upcoming" },
+    `station-${stationId}-upcoming`,
+    ttlMs,
+  )

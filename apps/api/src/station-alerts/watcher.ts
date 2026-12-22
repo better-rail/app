@@ -3,7 +3,8 @@
  *
  * Every cycle it takes the service status the app's screens show and, for every
  * subscribed station, judges it the way the station card does (derive.ts); a
- * change worth telling goes out as a push (notify.ts). What each device was
+ * change worth telling goes out as a push (notify.ts). In the evening, works
+ * planned for the next day go out ahead of time (upcoming.ts). What each device was
  * told is kept beside the subscriptions (store.ts), so a restart neither
  * repeats nor forgets.
  *
@@ -12,6 +13,7 @@
  * it pages real riders.
  */
 import { logNames, logger } from "../logs"
+import { getAnnouncementsState } from "../service-status/state"
 import { naiveNowMs } from "../siri/correlate"
 import { getStationDepartures } from "../status/departures"
 import { linesInForce } from "../status/lines"
@@ -19,9 +21,10 @@ import { getServiceStatus } from "../status/service-status"
 import type { StationDepartures } from "../types/station-departures"
 import { currentDayType } from "./day-type"
 import { type AlertMemory, decideAlert, deriveStationAlertState } from "./derive"
-import { alertMessage } from "./message"
-import { sendStationAlert } from "./notify"
+import { alertMessage, upcomingMessage } from "./message"
+import { sendStationAlert, sendUpcomingNotice } from "./notify"
 import type { StationAlertStore } from "./store"
+import { noticeEvening, rememberNotice, upcomingNotice, upcomingWorks, wasForetold } from "./upcoming"
 
 export type CheckSummary = { subscriptions: number; stations: number; pushed: number; dropped: number }
 
@@ -50,6 +53,8 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
   const nowMs = Date.now()
   const nowNaive = naiveNowMs()
   const dayType = currentDayType(nowNaive)
+  const evening = noticeEvening(nowNaive)
+  const works = evening ? upcomingWorks((await getAnnouncementsState())?.disruptions ?? [], nowNaive) : []
 
   for (const subscription of subscriptions) {
     const memory = memories.get(subscription.token) ?? {}
@@ -58,15 +63,42 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
     let unregistered = false
 
     for (const choice of subscription.stations) {
-      const before = memory[choice.stationId]
+      let before = memory[choice.stationId]
+      // A line the device chose may have left the catalogue since it registered.
+      const lineIds = linesInForce(choice.lineIds, choice.stationId)
+
+      // Tomorrow's works, once an evening. They go by the day of the works, so today need not be a day asked for.
+      if (evening && works.length > 0 && !unregistered && before?.upcoming?.evening !== evening) {
+        const notice = upcomingNotice(works, { ...choice, lineIds }, nowNaive)
+        if (notice) {
+          const message = upcomingMessage(notice, choice.stationId, subscription.locale, lineIds !== null)
+          const { token, provider } = subscription
+          const result = await sendUpcomingNotice(token, provider, choice.stationId, message, notice.at - nowNaive)
+          if (result === "sent") {
+            before = { ...before, upcoming: rememberNotice(before, notice, evening, nowNaive) }
+            changed = true
+            summary.pushed += 1
+            logger.info(logNames.stationAlerts.pushed, {
+              provider,
+              stationId: choice.stationId,
+              push: "upcoming",
+              kind: "planned",
+              level: notice.level,
+              signature: `planned:${notice.headline.id}`,
+            })
+          } else if (result === "unregistered") {
+            unregistered = true
+          }
+        }
+      }
+
       // Outside the days asked for: nothing is said, and what was said stands until the station is watched again.
       if (choice.dayTypes && !choice.dayTypes.includes(dayType)) {
-        next[choice.stationId] = before?.notified ? { notified: before.notified } : {}
+        const { candidate: _candidate, ...standing } = before ?? {}
+        next[choice.stationId] = standing
         if (JSON.stringify(before ?? {}) !== JSON.stringify(next[choice.stationId])) changed = true
         continue
       }
-      // A line the device chose may have left the catalogue since it registered.
-      const lineIds = linesInForce(choice.lineIds, choice.stationId)
       const state = deriveStationAlertState({
         snapshot,
         departures: departures.get(choice.stationId) ?? null,
@@ -78,6 +110,8 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
       next[choice.stationId] = decision.memory
       if (JSON.stringify(before ?? {}) !== JSON.stringify(decision.memory)) changed = true
       if (!decision.push || unregistered) continue
+      // Told of the evening before: their start is not news.
+      if (decision.push === "disruption" && wasForetold(before, state, nowNaive)) continue
 
       const message = alertMessage(decision.push, state, choice.stationId, subscription.locale, lineIds !== null)
       const result = await sendStationAlert(subscription.token, subscription.provider, choice.stationId, message)

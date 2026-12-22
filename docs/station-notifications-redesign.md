@@ -29,6 +29,7 @@ A rider following stations wants disruption alerts without noise from irrelevant
 The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, lineIds, dayTypes)`, max 30 stations, and debounced syncers) is unchanged.
 
 ### Hub (`NotificationsScreen` / `NotificationsSetupScreen`)
+
 - **Top bar:** Title (`Station Notifications`) + persistent `+` button (and iOS `Edit` button when ≥1 station).
 - **Compact status banner (only when relevant):** 1-line tonal row with a direct action (`Notifications off` → `Settings`/`Enable`, `Alerts muted` → `Settings`, `Not synced` → `Try Again`, `Offline`).
 - **Section 1 — `Your stations`:**
@@ -38,16 +39,18 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
   - Standard native list rows with station name and trailing `+` icon button for 1-tap add.
 
 ### `AddStationsSheet` (Modal sheet)
+
 - Search field (`StationSearch` across Hebrew, English, Arabic, Russian, and aliases) + `Done` action.
 - When search is empty: compact `From your routes` `FilterChip`s (Android) / quick-pick section (iOS) frozen on open so items don't jump when tapped, followed by alphabetical `All stations` with native checkboxes/checkmarks.
 - Empty search shows `No matching stations`.
 
 ### `StationAlertSheet` (Reusable modal sheet)
+
 - Opened from Hub rows or from the Station Card.
 - **Header:** Station name (no subtitle or photo).
 - **Permission warning (if followed while off/muted):** Compact 1-line banner with `Open Settings`.
 - **Lines (hidden for 1-line stations):** `All lines` + each calling line with its color bar and native checkbox/checkmark.
-- **When:** 3-way segmented control (`Always` | `Sun–Thu` | `Fri–Sat`).
+- **Your travel days:** 3-way segmented control (`Every day` | `Sun–Thu` | `Fri–Sat`). The days are the ones the rider travels on, so they choose which disruptions count, not when a notification may arrive: planned works are told of the evening before (20:30–22:30), by the day of the works (`apps/api/src/station-alerts/upcoming.ts`).
 - **Actions:** `Station details` row (when opened from Hub) and destructive `Remove` button (unfollows, dismisses immediately, and triggers Undo on the Hub).
 
 ---

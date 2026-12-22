@@ -1049,6 +1049,15 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все станции" } }
       }
     },
+    "stationAlerts.everyDay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "كل الأيام" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Every day" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "כל הימים" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все дни" } }
+      }
+    },
     "stationAlerts.fromYourRoutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1221,6 +1230,15 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Not synced" } },
         "he" : { "stringUnit" : { "state" : "translated", "value" : "לא מסונכרן" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Не синхронизировано" } }
+      }
+    },
+    "stationAlerts.travelDays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "أيام سفركم" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your travel days" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "ימי הנסיעה שלכם" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Дни ваших поездок" } }
       }
     },
     "stationAlerts.undo" : {

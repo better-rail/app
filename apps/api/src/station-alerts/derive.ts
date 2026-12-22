@@ -158,6 +158,8 @@ export type AlertMemory = {
   notified?: { signature: string; level: ServiceStatusLevel; at: number }
   /** A change seen but not yet held long enough to push. */
   candidate?: { signature: string; level: ServiceStatusLevel; since: number }
+  /** The last evening-before notice (upcoming.ts), and the works told of, each until when (naive) that covers their start. */
+  upcoming?: { evening: string; works: { id: string; level: ServiceStatusLevel; until: number }[] }
 }
 
 export type AlertDecision = {

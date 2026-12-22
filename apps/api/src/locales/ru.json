@@ -50,6 +50,11 @@
     "notStopping": "Некоторые поезда не останавливаются на станции %{station}",
     "planned": "Плановые работы: %{what}",
     "plannedWithReason": "Плановые работы: %{what} – %{reason}",
+    "upcoming": "Плановые работы, %{day}: %{what}",
+    "upcomingWithReason": "Плановые работы, %{day}: %{what} – %{reason}",
+    "dayFrom": "%{day} (с %{from})",
+    "dayUntil": "%{day} (до %{to})",
+    "dayFromTo": "%{day} (%{from}–%{to})",
     "disruption": "Движение нарушено",
     "resumed": "Движение восстановлено"
   },

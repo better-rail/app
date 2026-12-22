@@ -7,6 +7,7 @@
     <string name="stationAlerts_alertsMuted">Оповещения без звука</string>
     <string name="stationAlerts_alertsOn">Оповещения включены</string>
     <string name="stationAlerts_allStations">Все станции</string>
+    <string name="stationAlerts_everyDay">Все дни</string>
     <string name="stationAlerts_fromYourRoutes">Из ваших маршрутов</string>
     <string name="stationAlerts_noMatchingStations">Подходящие станции не найдены</string>
     <string name="stationAlerts_notificationsOff">Уведомления выключены</string>
@@ -20,5 +21,6 @@
     </plurals>
     <string name="stationAlerts_statusPaused">Пауза</string>
     <string name="stationAlerts_syncError">Не синхронизировано</string>
+    <string name="stationAlerts_travelDays">Дни ваших поездок</string>
     <string name="stationAlerts_undo">Отменить</string>
 </resources>
