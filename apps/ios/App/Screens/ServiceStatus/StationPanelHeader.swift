@@ -181,7 +181,8 @@ private struct StationPill: View {
                     .foregroundStyle(overPhoto ? Color.white : theme.colors.text.color)
                     .padding(.horizontal, Spacing[3])
                     .padding(.vertical, Spacing[2])
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    // Untinted glass turns pale over a bright photo and washes out the white text
+                    .glassEffect(.regular.tint(overPhoto ? .black.opacity(0.5) : nil).interactive(), in: .capsule)
                     .environment(\.colorScheme, overPhoto ? .dark : colorScheme)
                     .contentShape(.capsule)
             case .plain(let palette):
