@@ -236,6 +236,7 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
                             .heightIn(min = ROW_HEIGHT)
+                            .ignoreSlides()
                             .clickable(role = Role.Button) { onSelectStation(stop.stationId) }
                             .semantics(mergeDescendants = true) {}
                             .padding(end = 16.dp),

@@ -340,6 +340,7 @@ private fun StationLineRow(line: StationLineStatus, texts: StatusTexts, shape: S
         color = statusCardContainer(),
         modifier = Modifier
             .fillMaxWidth()
+            .ignoreSlides()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = "$name, $level"
@@ -478,7 +479,7 @@ private fun LinkRow(label: String, leadingIcon: Painter, onClick: () -> Unit) {
         onClick = onClick,
         shape = StatusCardShape,
         color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Button },
+        modifier = Modifier.fillMaxWidth().ignoreSlides().semantics(mergeDescendants = true) { role = Role.Button },
     ) {
         ListItem(
             modifier = Modifier.heightIn(min = 56.dp),
