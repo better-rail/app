@@ -235,7 +235,6 @@ private struct RouteListScroller: View {
             .padding(.top, Spacing[4])
             .padding(.leading, Spacing[3])
             .padding(.trailing, showsHourIndex ? Spacing[5] + Spacing[1] : Spacing[3])
-            .padding(.bottom, endRoom)
         }
         .scrollPosition($position)
         // The native scroll indicator would sit on top of the hour index
@@ -276,25 +275,6 @@ private struct RouteListScroller: View {
                 now = .now
             }
         }
-    }
-
-    private var openingTarget: (id: String, anchor: UnitPoint)? {
-        Self.target(
-            for: RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType), in: list.data,
-            time: list.time, metrics: metrics, viewportHeight: viewportHeight)
-    }
-
-    /// Room under the opening train so it can sit at the top when the rows after it don't fill the list. Without it
-    /// the scroll stops short, and the card at the top is cut off under the station header.
-    private var endRoom: CGFloat {
-        guard viewportHeight > 0, let target = openingTarget,
-            let index = list.data.firstIndex(where: { $0.id == target.id })
-        else { return 0 }
-        var below = Spacing[7] + Spacing[3]
-        for row in index..<list.data.count { below += metrics.height(of: row, in: list.data) }
-        // A later day's pinned header leaves the row lower, which needs less room under it
-        let pinned = target.anchor == .top ? 0 : metrics.dateHeader
-        return max(0, viewportHeight - pinned - below)
     }
 
     private func scroll(to index: Int, animated: Bool) {
