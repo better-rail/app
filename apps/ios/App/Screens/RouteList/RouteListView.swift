@@ -121,10 +121,12 @@ private struct RouteListScroller: View {
     @State private var isOpening = true
     @State private var openingRow = OpeningRow()
 
-    /// Where the row the list opens on is, from the list's top. Not observed: it changes with every scroll.
+    /// Where the row the list opens on is, from the list's top, and whether the list is scrolled to its end. Not
+    /// observed: they change with every scroll.
     @MainActor
     private final class OpeningRow {
         var top: CGFloat?
+        var isListAtEnd = false
     }
 
     init(list: RouteListView, viewportHeight: CGFloat, fontScale: CGFloat) {
@@ -253,6 +255,10 @@ private struct RouteListScroller: View {
         .onScrollPhaseChange { _, phase in
             if phase == .tracking || phase == .interacting { isOpening = false }
         }
+        // The end counts from the last row, not from the bottom inset under it: `scrollTo` stops short of the inset
+        .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY >= $0.contentSize.height - 2 } action: {
+            openingRow.isListAtEnd = $1
+        }
         // The native scroll indicator would sit on top of the hour index
         .scrollIndicators(showsHourIndex ? .hidden : .automatic)
         // The top row is the first one in full view, below a pinned date header (RN counts rows half visible)
@@ -307,7 +313,8 @@ private struct RouteListScroller: View {
 
     /// The rows not drawn yet count for less than they are, so at first the list can end before the opening train
     /// reaches the top, and stops there with the train far down it. Asking again while it is being laid out does
-    /// nothing, so this looks where the train got to over the list's first second, and asks until it is there.
+    /// nothing, so this looks where the train got to over the list's first second, and asks until it is there. One of
+    /// the day's last trains never gets there, as the list ends first: asking at the end only makes the list jump.
     private func settleOnOpeningTrain() async {
         guard isOpening else { return }
         for _ in 0..<60 {
@@ -315,7 +322,9 @@ private struct RouteListScroller: View {
             guard !Task.isCancelled, isOpening, let target = openingTarget else { break }
             // Below a later day's pinned header, or at the very top
             let top = target.anchor == .top ? 0 : metrics.dateHeader
-            if abs((openingRow.top ?? .infinity) - top) > 2 { scrollToOpeningTrain() }
+            let isBelow = (openingRow.top ?? .infinity) > top + 2
+            let isAbove = (openingRow.top ?? .infinity) < top - 2
+            if isAbove || (isBelow && !openingRow.isListAtEnd) { scrollToOpeningTrain() }
         }
         isOpening = false
     }
