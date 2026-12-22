@@ -301,7 +301,7 @@ private struct RouteListScroller: View {
     }
 
     /// Room under the opening train so it can sit at the top when the rows after it don't fill the list. Without it
-    /// the list stops short, and the card at the top is cut off under the station header.
+    /// the list stops short of that train, and asking again every frame makes the whole list jump.
     private var endRoom: CGFloat {
         guard viewportHeight > 0, let target = openingTarget,
             let index = list.data.firstIndex(where: { $0.id == target.id })
@@ -320,16 +320,25 @@ private struct RouteListScroller: View {
     }
 
     /// The rows not drawn yet count for less than they are, so at first the list can end before the opening train
-    /// reaches the top, and stops there with the train far down it. Asking again while it is being laid out does
-    /// nothing, so this looks where the train got to over the list's first second, and asks until it is there.
+    /// reaches the top. Asking again on every frame makes the list jump: the scroll moves, the short list snaps
+    /// back, and the next frame asks again. This waits until the row has stopped, and asks only a few times.
     private func settleOnOpeningTrain() async {
         guard isOpening else { return }
-        for _ in 0..<60 {
-            try? await Task.sleep(for: .milliseconds(16))
+        var last: CGFloat?
+        var asks = 0
+        for _ in 0..<16 {
+            try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled, isOpening, let target = openingTarget else { break }
             // Below a later day's pinned header, or at the very top
-            let top = target.anchor == .top ? 0 : metrics.dateHeader
-            if abs((openingRow.top ?? .infinity) - top) > 2 { scrollToOpeningTrain() }
+            let want: CGFloat = target.anchor == .top ? 0 : metrics.dateHeader
+            guard let got = openingRow.top else { continue }
+            if abs(got - want) <= 2 { break }
+            let stopped = last.map { abs(got - $0) <= 1 } ?? false
+            last = got
+            guard stopped, asks < 4 else { continue }
+            asks += 1
+            last = nil
+            scrollToOpeningTrain()
         }
         isOpening = false
     }
