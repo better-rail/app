@@ -3,6 +3,16 @@
     <string name="app_name" translatable="false">Better Rail</string>
     <!-- Native-only: the route menus' Share item -->
     <string name="menu_share">Share</string>
+    <!-- Native-only: the train's stops outside the ride, in route details -->
+    <plurals name="routeDetails_earlierStops">
+        <item quantity="one">%d earlier stop</item>
+        <item quantity="other">%d earlier stops</item>
+    </plurals>
+    <plurals name="routeDetails_laterStops">
+        <item quantity="one">%d later stop</item>
+        <item quantity="other">%d later stops</item>
+    </plurals>
+    <string name="buses_titleFrom">Buses from %s</string>
     <!-- Native-only: station notifications -->
     <string name="stationAlerts_addStation">Add station</string>
     <string name="stationAlerts_alertsMuted">Alerts muted</string>

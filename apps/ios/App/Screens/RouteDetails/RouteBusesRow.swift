@@ -11,6 +11,8 @@ import SwiftUI
 struct RouteBusesRow: View {
     let summary: BusSummary
     var actions = RouteBusesActions()
+    /// Names the station in the title, for when it isn't the one right above
+    var stationName: String?
 
     private var transitApp: TransitApp? { actions.transitApp }
     private var installedTransitApps: [TransitApp] { actions.installedTransitApps }
@@ -129,7 +131,7 @@ struct RouteBusesRow: View {
     /// the link alone
     private func header(opensBoard: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(NativeStrings.string("buses.title"))
+            Text(stationName.map { NativeStrings.string("buses.titleFrom", $0) } ?? NativeStrings.string("buses.title"))
                 .font(theme.subheadingFont(size: 17))
                 .foregroundStyle(theme.colors.text)
                 .accessibilityAddTraits(.isHeader)
