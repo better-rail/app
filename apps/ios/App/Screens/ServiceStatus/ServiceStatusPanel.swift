@@ -49,7 +49,8 @@ struct ServiceStatusPanel: View {
 }
 
 /// `LineList`: a headline card for the whole network, the rider's own lines, then the disrupted ones, worst first, and
-/// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away.
+/// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away, and
+/// opening the fold names every one of them.
 struct LineListContent: View {
     enum LoadState {
         case loading, offline, failed
@@ -93,30 +94,26 @@ struct LineListContent: View {
         let mine = userLineIds.compactMap { id in lines.first { $0.lineId == id } }
         let others = lines.filter { !userLineIds.contains($0.lineId) }
         let disrupted = others.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }
-        // With none of the rider's lines and nothing disrupted, the headline already says every line is fine
-        let showsRestGood = others.contains { $0.level == .goodService } && (!disrupted.isEmpty || !mine.isEmpty)
 
         NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text, density: density)
 
         if !mine.isEmpty {
             section(Localized.string("serviceStatus.yourLines")) {
-                ForEach(Array(mine.enumerated()), id: \.element.lineId) { index, line in
-                    LineStatusRow(
-                        status: line, text: text, nameOnly: line.level == .unknown, isLast: index == mine.count - 1
-                    ) { onSelectLine(line.lineId) }
-                }
+                // A line whose state isn't known has nothing to say here: the headline says why
+                lineRows(mine, namesUnknown: true)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("service-status-user-lines")
         }
 
-        if !disrupted.isEmpty || showsRestGood {
-            if mine.isEmpty {
-                section(Localized.string("serviceStatus.allLines")) {
-                    otherRows(disrupted, showsRestGood: showsRestGood)
-                }
-            } else {
-                otherLines(disrupted, showsRestGood: showsRestGood)
+        if !mine.isEmpty {
+            if !others.isEmpty { otherLines(disrupted + others.filter { !$0.level.isDisrupted }) }
+        } else if !disrupted.isEmpty {
+            // With nothing disrupted, the headline already says how every line is running
+            let showsRestGood = others.contains { $0.level == .goodService }
+            section(Localized.string("serviceStatus.allLines")) {
+                lineRows(disrupted, endsCard: !showsRestGood)
+                if showsRestGood { restGoodRow }
             }
         }
     }
@@ -134,25 +131,21 @@ struct LineListContent: View {
         }
     }
 
-    /// The disrupted lines, worst first, and the row for those running well
-    @ViewBuilder private func otherRows(_ disrupted: [LineStatus], showsRestGood: Bool) -> some View {
-        ForEach(Array(disrupted.enumerated()), id: \.element.lineId) { index, line in
-            LineStatusRow(status: line, text: text, isLast: !showsRestGood && index == disrupted.count - 1) {
-                onSelectLine(line.lineId)
-            }
+    /// A row for each line; `namesUnknown` leaves a line whose state isn't known with its name alone, `endsCard` when no
+    /// other row follows them in their card
+    private func lineRows(_ lines: [LineStatus], namesUnknown: Bool = false, endsCard: Bool = true) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.element.lineId) { index, line in
+            LineStatusRow(
+                status: line, text: text, nameOnly: namesUnknown && line.level == .unknown,
+                isLast: endsCard && index == lines.count - 1
+            ) { onSelectLine(line.lineId) }
         }
-        if showsRestGood { restGoodRow }
     }
 
-    /// The lines other than the rider's, folded into one row that says how many are disrupted; a tap opens the card
-    /// on their rows, as a disclosure group in iOS's settings
-    private func otherLines(_ disrupted: [LineStatus], showsRestGood: Bool) -> some View {
-        let summary =
-            switch disrupted.count {
-            case 0: Localized.string("serviceStatus.restGood")
-            case 1: Localized.string("serviceStatus.disruptedLine")
-            default: Localized.string("serviceStatus.disruptedLines", disrupted.count)
-            }
+    /// The lines other than the rider's, folded into one row that says how they are running; a tap opens the card on all
+    /// their rows, as a disclosure group in iOS's settings
+    private func otherLines(_ lines: [LineStatus]) -> some View {
+        let summary = text.otherLinesSummary(lines)
         return VStack(spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.22)) { showsOthers.toggle() }
@@ -185,7 +178,7 @@ struct LineListContent: View {
             .accessibilityIdentifier("service-status-other-lines-toggle")
             if showsOthers {
                 Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4])
-                otherRows(disrupted, showsRestGood: showsRestGood)
+                lineRows(lines)
             }
         }
         .listCard(theme: theme, density: density)

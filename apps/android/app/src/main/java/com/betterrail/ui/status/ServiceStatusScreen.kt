@@ -93,6 +93,7 @@ import com.betterrail.data.status.RealtimeState
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.isDisrupted
+import com.betterrail.data.status.overallLevel
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.TintedIcon
@@ -186,7 +187,7 @@ internal fun RowSeparator(startPadding: Dp = 16.dp) {
 /**
  * Every line's status (RN service-status-screen.tsx and line-list.tsx): a headline card for the whole network,
  * the rider's own lines first, then the disrupted ones, worst first, and one row saying the rest run well. Under the
- * rider's own lines the others fold away. Tap a line for its details.
+ * rider's own lines the others fold away, and opening the fold names every one of them. Tap a line for its details.
  */
 @Composable
 fun ServiceStatusScreen(
@@ -308,72 +309,68 @@ private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineI
     val mine = userLineIds.mapNotNull { id -> lines.firstOrNull { it.lineId == id } }
     val others = lines.filter { it.lineId !in userLineIds }
     val disrupted = others.filter { it.level.isDisrupted }.sortedByDescending { it.level.ordinal }
-    // With none of the rider's lines and nothing disrupted, the headline already says every line is fine
-    val showRestGood = others.any { it.level == ServiceStatusLevel.GoodService } && (disrupted.isNotEmpty() || mine.isNotEmpty())
     // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
     val nothingRunning = lines.none { it.level.isDisrupted || it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.Unknown }
 
     NetworkHeadline(snapshot, updatedAt, nothingRunning, texts)
     if (mine.isNotEmpty()) {
         StatusSection(stringResource(R.string.serviceStatus_yourLines)) {
-            mine.forEachIndexed { index, line ->
-                LineStatusRow(
-                    status = line,
-                    rail = rail,
-                    texts = texts,
-                    compact = line.level == ServiceStatusLevel.Unknown,
-                    last = index == mine.lastIndex,
-                    shape = statusGroupedItemShape(index, mine.size),
-                    onClick = { onSelectLine(line.lineId) },
-                )
-            }
+            // A line whose state isn't known has nothing to say here: the headline says why
+            LineRows(mine, startIndex = 0, totalCount = mine.size, compactUnknown = true, rail = rail, texts = texts, onSelectLine = onSelectLine)
         }
     }
-    if (disrupted.isNotEmpty() || showRestGood) {
-        if (mine.isNotEmpty()) {
-            OtherLines(disrupted, showRestGood, rail, texts, onSelectLine)
-        } else {
-            val total = disrupted.size + if (showRestGood) 1 else 0
-            StatusSection(stringResource(R.string.serviceStatus_allLines)) {
-                OtherLineRows(disrupted, showRestGood, startIndex = 0, totalCount = total, rail = rail, texts = texts, onSelectLine = onSelectLine)
-            }
+    if (mine.isNotEmpty()) {
+        if (others.isNotEmpty()) OtherLines(disrupted + others.filterNot { it.level.isDisrupted }, rail, texts, onSelectLine)
+    } else if (disrupted.isNotEmpty()) {
+        // With nothing disrupted, the headline already says how every line is running
+        val showRestGood = others.any { it.level == ServiceStatusLevel.GoodService }
+        val total = disrupted.size + if (showRestGood) 1 else 0
+        StatusSection(stringResource(R.string.serviceStatus_allLines)) {
+            LineRows(disrupted, startIndex = 0, totalCount = total, rail = rail, texts = texts, onSelectLine = onSelectLine)
+            if (showRestGood) RestGoodRow(shape = statusGroupedItemShape(total - 1, total))
         }
     }
 }
 
+/**
+ * A row for each line, in a card of [totalCount] rows where they start at [startIndex]. [compactUnknown] leaves a line
+ * whose state isn't known with its name alone.
+ */
 @Composable
-private fun OtherLineRows(
-    disrupted: List<LineStatus>,
-    showRestGood: Boolean,
+private fun LineRows(
+    lines: List<LineStatus>,
     startIndex: Int,
     totalCount: Int,
     rail: RailLines,
     texts: StatusTexts,
+    compactUnknown: Boolean = false,
     onSelectLine: (String) -> Unit,
 ) {
-    disrupted.forEachIndexed { index, line ->
+    lines.forEachIndexed { index, line ->
         LineStatusRow(
             status = line,
             rail = rail,
             texts = texts,
-            last = !showRestGood && index == disrupted.lastIndex,
+            compact = compactUnknown && line.level == ServiceStatusLevel.Unknown,
             shape = statusGroupedItemShape(startIndex + index, totalCount),
             onClick = { onSelectLine(line.lineId) },
         )
     }
-    if (showRestGood) RestGoodRow(shape = statusGroupedItemShape(totalCount - 1, totalCount))
 }
 
-/** The lines other than the rider's, folded into one row that says how many are disrupted; a tap opens them. */
+/** The lines other than the rider's, folded into one row that says how they are running; a tap opens all of them. */
 @Composable
-private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
+private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     var open by rememberSaveable { mutableStateOf(false) }
-    val summary = when (disrupted.size) {
-        0 -> stringResource(R.string.serviceStatus_restGood)
-        1 -> stringResource(R.string.serviceStatus_disruptedLine)
-        else -> stringResource(R.string.serviceStatus_disruptedLines, disrupted.size.toString())
+    val disruptedCount = lines.count { it.level.isDisrupted }
+    val level = lines.overallLevel()
+    val summary = when {
+        disruptedCount == 1 -> stringResource(R.string.serviceStatus_disruptedLine)
+        disruptedCount > 1 -> stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString())
+        level == ServiceStatusLevel.GoodService -> stringResource(R.string.serviceStatus_restGood)
+        else -> texts.levelLabel(level)
     }
     val bottomRadius by animateDpAsState(
         targetValue = if (open) StatusGroupInnerRadius else StatusGroupOuterRadius,
@@ -389,7 +386,6 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
         bottomStart = bottomRadius,
         bottomEnd = bottomRadius,
     )
-    val totalCount = 1 + disrupted.size + if (showRestGood) 1 else 0
 
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Surface(
@@ -440,7 +436,7 @@ private fun OtherLines(disrupted: List<LineStatus>, showRestGood: Boolean, rail:
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                OtherLineRows(disrupted, showRestGood, startIndex = 1, totalCount = totalCount, rail = rail, texts = texts, onSelectLine = onSelectLine)
+                LineRows(lines, startIndex = 1, totalCount = 1 + lines.size, rail = rail, texts = texts, onSelectLine = onSelectLine)
             }
         }
     }
@@ -488,7 +484,6 @@ fun LineStatusRow(
     rail: RailLines,
     texts: StatusTexts,
     compact: Boolean = false,
-    last: Boolean = false,
     shape: Shape = StatusCardShape,
     onClick: () -> Unit,
 ) {

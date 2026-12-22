@@ -47,6 +47,21 @@ struct ServiceStatusTextTests {
         #expect(unknown.line?.fill == ThemeColor(argb: 0xFF12_3456))
     }
 
+    @Test func theOtherLinesAreGoodOnlyWhenEveryRunningOneIs() throws {
+        func summary(_ levels: String...) throws -> String {
+            try text().otherLinesSummary(
+                levels.map { level in
+                    try line(
+                        #"{"lineId": "1", "level": "\#(level)", "disruptions": [], "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}"#
+                    )
+                })
+        }
+        #expect(try summary("goodService", "noService") == "Good service on the other lines")
+        #expect(try summary("noService", "noService") == text().levelLabel(.noService))
+        #expect(try summary("goodService", "unknown") == text().levelLabel(.unknown))
+        #expect(try summary("unknown", "minorDelays") == "Disruption on 1 line")
+    }
+
     @Test func whatIsWrongOnTheLineWorstFirstOrItsLevelAlone() throws {
         let status = try line(
             #"""

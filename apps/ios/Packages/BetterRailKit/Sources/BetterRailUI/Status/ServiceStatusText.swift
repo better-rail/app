@@ -45,6 +45,15 @@ public struct ServiceStatusText {
         return level == .goodService ? string("serviceStatus.allLinesGood") : levelLabel(level)
     }
 
+    /// The lines other than the rider's in a line: how many are disrupted, that they run well, or that nothing runs
+    public func otherLinesSummary(_ others: [LineStatus]) -> String {
+        let disrupted = others.filter(\.level.isDisrupted).count
+        if disrupted == 1 { return string("serviceStatus.disruptedLine") }
+        if disrupted > 1 { return string("serviceStatus.disruptedLines", disrupted) }
+        let level = others.overallLevel
+        return level == .goodService ? string("serviceStatus.restGood") : levelLabel(level)
+    }
+
     public func levelDescription(_ level: ServiceStatusLevel) -> String {
         string("serviceStatus.levelDescriptions.\(level.rawValue)")
     }

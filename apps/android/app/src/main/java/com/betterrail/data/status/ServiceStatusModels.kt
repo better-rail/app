@@ -155,6 +155,20 @@ data class LineStatus(
     val line: LineEcho = LineEcho(),
 )
 
+/**
+ * How these lines are running, taken together: the worst disruption; NoService when nothing runs on any of them
+ * (Shabbat, a holiday, the small hours); Unknown when a running line's state isn't known; else GoodService.
+ */
+fun List<LineStatus>.overallLevel(): ServiceStatusLevel {
+    val running = map { it.level }.filter { it != ServiceStatusLevel.NoService }
+    return when {
+        running.isEmpty() -> ServiceStatusLevel.NoService
+        running.any { it.isDisrupted } -> running.filter { it.isDisrupted }.maxBy { it.ordinal }
+        ServiceStatusLevel.Unknown in running -> ServiceStatusLevel.Unknown
+        else -> ServiceStatusLevel.GoodService
+    }
+}
+
 @Serializable
 data class RealtimeState(val available: Boolean = false, val updatedAt: String? = null)
 
