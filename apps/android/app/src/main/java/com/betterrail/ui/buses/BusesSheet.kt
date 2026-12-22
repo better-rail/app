@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.FlowRow
@@ -33,22 +34,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -68,10 +83,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.SolidColor
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.betterrail.R
@@ -81,6 +100,7 @@ import com.betterrail.data.buses.BusLinks
 import com.betterrail.data.buses.StationBuses
 import com.betterrail.data.buses.TransitApp
 import com.betterrail.data.buses.TransitAppPicker
+import com.betterrail.data.buses.BusStop
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.TintedIcon
@@ -100,8 +120,8 @@ internal val TransitApp.title: Int
     }
 
 /**
- * The buses leaving a train station's stops in the hour after a train's arrival there, as a departure board by
- * time in a settings-style group (iOS: `BusesSheet`). The star on a row puts its line in route details. A tap opens a
+ * The buses leaving a train station's stops in the hour after a train's arrival there: every line by the stop it leaves
+ * from, a settings-style group each, with a line search (iOS: `BusesSheet`). The star on a row puts its line in route details. A tap opens a
  * row in place, with the line's later times and the line in the rider's transit app: the first tap there asks which
  * app, and remembers it; the pill's chevron asks again, and picks another.
  */
@@ -128,14 +148,25 @@ internal fun BusesSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.formSheet,
+        // The standard handle without most of its 22 dp margins: everything above the list stays put as it scrolls
+        dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(width = 32.dp, height = 4.dp).background(colors.placeholder, CircleShape)) },
+        // The list runs under the navigation bar, and stops at the keyboard
+        contentWindowInsets = { WindowInsets.statusBars.union(WindowInsets.ime) },
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 32.dp).navigationBarsPadding()) {
+        var query by rememberSaveable { mutableStateOf("") }
+        // Full height whatever it lists, so the sheet doesn't shrink under the keyboard as a search narrows it
+        Column(Modifier.fillMaxHeight().padding(horizontal = 16.dp)) {
             Text(
                 stringResource(R.string.buses_board_title, stationName),
-                style = skin.heading(24f),
+                style = skin.heading(20f),
                 color = colors.text,
-                modifier = Modifier.padding(bottom = 12.dp),
+                // A long station name shrinks to stay on the line
+                autoSize = TextAutoSize.StepBased(15.sp, 20.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 10.dp).semantics { heading() },
             )
+            SearchField(query) { query = it }
             when {
                 ui.failed -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Message(stringResource(R.string.buses_unavailable))
@@ -151,8 +182,9 @@ internal fun BusesSheet(
                     // A train too far off to ask about
                     Message(stringResource(R.string.buses_noBuses))
                 }
-                else -> Board(
+                else -> Stops(
                     buses = buses,
+                    query = query,
                     favorites = remember(ui.favorites) { ui.favorites.map { it.id }.toSet() },
                     expandedRow = expandedRow,
                     preferred = ui.transitApp,
@@ -170,9 +202,11 @@ internal fun BusesSheet(
     }
 }
 
+/** Each stop with its lines, narrowed by the search. A big station has a hundred rows, so only the ones on screen are built. */
 @Composable
-private fun Board(
+private fun Stops(
     buses: StationBuses,
+    query: String,
     favorites: Set<String>,
     expandedRow: String?,
     preferred: TransitApp?,
@@ -181,34 +215,128 @@ private fun Board(
     onFavorite: (BoardRow) -> Unit,
     actions: BusActions,
 ) {
-    val rows = remember(buses) { BusLines.board(buses) }
-    if (rows.isEmpty()) {
-        Message(stringResource(R.string.buses_noBuses))
+    val sections = remember(buses, query) { BusLines.stopSections(buses, query) }
+    if (sections.isEmpty()) {
+        Message(stringResource(if (buses.departures.isEmpty()) R.string.buses_noBuses else R.string.buses_noResults))
         return
     }
-    BusGroup {
-        rows.forEachIndexed { index, row ->
-            key(row.id) {
-                if (index > 0) BusSeparator()
-                BoardRowItem(
-                    row = row,
-                    isExpanded = expandedRow == row.id,
-                    isFavorite = row.line.id in favorites,
-                    preferred = preferred,
-                    time = time,
-                    onToggle = { onToggle(row) },
-                    onFavorite = { onFavorite(row) },
-                    actions = actions,
-                )
+    val list = rememberLazyListState()
+    // Another search starts from its first match
+    var listedQuery by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query != listedQuery) list.scrollToItem(0)
+        listedQuery = query
+    }
+    // Scrolling the matches puts the keyboard away, as on iOS
+    val keyboard = LocalSoftwareKeyboardController.current
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) keyboard?.hide() }
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp + bottom)) {
+        sections.forEach { section ->
+            // Pinned over its lines: a stop can have fifty, and several stops share a name
+            stickyHeader(key = section.stop.code, contentType = "stop") { StopHeader(section.stop) }
+            itemsIndexed(section.rows, key = { _, row -> row.id }, contentType = { _, _ -> "line" }) { index, row ->
+                val top = if (index == 0) 16.dp else 0.dp
+                val end = if (index == section.rows.lastIndex) 16.dp else 0.dp
+                // The rows of a stop make one [BusGroup]
+                Column(
+                    Modifier
+                        .padding(bottom = end / 2)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = end, bottomEnd = end))
+                        .background(BetterRailTheme.colors.secondaryBackground),
+                ) {
+                    if (index > 0) BusSeparator()
+                    BoardRowItem(
+                        row = row,
+                        isExpanded = expandedRow == row.id,
+                        isFavorite = row.line.id in favorites,
+                        preferred = preferred,
+                        time = time,
+                        onToggle = { onToggle(row) },
+                        onFavorite = { onFavorite(row) },
+                        actions = actions,
+                    )
+                }
             }
         }
     }
 }
 
+/** A stop's name over its lines, with the number on its sign at the end of the line */
+@Composable
+private fun StopHeader(stop: BusStop) {
+    val colors = BetterRailTheme.colors
+    val skin = BetterRailTheme.skin
+    val code = stringResource(R.string.buses_stopCode, stop.code)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            // The sheet's own colour, so the lines pass under it
+            .background(colors.formSheet)
+            .semantics(mergeDescendants = true) { heading() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // A long name wraps: its end is often what tells two stops apart
+        Text(
+            stop.name.ifEmpty { code },
+            style = skin.label(16.5f, FontWeight.SemiBold),
+            color = colors.text,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+        )
+        // The number on the stop's sign, spelled out for TalkBack
+        if (stop.name.isNotEmpty()) {
+            Text(
+                stop.code.toString(),
+                style = skin.label(14f),
+                color = colors.label,
+                modifier = Modifier.alignByBaseline().semantics { contentDescription = code },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val colors = BetterRailTheme.colors
+    val skin = BetterRailTheme.skin
+    val keyboard = LocalSoftwareKeyboardController.current
+    val placeholder = stringResource(R.string.buses_search)
+    BasicTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = skin.label(16f).copy(color = colors.text),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { contentDescription = placeholder },
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).background(colors.secondaryBackground, RoundedCornerShape(12.dp)).padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TintedIcon(Icons.Filled.Search, colors.dim, 20.dp)
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text(placeholder, style = skin.label(16f), color = colors.dim, maxLines = 1)
+                    field()
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onChange("") }) {
+                        TintedIcon(Icons.Filled.Close, colors.dim, 18.dp, contentDescription = stringResource(R.string.buses_clearSearch))
+                    }
+                }
+            }
+        },
+    )
+}
+
 /**
- * A departure on the board (iOS `BusBoardRow`): a [BusRow] with a star that puts the line in route details. A tap opens
- * it in place, with the line's later times, the stop's code and the operator, then the line in another app: the tap
- * itself never leaves the app.
+ * A line on the buses sheet, under its stop (iOS `BusBoardRow`): a [BusRow] with a star that puts the line in route details. A tap opens
+ * it in place, with the line's later times and the operator, then the line in another app: the tap itself never leaves
+ * the app.
  */
 @Composable
 private fun BoardRowItem(
@@ -252,27 +380,32 @@ private fun BoardRowItem(
             Star(row, isFavorite, onFavorite)
         }
         AnimatedVisibility(isExpanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            BusRowDetails(row, preferred, time, actions)
+            BusRowDetails(row, preferred, time, actions, showsStop = false)
         }
     }
 }
 
 /**
  * What an opened departure adds under its row, from where the row's text starts: the line's later times, the stop's
- * code and the operator, then a pill that opens the line in another app. On the board and in route details alike.
+ * code and the operator, then a pill that opens the line in another app. On the buses sheet and in route
+ * details alike. [showsStop] is off under a stop's own header, which already has its code.
  */
 @Composable
-internal fun BusRowDetails(row: BoardRow, preferred: TransitApp?, time: (Long) -> String, actions: BusActions) {
+internal fun BusRowDetails(row: BoardRow, preferred: TransitApp?, time: (Long) -> String, actions: BusActions, showsStop: Boolean = true) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     Column(Modifier.padding(start = busRowTextInset + 12.dp)) {
         val later = row.later
-        // A missed departure's own row has none after it, yet the line may still leave later, in a row of its own
+        // After a departure the rider can't make, "no later ones" would read as if they could
         if (later.isEmpty() && row.isCatchable) {
             Text(stringResource(R.string.buses_noLater), style = skin.label(15f), color = colors.label, modifier = Modifier.padding(end = 12.dp, bottom = 4.dp))
         } else if (later.isNotEmpty()) {
             // Each later departure as a time of its own, in the route's time face, live ones marked as on the row
-            val spokenLater = stringResource(R.string.buses_laterTimes, later.joinToString(", ") { time(it.time) })
+            // When the rider can't make the row's departure, they can't make these either
+            val spokenLater = listOfNotNull(
+                stringResource(R.string.buses_laterTimes, later.joinToString(", ") { time(it.time) }),
+                if (row.isCatchable) null else stringResource(R.string.buses_hardToCatch),
+            ).joinToString(". ")
             FlowRow(
                 Modifier.padding(end = 12.dp, bottom = 8.dp).clearAndSetSemantics { contentDescription = spokenLater },
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -282,14 +415,14 @@ internal fun BusRowDetails(row: BoardRow, preferred: TransitApp?, time: (Long) -
                 Text(stringResource(R.string.buses_later), style = skin.label(14f), color = colors.label, modifier = Modifier.padding(end = 2.dp))
                 later.forEach {
                     Box(Modifier.clip(RoundedCornerShape(8.dp)).background(colors.background).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                        BusClock(it, time, dim = false, size = 15f)
+                        BusClock(it, time, dim = !row.isCatchable, size = 15f)
                     }
                 }
             }
         }
         // The stop's code, and who runs the line when the title is where it goes
         val stopLine = listOfNotNull(
-            row.stop?.let { stringResource(R.string.buses_stopCode, it.code) },
+            row.stop?.takeIf { showsStop }?.let { stringResource(R.string.buses_stopCode, it.code) },
             if (row.line.destination.isEmpty()) null else row.line.operator,
         ).filter { it.isNotEmpty() }.joinToString(" · ")
         if (stopLine.isNotEmpty()) Text(stopLine, style = skin.label(14f), color = colors.label, modifier = Modifier.padding(end = 12.dp, bottom = 12.dp))

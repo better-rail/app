@@ -10,6 +10,7 @@
     "board": {
       "title": "Buses from %{station}"
     },
+    "clearSearch": "Clear search",
     "collapsed": "Collapsed",
     "expandHint": "Shows later times and apps",
     "expanded": "Expanded",
@@ -21,6 +22,7 @@
     "live": "Live",
     "noBuses": "No buses leave the station around this time",
     "noLater": "No departures in the upcoming hour",
+    "noResults": "No matching lines",
     "openIn": "Open in %{app}",
     "openInApp": "Open in app",
     "row": {
@@ -32,6 +34,7 @@
       "none": "No buses in the hour after arrival",
       "quiet": "No departures in the hour after arrival"
     },
+    "search": "Search for a line",
     "stopCode": "Stop no. %{code}",
     "title": "Buses from this station",
     "unavailable": "Bus times aren't available right now",

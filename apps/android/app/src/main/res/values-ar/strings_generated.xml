@@ -622,6 +622,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
     <string name="buses_board_title">حافلات من %1$s</string>
+    <string name="buses_clearSearch" formatted="false">مسح البحث</string>
     <string name="buses_collapsed" formatted="false">مطويّ</string>
     <string name="buses_expandHint" formatted="false">يعرض أوقاتًا لاحقة والتطبيقات</string>
     <string name="buses_expanded" formatted="false">موسّع</string>
@@ -633,6 +634,7 @@
     <string name="buses_live" formatted="false">مباشر</string>
     <string name="buses_noBuses" formatted="false">لا توجد حافلات من المحطة في هذا الوقت تقريبًا</string>
     <string name="buses_noLater" formatted="false">لا رحلات خلال الساعة القادمة</string>
+    <string name="buses_noResults" formatted="false">لا توجد خطوط مطابقة</string>
     <string name="buses_openIn">فتح في %1$s</string>
     <string name="buses_openInApp" formatted="false">فتح في تطبيق</string>
     <string name="buses_row_all" formatted="false">كل الخطوط</string>
@@ -642,6 +644,7 @@
     <string name="buses_row_loading" formatted="false">جارٍ تحميل مواعيد الحافلات</string>
     <string name="buses_row_none" formatted="false">لا حافلات خلال الساعة التي تلي الوصول</string>
     <string name="buses_row_quiet" formatted="false">لا رحلات في الساعة بعد الوصول</string>
+    <string name="buses_search" formatted="false">البحث عن خط</string>
     <string name="buses_stopCode">رقم المحطة %1$s</string>
     <string name="buses_title" formatted="false">حافلات من المحطة</string>
     <string name="buses_unavailable" formatted="false">أوقات الحافلات غير متاحة حاليًا</string>

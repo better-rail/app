@@ -1,6 +1,6 @@
 import Foundation
 
-/// A line's departures from one stop, by time. The board's rows open it in other apps.
+/// A line's departures from one stop, by time. The sheet's rows open it in other apps.
 public struct BusLine: Sendable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
@@ -35,21 +35,31 @@ public struct BusLine: Sendable, Hashable, Identifiable {
     }
 }
 
-/// One row of the departure board: a departure, and the same line's next ones from the same stop.
+/// One row of the buses sheet and route details: a line's next departure, and its later ones from the same stop.
 public struct BoardRow: Sendable, Hashable, Identifiable {
     /// The row's departure first
     public var line: BusLine
     /// Nil when the server didn't list the stop
     public var stop: BusStop?
-    /// Whole minutes from the board's start (the train's arrival, or now once it arrived) to the departure
+    /// Whole minutes from the hour's start (the train's arrival, or now once it arrived) to the departure
     public var minutes: Int
     /// The walk to the stop is shorter than the wait, so the rider makes it
     public var isCatchable: Bool
 
-    public var id: String { "\(line.id)|\(line.stopCode)|\(Int64(departure.time))" }
+    /// The same as its departures move or pass, so an opened row stays open through a refresh
+    public var id: String { "\(line.id)|\(line.stopCode)" }
     public var departure: BusDeparture { line.departures[0] }
     /// The same line's next departures from the stop
     public var later: [BusDeparture] { Array(line.departures.dropFirst()) }
+}
+
+/// A stop on the buses sheet, with the lines that leave it.
+public struct BusStopSection: Sendable, Hashable, Identifiable {
+    public var stop: BusStop
+    /// A row per line, by departure
+    public var rows: [BoardRow]
+
+    public var id: String { stop.code }
 }
 
 /// What route details says under the destination station.
@@ -70,7 +80,7 @@ public enum BusSummary: Sendable, Hashable {
     case departures(next: [BoardRow], favorites: Int, quiet: [FavoriteBusLine] = [])
 }
 
-/// The departure board from the server's departures, and route details' summary of it. The Android app's is
+/// The buses sheet's stops and lines from the server's departures, and route details' summary of them. The Android app's is
 /// `BusLines` in `data/buses/Buses.kt`.
 public enum BusLines {
     /// A train that arrived longer ago than this has no buses worth showing
@@ -81,29 +91,25 @@ public enum BusLines {
     /// says the times aren't out yet, not that no bus runs
     public static let liveHorizon: TimeInterval = 90 * 60
 
-    /// The board, by departure time. A line that calls at several of the station's stops is listed from the nearest one: the same bus passes them minutes apart, and would
-    /// otherwise show twice. A line's departures the rider can't walk to in time each get a row of their own, and the
-    /// rest one row together, so a missed bus doesn't hide the next one.
-    public static func board(_ buses: StationBuses) -> [BoardRow] {
-        let stops = Dictionary(buses.stops.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
-        let start = buses.time
-        var rows: [(row: BoardRow, order: Int)] = []
-        for (order, line) in lines(buses).enumerated() {
-            let stop = stops[line.stopCode]
-            let walk = Double(stop?.walkMinutes ?? 0) * 60_000
-            func row(_ departures: [BusDeparture], catchable: Bool) -> BoardRow {
-                var line = line
-                line.departures = departures
-                let minutes = max(0, Int(((departures[0].time - start) / 60_000).rounded(.down)))
-                return BoardRow(line: line, stop: stop, minutes: minutes, isCatchable: catchable)
-            }
-            let missed = line.departures.filter { $0.time - start < walk }
-            let catchable = line.departures.filter { $0.time - start >= walk }
-            rows += missed.map { (row([$0], catchable: false), order) }
-            if !catchable.isEmpty { rows.append((row(catchable, catchable: true), order)) }
+    /// The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
+    /// is listed at each. `query` narrows them to the lines whose number starts with it, or whose destination or
+    /// operator has it; a stop left without lines goes too.
+    public static func stopSections(_ buses: StationBuses, query: String = "") -> [BusStopSection] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let byStop = Dictionary(grouping: buses.departures, by: \.stopCode)
+        // One the server didn't list comes last, known by its code
+        let unlisted = Set(byStop.keys).subtracting(buses.stops.map(\.code)).sorted().map { BusStop(code: $0, name: "") }
+        return (buses.stops + unlisted).compactMap { stop in
+            let rows = rows(byStop[stop.code] ?? [], buses).filter { matches($0.line, query) }
+            return rows.isEmpty ? nil : BusStopSection(stop: stop, rows: rows)
         }
-        // Two leaving the same minute keep the server's order
-        return rows.sorted { ($0.row.departure.time, $0.order) < ($1.row.departure.time, $1.order) }.map(\.row)
+    }
+
+    private static func matches(_ line: BusLine, _ query: String) -> Bool {
+        query.isEmpty
+            || line.line.range(of: query, options: [.caseInsensitive, .anchored]) != nil
+            || line.destination.range(of: query, options: .caseInsensitive) != nil
+            || line.operator?.range(of: query, options: .caseInsensitive) != nil
     }
 
     /// Route details' row for the destination station. `buses` is nil until the answer is in, and after it failed, which
@@ -115,20 +121,10 @@ public enum BusLines {
         if ahead > horizon { return .later }
         guard ahead >= -pastLimit else { return .hidden }
         guard let buses else { return failed ? .unavailable : .loading(favorites: favorites.count) }
-        let rows = board(buses)
         // No bus at all from the station says more than a row per starred line without one
-        if rows.isEmpty { return ahead > liveHorizon ? .later : .none }
+        if buses.departures.isEmpty { return ahead > liveHorizon ? .later : .none }
         let starred = Set(favorites.map(\.id))
-        // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing. In
-        // the board's order, its own between departures at the same time (as the Android app's grouping keeps it).
-        let starredRows = rows.filter { starred.contains($0.line.id) }
-        let byLine = Dictionary(grouping: starredRows, by: \.line.id)
-        var seen = Set<String>()
-        let next = starredRows.map(\.line.id).filter { seen.insert($0).inserted }
-            .compactMap { id in byLine[id].flatMap { rows in rows.first(where: \.isCatchable) ?? rows.first } }
-            .enumerated()
-            .sorted { ($0.element.departure.time, $0.offset) < ($1.element.departure.time, $1.offset) }
-            .map(\.element)
+        let next = rows(nearestDepartures(buses).filter { starred.contains($0.lineId) }, buses)
         let leaving = Set(next.map(\.line.id))
         return .departures(next: next, favorites: favorites.count, quiet: favorites.filter { !leaving.contains($0.id) })
     }
@@ -157,23 +153,41 @@ public enum BusLines {
         return cleaned.isEmpty ? name : cleaned
     }
 
-    /// Each line's departures from one stop, in the order the server first listed the line
-    private static func lines(_ buses: StationBuses) -> [BusLine] {
+    /// Each line's departures from the nearest stop it calls at: the same bus passes the station's stops minutes apart, and
+    /// would otherwise count twice.
+    private static func nearestDepartures(_ buses: StationBuses) -> [BusDeparture] {
         // The stops come nearest first; one the server didn't list counts as the farthest
         let stopOrder = Dictionary(
             buses.stops.enumerated().map { ($1.code, $0) }, uniquingKeysWith: { first, _ in first })
+        let nearest = Dictionary(grouping: buses.departures, by: \.lineId).compactMapValues { departures in
+            departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
+        }
+        return buses.departures.filter { nearest[$0.lineId] == $0.stopCode }
+    }
+
+    /// A row per line, by departure, from departures that leave a line's one stop. A row starts at the first departure the
+    /// rider can walk to in time; a line they can't make at all still shows, rather than nothing.
+    private static func rows(_ departures: [BusDeparture], _ buses: StationBuses) -> [BoardRow] {
+        let start = buses.time
         var order: [String] = []
         var byLine: [String: [BusDeparture]] = [:]
-        for departure in buses.departures {
+        for departure in departures {
             if byLine[departure.lineId] == nil { order.append(departure.lineId) }
             byLine[departure.lineId, default: []].append(departure)
         }
-        return order.compactMap { id in
-            guard let departures = byLine[id] else { return nil }
-            let nearest = departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
-            var line = BusLine(departures.filter { $0.stopCode == nearest }.sorted { $0.time < $1.time })
-            line.destination = destination(line.destination)
-            return line
-        }
+        return order.compactMap { byLine[$0]?.sorted { $0.time < $1.time } }
+            .map { departures in
+                let stop = buses.stops.first { $0.code == departures[0].stopCode }
+                let walk = Double(stop?.walkMinutes ?? 0) * 60_000
+                let catchable = departures.filter { $0.time - start >= walk }
+                var line = BusLine(catchable.isEmpty ? departures : catchable)
+                line.destination = destination(line.destination)
+                let minutes = max(0, Int(((line.departures[0].time - start) / 60_000).rounded(.down)))
+                return BoardRow(line: line, stop: stop, minutes: minutes, isCatchable: !catchable.isEmpty)
+            }
+            // Two leaving the same minute keep the server's order
+            .enumerated()
+            .sorted { ($0.element.departure.time, $0.offset) < ($1.element.departure.time, $1.offset) }
+            .map(\.element)
     }
 }

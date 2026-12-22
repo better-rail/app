@@ -2,7 +2,7 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// A departure on the buses board: a `BusRow` with a star that puts the line in route details. A tap opens it in
+/// A line on the buses sheet, under its stop: a `BusRow` with a star that puts the line in route details. A tap opens it in
 /// place, with the line's later times and the line in another app: the tap itself
 /// never leaves the app.
 struct BusBoardRow: View {
@@ -38,8 +38,10 @@ struct BusBoardRow: View {
             }
             if isExpanded {
                 BusRowDetails(
-                    row: row, transitApp: transitApp, installedTransitApps: installedTransitApps, onOpen: onOpen)
-                    .transition(.opacity)
+                    row: row, showsStop: false, transitApp: transitApp, installedTransitApps: installedTransitApps,
+                    onOpen: onOpen
+                )
+                .transition(.opacity)
             }
         }
     }
@@ -63,10 +65,12 @@ struct BusBoardRow: View {
 }
 
 /// What an opened departure adds under its row, from where the row's text starts: the line's later times, the stop's
-/// code and the operator, then a pill that opens the line in the rider's transit app. On the board and in route details
-/// alike.
+/// code and the operator, then a pill that opens the line in the rider's transit app. On the buses sheet and in route
+/// details alike.
 struct BusRowDetails: View {
     let row: BoardRow
+    /// Off under a stop's own header, which already has its code
+    var showsStop = true
     var transitApp: TransitApp?
     var installedTransitApps: [TransitApp] = TransitApp.allCases
     let onOpen: (TransitApp, Bool) -> Void
@@ -80,18 +84,20 @@ struct BusRowDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // A missed departure's own row has none after it, yet the line may still leave later, in a row of its own
+            // After a departure the rider can't make, "no later ones" would read as if they could
             if !row.later.isEmpty || row.isCatchable {
                 later
                     .padding(.trailing, Spacing[3])
                     .padding(.bottom, Spacing[1])
             }
-            Text(verbatim: stopLine)
-                .font(theme.labelFont(size: 14))
-                .foregroundStyle(theme.colors.label)
-                .multilineTextAlignment(.leading)
-                .padding(.trailing, Spacing[3])
-                .padding(.bottom, Spacing[3])
+            if !stopLine.isEmpty {
+                Text(verbatim: stopLine)
+                    .font(theme.labelFont(size: 14))
+                    .foregroundStyle(theme.colors.label)
+                    .multilineTextAlignment(.leading)
+                    .padding(.trailing, Spacing[3])
+                    .padding(.bottom, Spacing[3])
+            }
             if picker != .hidden {
                 openPill(picker)
                     .padding(.trailing, Spacing[3])
@@ -116,14 +122,17 @@ struct BusRowDetails: View {
                     .foregroundStyle(theme.colors.label)
                     .frame(minHeight: 26)
                 ForEach(row.later, id: \.time) { departure in
-                    BusClock(departure: departure, size: 15)
+                    // When the rider can't make the row's departure, they can't make these either
+                    BusClock(departure: departure, size: 15, isDim: !row.isCatchable)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(theme.colors.background, in: .rect(cornerRadius: 8, style: .continuous))
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(NativeStrings.string("buses.laterTimes", times.joined(separator: ", ")))
+            .accessibilityLabel(
+                NativeStrings.string("buses.laterTimes", times.joined(separator: ", "))
+                    + (row.isCatchable ? "" : ". " + NativeStrings.string("buses.hardToCatch")))
         }
     }
 
@@ -202,7 +211,7 @@ struct BusRowDetails: View {
     }
 
     private var stopLine: String {
-        let stop = row.stop.map { NativeStrings.string("buses.stopCode", $0.code) }
+        let stop = !showsStop ? nil : row.stop.map { NativeStrings.string("buses.stopCode", $0.code) }
         let company = row.line.destination.isEmpty ? nil : row.line.operator
         return [stop, company].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }

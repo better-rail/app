@@ -76,47 +76,81 @@ class BusLinesTest {
     }
 
     @Test
-    fun `the board lists each line from its nearest stop by departure`() {
-        val rows = BusLines.board(buses)
-        assertEquals(listOf("60א", "52", "20", "63", "8א", "8", "15", "22"), rows.map { it.line.line })
-        assertEquals(listOf(7, 13, 19, 22, 23, 28, 29, 30), rows.map { it.minutes })
-        assertTrue(rows.all { it.isCatchable })
-        // Line 20 also calls at the farther stop, six minutes before: the same bus isn't listed twice
-        val line20 = rows.single { it.line.line == "20" }
+    fun `the sheet lists each stop's lines by departure, nearest stop first`() {
+        val sections = BusLines.stopSections(buses)
+        assertEquals(listOf("42220", "42221"), sections.map { it.stop.code })
+        assertEquals(listOf("60א", "52", "20", "63", "8א", "8", "15", "22"), sections[0].rows.map { it.line.line })
+        assertEquals(listOf(7, 13, 19, 22, 23, 28, 29, 30), sections[0].rows.map { it.minutes })
+        assertTrue(sections.flatMap { it.rows }.all { it.isCatchable })
+        val line20 = sections[0].rows.single { it.line.line == "20" }
         assertEquals("42220", line20.stop?.code)
         assertEquals("אגד", line20.line.operator)
         assertEquals("מתחם אנרג'י", line20.line.destination)
         assertTrue(line20.departure.live)
         assertEquals(listOf(1797598920000), line20.later.map { it.time })
+        // Line 20 also calls at the farther stop, which lists it with its own time
+        assertEquals(listOf("20"), sections[1].rows.map { it.line.line })
+        assertEquals(listOf(13), sections[1].rows.map { it.minutes })
     }
 
     @Test
-    fun `a departure the rider can't walk to in time gets a dimmed row and the next one its own`() {
-        // 123 m is a two-minute walk: line 20 now leaves a minute after the train arrives, and again at 14:42
-        val moved = buses.departures.filterNot { it.lineId == "3:20:2" && it.stopCode == "42221" } +
-            BusDeparture("3:20:2", "20", stopCode = "42220", time = start + minute)
-        val rows = BusLines.board(buses.copy(departures = moved)).filter { it.line.id == "3:20:2" }
-        assertEquals(listOf(1, 19), rows.map { it.minutes })
-        assertEquals(listOf(false, true), rows.map { it.isCatchable })
-        assertTrue(rows[0].later.isEmpty())
-        assertEquals(1, rows[1].later.size)
+    fun `a search finds lines by number, destination and operator`() {
+        fun lines(query: String) = BusLines.stopSections(buses, query).map { section -> section.rows.map { it.line.line } }
+        // The number from its start: 8 isn't 18 or 28. A stop without a match goes
+        assertEquals(listOf(listOf("8א", "8")), lines("8"))
+        assertEquals(listOf(listOf("20"), listOf("20")), lines(" 20 "))
+        assertEquals(emptyList<List<String>>(), lines("0"))
+        assertEquals(listOf(listOf("63")), lines("חריש"))
+        assertEquals(listOf(listOf("60א", "52", "63")), lines("קווים"))
+        // The drop-off suffix isn't shown, so it isn't found
+        assertEquals(emptyList<List<String>>(), lines("הורדה"))
+        assertEquals(lines(""), lines("  "))
     }
 
     @Test
-    fun `a row holds every later departure of its line from the stop`() {
-        val more = buses.departures + (1..4).map { BusDeparture("18:52:2", "52", stopCode = "42220", time = start + (14 + it) * minute) }
-        val row = BusLines.board(buses.copy(departures = more)).single { it.line.line == "52" }
-        assertEquals(4, row.later.size)
+    fun `a row starts at the first departure the rider can walk to`() {
+        // 123 m is a two-minute walk: line 20 now also leaves a minute after the train arrives
+        val more = buses.departures + BusDeparture("3:20:2", "20", stopCode = "42220", time = start + minute)
+        val row = BusLines.stopSections(buses.copy(departures = more))[0].rows.single { it.line.id == "3:20:2" }
+        assertEquals(19, row.minutes)
+        assertTrue(row.isCatchable)
+        assertEquals(1, row.later.size)
+        // Only the missed one left: it still shows
+        val missedOnly = more.filterNot { it.lineId == "3:20:2" && it.time != start + minute }
+        val missed = BusLines.stopSections(buses.copy(departures = missedOnly))[0].rows.single { it.line.id == "3:20:2" }
+        assertEquals(1, missed.minutes)
+        assertFalse(missed.isCatchable)
     }
 
     @Test
-    fun `falls back to a stop the server didn't list`() {
+    fun `a row is named for the departure it shows`() {
+        // A short trip of line 20 the rider can't make
+        val short = BusDeparture("3:20:2", "20", destination = "קיצור", stopCode = "42220", time = start + minute)
+        val more = buses.copy(departures = buses.departures + short)
+        val row = BusLines.stopSections(more)[0].rows.single { it.line.id == "3:20:2" }
+        assertEquals("מתחם אנרג'י", row.line.destination)
+        assertEquals("אגד", row.line.operator)
+        assertTrue(BusLines.stopSections(more, "קיצור").isEmpty())
+    }
+
+    @Test
+    fun `a row keeps its id as its departures move and pass`() {
+        fun ids(departures: List<BusDeparture>) = BusLines.stopSections(buses.copy(departures = departures))
+            .flatMap { it.rows }.filter { it.line.id == "3:20:2" }.map { it.id }
+        val before = ids(buses.departures)
+        assertEquals(2, before.toSet().size)
+        assertEquals(before, ids(buses.departures.map { if (it.live) it.copy(time = it.time + minute) else it }))
+        assertEquals(before, ids(buses.departures.filterNot { it.live }))
+    }
+
+    @Test
+    fun `a stop the server didn't list comes last, known by its code`() {
         val unlisted = buses.copy(stops = buses.stops.filter { it.code != "42220" })
-        val line20 = BusLines.board(unlisted).single { it.line.line == "20" }
-        assertEquals("42221", line20.line.stopCode)
-        assertEquals("42221", line20.stop?.code)
-        // A line leaving from a stop the server didn't list has no stop to walk to
-        assertNull(BusLines.board(unlisted).first().stop)
+        val sections = BusLines.stopSections(unlisted)
+        assertEquals(listOf("42221", "42220"), sections.map { it.stop.code })
+        assertEquals(BusStop("42220"), sections[1].stop)
+        assertEquals(8, sections[1].rows.size)
+        assertTrue(sections[1].rows.all { it.stop == null })
     }
 
     @Test
@@ -233,7 +267,7 @@ class BusLinesTest {
 
     @Test
     fun `toggle stars a line once and unstars it`() {
-        val rows = BusLines.board(buses)
+        val rows = BusLines.stopSections(buses)[0].rows
         var favorites = BusLines.toggle(emptyList(), rows[0].line)
         favorites = BusLines.toggle(favorites, rows[1].line)
         assertEquals(listOf("60א", "52"), favorites.map { it.line })

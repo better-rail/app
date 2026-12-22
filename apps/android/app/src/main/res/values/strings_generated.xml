@@ -652,6 +652,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
     <string name="buses_board_title">Buses from %1$s</string>
+    <string name="buses_clearSearch" formatted="false">Clear search</string>
     <string name="buses_collapsed" formatted="false">Collapsed</string>
     <string name="buses_expandHint" formatted="false">Shows later times and apps</string>
     <string name="buses_expanded" formatted="false">Expanded</string>
@@ -663,6 +664,7 @@
     <string name="buses_live" formatted="false">Live</string>
     <string name="buses_noBuses" formatted="false">No buses leave the station around this time</string>
     <string name="buses_noLater" formatted="false">No departures in the upcoming hour</string>
+    <string name="buses_noResults" formatted="false">No matching lines</string>
     <string name="buses_openIn">Open in %1$s</string>
     <string name="buses_openInApp" formatted="false">Open in app</string>
     <string name="buses_row_all" formatted="false">All lines</string>
@@ -672,6 +674,7 @@
     <string name="buses_row_loading" formatted="false">Loading bus times</string>
     <string name="buses_row_none" formatted="false">No buses in the hour after arrival</string>
     <string name="buses_row_quiet" formatted="false">No departures in the hour after arrival</string>
+    <string name="buses_search" formatted="false">Search for a line</string>
     <string name="buses_stopCode">Stop no. %1$s</string>
     <string name="buses_title" formatted="false">Buses from this station</string>
     <string name="buses_unavailable" formatted="false">Bus times aren\'t available right now</string>
