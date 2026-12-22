@@ -41,6 +41,21 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.State
 import androidx.compose.ui.draw.drawBehind
 import com.betterrail.R
+import com.betterrail.data.routes.RunPart
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.betterrail.data.ride.LineState
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.theme.BetterRailTheme
@@ -208,6 +223,59 @@ private fun StopMarker(top: LineState, bottom: LineState, modifier: Modifier) {
             val stroke = 3.5.dp.toPx()
             drawCircle(fill.value, radius - stroke / 2, center)
             drawCircle(ring.value, radius - stroke / 2, center, style = Stroke(stroke))
+        }
+    }
+}
+
+/**
+ * A fold in the timeline, where the train's run goes on past the rider's part of it: the line fades out beside how many stops
+ * there are, and a tap opens them in place. It stays by the rider's station when open, to close them again.
+ */
+@Composable
+fun RouteRunToggle(part: RunPart, count: Int, expanded: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    val colors = BetterRailTheme.colors
+    val line = lineColor(LineState.Idle)
+    val earlier = part == RunPart.Earlier
+    val open = animateFloatAsState(if (expanded) 1f else 0f, label = "fold")
+    val state = stringResource(if (expanded) R.string.buses_expanded else R.string.buses_collapsed)
+    // The stop rows' columns, with no time.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { stateDescription = state }
+            .heightIn(min = 48.dp)
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.weight(0.265f))
+        // Folded, the line leaves the station's row and breaks into fading dots; open, it runs on to the stops
+        Canvas(Modifier.weight(0.2f).fillMaxHeight()) {
+            val width = 4.dp.toPx()
+            val cx = size.width / 2
+            // From the outer end of the fold toward the rider's station
+            val y = { fromOuter: Float -> if (earlier) fromOuter else size.height - fromOuter }
+            val solid = line.value
+            drawLine(solid.copy(alpha = solid.alpha * 0.7f * open.value), Offset(cx, 0f), Offset(cx, size.height), width)
+            val folded = 1f - open.value
+            listOf(0.35f, 0.6f, 0.85f).forEachIndexed { i, alpha ->
+                drawCircle(solid.copy(alpha = solid.alpha * alpha * folded), width / 2, Offset(cx, y(width * (2f + i * 2f))))
+            }
+            drawLine(solid.copy(alpha = solid.alpha * folded), Offset(cx, y(width * 7.5f)), Offset(cx, y(size.height)), width)
+        }
+        Row(Modifier.weight(0.55f).offset(x = (-15).dp).padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                pluralStringResource(if (earlier) R.plurals.routeDetails_earlierStops else R.plurals.routeDetails_laterStops, count, count),
+                style = BetterRailTheme.skin.label(13f),
+                color = colors.label,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.label,
+                modifier = Modifier.padding(start = 2.dp).size(16.dp).rotate(180f * if (earlier) 1f - open.value else open.value),
+            )
         }
     }
 }

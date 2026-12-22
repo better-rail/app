@@ -2,6 +2,20 @@
 <!-- Strings only the native app has (RN i18n does not feed them) -->
 <resources>
     <string name="menu_share">Поделиться</string>
+    <!-- Native-only: the train's stops outside the ride, in route details -->
+    <plurals name="routeDetails_earlierStops">
+        <item quantity="one">%d предыдущая станция</item>
+        <item quantity="few">%d предыдущие станции</item>
+        <item quantity="many">%d предыдущих станций</item>
+        <item quantity="other">%d предыдущей станции</item>
+    </plurals>
+    <plurals name="routeDetails_laterStops">
+        <item quantity="one">%d следующая станция</item>
+        <item quantity="few">%d следующие станции</item>
+        <item quantity="many">%d следующих станций</item>
+        <item quantity="other">%d следующей станции</item>
+    </plurals>
+    <string name="buses_titleFrom">Автобусы от станции %s</string>
     <!-- Native-only: station notifications -->
     <string name="stationAlerts_addStation">Добавить станцию</string>
     <string name="stationAlerts_alertsMuted">Оповещения без звука</string>
