@@ -115,12 +115,11 @@ describe("what the notice is about", () => {
     expect(notice([{ ...sunday, lineIds: ["2"] }], SAT, null, ["2"])?.headline.lineId).toBe("2")
   })
 
-  test("the worst of several, remembering them all", () => {
+  test("the worst of several", () => {
     const closed = { ...sunday, id: "announcement:closed", kind: "skippedStops" as const, stationIds: [SAVIDOR] }
     const both = notice([closed, sunday], SAT)
     expect(both?.headline.id).toBe("announcement:abc")
     expect(both?.level).toBe("partSuspended")
-    expect(both?.ids.sort()).toEqual(["announcement:abc", "announcement:closed"])
   })
 })
 
@@ -135,27 +134,56 @@ describe("the start of works already told of", () => {
     signature: "planned:announcement:abc",
     ...extra,
   })
-  const sunday = naive("2026-09-13T04:31:00")
+  const sunday = naive("2026-09-13T22:01:00")
 
   test("is not news, unless it is worse, something else, or another time", () => {
     expect(wasForetold(told, state(), sunday)).toBe(true)
     expect(wasForetold(told, state({ level: "suspended" }), sunday)).toBe(false)
     expect(wasForetold(told, state({ kind: "cancellations", headline: undefined }), sunday)).toBe(false)
-    expect(wasForetold(told, state(), naive("2026-09-14T00:00:00"))).toBe(false)
+    expect(wasForetold(told, state(), naive("2026-09-13T21:59:00"))).toBe(false)
+    expect(wasForetold(told, state(), naive("2026-09-14T22:00:00"))).toBe(false)
     expect(wasForetold(undefined, state(), sunday)).toBe(false)
   })
 })
 
-describe("two evenings in a row", () => {
-  test("a notice about other works does not forget the ones that begin tonight", () => {
-    const first = notice([works("2026-09-13T22:00:00", null)], SAT)!
-    const second = notice([works("2026-09-14T10:00:00", null, { id: "announcement:other" })], SUN)!
-    const upcoming = rememberNotice(undefined, first, "2026-09-12", SAT)
-    const after = rememberNotice({ upcoming }, second, "2026-09-13", SUN)
-    expect(after.works.map((w) => w.id)).toEqual(["announcement:abc", "announcement:other"])
-    // Two evenings on, only what is still ahead is kept.
-    const later = notice([works("2026-09-15T10:00:00", null, { id: "announcement:third" })], naive("2026-09-14T20:30:00"))!
-    expect(rememberNotice({ upcoming: after }, later, "2026-09-14", naive("2026-09-14T20:30:00")).works).toHaveLength(2)
+describe("what is remembered of the notices", () => {
+  const nightly = works("", "", {
+    windows: [
+      { from: "2026-09-13T22:00:00", to: "2026-09-14T04:00:00" },
+      { from: "2026-09-14T22:00:00", to: "2026-09-15T04:00:00" },
+    ],
+  })
+  const begun = { kind: "planned", level: "partSuspended", headline: { id: nightly.id } } as StationAlertState
+  const tonight = naive("2026-09-13T22:01:00")
+  const tomorrow = naive("2026-09-14T22:01:00")
+
+  test("a notice about tomorrow's window does not cover the one that begins tonight", () => {
+    // Subscribed on Sunday: never told of that night's works.
+    const upcoming = rememberNotice(undefined, notice([nightly], SUN)!, "2026-09-13", SUN)
+    expect(wasForetold({ upcoming }, begun, tonight)).toBe(false)
+    expect(wasForetold({ upcoming }, begun, tomorrow)).toBe(true)
+  })
+
+  test("nor does it forget that tonight's was told of", () => {
+    const first = rememberNotice(undefined, notice([nightly], SAT)!, "2026-09-12", SAT)
+    const upcoming = rememberNotice({ upcoming: first }, notice([nightly], SUN)!, "2026-09-13", SUN)
+    expect(wasForetold({ upcoming }, begun, tonight)).toBe(true)
+    expect(wasForetold({ upcoming }, begun, tomorrow)).toBe(true)
+  })
+
+  test("works the notice did not mention are still news when they begin", () => {
+    const closed = { ...nightly, id: "announcement:closed", kind: "skippedStops" as const, stationIds: [SAVIDOR] }
+    const upcoming = rememberNotice(undefined, notice([closed, nightly], SAT)!, "2026-09-12", SAT)
+    const other = { ...begun, level: "minorDelays", headline: { id: closed.id } } as StationAlertState
+    expect(wasForetold({ upcoming }, begun, tonight)).toBe(true)
+    expect(wasForetold({ upcoming }, other, tonight)).toBe(false)
+  })
+
+  test("works that are over are dropped", () => {
+    const first = rememberNotice(undefined, notice([nightly], SAT)!, "2026-09-12", SAT)
+    const monday = naive("2026-09-14T20:30:00")
+    const next = notice([works("2026-09-15T10:00:00", null, { id: "announcement:next" })], monday)!
+    expect(rememberNotice({ upcoming: first }, next, "2026-09-14", monday).works.map((w) => w.id)).toEqual(["announcement:next"])
   })
 })
 

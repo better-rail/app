@@ -104,8 +104,6 @@ export type UpcomingNotice = {
   /** When they first reach a day the rider asked for (naive). */
   at: number
   window: AnnouncedWindow
-  /** Every announcement that reaches the station then, so none is pushed again as it begins. */
-  ids: string[]
 }
 
 /** What to tell a station's follower this evening about the works ahead, if anything. */
@@ -115,7 +113,6 @@ export const upcomingNotice = (
   nowNaiveMs: number,
 ): UpcomingNotice | undefined => {
   let notice: UpcomingNotice | undefined
-  const ids = new Set<string>()
   for (const { disruption, window, first } of works) {
     // The lines it touches here, each from the first moment its trains call on a day asked for.
     const onLines = new Map<string, { disruption: Disruption; at: number }>()
@@ -132,7 +129,6 @@ export const upcomingNotice = (
     // One start for the station: a line that joins in later (one that runs only at the weekend) is not a new story.
     const at = Math.min(...[...onLines.values()].map((onLine) => onLine.at))
     if (!isTomorrow(at, nowNaiveMs)) continue
-    ids.add(disruption.id)
     for (const [lineId, onLine] of onLines) {
       if (onLine.at !== at) continue
       const { id, kind, source, level, section, reason } = onLine.disruption
@@ -144,29 +140,33 @@ export const upcomingNotice = (
         level,
         at,
         window,
-        ids: [],
       }
     }
   }
-  return notice && { ...notice, ids: [...ids] }
+  return notice
 }
 
-/** What to remember of a notice that went out, beside the works told of before that are still to begin. */
+/**
+ * What to remember of a notice that went out, beside the works told of before that are not over.
+ * Only the period it spoke of: recurring works share one id, and the rest were not mentioned.
+ */
 export const rememberNotice = (
   before: AlertMemory | undefined,
-  notice: UpcomingNotice,
+  { headline, level, window }: UpcomingNotice,
   evening: string,
   nowNaiveMs: number,
 ): NonNullable<AlertMemory["upcoming"]> => {
-  const { ids, level } = notice
-  const until = startOfDay(nowNaiveMs) + 2 * DAY_MS
-  const standing = (before?.upcoming?.works ?? []).filter((w) => nowNaiveMs < w.until && !ids.includes(w.id))
-  return { evening, works: [...standing, ...ids.map((id) => ({ id, level, until }))] }
+  const told = { id: headline.id, level, from: windowStartMs(window), until: windowEndMs(window) }
+  const standing = (before?.upcoming?.works ?? []).filter(
+    (w) => nowNaiveMs < w.until && !(w.id === told.id && w.from === told.from),
+  )
+  return { evening, works: [...standing, told] }
 }
 
 /** Whether the state is the works the device was told of the evening before, no worse than it was told. */
-export const wasForetold = (memory: AlertMemory | undefined, state: StationAlertState, nowNaiveMs: number): boolean => {
-  if (state.kind !== "planned") return false
-  const told = memory?.upcoming?.works.find((w) => w.id === state.headline?.id)
-  return told !== undefined && nowNaiveMs < told.until && compareLevels(state.level, told.level) <= 0
-}
+export const wasForetold = (memory: AlertMemory | undefined, state: StationAlertState, nowNaiveMs: number): boolean =>
+  state.kind === "planned" &&
+  (memory?.upcoming?.works ?? []).some(
+    (w) =>
+      w.id === state.headline?.id && w.from <= nowNaiveMs && nowNaiveMs < w.until && compareLevels(state.level, w.level) <= 0,
+  )
