@@ -219,14 +219,38 @@ extension View {
     }
 }
 
-/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger, square so only the card rounds it
-struct StatusRowButtonStyle: ButtonStyle {
-    @Environment(\.appTheme) private var theme
-
+/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger, square so only the card rounds it. A
+/// finger that slides along the row is not a tap: a Button alone would open the row wherever on it the finger lifts.
+struct StatusRowButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear, in: Rectangle())
+        StatusRowButton(configuration: configuration)
+    }
+}
+
+private struct StatusRowButton: View {
+    let configuration: PrimitiveButtonStyleConfiguration
+    @State private var isDragged = false
+
+    var body: some View {
+        Button(role: configuration.role) {
+            if !isDragged { configuration.trigger() }
+        } label: {
+            configuration.label
+        }
+        .buttonStyle(Highlight(isDragged: isDragged))
+        .gesture(TouchDragObserver { isDragged = $0 })
+    }
+
+    private struct Highlight: ButtonStyle {
+        let isDragged: Bool
+        @Environment(\.appTheme) private var theme
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .background(
+                    configuration.isPressed && !isDragged ? theme.colors.inputPlaceholderBackground.color : .clear,
+                    in: Rectangle())
+        }
     }
 }
 

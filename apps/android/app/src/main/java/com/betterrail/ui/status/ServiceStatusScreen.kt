@@ -394,6 +394,7 @@ private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTe
             color = statusCardContainer(),
             modifier = Modifier
                 .fillMaxWidth()
+                .ignoreSlides()
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
                     if (open) collapse { open = false; true } else expand { open = true; true }
@@ -498,6 +499,7 @@ fun LineStatusRow(
         color = statusCardContainer(),
         modifier = Modifier
             .fillMaxWidth()
+            .ignoreSlides()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
