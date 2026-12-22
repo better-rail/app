@@ -85,7 +85,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                     detent.scrolled(to: offset)
                 }
                 .onChange(of: pullsEarlierStops) { _, pulls in
-                    // A warning took the stops away
+                    // The route shown changed to one without any
                     guard !pulls else { return }
                     position.scrollTo(y: max(detent.offset - detent.rest, 0))
                     detent.rests(at: 0)
@@ -145,16 +145,9 @@ struct RouteDetailsView<BottomBar: View>: View {
         }
     }
 
-    /// The earlier stops wait above the boarding station for a pull. Under a warning they'd be cut off from it, so
-    /// they aren't offered there.
+    /// The earlier stops wait above the boarding station, and any banner over it, for a pull
     private var pullsEarlierStops: Bool {
-        guard !isSplitDetail, let train = route.trains.first, !train.stationsOutsideJourney.before.isEmpty else {
-            return false
-        }
-        let hasWarning =
-            !isActiveRide && (alternativeTexts != nil || route.overtakenBy != nil || route.isMuchLonger)
-            || train.isCancelled || train.originCancelled || train.destinationCancelled || train.isLastStopChanged
-        return !hasWarning
+        !isSplitDetail && route.trains.first?.stationsOutsideJourney.before.isEmpty == false
     }
 
     @ViewBuilder private var warning: some View {
