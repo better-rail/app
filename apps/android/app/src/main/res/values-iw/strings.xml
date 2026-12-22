@@ -19,6 +19,7 @@
     <string name="stationAlerts_alertsMuted">ההתראות מושתקות</string>
     <string name="stationAlerts_alertsOn">התראות פעילות</string>
     <string name="stationAlerts_allStations">כל התחנות</string>
+    <string name="stationAlerts_everyDay">כל הימים</string>
     <string name="stationAlerts_fromYourRoutes">מהמסלולים שלכם</string>
     <string name="stationAlerts_noMatchingStations">לא נמצאו תחנות תואמות</string>
     <string name="stationAlerts_notificationsOff">ההתראות כבויות</string>
@@ -31,5 +32,6 @@
     </plurals>
     <string name="stationAlerts_statusPaused">מושהה</string>
     <string name="stationAlerts_syncError">לא מסונכרן</string>
+    <string name="stationAlerts_travelDays">ימי הנסיעה שלכם</string>
     <string name="stationAlerts_undo">ביטול</string>
 </resources>

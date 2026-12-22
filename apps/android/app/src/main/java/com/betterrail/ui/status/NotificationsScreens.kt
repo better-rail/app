@@ -127,7 +127,7 @@ internal data class StationAlertSummaryData(
     val scheduleLabel: String,
     private val isAlways: Boolean,
 ) {
-    /** The lines, plus the schedule only when limited ("Always" is the default) */
+    /** The lines, plus the schedule only when limited ("Every day" is the default) */
     val label: String get() = if (isAlways) linesLabel else "$linesLabel · $scheduleLabel"
 
     val accessibilityText: String get() = "$linesLabel, $scheduleLabel"
@@ -148,7 +148,7 @@ internal fun rememberAlertSummary(alert: StationAlert, rail: RailLines, texts: S
     }
     val schedule = AlertDaySchedule.of(knownDayTypes(alert.dayTypes))
     val scheduleLabel = when (schedule) {
-        AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
+        AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_everyDay)
         AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
         AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
     }
@@ -1044,7 +1044,7 @@ internal fun StationAlertSheet(
                 val saved = knownDayTypes(alert.dayTypes)
                 val current = AlertDaySchedule.of(saved)
                 Text(
-                    stringResource(R.string.stationAlerts_daysHint),
+                    stringResource(R.string.stationAlerts_travelDays),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).semantics { heading() },
@@ -1061,7 +1061,7 @@ internal fun StationAlertSheet(
                         ) {
                             Text(
                                 when (schedule) {
-                                    AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_always)
+                                    AlertDaySchedule.Always -> stringResource(R.string.stationAlerts_everyDay)
                                     AlertDaySchedule.Weekday -> texts.dayTypeLabel(DayType.Weekday)
                                     AlertDaySchedule.Weekend -> texts.dayTypeLabel(DayType.Weekend)
                                 },

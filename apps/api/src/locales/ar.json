@@ -50,6 +50,11 @@
     "notStopping": "بعض القطارات لا تتوقف في %{station}",
     "planned": "أعمال مخططة: %{what}",
     "plannedWithReason": "أعمال مخططة: %{what} – %{reason}",
+    "upcoming": "أعمال مخططة يوم %{day}: %{what}",
+    "upcomingWithReason": "أعمال مخططة يوم %{day}: %{what} – %{reason}",
+    "dayFrom": "%{day} (من %{from})",
+    "dayUntil": "%{day} (حتى %{to})",
+    "dayFromTo": "%{day} (%{from}–%{to})",
     "disruption": "الخدمة متعطلة",
     "resumed": "عادت الخدمة إلى طبيعتها"
   },

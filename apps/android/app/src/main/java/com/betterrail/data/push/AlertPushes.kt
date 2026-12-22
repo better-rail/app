@@ -48,11 +48,18 @@ object AlertNotifications {
     /** Each station alert's notification tag starts with this, so "delete all data" can take them all down */
     const val STATION_TAG_PREFIX = "station-alert-"
 
+    /**
+     * One notification per station, which a newer alert replaces; the evening-before notice about planned works
+     * (`stage: upcoming`) has its own, so tonight's delays don't take tomorrow's works off the shade.
+     */
+    fun stationTag(stationId: String, data: Map<String, String>): String =
+        "$STATION_TAG_PREFIX$stationId" + if (data["stage"] == "upcoming") "-upcoming" else ""
+
     fun post(context: Context, data: Map<String, String>) {
         val target = AlertTarget.parse(data) ?: return
         val words = AlertWords.parse(data["notifee"]) ?: return
         val (channel, tag) = when (target) {
-            is AlertTarget.Station -> Channels.STATION_ALERTS to "$STATION_TAG_PREFIX${target.stationId}"
+            is AlertTarget.Station -> Channels.STATION_ALERTS to stationTag(target.stationId, data)
         }
         val open = PendingIntent.getActivity(
             context,
@@ -70,7 +77,6 @@ object AlertNotifications {
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        // One per station: a newer alert about it replaces the older
         runCatching { NotificationManagerCompat.from(context).notify(tag, 0, notification) }
             .onFailure { Log.w("Push", "Couldn't post an alert", it) }
     }

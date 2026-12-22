@@ -18,6 +18,7 @@
     <string name="stationAlerts_alertsMuted">Alerts muted</string>
     <string name="stationAlerts_alertsOn">Alerts on</string>
     <string name="stationAlerts_allStations">All stations</string>
+    <string name="stationAlerts_everyDay">Every day</string>
     <string name="stationAlerts_fromYourRoutes">From your routes</string>
     <string name="stationAlerts_noMatchingStations">No matching stations</string>
     <string name="stationAlerts_notificationsOff">Notifications off</string>
@@ -29,5 +30,6 @@
     </plurals>
     <string name="stationAlerts_statusPaused">Paused</string>
     <string name="stationAlerts_syncError">Not synced</string>
+    <string name="stationAlerts_travelDays">Your travel days</string>
     <string name="stationAlerts_undo">Undo</string>
 </resources>

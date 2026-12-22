@@ -50,6 +50,11 @@
     "notStopping": "Some trains are not stopping at %{station}",
     "planned": "Planned works: %{what}",
     "plannedWithReason": "Planned works: %{what} – %{reason}",
+    "upcoming": "Planned works on %{day}: %{what}",
+    "upcomingWithReason": "Planned works on %{day}: %{what} – %{reason}",
+    "dayFrom": "%{day} (from %{from})",
+    "dayUntil": "%{day} (until %{to})",
+    "dayFromTo": "%{day} (%{from}–%{to})",
     "disruption": "Service is disrupted",
     "resumed": "Good service has resumed"
   },

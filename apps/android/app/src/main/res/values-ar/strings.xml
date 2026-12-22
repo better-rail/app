@@ -25,6 +25,7 @@
     <string name="stationAlerts_alertsMuted">التنبيهات مكتومة</string>
     <string name="stationAlerts_alertsOn">التنبيهات مفعّلة</string>
     <string name="stationAlerts_allStations">كل المحطات</string>
+    <string name="stationAlerts_everyDay">كل الأيام</string>
     <string name="stationAlerts_fromYourRoutes">من مساراتك</string>
     <string name="stationAlerts_noMatchingStations">لا توجد محطات مطابقة</string>
     <string name="stationAlerts_notificationsOff">الإشعارات متوقفة</string>
@@ -40,5 +41,6 @@
     </plurals>
     <string name="stationAlerts_statusPaused">متوقف مؤقتًا</string>
     <string name="stationAlerts_syncError">غير متزامن</string>
+    <string name="stationAlerts_travelDays">أيام سفركم</string>
     <string name="stationAlerts_undo">تراجع</string>
 </resources>
