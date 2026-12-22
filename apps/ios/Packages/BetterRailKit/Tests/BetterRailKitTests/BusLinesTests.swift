@@ -36,30 +36,83 @@ struct BusLinesTests {
     /// The fixture's window starts at 14:23; 60א leaves at 14:30
     private let start = Date(timeIntervalSince1970: 1_797_596_580)
 
-    @Test func theBoardListsEachLineFromItsNearestStopByDeparture() throws {
-        let rows = BusLines.board(try fixture())
-        #expect(rows.map(\.line.line) == ["60א", "52", "20", "63", "8א", "8", "15", "22"])
-        #expect(rows.map(\.minutes) == [7, 13, 19, 22, 23, 28, 29, 30])
-        #expect(rows.allSatisfy { $0.isCatchable })
-        // Line 20 also calls at the farther stop, six minutes before: the same bus isn't listed twice
-        let line20 = try #require(rows.first { $0.line.line == "20" })
+    @Test func theSheetListsEachStopsLinesByDepartureNearestStopFirst() throws {
+        let sections = BusLines.stopSections(try fixture())
+        #expect(sections.map(\.stop.code) == ["42220", "42221"])
+        #expect(sections[0].rows.map(\.line.line) == ["60א", "52", "20", "63", "8א", "8", "15", "22"])
+        #expect(sections[0].rows.map(\.minutes) == [7, 13, 19, 22, 23, 28, 29, 30])
+        #expect(sections.flatMap(\.rows).allSatisfy { $0.isCatchable })
+        let line20 = try #require(sections[0].rows.first { $0.line.line == "20" })
         #expect(line20.stop?.code == "42220")
         #expect(line20.departure.live)
         #expect(line20.later.map(\.time) == [1_797_598_920_000])
+        // Line 20 also calls at the farther stop, which lists it with its own time
+        #expect(sections[1].rows.map(\.line.line) == ["20"])
+        #expect(sections[1].rows.map(\.minutes) == [13])
     }
 
-    @Test func aDepartureTheRiderCantWalkToInTimeGetsADimmedRowAndTheNextOneItsOwn() throws {
+    @Test func aSearchFindsLinesByNumberDestinationAndOperator() throws {
+        let buses = try fixture()
+        func lines(_ query: String) -> [[String]] { BusLines.stopSections(buses, query: query).map { $0.rows.map(\.line.line) } }
+        // The number from its start: 8 isn't 18 or 28. A stop without a match goes
+        #expect(lines("8") == [["8א", "8"]])
+        #expect(lines(" 20 ") == [["20"], ["20"]])
+        #expect(lines("0") == [])
+        #expect(lines("חריש") == [["63"]])
+        #expect(lines("קווים") == [["60א", "52", "63"]])
+        // The drop-off suffix isn't shown, so it isn't found
+        #expect(lines("הורדה") == [])
+        #expect(lines("  ") == lines(""))
+    }
+
+    @Test func aRowStartsAtTheFirstDepartureTheRiderCanWalkTo() throws {
         var buses = try fixture()
-        // 123 m is a two-minute walk: line 20 now leaves a minute after the train arrives, and again at 14:42
-        let index = try #require(buses.departures.firstIndex { $0.lineId == "3:20:2" && $0.stopCode == "42221" })
-        buses.departures.remove(at: index)
+        // 123 m is a two-minute walk: line 20 now also leaves a minute after the train arrives
         buses.departures.append(
             BusDeparture(lineId: "3:20:2", line: "20", stopCode: "42220", time: start.timeIntervalSince1970 * 1000 + 60_000))
-        let rows = BusLines.board(buses).filter { $0.line.id == "3:20:2" }
-        #expect(rows.map(\.minutes) == [1, 19])
-        #expect(rows.map(\.isCatchable) == [false, true])
-        #expect(rows[0].later.isEmpty)
-        #expect(rows[1].later.count == 1)
+        let row = try #require(BusLines.stopSections(buses)[0].rows.first { $0.line.id == "3:20:2" })
+        #expect(row.minutes == 19)
+        #expect(row.isCatchable)
+        #expect(row.later.count == 1)
+        // Only the missed one left: it still shows
+        buses.departures.removeAll { $0.lineId == "3:20:2" && $0.time != start.timeIntervalSince1970 * 1000 + 60_000 }
+        let missed = try #require(BusLines.stopSections(buses)[0].rows.first { $0.line.id == "3:20:2" })
+        #expect(missed.minutes == 1)
+        #expect(!missed.isCatchable)
+    }
+
+    @Test func aRowIsNamedForTheDepartureItShows() throws {
+        var buses = try fixture()
+        // A short trip of line 20 the rider can't make
+        buses.departures.append(
+            BusDeparture(
+                lineId: "3:20:2", line: "20", destination: "קיצור", stopCode: "42220",
+                time: start.timeIntervalSince1970 * 1000 + 60_000))
+        let row = try #require(BusLines.stopSections(buses)[0].rows.first { $0.line.id == "3:20:2" })
+        #expect(row.line.destination == "מתחם אנרג'י")
+        #expect(BusLines.stopSections(buses, query: "קיצור").isEmpty)
+    }
+
+    @Test func aRowKeepsItsIdAsItsDeparturesMoveAndPass() throws {
+        var buses = try fixture()
+        func ids() -> [String] { BusLines.stopSections(buses).flatMap(\.rows).filter { $0.line.id == "3:20:2" }.map(\.id) }
+        let before = ids()
+        #expect(Set(before).count == 2)
+        let live = try #require(buses.departures.firstIndex { $0.live })
+        buses.departures[live].time += 60_000
+        #expect(ids() == before)
+        buses.departures.remove(at: live)
+        #expect(ids() == before)
+    }
+
+    @Test func aStopTheServerDidntListComesLastKnownByItsCode() throws {
+        var buses = try fixture()
+        buses.stops.removeAll { $0.code == "42220" }
+        let sections = BusLines.stopSections(buses)
+        #expect(sections.map(\.stop.code) == ["42221", "42220"])
+        #expect(sections[1].stop.name.isEmpty)
+        #expect(sections[1].rows.count == 8)
+        #expect(sections[1].rows.allSatisfy { $0.stop == nil })
     }
 
     @Test func walkingTakesAtLeastAMinuteRoundedUp() {
@@ -141,7 +194,7 @@ struct BusLinesTests {
     }
 
     @Test func toggleStarsALineOnceAndUnstarsIt() throws {
-        let rows = BusLines.board(try fixture())
+        let rows = BusLines.stopSections(try fixture())[0].rows
         var favorites = BusLines.toggle([], line: rows[0].line)
         favorites = BusLines.toggle(favorites, line: rows[1].line)
         #expect(favorites.map(\.line) == ["60א", "52"])
@@ -174,7 +227,7 @@ struct BusLinesTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "bus-favorites-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let rows = BusLines.board(try fixture())
+        let rows = BusLines.stopSections(try fixture())[0].rows
         let line63 = try #require(rows.first { $0.line.line == "63" }).line
         let line20 = try #require(rows.first { $0.line.line == "20" }).line
 

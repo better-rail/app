@@ -93,7 +93,7 @@ data class StationBusesKey(val stationId: Int, val time: Long, val locale: Strin
     override val queryName get() = "stationBuses"
 }
 
-/** A line's departures from one stop, by time. The board's rows open it in other apps. */
+/** A line's departures from one stop, by time. The sheet's rows open it in other apps. */
 data class BusLine(
     /** `BusDeparture.lineId` */
     val id: String,
@@ -108,23 +108,31 @@ data class BusLine(
     val color: String? = null,
 )
 
-/** One row of the departure board: a departure, and the same line's next ones from the same stop. */
+/** One row of the buses sheet and route details: a line's next departure, and its later ones from the same stop. */
 data class BoardRow(
     /** The row's departure first */
     val line: BusLine,
     /** Null when the server didn't list the stop */
     val stop: BusStop?,
-    /** Whole minutes from the board's start (the train's arrival, or now once it arrived) to the departure */
+    /** Whole minutes from the hour's start (the train's arrival, or now once it arrived) to the departure */
     val minutes: Int,
     /** The walk to the stop is shorter than the wait, so the rider makes it */
     val isCatchable: Boolean,
 ) {
-    val id: String get() = "${line.id}|${line.stopCode}|${departure.time}"
+    /** The same as its departures move or pass, so an opened row stays open through a refresh */
+    val id: String get() = "${line.id}|${line.stopCode}"
     val departure: BusDeparture get() = line.departures.first()
 
     /** The same line's next departures from the stop */
     val later: List<BusDeparture> get() = line.departures.drop(1)
 }
+
+/** A stop on the buses sheet, with the lines that leave it. */
+data class BusStopSection(
+    val stop: BusStop,
+    /** A row per line, by departure */
+    val rows: List<BoardRow>,
+)
 
 /** What route details says under the destination station. */
 sealed interface BusSummary {
@@ -151,7 +159,7 @@ sealed interface BusSummary {
     data class Departures(val next: List<BoardRow>, val favorites: Int, val quiet: List<FavoriteBusLine> = emptyList()) : BusSummary
 }
 
-/** The departure board from the server's departures, and route details' summary of it: iOS's `BusLines`. */
+/** The buses sheet's stops and lines from the server's departures, and route details' summary of them: iOS's `BusLines`. */
 object BusLines {
     /** A train that arrived longer ago than this has no buses worth showing */
     private const val PAST_LIMIT_MS = 30 * 60_000L
@@ -166,29 +174,25 @@ object BusLines {
     private const val LIVE_HORIZON_MS = 90 * 60_000L
 
     /**
-     * The board, by departure time. A line that calls at several of the station's stops is listed from the nearest one:
-     * the same bus passes them minutes apart, and would otherwise show twice. A line's departures the rider can't walk
-     * to in time each get a row of their own, and the rest one row together, so a missed bus doesn't hide the next one.
+     * The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
+     * is listed at each. [query] narrows them to the lines whose number starts with it, or whose destination or operator
+     * has it; a stop left without lines goes too.
      */
-    fun board(buses: StationBuses): List<BoardRow> {
-        val stops = HashMap<String, BusStop>()
-        buses.stops.forEach { stops.putIfAbsent(it.code, it) }
-        val start = buses.time
-        val rows = ArrayList<Pair<BoardRow, Int>>()
-        lines(buses).forEachIndexed { order, line ->
-            val stop = stops[line.stopCode]
-            val walk = (stop?.walkMinutes ?: 0) * 60_000L
-            fun row(departures: List<BusDeparture>, catchable: Boolean): BoardRow {
-                val minutes = maxOf(0, Math.floorDiv(departures.first().time - start, 60_000L).toInt())
-                return BoardRow(line.copy(departures = departures), stop, minutes, catchable)
-            }
-            val (catchable, missed) = line.departures.partition { it.time - start >= walk }
-            missed.forEach { rows += row(listOf(it), catchable = false) to order }
-            if (catchable.isNotEmpty()) rows += row(catchable, catchable = true) to order
+    fun stopSections(buses: StationBuses, query: String = ""): List<BusStopSection> {
+        val trimmed = query.trim()
+        val byStop = buses.departures.groupBy { it.stopCode }
+        // One the server didn't list comes last, known by its code
+        val unlisted = (byStop.keys - buses.stops.map { it.code }.toSet()).sorted().map { BusStop(it) }
+        return (buses.stops + unlisted).mapNotNull { stop ->
+            val rows = rows(byStop[stop.code].orEmpty(), buses).filter { matches(it.line, trimmed) }
+            if (rows.isEmpty()) null else BusStopSection(stop, rows)
         }
-        // Two leaving the same minute keep the server's order
-        return rows.sortedWith(compareBy({ it.first.departure.time }, { it.second })).map { it.first }
     }
+
+    private fun matches(line: BusLine, query: String): Boolean =
+        line.line.startsWith(query, ignoreCase = true) ||
+            line.destination.contains(query, ignoreCase = true) ||
+            line.operator?.contains(query, ignoreCase = true) == true
 
     /**
      * Route details' row for the destination station, given the train's [arrival] and [now] (epoch ms). [buses] is null
@@ -205,14 +209,10 @@ object BusLines {
         if (ahead > HORIZON_MS) return BusSummary.Later
         if (ahead < -PAST_LIMIT_MS) return BusSummary.Hidden
         if (buses == null) return if (failed) BusSummary.Unavailable else BusSummary.Loading(favorites.size)
-        val rows = board(buses)
         // No bus at all from the station says more than a row per starred line without one
-        if (rows.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
+        if (buses.departures.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
         val starred = favorites.map { it.id }.toSet()
-        // Each starred line's next departure the rider makes; one they can't make still shows, rather than nothing
-        val next = rows.filter { it.line.id in starred }.groupBy { it.line.id }.values
-            .map { line -> line.firstOrNull { it.isCatchable } ?: line.first() }
-            .sortedBy { it.departure.time }
+        val next = rows(nearestDepartures(buses).filter { it.lineId in starred }, buses)
         val leaving = next.map { it.line.id }.toSet()
         return BusSummary.Departures(next, favorites.size, favorites.filter { it.id !in leaving })
     }
@@ -247,19 +247,37 @@ object BusLines {
      */
     fun destination(name: String): String = name.replace(DROP_OFF_SUFFIX, "").ifEmpty { name }
 
-    /** Each line's departures from its nearest stop, in the order the server first listed the line */
-    private fun lines(buses: StationBuses): List<BusLine> {
+    /**
+     * Each line's departures from the nearest stop it calls at: the same bus passes the station's stops minutes apart, and
+     * would otherwise count twice.
+     */
+    private fun nearestDepartures(buses: StationBuses): List<BusDeparture> {
         val stopOrder = HashMap<String, Int>()
         buses.stops.forEachIndexed { index, stop -> stopOrder.putIfAbsent(stop.code, index) }
-        // groupBy keeps the order lines first appear in
-        return buses.departures.groupBy { it.lineId }.values.map { departures ->
-            // The stops come nearest first; one the server didn't list counts as the farthest
-            val nearest = departures.minBy { stopOrder[it.stopCode] ?: Int.MAX_VALUE }.stopCode
-            val sorted = departures.filter { it.stopCode == nearest }.sortedBy { it.time }
-            val first = sorted.first()
-            BusLine(first.lineId, first.line, first.operator, destination(first.destination), first.stopCode, sorted, first.color)
-        }
+        // The stops come nearest first; one the server didn't list counts as the farthest
+        val nearest = buses.departures.groupBy { it.lineId }
+            .mapValues { (_, departures) -> departures.minBy { stopOrder[it.stopCode] ?: Int.MAX_VALUE }.stopCode }
+        return buses.departures.filter { nearest[it.lineId] == it.stopCode }
     }
+
+    /**
+     * A row per line, by departure, from departures that leave a line's one stop. A row starts at the first departure the
+     * rider can walk to in time; a line they can't make at all still shows, rather than nothing.
+     */
+    private fun rows(departures: List<BusDeparture>, buses: StationBuses): List<BoardRow> =
+        // groupBy keeps the order lines first appear in, and the sort keeps it for two leaving the same minute
+        departures.groupBy { it.lineId }.values.map { unsorted ->
+            val all = unsorted.sortedBy { it.time }
+            val stop = buses.stops.firstOrNull { it.code == all.first().stopCode }
+            val walk = (stop?.walkMinutes ?: 0) * 60_000L
+            val catchable = all.filter { it.time - buses.time >= walk }
+            val shown = catchable.ifEmpty { all }
+            // Named for the departure it shows: a line's short trips end elsewhere
+            val first = shown.first()
+            val line = BusLine(first.lineId, first.line, first.operator, destination(first.destination), first.stopCode, shown, first.color)
+            val minutes = maxOf(0, Math.floorDiv(first.time - buses.time, 60_000L).toInt())
+            BoardRow(line, stop, minutes, isCatchable = catchable.isNotEmpty())
+        }.sortedBy { it.departure.time }
 }
 
 /** A line badge's fill from the server's "#RRGGBB", and the text that reads on it. */

@@ -619,6 +619,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
     <string name="buses_board_title">Автобусы от станции %1$s</string>
+    <string name="buses_clearSearch" formatted="false">Очистить поиск</string>
     <string name="buses_collapsed" formatted="false">Свёрнуто</string>
     <string name="buses_expandHint" formatted="false">Показывает следующие рейсы и приложения</string>
     <string name="buses_expanded" formatted="false">Развёрнуто</string>
@@ -630,6 +631,7 @@
     <string name="buses_live" formatted="false">В реальном времени</string>
     <string name="buses_noBuses" formatted="false">В это время автобусов от станции нет</string>
     <string name="buses_noLater" formatted="false">В ближайший час рейсов нет</string>
+    <string name="buses_noResults" formatted="false">Маршруты не найдены</string>
     <string name="buses_openIn">Открыть в %1$s</string>
     <string name="buses_openInApp" formatted="false">Открыть в приложении</string>
     <string name="buses_row_all" formatted="false">Все маршруты</string>
@@ -639,6 +641,7 @@
     <string name="buses_row_loading" formatted="false">Загрузка расписания автобусов</string>
     <string name="buses_row_none" formatted="false">Нет автобусов в течение часа после прибытия</string>
     <string name="buses_row_quiet" formatted="false">Нет рейсов в течение часа после прибытия</string>
+    <string name="buses_search" formatted="false">Поиск маршрута</string>
     <string name="buses_stopCode">Остановка № %1$s</string>
     <string name="buses_title" formatted="false">Автобусы от станции</string>
     <string name="buses_unavailable" formatted="false">Расписание автобусов сейчас недоступно</string>
