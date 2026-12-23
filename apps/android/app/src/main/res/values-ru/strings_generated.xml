@@ -504,24 +504,6 @@
     <string name="stationAlerts_channelMuted" formatted="false">Оповещения о станциях отключены в настройках устройства, поэтому вы их не получите.</string>
     <string name="stationAlerts_syncFailed" formatted="false">Пока не удалось зарегистрировать устройство для уведомлений. Better Rail продолжит попытки.</string>
     <string name="stationAlerts_syncOffline" formatted="false">Нет подключения к интернету. Ваш выбор будет отправлен, когда связь восстановится.</string>
-    <string name="delayGuard_title" formatted="false">Уведомления о задержках</string>
-    <string name="delayGuard_intro" formatted="false">Получайте уведомление, когда этот поезд опаздывает, чтобы успеть на него, даже если вы задерживаетесь.</string>
-    <string name="delayGuard_train">Поезд %1$s · %2$s</string>
-    <string name="delayGuard_fromTo">%1$s → %2$s</string>
-    <string name="delayGuard_notifyFrom" formatted="false">Уведомлять при задержке от</string>
-    <string name="delayGuard_changeThreshold" formatted="false">Изменить порог задержки</string>
-    <string name="delayGuard_minutes">%1$s мин</string>
-    <string name="delayGuard_minutesLate">задержка %1$s мин</string>
-    <string name="delayGuard_reminder" formatted="false">Имейте в виду: поезда могут нагнать время, и задержка может сократиться до вашего прихода.</string>
-    <string name="delayGuard_save" formatted="false">Включить уведомления о задержках</string>
-    <string name="delayGuard_update" formatted="false">Сохранить</string>
-    <string name="delayGuard_remove" formatted="false">Выключить</string>
-    <string name="delayGuard_on" formatted="false">Уведомления о задержках включены для этого поезда</string>
-    <string name="delayGuard_settingsTitle" formatted="false">Уведомления о задержках</string>
-    <string name="delayGuard_noGuards" formatted="false">Поездов пока нет. Откройте меню поезда в списке маршрутов, чтобы добавить его.</string>
-    <string name="delayGuard_permissionDenied" formatted="false">Уведомления Better Rail отключены. Включите их в настройках устройства, чтобы использовать уведомления о задержках.</string>
-    <string name="delayGuard_channelMuted" formatted="false">Уведомления о задержках отключены в настройках устройства, поэтому вы их не получите.</string>
-    <string name="delayGuard_onButOff" formatted="false">Сохранено для этого поезда, но уведомления выключены, поэтому оповещений не будет.</string>
     <string name="voucher_titleTo" formatted="false">Ваучер на поездку в Иерусалим</string>
     <string name="voucher_titleFrom" formatted="false">Ваучер на поездку из Иерусалима</string>
     <string name="voucher_orderTitle" formatted="false">Заказ ваучера</string>

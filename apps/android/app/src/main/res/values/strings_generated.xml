@@ -541,24 +541,6 @@
     <string name="stationAlerts_channelMuted" formatted="false">Station alerts are muted in your device settings, so you won\'t get them.</string>
     <string name="stationAlerts_syncFailed" formatted="false">This device couldn\'t be registered for notifications yet. Better Rail will keep trying.</string>
     <string name="stationAlerts_syncOffline" formatted="false">You\'re offline. Your notification choices will be sent once you\'re back online.</string>
-    <string name="delayGuard_title" formatted="false">Delay Notifications</string>
-    <string name="delayGuard_intro" formatted="false">Get notified when this train runs late, so you can still catch it if you\'re running behind.</string>
-    <string name="delayGuard_train">Train %1$s · %2$s</string>
-    <string name="delayGuard_fromTo">%1$s → %2$s</string>
-    <string name="delayGuard_notifyFrom" formatted="false">Notify me from</string>
-    <string name="delayGuard_changeThreshold" formatted="false">Change delay threshold</string>
-    <string name="delayGuard_minutes">%1$s min</string>
-    <string name="delayGuard_minutesLate">%1$s min late</string>
-    <string name="delayGuard_reminder" formatted="false">Keep in mind: trains can make up time, so a delay can shrink before you arrive.</string>
-    <string name="delayGuard_save" formatted="false">Turn on Delay Notifications</string>
-    <string name="delayGuard_update" formatted="false">Save</string>
-    <string name="delayGuard_remove" formatted="false">Turn off</string>
-    <string name="delayGuard_on" formatted="false">Delay Notifications are on for this train</string>
-    <string name="delayGuard_settingsTitle" formatted="false">Delay Notifications</string>
-    <string name="delayGuard_noGuards" formatted="false">No trains yet. Open a train\'s menu on the route list to get notified about it.</string>
-    <string name="delayGuard_permissionDenied" formatted="false">Notifications are turned off for Better Rail. Turn them on in your device settings to use Delay Notifications.</string>
-    <string name="delayGuard_channelMuted" formatted="false">Delay Notifications are muted in your device settings, so you won\'t get them.</string>
-    <string name="delayGuard_onButOff" formatted="false">Saved for this train, but notifications are turned off, so you won\'t be notified.</string>
     <string name="voucher_titleTo" formatted="false">Jerusalem travel voucher</string>
     <string name="voucher_titleFrom" formatted="false">Jerusalem travel voucher</string>
     <string name="voucher_orderTitle" formatted="false">Voucher order</string>

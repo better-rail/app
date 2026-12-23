@@ -542,24 +542,6 @@
     <string name="stationAlerts_channelMuted" formatted="false">התראות התחנות מושתקות בהגדרות המכשיר, ולכן לא תקבלו אותן.</string>
     <string name="stationAlerts_syncFailed" formatted="false">עדיין לא הצלחנו לרשום את המכשיר לקבלת התראות. בטר רייל תמשיך לנסות.</string>
     <string name="stationAlerts_syncOffline" formatted="false">אין חיבור לאינטרנט. הבחירות שלכם יישלחו כשהחיבור יחזור.</string>
-    <string name="delayGuard_title" formatted="false">התראות עיכובים</string>
-    <string name="delayGuard_intro" formatted="false">קבלו התראה כשהרכבת הזו מאחרת, כדי שתוכלו להספיק אותה גם אם אתם בעיכוב.</string>
-    <string name="delayGuard_train">רכבת %1$s · %2$s</string>
-    <string name="delayGuard_fromTo">%1$s ← %2$s</string>
-    <string name="delayGuard_notifyFrom" formatted="false">לקבל התראה מעיכוב של</string>
-    <string name="delayGuard_changeThreshold" formatted="false">שינוי סף העיכוב</string>
-    <string name="delayGuard_minutes">%1$s דק\'</string>
-    <string name="delayGuard_minutesLate">עיכוב של %1$s דק\'</string>
-    <string name="delayGuard_reminder" formatted="false">שימו לב: רכבות יכולות לצמצם עיכוב, כך שהוא עלול להתקצר לפני שתגיעו.</string>
-    <string name="delayGuard_save" formatted="false">הפעלת התראות עיכובים</string>
-    <string name="delayGuard_update" formatted="false">שמירה</string>
-    <string name="delayGuard_remove" formatted="false">כיבוי</string>
-    <string name="delayGuard_on" formatted="false">התראות עיכובים פעילות לרכבת הזו</string>
-    <string name="delayGuard_settingsTitle" formatted="false">התראות עיכובים</string>
-    <string name="delayGuard_noGuards" formatted="false">עדיין אין רכבות. פתחו את התפריט של רכבת ברשימת המסלולים כדי לקבל עליה התראות.</string>
-    <string name="delayGuard_permissionDenied" formatted="false">ההתראות של בטר רייל כבויות. הפעילו אותן בהגדרות המכשיר כדי להשתמש בהתראות העיכובים.</string>
-    <string name="delayGuard_channelMuted" formatted="false">התראות העיכובים מושתקות בהגדרות המכשיר, ולכן לא תקבלו אותן.</string>
-    <string name="delayGuard_onButOff" formatted="false">נשמר עבור הרכבת הזו, אבל ההתראות כבויות ולכן לא תקבלו עדכון.</string>
     <string name="voucher_titleTo" formatted="false">שובר נסיעה לירושלים</string>
     <string name="voucher_titleFrom" formatted="false">שובר נסיעה מירושלים</string>
     <string name="voucher_orderTitle" formatted="false">הזמנת שובר</string>

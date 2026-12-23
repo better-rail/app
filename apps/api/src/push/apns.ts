@@ -137,7 +137,7 @@ export const sendApnNotification = (deviceToken: string, aps: Record<string, unk
   })
 
 /**
- * A plain alert push (the station alerts, Delay Notifications and recurring ride reminders), which the system
+ * A plain alert push (the station alerts and recurring ride reminders), which the system
  * shows itself — as opposed to the Live Activity updates above. `data` sits beside `aps`; the app reads it when
  * the rider taps the alert.
  */

@@ -5,7 +5,7 @@ export const logNames = {
     ridesDisabled: "Ride tracking is disabled",
     unhandled: "Unhandled request error",
     cron: "Cron trigger",
-    stationAlertsDisabled: "Station alerts and Delay Notifications are disabled, subscriptions are not taken or watched",
+    stationAlertsDisabled: "Station alerts are disabled, subscriptions are not taken or watched",
   },
   stationAlerts: {
     started: "Station alerts watcher started",
@@ -18,17 +18,6 @@ export const logNames = {
     unsubscribed: "Removed a station alerts subscription",
     storeFailed: "Failed to store a station alerts subscription",
     corruptSubscription: "Skipped a station alerts subscription that could not be read",
-  },
-  delayGuards: {
-    started: "Delay Notifications watcher started",
-    checkFailed: "Delay Notifications check failed",
-    recovered: "Delay Notifications watcher recovered",
-    pushed: "Pushed a Delay Notifications alert",
-    dropped: "Dropped a Delay Notifications subscription whose device is gone",
-    subscribed: "Registered a Delay Notifications subscription",
-    unsubscribed: "Removed a Delay Notifications subscription",
-    storeFailed: "Failed to store a Delay Notifications subscription",
-    corruptSubscription: "Skipped a Delay Notifications subscription that could not be read",
   },
   redis: {
     connect: {

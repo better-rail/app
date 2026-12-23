@@ -25,7 +25,7 @@ export interface Env {
   SIRI: DurableObjectNamespace<SiriPollerDO>
   /** The service-status gatherer: Israel Railways' announcements and the timetable check (`src/service-status/status-do.ts`). */
   STATUS: DurableObjectNamespace<ServiceStatusDO>
-  /** Push subscriptions and their watchers: station alerts and Delay Notifications (`src/alerts/alerts-do.ts`). */
+  /** Push subscriptions and their watcher: station alerts (`src/alerts/alerts-do.ts`). */
   ALERTS: DurableObjectNamespace<AlertsDO>
   /** The one APNs provider token, shared by every isolate (`src/push/apns-token-do.ts`). */
   APNS_TOKEN: DurableObjectNamespace<ApnsTokenDO>
