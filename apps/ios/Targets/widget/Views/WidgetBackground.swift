@@ -1,20 +1,23 @@
 import BetterRailUI
 import SwiftUI
 
-/// The origin station's photo under a dark scrim
+/// The origin station's photo under a dark scrim, filling the frame it's given
 struct WidgetBackground: View {
     var stationId: String
-    /// Fills the container when nil; the large widget passes its hero band height.
-    var height: CGFloat? = nil
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         ZStack {
-            if let image = StationPhotos.image(for: stationId) {
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxHeight: height ?? .infinity)
-                    .clipped()
+            GeometryReader { geometry in
+                let size = geometry.size
+                let pixels = CGSize(width: size.width * displayScale, height: size.height * displayScale)
+                if let image = StationPhotos.widgetImage(for: stationId, filling: pixels) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .clipped()
+                }
             }
 
             Rectangle()

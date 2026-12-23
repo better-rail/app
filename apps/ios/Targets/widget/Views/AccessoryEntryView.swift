@@ -1,6 +1,7 @@
 import SwiftUI
 import WidgetKit
 
+/// The Lock Screen widgets. The system never shows their background, so they have none.
 struct AccessoryEntryView: View {
     var entry: TrainDetail
     @Environment(\.widgetFamily) var widgetFamily
@@ -33,7 +34,7 @@ struct AccessoryEntryView: View {
                         .padding(.horizontal, 4)
                 }
             }
-            .widgetBackground(WidgetBackground(stationId: entry.origin.id).frame(height: 170))
+            .widgetBackground(.clear)
         case .accessoryRectangular:
             GeometryReader { geometry in
                 VStack(alignment: .leading) {
@@ -99,10 +100,10 @@ struct AccessoryEntryView: View {
                     }
                 }
             }
-            .widgetBackground(WidgetBackground(stationId: entry.origin.id).frame(height: 170))
+            .widgetBackground(.clear)
         default:
             Text(entry.departureTime)
-                .widgetBackground(WidgetBackground(stationId: entry.origin.id).frame(height: 170))
+                .widgetBackground(.clear)
         }
     }
 }
