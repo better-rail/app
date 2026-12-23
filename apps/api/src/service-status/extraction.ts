@@ -244,7 +244,9 @@ const runsStretch = (line: RailLineDefinition, a: string, b: string): boolean =>
   return corridor.some((stop) => stop.stationId === a) && corridor.some((stop) => stop.stationId === b)
 }
 
-const windowEndMs = (w: AnnouncedWindow): number => (w.to === null ? naiveMs(w.from) + OPEN_ENDED_WINDOW_MS : naiveMs(w.to))
+export const windowStartMs = (w: AnnouncedWindow): number => naiveMs(w.from)
+export const windowEndMs = (w: AnnouncedWindow): number =>
+  w.to === null ? naiveMs(w.from) + OPEN_ENDED_WINDOW_MS : naiveMs(w.to)
 
 /** The window in force at `nowNaiveMs`, if any. */
 export const activeWindow = (d: AnnouncedDisruption, nowNaiveMs: number): AnnouncedWindow | undefined =>
@@ -273,10 +275,46 @@ const stretchOf = (line: RailLineDefinition, a: string, b: string): DisruptionSe
 }
 
 /**
- * The announced disruptions in force on `line` right now, as the status schema has them.
- * A suspension of the line's whole corridor makes it `suspended`, of part of it `partSuspended`;
- * closed stations count as `minorDelays`, as skipped stops do from the live feed.
+ * What an announced disruption does to `line` during one of its windows, as the status schema has
+ * it — nothing when it is not on the line. A suspension of the line's whole corridor makes it
+ * `suspended`, of part of it `partSuspended`; closed stations count as `minorDelays`, as skipped
+ * stops do from the live feed.
  */
+export const announcedOnLine = (
+  line: RailLineDefinition,
+  d: AnnouncedDisruption,
+  window: AnnouncedWindow,
+): Disruption | undefined => {
+  if (d.lineIds.length > 0 && !d.lineIds.includes(line.id)) return undefined
+
+  let section: DisruptionSection | undefined
+  let level: ServiceStatusLevel
+  if (d.kind === "suspension") {
+    section = stretchOf(line, d.fromStationId as string, d.toStationId as string)
+    if (!section) return undefined
+    level = section.stationIds.length === line.stationIds.length ? "suspended" : "partSuspended"
+  } else {
+    const closed = line.stationIds.filter((id) => d.stationIds.includes(id))
+    if (closed.length === 0) return undefined
+    section = { fromStationId: closed[0], toStationId: closed[closed.length - 1], stationIds: closed }
+    level = "minorDelays"
+  }
+
+  return {
+    id: d.id,
+    kind: d.kind,
+    level,
+    section,
+    trains: [],
+    source: "announcement",
+    reason: d.reason,
+    alternatives: d.alternatives,
+    link: d.link,
+    validity: { from: window.from, to: window.to },
+  }
+}
+
+/** The announced disruptions in force on `line` right now. */
 export const announcedDisruptionsForLine = (
   line: RailLineDefinition,
   announced: AnnouncedDisruption[],
@@ -284,35 +322,9 @@ export const announcedDisruptionsForLine = (
 ): Disruption[] => {
   const out: Disruption[] = []
   for (const d of announced) {
-    if (d.lineIds.length > 0 && !d.lineIds.includes(line.id)) continue
     const window = activeWindow(d, nowNaiveMs)
-    if (!window) continue
-
-    let section: DisruptionSection | undefined
-    let level: ServiceStatusLevel
-    if (d.kind === "suspension") {
-      section = stretchOf(line, d.fromStationId as string, d.toStationId as string)
-      if (!section) continue
-      level = section.stationIds.length === line.stationIds.length ? "suspended" : "partSuspended"
-    } else {
-      const closed = line.stationIds.filter((id) => d.stationIds.includes(id))
-      if (closed.length === 0) continue
-      section = { fromStationId: closed[0], toStationId: closed[closed.length - 1], stationIds: closed }
-      level = "minorDelays"
-    }
-
-    out.push({
-      id: d.id,
-      kind: d.kind,
-      level,
-      section,
-      trains: [],
-      source: "announcement",
-      reason: d.reason,
-      alternatives: d.alternatives,
-      link: d.link,
-      validity: { from: window.from, to: window.to },
-    })
+    const disruption = window && announcedOnLine(line, d, window)
+    if (disruption) out.push(disruption)
   }
   return out
 }

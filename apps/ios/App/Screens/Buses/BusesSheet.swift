@@ -3,14 +3,14 @@ import BetterRailUI
 import SwiftUI
 
 /// The buses leaving a train station's stops in the hour after a train's arrival there, from the server's
-/// `/stations/:id/buses` (Israel Railways' onward transport): a departure board by time. Lines the rider
-/// stars here are the ones route details shows. RN has no such screen; the Android app's is
+/// `/stations/:id/buses` (Israel Railways' onward transport): every line by the stop it leaves from, with a line search.
+/// Lines the rider stars here are the ones route details shows. RN has no such screen; the Android app's is
 /// `ui/buses/BusesSheet.kt`.
 struct BusesSheet: View {
     let stationId: Int
     /// The train's arrival at the station
     let time: Date
-    /// The line to open on the board, as route details' card for it was tapped
+    /// The line to open in the list, as route details' card for it was tapped
     var openLine: String?
 
     @Environment(AppEnvironment.self) private var environment
@@ -77,7 +77,7 @@ struct BusesSheet: View {
     }
 }
 
-/// A line in another app, as the rider picked it, from the board and route details alike. The pick is kept, so the next
+/// A line in another app, as the rider picked it, from the sheet and route details alike. The pick is kept, so the next
 /// tap opens it directly; the pill's menu picks another.
 @MainActor
 struct BusOpener {
@@ -144,6 +144,9 @@ struct BusesSheetContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedRow: String?
     @State private var didOpenLine = false
+    @State private var query = ""
+    /// Each stop's header, by the stop's code: a long name wraps
+    @State private var headerHeights: [String: CGFloat] = [:]
 
     private var buses: StationBuses? {
         if case .loaded(let buses) = state { buses } else { nil }
@@ -157,9 +160,9 @@ struct BusesSheetContent: View {
                     guard let row = expandedRow else { return }
                     try? await Task.sleep(for: .milliseconds(260))
                     guard !Task.isCancelled else { return }
-                    withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(row) }
+                    withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(RevealTarget(row: row)) }
                 }
-                // The line route details opened the board for, open once its departures are in
+                // The line route details opened the sheet for, open once its departures are in
                 .task(id: buses?.time) { openRequestedLine() }
         }
     }
@@ -167,7 +170,6 @@ struct BusesSheetContent: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                heading
                 switch state {
                 case .loading:
                     ProgressView()
@@ -190,49 +192,84 @@ struct BusesSheetContent: View {
                     }
                     .frame(maxWidth: .infinity)
                 case .loaded(let buses):
-                    board(buses)
+                    stops(buses)
                 }
             }
             .padding(.horizontal, Spacing[4])
             .padding(.bottom, Spacing[5])
         }
         .background(theme.colors.background.color.ignoresSafeArea())
+        .scrollDismissesKeyboard(.immediately)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.heebo(18, weight: .bold))
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(1)
+                    // A long station name shrinks to stay on the line
+                    .minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        // The sheet's own color, so the lines don't show above the stop pinned under the bar
+        .toolbarBackground(theme.colors.background.color, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .searchable(
+            text: $query, placement: .navigationBarDrawer(displayMode: .always),
+            prompt: NativeStrings.string("buses.search")
+        )
+        .autocorrectionDisabled()
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
     }
 
-    private var heading: some View {
-        SheetTitle(text: NativeStrings.string("buses.board.title", stationName))
-            .padding(.bottom, Spacing[3])
-    }
+    private var title: String { NativeStrings.string("buses.board.title", stationName) }
 
-    @ViewBuilder private func board(_ buses: StationBuses) -> some View {
-        let rows = BusLines.board(buses)
-        if rows.isEmpty {
-            message("buses.noBuses")
+    /// Each stop with its lines, narrowed by the search. The stop stays pinned while its lines scroll.
+    @ViewBuilder private func stops(_ buses: StationBuses) -> some View {
+        let sections = BusLines.stopSections(buses, query: query)
+        if sections.isEmpty {
+            message(buses.departures.isEmpty ? "buses.noBuses" : "buses.noResults")
         } else {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    BusBoardRow(
-                        row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
-                        isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
-                        transitApp: transitApp, installedTransitApps: installedTransitApps,
-                        onOpen: { onOpenLine(row.line, row.stop, $0, $1) }
-                    )
-                    .overlay(alignment: .top) {
-                        if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                ForEach(sections) { section in
+                    Section {
+                        lines(section.rows, under: headerHeights[section.id] ?? 0)
+                            .padding(.bottom, Spacing[2])
+                    } header: {
+                        BusStopHeader(stop: section.stop)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeights[section.id] = $0 }
                     }
-                    .id(row.id)
                 }
             }
-            .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 16, style: .continuous))
         }
+    }
+
+    private func lines(_ rows: [BoardRow], under headerHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                BusBoardRow(
+                    row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
+                    isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
+                    transitApp: transitApp, installedTransitApps: installedTransitApps,
+                    onOpen: { onOpenLine(row.line, row.stop, $0, $1) }
+                )
+                .overlay(alignment: .top) {
+                    if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
+                }
+                .background {
+                    Color.clear.id(RevealTarget(row: row.id)).padding(.top, -headerHeight)
+                }
+            }
+        }
+        .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 16, style: .continuous))
     }
 
     private func openRequestedLine() {
         guard let openLine, !didOpenLine, let buses else { return }
-        let rows = BusLines.board(buses).filter { $0.line.id == openLine }
-        guard let row = rows.first(where: \.isCatchable) ?? rows.first else { return }
+        let rows = BusLines.stopSections(buses).flatMap(\.rows)
+        guard let row = rows.first(where: { $0.line.id == openLine }) else { return }
         didOpenLine = true
         expandedRow = row.id
     }
@@ -253,12 +290,51 @@ struct BusesSheetContent: View {
     }
 }
 
+/// What an opened row scrolls into view: the row and the room above it that the pinned stop covers
+private struct RevealTarget: Hashable {
+    let row: String
+}
+
+/// A stop's name over its lines, with the number on its sign at the end of the line
+private struct BusStopHeader: View {
+    let stop: BusStop
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        let code = NativeStrings.string("buses.stopCode", stop.code)
+        HStack(alignment: .firstTextBaseline, spacing: Spacing[3]) {
+            // A long name wraps: its end is often what tells two stops apart
+            Text(verbatim: stop.name.isEmpty ? code : stop.name)
+                .font(theme.labelFont(size: 16.5, weight: .semibold))
+                .foregroundStyle(theme.colors.text)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            // The number on the stop's sign, spelled out for VoiceOver
+            if !stop.name.isEmpty {
+                Text(verbatim: stop.code)
+                    .font(theme.labelFont(size: 14))
+                    .foregroundStyle(theme.colors.label)
+                    .accessibilityLabel(code)
+            }
+        }
+        .padding(.horizontal, Spacing[3])
+        .padding(.vertical, Spacing[2])
+        // The sheet's own color, so the lines pass under it
+        .background(theme.colors.background)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 #if DEBUG
 #Preview("Buses") {
     let start = Date.now.addingTimeInterval(600)
-    func departure(_ id: String, _ line: String, _ destination: String, _ minutes: Double, live: Bool = false) -> BusDeparture {
+    func departure(
+        _ id: String, _ line: String, _ destination: String, _ minutes: Double, live: Bool = false, stop: String = "42220"
+    ) -> BusDeparture {
         BusDeparture(
-            lineId: id, line: line, operator: "אגד", destination: destination, stopCode: "42220",
+            lineId: id, line: line, operator: "אגד", destination: destination, stopCode: stop,
             time: (start.timeIntervalSince1970 + minutes * 60) * 1000, live: live)
     }
     let buses = StationBuses(
@@ -269,7 +345,7 @@ struct BusesSheetContent: View {
         ],
         departures: [
             departure("a", "60א", "קידמה/התמדה", 1), departure("b", "20", "מתחם אנרג'י", 9, live: true),
-            departure("b", "20", "מתחם אנרג'י", 24), departure("c", "142", "ת. מרכזית חדרה", 12),
+            departure("b", "20", "מתחם אנרג'י", 24), departure("c", "142", "ת. מרכזית חדרה", 12, stop: "42221"),
         ])
     return NavigationStack {
         BusesSheetContent(

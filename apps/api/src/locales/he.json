@@ -50,6 +50,11 @@
     "notStopping": "חלק מהרכבות לא עוצרות ב%{station}",
     "planned": "עבודות מתוכננות: %{what}",
     "plannedWithReason": "עבודות מתוכננות: %{what} – %{reason}",
+    "upcoming": "עבודות מתוכננות ב%{day}: %{what}",
+    "upcomingWithReason": "עבודות מתוכננות ב%{day}: %{what} – %{reason}",
+    "dayFrom": "%{day} (מ־%{from})",
+    "dayUntil": "%{day} (עד %{to})",
+    "dayFromTo": "%{day} (%{from}–%{to})",
     "disruption": "יש שיבושים בשירות",
     "resumed": "השירות חזר לסדרו"
   }

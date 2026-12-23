@@ -51,18 +51,32 @@ extension AppEnvironment {
     // `use-station-alert.ts`: following a station, and tuning which of its lines and days count. The syncer hears
     // every change to the list through `followStationAlerts`.
 
-    /// Follows the station on every line, once notifications are allowed; false when they aren't, for the caller to
-    /// point at the device settings (`notificationsDeniedAlert`)
-    func followStation(_ stationId: String, source: String, permissionSource: String = "station_alerts") async -> Bool {
-        guard await ensureNotifications(source: permissionSource) else { return false }
+    /// Follows the station on every line, once notifications are allowed. When they aren't, the caller points at the
+    /// device settings (`notificationsDeniedAlert`); when the list is full, it says so (`stationLimitAlert`)
+    func followStation(_ stationId: String, source: String, permissionSource: String = "station_alerts") async
+        -> StationFollowResult
+    {
+        guard settings.settings.stationAlerts.canFollow(stationId) else { return .full }
+        guard await ensureNotifications(source: permissionSource) else { return .notificationsOff }
         telemetry.track("station_alert_enabled", ["stationId": stationId, "source": source])
         try? settings.update { $0.stationAlerts.follow(stationId) }
-        return true
+        return .followed
     }
 
     func unfollowStation(_ stationId: String, source: String) {
         telemetry.track("station_alert_disabled", ["stationId": stationId, "source": source])
         try? settings.update { $0.stationAlerts.unfollow(stationId) }
+    }
+
+    func restoreStationAlert(_ alert: StationAlert, at index: Int? = nil, source: String) {
+        telemetry.track("station_alert_restored", ["stationId": alert.stationId, "source": source])
+        try? settings.update { $0.stationAlerts.restore(alert, at: index) }
+    }
+
+    func restoreStationAlerts(_ alerts: [StationAlert], source: String) {
+        guard !alerts.isEmpty else { return }
+        telemetry.track("station_alerts_restored_all", ["source": source, "count": String(alerts.count)])
+        try? settings.update { $0.stationAlerts.restoreAll(alerts) }
     }
 
     /// nil is every line
@@ -83,6 +97,15 @@ extension AppEnvironment {
 
 extension View {
     /// `ensure`'s alert when notifications were refused: what is off, and the way to the device settings
+    /// The list already holds as many stations as the server takes
+    func stationLimitAlert(isPresented: Binding<Bool>) -> some View {
+        alert(Localized.string("stationAlerts.settingsTitle"), isPresented: isPresented) {
+            Button(Localized.string("common.ok"), role: .cancel) {}
+        } message: {
+            Text(NativeStrings.string("stationAlerts.stationLimit"))
+        }
+    }
+
     func notificationsDeniedAlert(isPresented: Binding<Bool>, title: String) -> some View {
         alert(title, isPresented: isPresented) {
             Button(Localized.string("common.cancel"), role: .cancel) {}
@@ -108,4 +131,13 @@ private struct NotificationPermissionReader: ViewModifier {
             if scenePhase == .active { permission = await NotificationPermission.current() }
         }
     }
+}
+
+/// What following a station came to
+enum StationFollowResult {
+    case followed
+    /// Notifications aren't allowed
+    case notificationsOff
+    /// The list already holds as many stations as the server takes
+    case full
 }

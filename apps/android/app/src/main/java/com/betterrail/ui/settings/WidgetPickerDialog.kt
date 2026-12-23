@@ -3,6 +3,7 @@ package com.betterrail.ui.settings
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -49,7 +50,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.composeForPreview
 import com.betterrail.R
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.widget.WidgetFamily
@@ -86,7 +87,8 @@ fun WidgetPickerDialog(originId: String, destinationId: String, onClose: () -> U
                     color = colors.text,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
-                HorizontalPager(pager, modifier = Modifier.width(cardWidth).height(300.dp)) { page ->
+                // All three stay composed, so each preview draws once when the dialog opens instead of on every swipe
+                HorizontalPager(pager, modifier = Modifier.width(cardWidth).height(300.dp), beyondViewportPageCount = Options.size) { page ->
                     val option = Options[page]
                     Column(Modifier.width(cardWidth).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(PreviewHeight).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
@@ -154,7 +156,8 @@ private fun WidgetPreviewImage(option: WidgetOption, originId: String, destinati
 }
 
 private suspend fun render(context: Context, option: WidgetOption, originId: String, destinationId: String, density: Float): Bitmap {
-    val views = WidgetPreview(option.family, originId, destinationId).compose(context, size = option.size)
+    // One composition pass: compose() runs a whole Glance session, waiting on its 5 Hz frame clock and its state store
+    val views = WidgetPreview(option.family, originId, destinationId).composeForPreview(context, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
     val width = (option.size.width.value * density).toInt()
     val height = (option.size.height.value * density).toInt()
     // Not the activity: AppCompat's inflater swaps in views RemoteViews can't drive

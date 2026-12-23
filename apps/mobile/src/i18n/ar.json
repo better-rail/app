@@ -419,13 +419,13 @@
       "unknown": "لا توجد بيانات مباشرة"
     },
     "levelDescriptions": {
-      "goodService": "القطارات تعمل وفق الجدول الزمني",
-      "minorDelays": "بعض القطارات متأخرة بضع دقائق",
-      "severeDelays": "القطارات متأخرة بشكل كبير أو أُلغي بعضها",
-      "partSuspended": "جزء من الخط لا تصله الخدمة",
-      "suspended": "لا تعمل قطارات على هذا الخط",
-      "noService": "لا توجد قطارات مجدولة على هذا الخط الآن",
-      "unknown": "بيانات القطارات المباشرة غير متوفرة حاليًا"
+      "goodService": "لم تُسجّل اضطرابات على الخط",
+      "minorDelays": "رُصدت تأخيرات طفيفة",
+      "severeDelays": "تأخيرات كبيرة أو إلغاءات",
+      "partSuspended": "توقف الحركة في جزء من الخط",
+      "suspended": "توقف الحركة على هذا الخط",
+      "noService": "لا توجد قطارات مجدولة الآن",
+      "unknown": "لا تتوفر بيانات مباشرة حاليًا"
     },
     "disruptions": {
       "delays": "قطارات متأخرة",
@@ -445,7 +445,10 @@
     "terminatesAt": "ينتهي في %{station}",
     "skipsStations": "يتخطى %{stations}",
     "nextStation": "التالية: %{station}",
-    "trainsActive": "%{count} قطارات نشطة",
+    "trainsActive": {
+      "one": "قطار واحد مباشر على الخط",
+      "other": "القطارات المباشرة على الخط: %{count}"
+    },
     "trainsDelayed": "%{count} متأخرة",
     "trainsCancelled": "%{count} ملغاة",
     "thresholds": "التأخير %{minor}+ دقائق يُعدّ طفيفًا، و%{severe}+ دقيقة يُعدّ كبيرًا.",

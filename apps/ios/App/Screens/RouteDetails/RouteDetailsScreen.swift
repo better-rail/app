@@ -25,11 +25,13 @@ struct RouteDetailsScreen: View {
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.sideStrip) private var sideStrip
     @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
     @State private var lastMinutesLeft = 0
-    @State private var showEntireRoute = false
+    /// The last train's stops after the rider's are unfolded
+    @State private var showsLaterStops = false
     /// The active ride keeps showing its route after the ride ended
     @State private var lastRideRoute: RouteItem?
     @State private var alert: ScreenAlert?
@@ -131,7 +133,11 @@ struct RouteDetailsScreen: View {
             route: route, originId: params.originId, destinationId: params.destinationId,
             alternativeTexts: alternativeTexts(params),
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
-            showEntireRoute: showEntireRoute, showsThemeBackground: environment.settings.settings.showThemeBackground,
+            showsLaterStops: showsLaterStops,
+            onToggleLaterStops: {
+                withAnimation(reduceMotion ? nil : RouteDetailsMotion.stops) { showsLaterStops.toggle() }
+            },
+            showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
             buses: busesArrival.map {
                 BusLines.summary(
@@ -145,11 +151,11 @@ struct RouteDetailsScreen: View {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
         .transparentOverPhotoBar(overPhoto: !isSplitDetail)
+        // Another route opened in place starts folded
+        .onChange(of: route.trainNumbers) { showsLaterStops = false }
         .toolbar { if kind == .routeDetails, !showsActionsInStrip { menu(route, params) } }
         .onChange(
-            of: StripKey(
-                route: route, showEntireRoute: showEntireRoute, hasRecurringRide: hasRecurringRide(route, params),
-                isRide: isRide),
+            of: StripKey(route: route, hasRecurringRide: hasRecurringRide(route, params), isRide: isRide),
             initial: true
         ) {
             guard showsActionsInStrip, let sideStrip else { return }
@@ -591,14 +597,13 @@ struct RouteDetailsScreen: View {
         }
     }
 
-    /// The unfolded Duo's side strip: share, all stations and train info as their own buttons, and the rest in a menu
+    /// The unfolded Duo's side strip: share and train info as their own buttons, and the rest in a menu
     /// Train info only when there's a composition to show, rather than a button that explains there isn't
     private func stripActions(_ route: RouteItem, _ params: Params) -> [BarAction] {
         let trainInfo = BarAction(
             id: "trainInfo", title: Localized.string("routeDetails.trainInformation"), systemImage: "info.circle"
         ) { openTrainInfo(route) }
-        return [shareAction(route, params), allStationsAction]
-            + (hasWagonData(route) ? [trainInfo] : [])
+        return [shareAction(route, params)] + (hasWagonData(route) ? [trainInfo] : [])
             + [
                 BarAction(
                     id: "more", title: Localized.string("routes.routeActions"), systemImage: "ellipsis",
@@ -634,7 +639,7 @@ struct RouteDetailsScreen: View {
                         departureAt: IsraelTime.legacyMillis(of: route.departureTime).map { String(Int64($0)) })))
         }
         if inStrip { return [calendar, fares, recurring] }
-        return [shareAction(route, params), calendar, allStationsAction, fares, recurring]
+        return [shareAction(route, params), calendar, fares, recurring]
     }
 
     private func shareAction(_ route: RouteItem, _ params: Params) -> BarAction {
@@ -643,26 +648,11 @@ struct RouteDetailsScreen: View {
         }
     }
 
-    private var allStationsAction: BarAction {
-        BarAction(id: "allStations", title: allStationsTitle, systemImage: allStationsIcon) {
-            showEntireRoute.toggle()
-        }
-    }
-
     /// What the strip's actions show or capture; publishing again when it changes keeps them current
     private struct StripKey: Equatable {
         var route: RouteItem
-        var showEntireRoute: Bool
         var hasRecurringRide: Bool
         var isRide: Bool
-    }
-
-    private var allStationsTitle: String {
-        Localized.string(showEntireRoute ? "routeDetails.hideAllStations" : "routeDetails.showAllStations")
-    }
-
-    private var allStationsIcon: String {
-        showEntireRoute ? "rectangle.compress.vertical" : "rectangle.expand.vertical"
     }
 
     private func share(_ route: RouteItem, _ params: Params) {

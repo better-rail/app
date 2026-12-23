@@ -47,6 +47,21 @@ struct ServiceStatusTextTests {
         #expect(unknown.line?.fill == ThemeColor(argb: 0xFF12_3456))
     }
 
+    @Test func theOtherLinesAreGoodOnlyWhenEveryRunningOneIs() throws {
+        func summary(_ levels: String...) throws -> String {
+            try text().otherLinesSummary(
+                levels.map { level in
+                    try line(
+                        #"{"lineId": "1", "level": "\#(level)", "disruptions": [], "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}"#
+                    )
+                })
+        }
+        #expect(try summary("goodService", "noService") == "Good service on the other lines")
+        #expect(try summary("noService", "noService") == text().levelLabel(.noService))
+        #expect(try summary("goodService", "unknown") == text().levelLabel(.unknown))
+        #expect(try summary("unknown", "minorDelays") == "Disruption on 1 line")
+    }
+
     @Test func whatIsWrongOnTheLineWorstFirstOrItsLevelAlone() throws {
         let status = try line(
             #"""
@@ -64,7 +79,8 @@ struct ServiceStatusTextTests {
         quiet.disruptions = []
         quiet.level = .goodService
         #expect(try text().lineLevels(quiet) == "Good service")
-        #expect(try text().levelDescription(.suspended) == "No trains are running on this line")
+        #expect(try text().levelDescription(.suspended) == "Service halted on this line")
+        #expect(try text().levelDescription(.goodService) == "No disruptions reported")
         #expect(try text(.hebrew).levelLabel(.unknown) == Localized.string("serviceStatus.levels.unknown", bundle: Localized.bundle(for: .hebrew)))
     }
 

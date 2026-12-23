@@ -240,16 +240,21 @@ public struct ServiceStatusSnapshot: Sendable, Hashable, Decodable {
         lines.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }
     }
 
-    /// How the network is running, for its headline: the worst disruption; `noService` when nothing runs on any line
+    /// How the network is running, for its headline
+    public var headlineLevel: ServiceStatusLevel { lines.overallLevel }
+
+    public func line(_ id: String) -> LineStatus? { lines.first { $0.lineId == id } }
+}
+
+extension Sequence where Element == LineStatus {
+    /// How these lines are running, taken together: the worst disruption; `noService` when nothing runs on any of them
     /// (Shabbat, a holiday, the small hours); `unknown` when a running line's state isn't known; else `goodService`
-    public var headlineLevel: ServiceStatusLevel {
-        let running = lines.map(\.level).filter { $0 != .noService }
+    public var overallLevel: ServiceStatusLevel {
+        let running = map(\.level).filter { $0 != .noService }
         guard !running.isEmpty else { return .noService }
         if let worst = ServiceStatusLevel.worst(running.filter(\.isDisrupted)) { return worst }
         return running.contains(.unknown) ? .unknown : .goodService
     }
-
-    public func line(_ id: String) -> LineStatus? { lines.first { $0.lineId == id } }
 }
 
 /// The next trains calling at a station, per line and direction (`GET /stations/:id/departures`)

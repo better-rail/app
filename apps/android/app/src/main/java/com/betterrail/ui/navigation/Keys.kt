@@ -104,6 +104,22 @@ data class VoucherPassengersKey(val train: com.betterrail.data.vouchers.VoucherT
 @Serializable
 data class VoucherTicketKey(val code: String) : NavKey
 
+/** The Service Status screen, every line's status (RN app/service-status), a modal stack like the settings. */
+@Serializable
+data object ServiceStatusKey : NavKey
+
+/** A line's status: what is wrong on it, and its stations (RN service-status/line). */
+@Serializable
+data class LineStatusKey(val lineId: String) : NavKey
+
+/** A station's card: how it is doing, its entrances and hours, its notifications (RN `/station`, service-status/station). */
+@Serializable
+data class StationKey(val stationId: String) : NavKey
+
+/** Station notifications hub: followed stations, suggestions, and sheets for picking or customizing alerts. */
+@Serializable
+data object NotificationsKey : NavKey
+
 @Serializable
 data object AboutKey : NavKey
 
@@ -116,6 +132,9 @@ sealed interface PendingNavigation {
 
     /** The ride in progress, unless it's already on screen */
     data class ActiveRide(val key: ActiveRideKey) : PendingNavigation
+
+    /** A station's card over the Service Status screen (a tapped station alert) */
+    data class Station(val key: StationKey) : PendingNavigation
 }
 
 /**

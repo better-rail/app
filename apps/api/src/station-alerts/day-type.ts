@@ -8,7 +8,7 @@
 import type { DayType } from "../types/station-alerts"
 
 /** When the night timetable gives way to the morning one, in minutes past midnight. */
-const NIGHT_UNTIL_MINUTES = 4 * 60 + 30
+export const NIGHT_UNTIL_MINUTES = 4 * 60 + 30
 const SERVICE_DAY_OFFSET_MS = 3 * 60 * 60_000
 
 /** For a naive Israel wall-clock epoch (see siri/correlate.ts naiveNowMs), whose fields read as UTC. */

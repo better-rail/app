@@ -153,6 +153,16 @@ extension Route {
         }
     }
 
+    /// Whether this route can push inside the currently presented modal's flow. Station notifications can be entered
+    /// from both Service Status and Settings, so it stays inside whichever modal the rider opened it from.
+    public func pushesIn(_ activeFlow: ModalFlow?) -> Bool {
+        guard let activeFlow else { return false }
+        if case .settings(.notifications) = self {
+            return activeFlow == .serviceStatus || activeFlow == .settings
+        }
+        return flow == activeFlow
+    }
+
     /// The screen a link straight to this one still gets beneath it (`unstable_settings.initialRouteName` in
     /// `app/service-status/_layout.tsx`): the list of lines under a line's page, a station's card, or the station
     /// alerts pages, which the list's bar opens.

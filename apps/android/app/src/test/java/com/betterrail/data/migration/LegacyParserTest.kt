@@ -1,5 +1,6 @@
 package com.betterrail.data.migration
 
+import com.betterrail.data.prefs.StationAlert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,6 +47,36 @@ class LegacyParserTest {
         assertEquals(3, s.ride?.rideCount)
         assertEquals(true, s.user?.disableTelemetry)
         assertTrue(s.unreadable.isEmpty())
+    }
+
+    /** RN `normalizeStationAlerts` and `normalizeRegisteredToken` (iOS LegacyParserTests) */
+    @Test
+    fun importsTheStationAlertsAndTheTokenTheServerHoldsThemUnder() {
+        val current = parse(
+            """{"settings": {"stationAlertsToken": "device-token-1234567890", "stationsNotifications": ["4600"],
+              "stationAlerts": [{"stationId": "3700", "lineIds": ["1"], "dayTypes": ["weekday"]},
+                {"stationId": "3500", "lineIds": null, "dayTypes": null}, {"stationId": "3700"}]}}""",
+        ).settings!!
+        assertEquals(listOf(StationAlert("3700", listOf("1"), listOf("weekday")), StationAlert("3500")), current.stationAlerts)
+        assertEquals("device-token-1234567890", current.stationAlertsToken)
+
+        // An older build kept only whether it was registered: the token is unknown ("")
+        val registered = parse("""{"settings": {"stationAlertsRegistered": true}}""").settings!!
+        assertEquals("", registered.stationAlertsToken)
+        assertTrue(registered.stationAlerts.isEmpty())
+        assertNull(parse("""{"settings": {"stationAlertsRegistered": false}}""").settings!!.stationAlertsToken)
+
+        // The old per-station list migrates to every line, always
+        assertEquals(
+            listOf(StationAlert("3700"), StationAlert("3500")),
+            parse("""{"settings": {"stationsNotifications": ["3700", "3500", "3700"]}}""").settings!!.stationAlerts,
+        )
+
+        // Anything malformed is dropped, and an empty set means every one
+        val messy = parse(
+            """{"settings": {"stationAlerts": [{"stationId": "3700", "lineIds": [], "dayTypes": ["night", "sometime"]}, {"lineIds": null}, "junk"]}}""",
+        ).settings!!
+        assertEquals(listOf(StationAlert("3700", dayTypes = listOf("night"))), messy.stationAlerts)
     }
 
     @Test

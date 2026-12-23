@@ -10099,25 +10099,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "القطارات تعمل وفق الجدول الزمني"
+            "value" : "لم تُسجّل اضطرابات على الخط"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trains are running to schedule"
+            "value" : "No disruptions reported"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הרכבות פועלות לפי לוח הזמנים"
+            "value" : "לא דווחו שיבושים בקו"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поезда ходят по расписанию"
+            "value" : "О сбоях не сообщается"
           }
         }
       }
@@ -10128,25 +10128,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بعض القطارات متأخرة بضع دقائق"
+            "value" : "رُصدت تأخيرات طفيفة"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some trains are running a few minutes late"
+            "value" : "Minor delays reported"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "חלק מהרכבות מאחרות בכמה דקות"
+            "value" : "דווחו עיכובים קלים בקו"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Некоторые поезда опаздывают на несколько минут"
+            "value" : "Отмечены небольшие задержки"
           }
         }
       }
@@ -10157,25 +10157,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا توجد قطارات مجدولة على هذا الخط الآن"
+            "value" : "لا توجد قطارات مجدولة الآن"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No trains are scheduled on this line right now"
+            "value" : "No scheduled trains right now"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "אין רכבות מתוכננות בקו זה כרגע"
+            "value" : "אין רכבות מתוכננות כרגע"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сейчас на этой линии нет поездов по расписанию"
+            "value" : "По расписанию поездов нет"
           }
         }
       }
@@ -10186,25 +10186,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "جزء من الخط لا تصله الخدمة"
+            "value" : "توقف الحركة في جزء من الخط"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Part of the line is not being served"
+            "value" : "Part of the line is halted"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "חלק מהקו אינו מקבל שירות"
+            "value" : "התנועה הופסקה בחלק מהקו"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На части линии движение не осуществляется"
+            "value" : "На части линии нет движения"
           }
         }
       }
@@ -10215,25 +10215,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "القطارات متأخرة بشكل كبير أو أُلغي بعضها"
+            "value" : "تأخيرات كبيرة أو إلغاءات"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trains are running significantly late or some are cancelled"
+            "value" : "Major delays or cancellations"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "רכבות מאחרות באופן משמעותי או שחלקן בוטלו"
+            "value" : "עיכובים כבדים או ביטולים"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поезда значительно опаздывают или частично отменены"
+            "value" : "Серьёзные задержки или отмены"
           }
         }
       }
@@ -10244,25 +10244,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا تعمل قطارات على هذا الخط"
+            "value" : "توقف الحركة على هذا الخط"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No trains are running on this line"
+            "value" : "Service halted on this line"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "לא פועלות רכבות בקו זה"
+            "value" : "התנועה בקו הופסקה"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поезда по этой линии не ходят"
+            "value" : "Движение на линии остановлено"
           }
         }
       }
@@ -10273,25 +10273,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بيانات القطارات المباشرة غير متوفرة حاليًا"
+            "value" : "لا تتوفر بيانات مباشرة حاليًا"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Live train data is not available at the moment"
+            "value" : "Live train feed unavailable"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "נתוני זמן אמת על הרכבות אינם זמינים כרגע"
+            "value" : "אין נתוני זמן אמת כרגע"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Данные о поездах в реальном времени сейчас недоступны"
+            "value" : "Нет данных в реальном времени"
           }
         }
       }
@@ -12562,27 +12562,117 @@
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ قطارات نشطة"
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "القطارات المباشرة على الخط: %1$lld"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "القطارات المباشرة على الخط: %1$lld"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "قطار واحد مباشر على الخط"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "القطارات المباشرة على الخط: %1$lld"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "القطارات المباشرة على الخط: %1$lld"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "القطارات المباشرة على الخط: %1$lld"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ trains active"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "1 train live on this line"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld trains live on this line"
+                }
+              }
+            }
           }
         },
         "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ רכבות פעילות"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "רכבת אחת נוסעת עכשיו בקו"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld רכבות נוסעות עכשיו בקו"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld רכבות נוסעות עכשיו בקו"
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поездов в движении: %1$@"
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Поездов на линии сейчас: %1$lld"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Поездов на линии сейчас: %1$lld"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Поездов на линии сейчас: %1$lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Поездов на линии сейчас: %1$lld"
+                }
+              }
+            }
           }
         }
       }

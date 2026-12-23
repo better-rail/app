@@ -22,12 +22,14 @@ import { stationAlertsRoutes } from "./routes/station-alerts"
 // Dynamic mode: Workers forbid code generation from strings (`new Function`), which
 // Elysia's ahead-of-time route compilation relies on.
 export const app = new Elysia({ adapter: CloudflareAdapter, aot: false })
-  .onError(({ code, error, set }) => {
+  .onError(({ code, error, set, route }) => {
     if (code === "NOT_FOUND") {
       set.status = 404
       return "Not Found"
     }
-    if (code === "PARSE") {
+    // Dynamic mode doesn't wrap a body it can't parse in Elysia's ParseError: the SyntaxError arrives bare. It sets
+    // `route` right after reading the body, so one thrown later, by our own code, still counts as a server error.
+    if (code === "PARSE" || (error instanceof SyntaxError && route === undefined)) {
       set.status = 400
       return "Bad Request"
     }

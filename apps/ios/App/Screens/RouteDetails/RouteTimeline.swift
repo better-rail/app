@@ -244,6 +244,95 @@ struct RouteStopCard: View {
     }
 }
 
+/// The fold under the station the rider leaves at, where the train's run goes on: the line fades out beside how many
+/// stops there are, and a tap opens them in place. It stays by the station when open, to close them again.
+struct LaterStopsToggle: View {
+    let count: Int
+    let isExpanded: Bool
+    let onToggle: () -> Void
+
+    @State private var taps = 0
+
+    var body: some View {
+        Button {
+            taps += 1
+            onToggle()
+        } label: {
+            LaterStopsToggleLabel(count: count, isExpanded: isExpanded)
+                .maxFontScale(1.2)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+        .haptic(.impactLight, trigger: taps)
+        .accessibilityLabel(NativeStrings.plural("routeDetails.laterStops", count))
+        .accessibilityValue(NativeStrings.string(isExpanded ? "buses.expanded" : "buses.collapsed"))
+        .accessibilityIdentifier("route-later-stops")
+    }
+}
+
+private struct LaterStopsToggleLabel: View {
+    let count: Int
+    let isExpanded: Bool
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isSplitDetail) private var isSplitDetail
+    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
+
+    var body: some View {
+        // The stop rows' columns, with no time
+        if isSplitDetail {
+            HStack(spacing: SplitTimelineGrid.gap) {
+                Color.clear.frame(width: splitTimeWidth, height: 0)
+                track.frame(width: SplitTimelineGrid.trackWidth)
+                title.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, SplitTimelineGrid.inset)
+        } else {
+            FlexRow {
+                Color.clear.frame(height: 0).flex(0.265)
+                track.frame(maxWidth: .infinity).flex(0.2)
+                title
+                    .padding(.leading, Spacing[3])
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .offset(x: -15)
+                    .flex(0.55)
+            }
+        }
+    }
+
+    private var title: some View {
+        HStack(spacing: 6) {
+            Text(NativeStrings.plural("routeDetails.laterStops", count))
+                .font(theme.labelFont(size: 13))
+            Image(systemName: "chevron.down")
+                .systemFont(size: 9, weight: .semibold)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+        }
+        .foregroundStyle(theme.colors.label)
+    }
+
+    /// Folded, the line leaves the station's card and breaks into fading dots; open, it runs on to the stops
+    private var track: some View {
+        let height = 44 * max(Typography.fontScale(dynamicTypeSize), 1)
+        let width: CGFloat = isSplitDetail ? 3 : 4
+        let color = RouteColors.line(.idle, theme: theme)
+        return ZStack {
+            Rectangle()
+                .fill(color)
+                .frame(width: width, height: height)
+                .opacity(isExpanded ? 0.7 : 0)
+            VStack(spacing: width) {
+                Rectangle().fill(color).frame(width: width)
+                ForEach([0.85, 0.6, 0.35], id: \.self) { Circle().fill(color).frame(width: width, height: width).opacity($0) }
+            }
+            .padding(.bottom, 6)
+            .frame(height: height)
+            .opacity(isExpanded ? 0 : 1)
+        }
+    }
+}
+
 /// The split layout's timeline grid, shared by every row so the times, the line and the names line up
 enum SplitTimelineGrid {
     /// The card's inner margin

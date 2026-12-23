@@ -419,13 +419,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">מושבת</string>
     <string name="serviceStatus_levels_noService" formatted="false">אין שירות</string>
     <string name="serviceStatus_levels_unknown" formatted="false">אין נתוני זמן אמת</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">הרכבות פועלות לפי לוח הזמנים</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">חלק מהרכבות מאחרות בכמה דקות</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">רכבות מאחרות באופן משמעותי או שחלקן בוטלו</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">חלק מהקו אינו מקבל שירות</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">לא פועלות רכבות בקו זה</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">אין רכבות מתוכננות בקו זה כרגע</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">נתוני זמן אמת על הרכבות אינם זמינים כרגע</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">לא דווחו שיבושים בקו</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">דווחו עיכובים קלים בקו</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">עיכובים כבדים או ביטולים</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">התנועה הופסקה בחלק מהקו</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">התנועה בקו הופסקה</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">אין רכבות מתוכננות כרגע</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">אין נתוני זמן אמת כרגע</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">רכבות מאחרות</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">רכבות שבוטלו</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">רכבות שאינן עוצרות</string>
@@ -442,7 +442,11 @@
     <string name="serviceStatus_terminatesAt">מסתיימת ב%1$s</string>
     <string name="serviceStatus_skipsStations">מדלגת על %1$s</string>
     <string name="serviceStatus_nextStation">הבאה: %1$s</string>
-    <string name="serviceStatus_trainsActive">%1$s רכבות פעילות</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">רכבת אחת נוסעת עכשיו בקו</item>
+        <item quantity="two">%1$s רכבות נוסעות עכשיו בקו</item>
+        <item quantity="other">%1$s רכבות נוסעות עכשיו בקו</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s מאחרות</string>
     <string name="serviceStatus_trainsCancelled">%1$s בוטלו</string>
     <string name="serviceStatus_thresholds">איחור של %1$s+ דקות נחשב קל, %2$s+ דקות נחשב משמעותי.</string>
@@ -633,6 +637,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn רב-פס</string>
     <string name="buses_board_title">אוטובוסים מ%1$s</string>
+    <string name="buses_clearSearch" formatted="false">ניקוי החיפוש</string>
     <string name="buses_collapsed" formatted="false">סגור</string>
     <string name="buses_expandHint" formatted="false">מציג זמנים נוספים ואפליקציות</string>
     <string name="buses_expanded" formatted="false">פתוח</string>
@@ -644,6 +649,7 @@
     <string name="buses_live" formatted="false">זמן אמת</string>
     <string name="buses_noBuses" formatted="false">אין אוטובוסים מהתחנה בסביבות השעה הזו</string>
     <string name="buses_noLater" formatted="false">אין יציאות בשעה הקרובה</string>
+    <string name="buses_noResults" formatted="false">לא נמצאו קווים מתאימים</string>
     <string name="buses_openIn">פתיחה ב־%1$s</string>
     <string name="buses_openInApp" formatted="false">פתיחה באפליקציה</string>
     <string name="buses_row_all" formatted="false">כל הקווים</string>
@@ -653,6 +659,7 @@
     <string name="buses_row_loading" formatted="false">טוען זמני אוטובוסים</string>
     <string name="buses_row_none" formatted="false">אין אוטובוסים בשעה שאחרי ההגעה</string>
     <string name="buses_row_quiet" formatted="false">אין יציאות בשעה שאחרי ההגעה</string>
+    <string name="buses_search" formatted="false">חיפוש קו</string>
     <string name="buses_stopCode">מס׳ תחנה %1$s</string>
     <string name="buses_title" formatted="false">אוטובוסים מהתחנה</string>
     <string name="buses_unavailable" formatted="false">זמני האוטובוסים אינם זמינים כרגע</string>
@@ -664,4 +671,19 @@
     <string name="routes_alternativeTrainsFromTo">רכבות מ%1$s ל%2$s</string>
     <string name="routes_alternativeTrainsTo">רכבות ל%1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
+    <string name="station_railwaysSite" formatted="false">אתר רכבת ישראל</string>
+    <string name="station_directions" formatted="false">הוראות הגעה</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">עודכן עכשיו</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">עודכן לפני דקה</item>
+        <item quantity="two">עודכן לפני %1$s דק׳</item>
+        <item quantity="other">עודכן לפני %1$s דק׳</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">עודכן לפני שעה</item>
+        <item quantity="two">עודכן לפני שעתיים</item>
+        <item quantity="other">עודכן לפני %1$s שעות</item>
+    </plurals>
+    <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
+    <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

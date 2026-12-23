@@ -419,13 +419,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">Suspended</string>
     <string name="serviceStatus_levels_noService" formatted="false">No service</string>
     <string name="serviceStatus_levels_unknown" formatted="false">No live data</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Trains are running to schedule</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Some trains are running a few minutes late</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Trains are running significantly late or some are cancelled</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">Part of the line is not being served</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">No trains are running on this line</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">No trains are scheduled on this line right now</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Live train data is not available at the moment</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">No disruptions reported</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Minor delays reported</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Major delays or cancellations</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">Part of the line is halted</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Service halted on this line</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">No scheduled trains right now</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Live train feed unavailable</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">Delayed trains</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">Cancelled trains</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">Trains not stopping</string>
@@ -442,7 +442,10 @@
     <string name="serviceStatus_terminatesAt">Terminates at %1$s</string>
     <string name="serviceStatus_skipsStations">Skips %1$s</string>
     <string name="serviceStatus_nextStation">Next: %1$s</string>
-    <string name="serviceStatus_trainsActive">%1$s trains active</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">1 train live on this line</item>
+        <item quantity="other">%1$s trains live on this line</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">%1$s delayed</string>
     <string name="serviceStatus_trainsCancelled">%1$s cancelled</string>
     <string name="serviceStatus_thresholds">Delays of %1$s+ minutes count as minor, %2$s+ minutes as severe.</string>
@@ -631,6 +634,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
     <string name="buses_board_title">Buses from %1$s</string>
+    <string name="buses_clearSearch" formatted="false">Clear search</string>
     <string name="buses_collapsed" formatted="false">Collapsed</string>
     <string name="buses_expandHint" formatted="false">Shows later times and apps</string>
     <string name="buses_expanded" formatted="false">Expanded</string>
@@ -642,6 +646,7 @@
     <string name="buses_live" formatted="false">Live</string>
     <string name="buses_noBuses" formatted="false">No buses leave the station around this time</string>
     <string name="buses_noLater" formatted="false">No departures in the upcoming hour</string>
+    <string name="buses_noResults" formatted="false">No matching lines</string>
     <string name="buses_openIn">Open in %1$s</string>
     <string name="buses_openInApp" formatted="false">Open in app</string>
     <string name="buses_row_all" formatted="false">All lines</string>
@@ -651,6 +656,7 @@
     <string name="buses_row_loading" formatted="false">Loading bus times</string>
     <string name="buses_row_none" formatted="false">No buses in the hour after arrival</string>
     <string name="buses_row_quiet" formatted="false">No departures in the hour after arrival</string>
+    <string name="buses_search" formatted="false">Search for a line</string>
     <string name="buses_stopCode">Stop no. %1$s</string>
     <string name="buses_title" formatted="false">Buses from this station</string>
     <string name="buses_unavailable" formatted="false">Bus times aren\'t available right now</string>
@@ -662,4 +668,17 @@
     <string name="routes_alternativeTrainsFromTo">Trains from %1$s to %2$s</string>
     <string name="routes_alternativeTrainsTo">Trains to %1$s</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
+    <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
+    <string name="station_directions" formatted="false">Directions</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">Updated just now</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">Updated 1 min ago</item>
+        <item quantity="other">Updated %1$s min ago</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">Updated 1 hr ago</item>
+        <item quantity="other">Updated %1$s hr ago</item>
+    </plurals>
+    <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
+    <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

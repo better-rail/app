@@ -115,6 +115,76 @@ struct StationAlertsTests {
         #expect(!StationAlert.isChosen(.weekday, in: nil))
     }
 
+    @Test func dayScheduleMapsAlwaysWeekdaysWithNightAndWeekend() {
+        #expect(StationAlertDaySchedule(dayTypes: nil) == .always)
+        #expect(StationAlertDaySchedule(dayTypes: []) == .always)
+        #expect(StationAlertDaySchedule(dayTypes: [.weekday, .night]) == .weekday)
+        #expect(StationAlertDaySchedule(dayTypes: [.weekday]) == .weekday)
+        #expect(StationAlertDaySchedule(dayTypes: [.night]) == .weekday)
+        #expect(StationAlertDaySchedule(dayTypes: [.weekend]) == .weekend)
+        #expect(StationAlertDaySchedule(dayTypes: [.weekday, .weekend]) == .always)
+        #expect(StationAlertDaySchedule.always.dayTypes == nil)
+        #expect(StationAlertDaySchedule.weekday.dayTypes == [.weekday, .night])
+        #expect(StationAlertDaySchedule.weekend.dayTypes == [.weekend])
+    }
+
+    @Test func unfollowAllClearsEveryStation() {
+        var alerts = [StationAlert(stationId: "3700"), StationAlert(stationId: "3500", lineIds: ["1"])]
+        alerts.unfollowAll()
+        #expect(alerts.isEmpty)
+    }
+
+    @Test func restoringAlertsPreservesFiltersAndOrder() {
+        let removed = StationAlert(stationId: "3700", lineIds: ["7"], dayTypes: [.weekday, .night])
+        var alerts = [StationAlert(stationId: "3500")]
+        alerts.restore(removed, at: 0)
+        #expect(alerts == [removed, StationAlert(stationId: "3500")])
+
+        let snapshot = alerts
+        alerts.unfollowAll()
+        alerts.restoreAll(snapshot)
+        #expect(alerts == snapshot)
+    }
+
+    @Test func restoringKeepsAStationFollowedAgain() {
+        let removed = StationAlert(stationId: "3700", lineIds: ["7"], dayTypes: [.weekday])
+        var alerts = [StationAlert(stationId: "3700")]
+        alerts.restore(removed, at: 0)
+        #expect(alerts == [StationAlert(stationId: "3700")])
+    }
+
+    @Test func suggestedStationsPrioritizePlannedRouteThenFavoritesWithoutDuplicatesOrFollowed() {
+        let stations = Stations([
+            Station(id: "3700", hebrew: "תל אביב סבידור", english: "Tel Aviv Savidor", russian: "", arabic: "", lat: 0, lon: 0),
+            Station(id: "2100", hebrew: "חיפה מרכז", english: "Haifa Center", russian: "", arabic: "", lat: 0, lon: 0),
+            Station(id: "680", hebrew: "ירושלים נבון", english: "Jerusalem Navon", russian: "", arabic: "", lat: 0, lon: 0),
+            Station(id: "2800", hebrew: "בנימינה", english: "Binyamina", russian: "", arabic: "", lat: 0, lon: 0),
+        ])
+        let favorites = [
+            FavoriteRoute(id: "1", originId: "2100", destinationId: "680"),
+            FavoriteRoute(id: "2", originId: "2800", destinationId: "9999"),
+        ]
+        let suggested = StationAlertSuggestions.stationIds(
+            followed: [StationAlert(stationId: "3700")],
+            plannedOriginId: "3700",
+            plannedDestinationId: "2100",
+            favorites: favorites,
+            knownStations: stations
+        )
+        // Planned destination first, then remaining favorite stations; followed (3700) and unknown (9999) omitted
+        #expect(suggested == ["2100", "680", "2800"])
+
+        let capped = StationAlertSuggestions.stationIds(
+            followed: [],
+            plannedOriginId: "3700",
+            plannedDestinationId: "2100",
+            favorites: favorites,
+            knownStations: stations,
+            limit: 2
+        )
+        #expect(capped == ["3700", "2100"])
+    }
+
     // MARK: The endpoints
 
     @Test func subscribingPutsTheWholeListWithEveryChoiceSpelledOut() async throws {

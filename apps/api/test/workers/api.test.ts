@@ -40,6 +40,29 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe("malformed bodies", () => {
+  it.each([
+    ["a route that always parses JSON", "POST", "/ride"],
+    ["a route that parses by content type", "POST", "/internal/ingest/report"],
+  ])("answers 400 without reporting a server error: %s", async (_, method, path) => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      for (const body of ["{token: 1}", '{"token":']) {
+        const res = await SELF.fetch(`${api}${path}`, {
+          method,
+          headers: { ...AUTH, "content-type": "application/json" },
+          body,
+        })
+        expect(res.status).toBe(400)
+        expect(await res.text()).toBe("Bad Request")
+      }
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+})
+
 describe("timetable", () => {
   it("serves the ingest job's URLs: its target is the bare origin, as the container gets it in API_BASE_URL", async () => {
     // The job 404'd in production for weeks by calling /internal/... without the /api/v1 prefix.

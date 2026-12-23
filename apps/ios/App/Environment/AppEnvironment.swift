@@ -528,7 +528,8 @@ final class AppEnvironment {
         if resolution.isWidgetTap {
             WidgetCenter.shared.reloadAllTimelines()
             if let originId = resolution.planner?.originId, let destinationId = resolution.planner?.destinationId {
-                RouteIntentDonation.donate(originId: originId, destinationId: destinationId, stations: stations)
+                RouteIntentDonation.donate(
+                    originId: originId, destinationId: destinationId, stations: stations, language: settings.language)
             }
         }
         switch resolution.navigation {

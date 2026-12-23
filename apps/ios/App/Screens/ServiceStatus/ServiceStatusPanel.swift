@@ -21,6 +21,7 @@ struct ServiceStatusPanel: View {
     var body: some View {
         LineListContent(
             state: state,
+            updatedAt: status.dataUpdatedAt,
             userLineIds: UserLines.lineIds(plan: environment.settings.routePlan, favorites: environment.favorites.routes),
             density: density,
             onSelectLine: select,
@@ -48,7 +49,8 @@ struct ServiceStatusPanel: View {
 }
 
 /// `LineList`: a headline card for the whole network, the rider's own lines, then the disrupted ones, worst first, and
-/// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away.
+/// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away, and
+/// opening the fold names every one of them.
 struct LineListContent: View {
     enum LoadState {
         case loading, offline, failed
@@ -56,6 +58,8 @@ struct LineListContent: View {
     }
 
     let state: LoadState
+    /// When the snapshot was fetched, which the headline gives in place of "Live"
+    var updatedAt: Date?
     /// The rider's own lines, brought up first in this order
     var userLineIds: [String] = []
     var density = StatusDensity.full
@@ -90,30 +94,26 @@ struct LineListContent: View {
         let mine = userLineIds.compactMap { id in lines.first { $0.lineId == id } }
         let others = lines.filter { !userLineIds.contains($0.lineId) }
         let disrupted = others.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }
-        // With none of the rider's lines and nothing disrupted, the headline already says every line is fine
-        let showsRestGood = others.contains { $0.level == .goodService } && (!disrupted.isEmpty || !mine.isEmpty)
 
-        NetworkHeadline(snapshot: snapshot, text: text, density: density)
+        NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text, density: density)
 
         if !mine.isEmpty {
             section(Localized.string("serviceStatus.yourLines")) {
-                ForEach(Array(mine.enumerated()), id: \.element.lineId) { index, line in
-                    LineStatusRow(
-                        status: line, text: text, nameOnly: line.level == .unknown, isLast: index == mine.count - 1
-                    ) { onSelectLine(line.lineId) }
-                }
+                // A line whose state isn't known has nothing to say here: the headline says why
+                lineRows(mine, namesUnknown: true)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("service-status-user-lines")
         }
 
-        if !disrupted.isEmpty || showsRestGood {
-            if mine.isEmpty {
-                section(Localized.string("serviceStatus.allLines")) {
-                    otherRows(disrupted, showsRestGood: showsRestGood)
-                }
-            } else {
-                otherLines(disrupted, showsRestGood: showsRestGood)
+        if !mine.isEmpty {
+            if !others.isEmpty { otherLines(disrupted + others.filter { !$0.level.isDisrupted }) }
+        } else if !disrupted.isEmpty {
+            // With nothing disrupted, the headline already says how every line is running
+            let showsRestGood = others.contains { $0.level == .goodService }
+            section(Localized.string("serviceStatus.allLines")) {
+                lineRows(disrupted, endsCard: !showsRestGood)
+                if showsRestGood { restGoodRow }
             }
         }
     }
@@ -131,25 +131,21 @@ struct LineListContent: View {
         }
     }
 
-    /// The disrupted lines, worst first, and the row for those running well
-    @ViewBuilder private func otherRows(_ disrupted: [LineStatus], showsRestGood: Bool) -> some View {
-        ForEach(Array(disrupted.enumerated()), id: \.element.lineId) { index, line in
-            LineStatusRow(status: line, text: text, isLast: !showsRestGood && index == disrupted.count - 1) {
-                onSelectLine(line.lineId)
-            }
+    /// A row for each line; `namesUnknown` leaves a line whose state isn't known with its name alone, `endsCard` when no
+    /// other row follows them in their card
+    private func lineRows(_ lines: [LineStatus], namesUnknown: Bool = false, endsCard: Bool = true) -> some View {
+        ForEach(Array(lines.enumerated()), id: \.element.lineId) { index, line in
+            LineStatusRow(
+                status: line, text: text, nameOnly: namesUnknown && line.level == .unknown,
+                isLast: endsCard && index == lines.count - 1
+            ) { onSelectLine(line.lineId) }
         }
-        if showsRestGood { restGoodRow }
     }
 
-    /// The lines other than the rider's, folded into one row that says how many are disrupted; a tap opens the card
-    /// on their rows, as a disclosure group in iOS's settings
-    private func otherLines(_ disrupted: [LineStatus], showsRestGood: Bool) -> some View {
-        let summary =
-            switch disrupted.count {
-            case 0: Localized.string("serviceStatus.restGood")
-            case 1: Localized.string("serviceStatus.disruptedLine")
-            default: Localized.string("serviceStatus.disruptedLines", disrupted.count)
-            }
+    /// The lines other than the rider's, folded into one row that says how they are running; a tap opens the card on all
+    /// their rows, as a disclosure group in iOS's settings
+    private func otherLines(_ lines: [LineStatus]) -> some View {
+        let summary = text.otherLinesSummary(lines)
         return VStack(spacing: 0) {
             Button {
                 withAnimation(.easeInOut(duration: 0.22)) { showsOthers.toggle() }
@@ -182,7 +178,7 @@ struct LineListContent: View {
             .accessibilityIdentifier("service-status-other-lines-toggle")
             if showsOthers {
                 Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4])
-                otherRows(disrupted, showsRestGood: showsRestGood)
+                lineRows(lines)
             }
         }
         .listCard(theme: theme, density: density)
@@ -223,21 +219,46 @@ extension View {
     }
 }
 
-/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger, square so only the card rounds it
-struct StatusRowButtonStyle: ButtonStyle {
-    @Environment(\.appTheme) private var theme
-
+/// RN's `TouchableHighlight` on a row: the placeholder grey under the finger, square so only the card rounds it. A
+/// finger that slides along the row is not a tap: a Button alone would open the row wherever on it the finger lifts.
+struct StatusRowButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                configuration.isPressed ? theme.colors.inputPlaceholderBackground.color : .clear, in: Rectangle())
+        StatusRowButton(configuration: configuration)
+    }
+}
+
+private struct StatusRowButton: View {
+    let configuration: PrimitiveButtonStyleConfiguration
+    @State private var isDragged = false
+
+    var body: some View {
+        Button(role: configuration.role) {
+            if !isDragged { configuration.trigger() }
+        } label: {
+            configuration.label
+        }
+        .buttonStyle(Highlight(isDragged: isDragged))
+        .gesture(TouchDragObserver { isDragged = $0 })
+    }
+
+    private struct Highlight: ButtonStyle {
+        let isDragged: Bool
+        @Environment(\.appTheme) private var theme
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .background(
+                    configuration.isPressed && !isDragged ? theme.colors.inputPlaceholderBackground.color : .clear,
+                    in: Rectangle())
+        }
     }
 }
 
 /// `NetworkHeadline`: the whole network in a line (that all is well, how many lines are disrupted, or that nothing
-/// runs right now) with how live the data is.
+/// runs right now) with how fresh the data is.
 private struct NetworkHeadline: View {
     let snapshot: ServiceStatusSnapshot
+    let updatedAt: Date?
     let text: ServiceStatusText
     let density: StatusDensity
 
@@ -278,11 +299,13 @@ private struct NetworkHeadline: View {
                 if let detail {
                     Text(detail).font(.heebo(15)).foregroundStyle(theme.colors.label)
                 }
-                HStack(spacing: 6) {
-                    if isLive {
-                        Circle().fill(ServiceStatusLevel.goodService.fill).frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                if isLive, let updatedAt {
+                    TimelineView(.periodic(from: updatedAt, by: 30)) { context in
+                        Text(Self.updated(updatedAt, now: context.date))
+                            .font(.heebo(13)).foregroundStyle(theme.colors.label)
                     }
+                    .accessibilityIdentifier("service-status-updated")
+                } else {
                     Text(source).font(.heebo(13)).foregroundStyle(theme.colors.label)
                 }
             }
@@ -292,6 +315,14 @@ private struct NetworkHeadline: View {
         .listCard(theme: theme, density: density)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("service-status-summary-\(level.rawValue)")
+    }
+
+    /// "Updated just now", "Updated 2 min ago", "Updated 1 hr ago"
+    static func updated(_ date: Date, now: Date) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        if minutes == 0 { return NativeStrings.string("serviceStatus.updatedJustNow") }
+        if minutes < 60 { return NativeStrings.plural("serviceStatus.updatedMinutesAgo", minutes) }
+        return NativeStrings.plural("serviceStatus.updatedHoursAgo", minutes / 60)
     }
 }
 

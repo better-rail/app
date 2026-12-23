@@ -68,6 +68,7 @@ class BetterRailApplication : Application() {
     @Inject lateinit var widgets: Lazy<WidgetRepository>
     @Inject lateinit var userData: Lazy<UserDataRepository>
     @Inject lateinit var pushHandler: Lazy<com.betterrail.data.push.PushHandler>
+    @Inject lateinit var pushSubscriptions: Lazy<com.betterrail.data.push.PushSubscriptions>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -205,11 +206,19 @@ class BetterRailApplication : Application() {
             // Every change to the rides (and the first read) syncs; an unchanged state sends nothing
             recurring.get().rides.distinctUntilChanged().collect { deviceSync.get().sync() }
         }
+        scope.launch {
+            awaitFirstFrame()
+            // The station alerts follow their list in the settings
+            pushSubscriptions.get().start()
+        }
         // Back online: the arrival alarm's server copy catches up (a token that rotated offline, a sync that failed)
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
-                    if (ready.isCompleted) scope.launch { if (rides.get().value.arrivalAlarm != null) alarms.get().syncWithServer() }
+                    if (ready.isCompleted) scope.launch {
+                        if (rides.get().value.arrivalAlarm != null) alarms.get().syncWithServer()
+                        pushSubscriptions.get().onNetworkAvailable()
+                    }
                 }
             })
         }
@@ -219,6 +228,7 @@ class BetterRailApplication : Application() {
             pushTokens.get().refreshed.collect {
                 deviceSync.get().sync()
                 alarms.get().syncWithServer()
+                pushSubscriptions.get().onDeviceChanged()
             }
         }
         scope.launch {
@@ -273,8 +283,9 @@ class BetterRailApplication : Application() {
         val changed = force || (shownDisplay != null && shownDisplay != display)
         shownDisplay = display
         if (!changed) return
-        // The server's reminders speak the device's locale too
+        // The server's reminders speak the device's locale too, and so do the station alerts
         deviceSync.get().sync()
+        pushSubscriptions.get().onDeviceChanged()
         WidgetUpdates.redraw(this)
         publishWidgetPreviews()
         Channels.ensureAppChannels(this)
@@ -340,6 +351,8 @@ class BetterRailApplication : Application() {
             vouchers.get().prune()
             deviceSync.get().sync(resetRetries = true)
             refreshStations()
+            // The notification permission may have changed in the device settings meanwhile
+            pushSubscriptions.get().onForeground()
         }
     }
 }

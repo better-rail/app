@@ -380,13 +380,13 @@
     <string name="serviceStatus_levels_suspended" formatted="false">Приостановлено</string>
     <string name="serviceStatus_levels_noService" formatted="false">Нет движения</string>
     <string name="serviceStatus_levels_unknown" formatted="false">Нет данных</string>
-    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">Поезда ходят по расписанию</string>
-    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Некоторые поезда опаздывают на несколько минут</string>
-    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Поезда значительно опаздывают или частично отменены</string>
-    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">На части линии движение не осуществляется</string>
-    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Поезда по этой линии не ходят</string>
-    <string name="serviceStatus_levelDescriptions_noService" formatted="false">Сейчас на этой линии нет поездов по расписанию</string>
-    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Данные о поездах в реальном времени сейчас недоступны</string>
+    <string name="serviceStatus_levelDescriptions_goodService" formatted="false">О сбоях не сообщается</string>
+    <string name="serviceStatus_levelDescriptions_minorDelays" formatted="false">Отмечены небольшие задержки</string>
+    <string name="serviceStatus_levelDescriptions_severeDelays" formatted="false">Серьёзные задержки или отмены</string>
+    <string name="serviceStatus_levelDescriptions_partSuspended" formatted="false">На части линии нет движения</string>
+    <string name="serviceStatus_levelDescriptions_suspended" formatted="false">Движение на линии остановлено</string>
+    <string name="serviceStatus_levelDescriptions_noService" formatted="false">По расписанию поездов нет</string>
+    <string name="serviceStatus_levelDescriptions_unknown" formatted="false">Нет данных в реальном времени</string>
     <string name="serviceStatus_disruptions_delays" formatted="false">Опаздывающие поезда</string>
     <string name="serviceStatus_disruptions_cancellations" formatted="false">Отменённые поезда</string>
     <string name="serviceStatus_disruptions_skippedStops" formatted="false">Поезда без остановки</string>
@@ -403,7 +403,12 @@
     <string name="serviceStatus_terminatesAt">Следует до %1$s</string>
     <string name="serviceStatus_skipsStations">Пропускает %1$s</string>
     <string name="serviceStatus_nextStation">Следующая: %1$s</string>
-    <string name="serviceStatus_trainsActive">Поездов в движении: %1$s</string>
+    <plurals name="serviceStatus_trainsActive">
+        <item quantity="one">Поездов на линии сейчас: %1$s</item>
+        <item quantity="few">Поездов на линии сейчас: %1$s</item>
+        <item quantity="many">Поездов на линии сейчас: %1$s</item>
+        <item quantity="other">Поездов на линии сейчас: %1$s</item>
+    </plurals>
     <string name="serviceStatus_trainsDelayed">опаздывают: %1$s</string>
     <string name="serviceStatus_trainsCancelled">отменены: %1$s</string>
     <string name="serviceStatus_thresholds">Опоздание от %1$s минут считается небольшим, от %2$s минут — серьёзным.</string>
@@ -596,6 +601,7 @@
     <string name="buses_app_moovit" formatted="false">Moovit</string>
     <string name="buses_app_ravPass" formatted="false">HopOn Rav-Pass</string>
     <string name="buses_board_title">Автобусы от станции %1$s</string>
+    <string name="buses_clearSearch" formatted="false">Очистить поиск</string>
     <string name="buses_collapsed" formatted="false">Свёрнуто</string>
     <string name="buses_expandHint" formatted="false">Показывает следующие рейсы и приложения</string>
     <string name="buses_expanded" formatted="false">Развёрнуто</string>
@@ -607,6 +613,7 @@
     <string name="buses_live" formatted="false">В реальном времени</string>
     <string name="buses_noBuses" formatted="false">В это время автобусов от станции нет</string>
     <string name="buses_noLater" formatted="false">В ближайший час рейсов нет</string>
+    <string name="buses_noResults" formatted="false">Маршруты не найдены</string>
     <string name="buses_openIn">Открыть в %1$s</string>
     <string name="buses_openInApp" formatted="false">Открыть в приложении</string>
     <string name="buses_row_all" formatted="false">Все маршруты</string>
@@ -616,6 +623,7 @@
     <string name="buses_row_loading" formatted="false">Загрузка расписания автобусов</string>
     <string name="buses_row_none" formatted="false">Нет автобусов в течение часа после прибытия</string>
     <string name="buses_row_quiet" formatted="false">Нет рейсов в течение часа после прибытия</string>
+    <string name="buses_search" formatted="false">Поиск маршрута</string>
     <string name="buses_stopCode">Остановка № %1$s</string>
     <string name="buses_title" formatted="false">Автобусы от станции</string>
     <string name="buses_unavailable" formatted="false">Расписание автобусов сейчас недоступно</string>
@@ -632,4 +640,21 @@
     <string name="routes_noTrainsFound" formatted="false">Поездов по этому маршруту в ближайшие дни не найдено</string>
     <string name="routes_sameStationsMessage" formatted="false">Выберите разные станции отправления и назначения</string>
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">Возможно, заказ уже принят. Проверьте, пришло ли SMS от «Израильских железных дорог», прежде чем заказывать снова.</string>
+    <string name="station_railwaysSite" formatted="false">Сайт Израильских железных дорог</string>
+    <string name="station_directions" formatted="false">Маршрут</string>
+    <string name="serviceStatus_updatedJustNow" formatted="false">Обновлено только что</string>
+    <plurals name="serviceStatus_updatedMinutesAgo">
+        <item quantity="one">Обновлено %1$s мин. назад</item>
+        <item quantity="few">Обновлено %1$s мин. назад</item>
+        <item quantity="many">Обновлено %1$s мин. назад</item>
+        <item quantity="other">Обновлено %1$s мин. назад</item>
+    </plurals>
+    <plurals name="serviceStatus_updatedHoursAgo">
+        <item quantity="one">Обновлено %1$s ч назад</item>
+        <item quantity="few">Обновлено %1$s ч назад</item>
+        <item quantity="many">Обновлено %1$s ч назад</item>
+        <item quantity="other">Обновлено %1$s ч назад</item>
+    </plurals>
+    <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
+    <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>
 </resources>

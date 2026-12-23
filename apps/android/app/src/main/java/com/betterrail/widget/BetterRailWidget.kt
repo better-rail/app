@@ -1,11 +1,13 @@
 package com.betterrail.widget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -101,10 +103,20 @@ sealed class BetterRailWidget(private val family: WidgetFamily) : GlanceAppWidge
 }
 
 /** A widget drawn from sample trains: the picker's preview, the pin dialog's and the app's carousel. */
-class WidgetPreview(private val family: WidgetFamily, private val originId: String, private val destinationId: String) : GlanceAppWidget() {
+class WidgetPreview(
+    private val family: WidgetFamily,
+    private val originId: String,
+    private val destinationId: String,
+    sizes: Set<DpSize> = setOf(family.previewSize),
+) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(sizes)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        providePreview(context, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val ui = previewUi(context, family, originId, destinationId)
         provideContent { PreviewFrame { WidgetContent(ui, tap = null, reverse = null) } }
     }

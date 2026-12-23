@@ -19,6 +19,7 @@ struct StationPanel: View {
     /// Read again every minute, for what is open and which trains are still to come
     @State private var now = Date.now
     @State private var showsDenied = false
+    @State private var showsLimit = false
     @State private var follows = 0
     @State private var taps = 0
 
@@ -48,6 +49,7 @@ struct StationPanel: View {
         .haptic(.impactLight, trigger: follows)
         .haptic(.impactLight, trigger: taps)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
+        .stationLimitAlert(isPresented: $showsLimit)
         .task {
             for await state in await environment.observeServiceStatus() { status = state }
         }
@@ -82,10 +84,10 @@ struct StationPanel: View {
             return
         }
         Task {
-            if await environment.followStation(stationId, source: "station_bell") {
-                follows += 1
-            } else {
-                showsDenied = true
+            switch await environment.followStation(stationId, source: "station_bell") {
+            case .followed: follows += 1
+            case .notificationsOff: showsDenied = true
+            case .full: showsLimit = true
             }
         }
     }

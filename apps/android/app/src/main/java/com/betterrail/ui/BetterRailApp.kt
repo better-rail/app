@@ -4,11 +4,12 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.PathEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.unveilIn
-import androidx.compose.animation.veilOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -25,7 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -59,6 +61,14 @@ import com.betterrail.ui.settings.LiveSettingsScreen
 import com.betterrail.ui.navigation.ActiveRideKey
 import com.betterrail.ui.navigation.AlarmSoundKey
 import com.betterrail.ui.navigation.LiveSettingsKey
+import com.betterrail.ui.navigation.LineStatusKey
+import com.betterrail.ui.navigation.NotificationsKey
+import com.betterrail.ui.navigation.ServiceStatusKey
+import com.betterrail.ui.navigation.StationKey
+import com.betterrail.ui.status.LineScreen
+import com.betterrail.ui.status.NotificationsScreen
+import com.betterrail.ui.status.ServiceStatusScreen
+import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.map.MapLayout
 import com.betterrail.ui.map.MapLayoutState
@@ -103,34 +113,49 @@ private fun NavKey.screenName(): String = when (this) {
     is VoucherCodeKey -> "voucher/code"
     is VoucherPassengersKey -> "voucher/passengers"
     is VoucherTicketKey -> "voucher/ticket"
+    is ServiceStatusKey -> "service-status"
+    is LineStatusKey -> "service-status/line"
+    is StationKey -> "station"
+    is NotificationsKey -> "settings/notifications"
     else -> "other"
 }
 
 /** Screens RN presents as modals over the main stack (settings, the active ride, the voucher sheet). */
 // The station picker too: a link arriving mid-pick replaces it, as RN dismissed its modal picker
 private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || this is ActiveRideKey || this is SettingsKey || this is LanguageKey ||
-    this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey
+    this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey || isStatusKey()
+
+/** The Service Status screens and the notifications hub, a modal stack of their own in RN. */
+private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is StationKey || this is NotificationsKey
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
-private const val PUSH_MS = 240
+private val emphasized by lazy {
+    PathEasing(Path().apply {
+        moveTo(0f, 0f)
+        cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
+        cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
+    })
+}
+private val emphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val emphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-// NavDisplay seeks this timeline during a gesture and plays the remaining fraction on commit.
-// Start at finger speed and ease to rest. A spring or a long ease-in here makes short swipes lag.
-private val backEasing = CubicBezierEasing(0.25f, 0.25f, 0.6f, 1f)
-private val backScrim = Color.Black.copy(alpha = 0.16f)
+// A brief overlap avoids a blank frame if the user holds a back gesture mid-fade.
+internal val screenFadeIn = tween<Float>(150, delayMillis = 50, easing = LinearEasing)
+internal val screenFadeOut = tween<Float>(100, easing = LinearEasing)
 
-// NavDisplay keeps the top scene above its predecessor. Slide it fully offscreen on back.
-private fun AnimatedContentTransitionScope<*>.pushScreen(direction: SlideDirection, duration: Int = PUSH_MS) =
-    slideIntoContainer(direction, tween(duration)) togetherWith
-        slideOutOfContainer(direction, tween(duration)) { it / 10 } + veilOut(tween(duration), backScrim)
-
-private fun AnimatedContentTransitionScope<*>.popScreen(direction: SlideDirection, predictive: Boolean): ContentTransform {
-    val duration = if (predictive) 170 else 210
-    val easing = if (predictive) backEasing else FastOutSlowInEasing
-    return slideIntoContainer(direction, tween(duration, easing = easing)) { it / 10 } +
-        unveilIn(tween(duration, easing = easing), backScrim) togetherWith
-        slideOutOfContainer(direction, tween(duration, easing = easing))
+private fun AnimatedContentTransitionScope<*>.sharedAxis(
+    direction: SlideDirection,
+    predictive: Boolean = false,
+): ContentTransform {
+    // NavDisplay seeks the gesture timeline directly, including on short swipes.
+    val slide = if (predictive) {
+        tween<IntOffset>(200, easing = LinearEasing)
+    } else {
+        tween<IntOffset>(450, easing = emphasized)
+    }
+    return slideIntoContainer(direction, slide) { it / 8 } + fadeIn(screenFadeIn) togetherWith
+        slideOutOfContainer(direction, slide) { it / 8 } + fadeOut(screenFadeOut)
 }
 
 // Gesture edges are physical, even in RTL. Button back follows reading order.
@@ -141,11 +166,14 @@ internal fun backDirection(edge: Int) = when (edge) {
 }
 
 private val slideUp = NavDisplay.transitionSpec {
-    pushScreen(SlideDirection.Up)
+    slideIntoContainer(SlideDirection.Up, tween(400, easing = emphasizedDecelerate)) { it / 12 } +
+        fadeIn(screenFadeIn) togetherWith fadeOut(screenFadeOut)
 } + NavDisplay.popTransitionSpec {
-    popScreen(SlideDirection.Down, predictive = false)
-} + NavDisplay.predictivePopTransitionSpec {
-    popScreen(SlideDirection.Down, predictive = true)
+    fadeIn(screenFadeIn) togetherWith
+        slideOutOfContainer(SlideDirection.Down, tween(200, easing = emphasizedAccelerate)) { it / 12 } +
+        fadeOut(tween(150, easing = LinearEasing))
+} + NavDisplay.predictivePopTransitionSpec { edge ->
+    sharedAxis(backDirection(edge), predictive = true)
 }
 
 private fun NavBackStack<NavKey>.replace(old: NavKey, new: NavKey) {
@@ -161,6 +189,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         when (val target = pendingNavigation.value) {
             is PendingNavigation.RouteList -> arrayOf(PlannerKey, target.key)
             is PendingNavigation.ActiveRide -> arrayOf(PlannerKey, target.key)
+            // RN: a station opened from an alert has the lines' list beneath it to go back to
+            is PendingNavigation.Station -> arrayOf(PlannerKey, ServiceStatusKey, target.key)
             null -> arrayOf<NavKey>(PlannerKey)
         }
     }
@@ -176,7 +206,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val placement = remember { RouteListPlacement() }
     val pinned = remember { PinnedHeaderState() }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    SystemBarIcons(backStack.lastOrNull(), isMapWindow())
+    SystemBarIcons(backStack.lastOrNull(), isMapWindow(), stations)
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
     val mapLayout = remember { MapLayoutState() }
     val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
@@ -213,6 +243,11 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 backStack.add(key)
             }
             is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
+            // A card already open on top is kept rather than stacked again
+            is PendingNavigation.Station -> if (backStack.last() != target.key) {
+                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey) backStack.add(ServiceStatusKey)
+                backStack.add(target.key)
+            }
         }
     }
 
@@ -235,6 +270,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                     push(RouteListKey(o, d, time.toString(), type.value))
                                 },
                                 onOpenSettings = { push(SettingsKey) },
+                                onOpenServiceStatus = { push(ServiceStatusKey) },
                                 onOpenActiveRide = { push(ActiveRideKey(it)) },
                                 onOpenVoucher = { push(VoucherTicketKey(it)) },
                             )
@@ -275,6 +311,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                     push(details)
                                 },
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
+                                // As on iOS, the line's page pushes alone; Back returns to the list
+                                onOpenLine = { push(LineStatusKey(it)) },
                             )
                         }
                         entry<RouteDetailsKey> { key ->
@@ -298,13 +336,32 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 activeRide = true,
                             )
                         }
-                        entry<SettingsKey> {
+                        // Settings slides up like the Service Status sheet; its pages push within it
+                        entry<SettingsKey>(metadata = slideUp) {
                             SettingsScreen(
                                 onBack = { popFrom(SettingsKey) },
                                 onLanguage = { push(LanguageKey) },
                                 onAppearance = { push(AppearanceKey) },
                                 onLive = { push(LiveSettingsKey) },
                                 onAbout = { push(AboutKey) },
+                            )
+                        }
+                        // The Service Status screens slide up like the RN modal sheet; a line and a station push within it
+                        entry<ServiceStatusKey>(metadata = slideUp) {
+                            ServiceStatusScreen(
+                                onClose = { popFrom(ServiceStatusKey) },
+                                onSelectLine = { push(LineStatusKey(it)) },
+                                onOpenNotifications = { push(NotificationsKey) },
+                            )
+                        }
+                        entry<LineStatusKey> { key ->
+                            LineScreen(key.lineId, onBack = { popFrom(key) }, onSelectStation = { push(StationKey(it)) })
+                        }
+                        entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
+                        entry<NotificationsKey> {
+                            NotificationsScreen(
+                                onBack = { popFrom(NotificationsKey) },
+                                onOpenStationCard = { push(StationKey(it)) },
                             )
                         }
                         entry<AboutKey> { AboutScreen(onBack = { popFrom(AboutKey) }, onPrivacy = { push(PrivacyKey) }) }
@@ -362,10 +419,10 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 NavDisplay(
                     entries = visible,
                     onBack = goBack,
-                    transitionSpec = { pushScreen(SlideDirection.Start) },
-                    popTransitionSpec = { popScreen(SlideDirection.End, predictive = false) },
+                    transitionSpec = { sharedAxis(SlideDirection.Start) },
+                    popTransitionSpec = { sharedAxis(SlideDirection.End) },
                     predictivePopTransitionSpec = { edge ->
-                        popScreen(backDirection(edge), predictive = true)
+                        sharedAxis(backDirection(edge), predictive = true)
                     },
                 )
                 placement.Content(destination, active = preload == null && list === entries.last())
@@ -381,10 +438,12 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
  * the status bar is over the map, which is light or dark with the theme.
  */
 @Composable
-private fun SystemBarIcons(top: NavKey?, overMap: Boolean) {
+private fun SystemBarIcons(top: NavKey?, overMap: Boolean, stations: StationsRepository) {
     val view = LocalView.current
     val dark = BetterRailTheme.colors.isDark
-    val lightStatusIcons = dark || (!overMap && (top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey))
+    // A station's card puts its photo under the status bar
+    val photoHeader = top is StationKey && stations[top.stationId]?.imageUri != null
+    val lightStatusIcons = dark || (!overMap && (top is RouteListKey || top is RouteDetailsKey || top is ActiveRideKey || photoHeader))
     LaunchedEffect(view, lightStatusIcons, dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).apply {

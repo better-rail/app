@@ -1944,6 +1944,35 @@
         }
       }
     },
+    "Trains from %@ to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trains from %@ to %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רכבות מ%@ ל%@"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "القطارات من %@ إلى %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поезда от %@ до %@"
+          }
+        }
+      }
+    },
     "Waiting at a station for the next train": {
       "extractionState": "manual",
       "localizations": {

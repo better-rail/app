@@ -180,10 +180,11 @@ class BusesViewModel @AssistedInject constructor(
  * a line opens in place, as on the board. Before any are starred, it asks the rider to choose. When no bus leaves then, or the
  * times aren't out yet, it says so instead, and opens nothing.
  *
- * [now] is the screen's clock (epoch ms), which moves every minute.
+ * [now] is the screen's clock (epoch ms), which moves every minute. [namesStation] puts the station's name in the title, for
+ * when it isn't the one right above.
  */
 @Composable
-fun DestinationBuses(train: Train, stationName: String, now: Long) {
+fun DestinationBuses(train: Train, stationName: String, now: Long, namesStation: Boolean = false) {
     val stationId = train.destinationStationId
     val language = currentLanguage()
     val twelveHour = use12HourClock()
@@ -201,6 +202,7 @@ fun DestinationBuses(train: Train, stationName: String, now: Long) {
     val time = { ms: Long -> DateFormatting.time(epochToIsrael(ms), twelveHour) }
 
     RouteBusesRow(
+        title = if (namesStation) stringResource(R.string.buses_titleFrom, stationName) else stringResource(R.string.buses_title),
         summary = BusLines.summary(ui.buses, arrival, now, ui.favorites, failed = ui.failed),
         time = time,
         preferred = ui.transitApp,
@@ -240,6 +242,7 @@ fun DestinationBuses(train: Train, stationName: String, now: Long) {
 
 @Composable
 private fun RouteBusesRow(
+    title: String,
     summary: BusSummary,
     time: (Long) -> String,
     preferred: TransitApp?,
@@ -255,7 +258,7 @@ private fun RouteBusesRow(
         when (summary) {
             BusSummary.Hidden -> Unit
             is BusSummary.Loading -> {
-                BusesHeader(if (summary.favorites > 0) onOpenBoard else null)
+                BusesHeader(title, if (summary.favorites > 0) onOpenBoard else null)
                 val loading = stringResource(R.string.buses_row_loading)
                 BusGroup {
                     // Before any line is starred the answer is the same row, which opens the board whatever it holds
@@ -273,7 +276,7 @@ private fun RouteBusesRow(
             }
             BusSummary.Later, BusSummary.None, BusSummary.Unavailable -> {
                 // Too far ahead for bus times, the board would hold nothing yet
-                BusesHeader(if (summary == BusSummary.Later) null else onOpenBoard)
+                BusesHeader(title, if (summary == BusSummary.Later) null else onOpenBoard)
                 val text = when (summary) {
                     BusSummary.Later -> R.string.buses_row_later
                     BusSummary.None -> R.string.buses_row_none
@@ -282,7 +285,7 @@ private fun RouteBusesRow(
                 BusGroup { Caption(stringResource(text)) }
             }
             is BusSummary.Departures -> {
-                BusesHeader(if (summary.favorites > 0) onOpenBoard else null)
+                BusesHeader(title, if (summary.favorites > 0) onOpenBoard else null)
                 BusGroup {
                     if (summary.favorites == 0) Choose(onOpenBoard)
                     summary.next.forEachIndexed { index, row ->
@@ -322,7 +325,7 @@ private fun RouteBusesRow(
 
 /** The title, and a link to the whole board whenever it has bus times to show, whatever the group holds */
 @Composable
-private fun BusesHeader(onOpenBoard: (() -> Unit)?) {
+private fun BusesHeader(title: String, onOpenBoard: (() -> Unit)?) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     Row(
@@ -330,7 +333,7 @@ private fun BusesHeader(onOpenBoard: (() -> Unit)?) {
         verticalAlignment = Alignment.Bottom,
     ) {
         Text(
-            stringResource(R.string.buses_title),
+            title,
             style = skin.subheading(17f),
             color = colors.text,
             modifier = Modifier.weight(1f).alignByBaseline().semantics { heading() },

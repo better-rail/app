@@ -1,5 +1,4 @@
 import { create } from "zustand"
-import { DAY_TYPES, type DayType } from "@/data/rail-service-patterns"
 import type { PopUpMessage } from "@/services/api"
 import { isAccentThemeId, type AccentThemeId } from "@/theme/accent-themes"
 import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSound } from "@/utils/arrival-alarm-sounds"
@@ -7,18 +6,6 @@ import { DEFAULT_ARRIVAL_ALARM_SOUND, isArrivalAlarmSound, type ArrivalAlarmSoun
 export type MaxChanges = 0 | 1 | null
 export type ColorSchemePreference = "automatic" | "light" | "dark"
 export const TRAIN_INFO_PROMPT_SEARCH_THRESHOLD = 2
-
-/**
- * A station to get pushed about when it is disrupted: on every line calling there (null) or only on
- * some, and always (null) or only on some of the timetable's days (Sun–Thu, Fri–Sat, nights).
- */
-export type StationAlert = {
-  stationId: string
-  lineIds: string[] | null
-  dayTypes: DayType[] | null
-}
-
-export { DAY_TYPES }
 
 export interface SettingsState {
   seenUrgentMessagesIds: number[]
@@ -36,13 +23,6 @@ export interface SettingsState {
   maxChanges: MaxChanges
   trainSearchCount: number
   seenTrainInfoPrompt: boolean
-  stationAlerts: StationAlert[]
-  /**
-   * The push token the server holds this device's subscription under (null: none), so an emptied
-   * list, a revoked permission or a new token can still be told to it. "" is a subscription made
-   * by an older build, whose token was not kept: the current one is assumed.
-   */
-  stationAlertsToken: string | null
   /** What the arrival alarm rings with */
   arrivalAlarmSound: ArrivalAlarmSound
 }
@@ -61,10 +41,6 @@ export interface SettingsActions {
   recordTrainSearch: () => void
   setSeenUrgentMessagesIds: (messagesIds: number[]) => void
   setSeenTrainInfoPrompt: (seen: boolean) => void
-  /** Adds the station (every line, always), or changes the lines or days of one already there. */
-  setStationAlert: (stationId: string, choice?: Partial<Omit<StationAlert, "stationId">>) => void
-  removeStationAlert: (stationId: string) => void
-  setStationAlertsToken: (token: string | null) => void
   setArrivalAlarmSound: (sound: ArrivalAlarmSound) => void
 }
 
@@ -90,8 +66,6 @@ const initialSettingsState: SettingsState = {
   maxChanges: null,
   trainSearchCount: 0,
   seenTrainInfoPrompt: false,
-  stationAlerts: [],
-  stationAlertsToken: null,
   arrivalAlarmSound: DEFAULT_ARRIVAL_ALARM_SOUND,
 }
 
@@ -157,31 +131,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set({ seenTrainInfoPrompt: seen })
   },
 
-  setStationAlert(stationId, choice = {}) {
-    set((state) => {
-      const at = state.stationAlerts.findIndex((a) => a.stationId === stationId)
-      const current = at >= 0 ? state.stationAlerts[at] : { stationId, lineIds: null, dayTypes: null }
-      const alert: StationAlert = {
-        stationId,
-        lineIds: someOrNull(choice.lineIds === undefined ? current.lineIds : choice.lineIds),
-        dayTypes: someOrNull(choice.dayTypes === undefined ? current.dayTypes : choice.dayTypes),
-      }
-      const rest = state.stationAlerts.filter((a) => a.stationId !== stationId)
-      // Keep the station's place in the list when only its choice changes.
-      if (at >= 0) rest.splice(at, 0, alert)
-      else rest.push(alert)
-      return { stationAlerts: rest }
-    })
-  },
-
-  removeStationAlert(stationId) {
-    set((state) => ({ stationAlerts: state.stationAlerts.filter((a) => a.stationId !== stationId) }))
-  },
-
-  setStationAlertsToken(token) {
-    set({ stationAlertsToken: token })
-  },
-
   setArrivalAlarmSound(sound) {
     set({ arrivalAlarmSound: sound })
   },
@@ -190,13 +139,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
 /** How many route filters the user has turned on — the toolbar shows the number, not just that one is on. */
 export const activeFilterCount = (state: Pick<SettingsState, "hideSlowTrains" | "maxChanges">): number =>
   (state.hideSlowTrains ? 1 : 0) + (state.maxChanges !== null ? 1 : 0)
-
-/** A set of ids, without repeats, or null for "every one" when it is empty. */
-const someOrNull = <T>(ids: T[] | null | undefined): T[] | null => (ids && ids.length > 0 ? [...new Set(ids)] : null)
-
-/** A station's alert from the list, when it is on it. */
-export const stationAlertFor = (alerts: StationAlert[], stationId: string): StationAlert | undefined =>
-  alerts.find((a) => a.stationId === stationId)
 
 // Drops routes the filters hide and date headers left empty
 // Slow trains include ones a later train beats ("better to wait")
@@ -244,36 +186,8 @@ export function getSettingsSnapshot(state: SettingsState) {
     maxChanges: state.maxChanges,
     trainSearchCount: state.trainSearchCount,
     seenTrainInfoPrompt: state.seenTrainInfoPrompt,
-    stationAlerts: state.stationAlerts,
-    stationAlertsToken: state.stationAlertsToken,
     arrivalAlarmSound: state.arrivalAlarmSound,
   }
-}
-
-/** The token a subscription is held under, as persisted; an older build's `…Registered: true` kept none (""). */
-export function normalizeRegisteredToken(token: unknown, legacyRegistered: unknown): string | null {
-  if (typeof token === "string") return token
-  return legacyRegistered === true ? "" : null
-}
-
-/** The alerts as persisted, dropping anything malformed; the old per-station list (every line) migrates. */
-export function normalizeStationAlerts(data: any): StationAlert[] {
-  const raw: unknown[] = Array.isArray(data?.stationAlerts)
-    ? data.stationAlerts
-    : Array.isArray(data?.stationsNotifications)
-      ? data.stationsNotifications.map((stationId: unknown) => ({ stationId, lineIds: null, dayTypes: null }))
-      : []
-  const alerts: StationAlert[] = []
-  for (const item of raw) {
-    const alert = item as Partial<StationAlert> | undefined
-    if (!alert || typeof alert.stationId !== "string" || alerts.some((a) => a.stationId === alert.stationId)) continue
-    const lineIds = Array.isArray(alert.lineIds) ? alert.lineIds.filter((id): id is string => typeof id === "string") : null
-    const dayTypes = Array.isArray(alert.dayTypes)
-      ? alert.dayTypes.filter((day): day is DayType => DAY_TYPES.includes(day as DayType))
-      : null
-    alerts.push({ stationId: alert.stationId, lineIds: someOrNull(lineIds), dayTypes: someOrNull(dayTypes) })
-  }
-  return alerts
 }
 
 export function hydrateSettingsStore(data: any) {
@@ -307,8 +221,6 @@ export function hydrateSettingsStore(data: any) {
     maxChanges: processedData.maxChanges ?? null,
     trainSearchCount,
     seenTrainInfoPrompt: processedData.seenTrainInfoPrompt ?? false,
-    stationAlerts: normalizeStationAlerts(processedData),
-    stationAlertsToken: normalizeRegisteredToken(processedData.stationAlertsToken, processedData.stationAlertsRegistered),
     arrivalAlarmSound: isArrivalAlarmSound(processedData.arrivalAlarmSound)
       ? processedData.arrivalAlarmSound
       : DEFAULT_ARRIVAL_ALARM_SOUND,

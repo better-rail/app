@@ -2,4 +2,36 @@
 <!-- Strings only the native app has (RN i18n does not feed them) -->
 <resources>
     <string name="menu_share">שיתוף</string>
+    <!-- Native-only: the train's stops outside the ride, in route details -->
+    <plurals name="routeDetails_earlierStops">
+        <item quantity="one">תחנה קודמת אחת</item>
+        <item quantity="two">2 תחנות קודמות</item>
+        <item quantity="other">%d תחנות קודמות</item>
+    </plurals>
+    <plurals name="routeDetails_laterStops">
+        <item quantity="one">תחנה אחת בהמשך</item>
+        <item quantity="two">2 תחנות בהמשך</item>
+        <item quantity="other">%d תחנות בהמשך</item>
+    </plurals>
+    <string name="buses_titleFrom">אוטובוסים מ%s</string>
+    <!-- Native-only: station notifications -->
+    <string name="stationAlerts_addStation">הוספת תחנה</string>
+    <string name="stationAlerts_alertsMuted">ההתראות מושתקות</string>
+    <string name="stationAlerts_alertsOn">התראות פעילות</string>
+    <string name="stationAlerts_allStations">כל התחנות</string>
+    <string name="stationAlerts_everyDay">כל הימים</string>
+    <string name="stationAlerts_fromYourRoutes">מהמסלולים שלכם</string>
+    <string name="stationAlerts_noMatchingStations">לא נמצאו תחנות תואמות</string>
+    <string name="stationAlerts_notificationsOff">ההתראות כבויות</string>
+    <string name="stationAlerts_offline">אין חיבור</string>
+    <string name="stationAlerts_removedStation">הוסרה: %s</string>
+    <plurals name="stationAlerts_stationCount">
+        <item quantity="one">תחנה אחת</item>
+        <item quantity="two">2 תחנות</item>
+        <item quantity="other">%d תחנות</item>
+    </plurals>
+    <string name="stationAlerts_statusPaused">מושהה</string>
+    <string name="stationAlerts_syncError">לא מסונכרן</string>
+    <string name="stationAlerts_travelDays">ימי הנסיעה שלכם</string>
+    <string name="stationAlerts_undo">ביטול</string>
 </resources>

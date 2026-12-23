@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import com.betterrail.R
 import com.betterrail.ui.Feedback
 
 /** The app's notification channels. Ids are shared with the RN app, so an upgrade keeps the rider's channel settings. */
@@ -12,6 +13,10 @@ object Channels {
     const val REMINDERS = "better-rail"
     /** The quiet note that the arrival alarm moved with a delay */
     const val ALARM_UPDATES = "better-rail-alarm-updates"
+    /** Disruptions at the stations the rider follows (the server sends them as data messages) */
+    const val STATION_ALERTS = "better-rail-station-alerts"
+    /** RN's Delay Notifications channel: the native apps have none, so an upgrade removes it */
+    private const val RN_DELAY_GUARD = "better-rail-delay-guard"
 
     /** Creates the channels the RN app set up at launch. */
     fun ensureAppChannels(context: Context) {
@@ -24,6 +29,14 @@ object Channels {
                 vibrationPattern = longArrayOf(0)
             },
         )
+        // Named in the app language: this runs again when it changes
+        val words = com.betterrail.data.ride.AppLanguages.localized(context)
+        manager.createNotificationChannel(
+            NotificationChannel(STATION_ALERTS, words.getString(R.string.stationAlerts_settingsTitle), NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+            },
+        )
+        manager.deleteNotificationChannel(RN_DELAY_GUARD)
     }
 
     /**

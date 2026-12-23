@@ -10,6 +10,7 @@
     "board": {
       "title": "Buses from %{station}"
     },
+    "clearSearch": "Clear search",
     "collapsed": "Collapsed",
     "expandHint": "Shows later times and apps",
     "expanded": "Expanded",
@@ -21,6 +22,7 @@
     "live": "Live",
     "noBuses": "No buses leave the station around this time",
     "noLater": "No departures in the upcoming hour",
+    "noResults": "No matching lines",
     "openIn": "Open in %{app}",
     "openInApp": "Open in app",
     "row": {
@@ -32,6 +34,7 @@
       "none": "No buses in the hour after arrival",
       "quiet": "No departures in the hour after arrival"
     },
+    "search": "Search for a line",
     "stopCode": "Stop no. %{code}",
     "title": "Buses from this station",
     "unavailable": "Bus times aren't available right now",
@@ -47,5 +50,24 @@
   },
   "voucher": {
     "orderMayHaveGoneThrough": "The order may have gone through. Check for an SMS from Israel Railways before ordering again."
+  },
+  "station": {
+    "railwaysSite": "Israel Railways site",
+    "directions": "Directions"
+  },
+  "serviceStatus": {
+    "updatedJustNow": "Updated just now",
+    "updatedMinutesAgo": {
+      "one": "Updated 1 min ago",
+      "other": "Updated %{count} min ago"
+    },
+    "updatedHoursAgo": {
+      "one": "Updated 1 hr ago",
+      "other": "Updated %{count} hr ago"
+    }
+  },
+  "stationAlerts": {
+    "offWarningStations": "Notifications are off for Better Rail, so you won't get alerts for the stations below.",
+    "stationLimit": "You can get alerts for up to 30 stations. Remove a station to add another."
   }
 }

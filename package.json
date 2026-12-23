@@ -39,8 +39,7 @@
     "node": ">=20"
   },
   "trustedDependencies": [
-    "protobufjs",
-    "react-native-skia"
+    "protobufjs"
   ],
   "overrides": {
     "fast-xml-parser": "^4.5.7",
