@@ -3,36 +3,30 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-struct Provider: IntentTimelineProvider {
+struct Provider: AppIntentTimelineProvider {
     typealias Entry = TrainDetail
 
     func placeholder(in context: Context) -> Entry { sized(createSnapshotEntry(), width: context.displaySize.width) }
 
-    func getSnapshot(
-        for configuration: RouteIntent, in context: Context, completion: @escaping @Sendable (Entry) -> Void
-    ) {
+    func snapshot(for configuration: RouteConfigurationIntent, in context: Context) async -> Entry {
         let width = context.displaySize.width
         guard let route = WidgetRoute(configuration) else {
             // Sample trains for the gallery only; a placed widget without stations asks to be edited
             let entry = context.isPreview ? createSnapshotEntry() : EntriesGenerator().unconfiguredEntry()
-            return completion(sized(entry, width: width))
+            return sized(entry, width: width)
         }
         let entry = createSnapshotEntry(
             origin: WidgetEnvironment.station(route.originId),
             destination: WidgetEnvironment.station(route.destinationId), label: route.label)
-        completion(sized(entry, width: width))
+        return sized(entry, width: width)
     }
 
-    func getTimeline(
-        for configuration: RouteIntent, in context: Context, completion: @escaping @Sendable (Timeline<Entry>) -> Void
-    ) {
-        // Read the intent here: it isn't Sendable
-        let route = WidgetRoute(configuration)
+    func timeline(for configuration: RouteConfigurationIntent, in context: Context) async -> Timeline<Entry> {
         let width = context.displaySize.width
-        Task {
-            let timeline = await Self.timeline(for: route)
-            completion(Timeline(entries: timeline.entries.map { sized($0, width: width) }, policy: timeline.policy))
-        }
+        let timeline =
+            configuration.lostItsStation
+            ? Self.lostStationTimeline() : await Self.timeline(for: WidgetRoute(configuration))
+        return Timeline(entries: timeline.entries.map { sized($0, width: width) }, policy: timeline.policy)
     }
 
     private func sized(_ entry: Entry, width: CGFloat) -> Entry {
@@ -41,11 +35,18 @@ struct Provider: IntentTimelineProvider {
         return entry
     }
 
+    /// Not the default route's trains: the rider would take them for theirs
+    private static func lostStationTimeline() -> Timeline<Entry> {
+        RouteWidgetReload.now()
+        let retry = TimelineReloadPolicy.after(.now.addingTimeInterval(5 * 60))
+        return Timeline(entries: [EntriesGenerator().unconfiguredEntry()], policy: retry)
+    }
+
     private static func timeline(for route: WidgetRoute?) async -> Timeline<Entry> {
         let now = Date.now
         let generator = EntriesGenerator(now: now)
         let retry = TimelineReloadPolicy.after(now.addingTimeInterval(30 * 60))
-        // StationIntent gives a new widget both stations, but an archived configuration can lose one
+        // A new widget starts with both stations, but one can be missing, or no longer in the catalog
         guard let route else { return Timeline(entries: [generator.unconfiguredEntry()], policy: retry) }
 
         let api = RouteAPI(client: APIClient(), stations: WidgetEnvironment.stations)
@@ -75,15 +76,15 @@ struct Provider: IntentTimelineProvider {
     }
 }
 
-/// The stations a placed widget is configured with (its archived `RouteIntent`)
+/// The stations a placed widget is configured with (its `RouteConfigurationIntent`)
 struct WidgetRoute: Sendable, Equatable {
     let originId: String
     let destinationId: String
     let label: String?
 
-    init?(_ configuration: RouteIntent) {
+    init?(_ configuration: RouteConfigurationIntent) {
         self.init(
-            originId: configuration.origin?.identifier, destinationId: configuration.destination?.identifier,
+            originId: configuration.origin?.id, destinationId: configuration.destination?.id,
             label: configuration.label)
     }
 
@@ -112,7 +113,7 @@ struct BetterRailWidget: Widget {
     }
 
     var body: some WidgetConfiguration {
-        IntentConfiguration(kind: kind, intent: RouteIntent.self, provider: Provider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: RouteConfigurationIntent.self, provider: Provider()) { entry in
             BetterRailWidgetView(entry: entry)
         }
         .configurationDisplayName("Schedule")

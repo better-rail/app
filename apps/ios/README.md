@@ -12,13 +12,27 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
   comment names the RN source it mirrors.
 - `App/`: the SwiftUI app.
 - `Targets/`: the Apple targets moved from `apps/mobile/targets` onto the kit: `widget` (home-screen widget, Live
-  Activity, Dynamic Island), `intent` (StationIntent), `notification-service`, `watch`, `watch-widget`, and
-  `route-intent` (the SiriKit `RouteIntent` / `INStation` classes and `Route.intentdefinition`, compiled into the app,
-  the widget, StationIntent and the watch widget with `no_codegen`). Each keeps its shipping bundle id in Release; Debug builds use `il.co.better-rail.native.*` and
+  Activity, Dynamic Island), `notification-service`, `watch`, `watch-widget`, and `route-intent` (the widgets'
+  configuration intent, compiled into the app, the widget and the watch widget). Each keeps its shipping bundle id in Release; Debug builds use `il.co.better-rail.native.*` and
   `group.il.co.better-rail.native`, next to the RN app. The widget's own strings are in its `Localizable.xcstrings`.
   Until the native app ships, `apps/mobile/targets` stays the shipping copy: port a fix to both.
 - `project.yml`: XcodeGen spec. The `.xcodeproj` is gitignored.
 - `scripts/generate.ts`: generator; `scripts/slot.sh`: the build queue.
+
+## Widget configuration
+
+The iOS and watch widgets are configured with `RouteConfigurationIntent` (`Targets/route-intent`). It replaces the
+SiriKit `RouteIntent` of the RN app and the first native builds. The system converts a placed widget's stored
+`RouteIntent` by class name and parameter names, each time it reads it and until the rider edits the widget. So don't
+rename `intentClassName`, `origin`, `destination`, `label` or the widget kind: placed widgets would lose their stations.
+Neither `Route.intentdefinition` nor the old `StationIntent` extension is needed for that.
+
+Right after an update the system may not have read the new build's App Intents yet, and then it can't load a widget's
+stations. `RouteWidgetReload` and `lostItsStation` cover that, so the widget doesn't show the default route or stale
+trains.
+
+To test a change to it, place and configure widgets with an older build, then install the new one over it several
+times, going back to the older build in between: whether a reload comes too early varies.
 
 ## Siri
 
@@ -26,8 +40,8 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
 and train entities, Get Train Times, Track Train Ride and Stop Tracking Train Ride, plus a `train-trips` app skill in
 `Skills.skillsbundle`. Saved routes and stations are indexed in Spotlight, which is how Siri finds them. Siri AI doesn't
 speak Hebrew, Arabic or Russian yet, so `BetterRailShortcuts` keeps fixed phrases for classic Siri.
-Route searches in the app and widget taps are donated as Get Train Times (`RouteIntentDonation`), plus the SiriKit
-`RouteIntent` for iOS before 27.3 and the widget.
+Route searches in the app and widget taps are donated as Get Train Times (`RouteIntentDonation`), plus the widget's
+`RouteConfigurationIntent`, so iOS can suggest the widget with that route.
 
 - Strings: `App/Intents/Localizable.xcstrings` and `AppShortcuts.xcstrings`, edited by hand. Descriptions Siri's model
   reads stay English only.
@@ -51,7 +65,7 @@ bun apps/ios/scripts/generate.ts
 | `apps/mobile/src/theme/{palette,spacing,timing,themes}.ts`, `components/text/text.tsx` presets                 | `BetterRailUI/Generated/Tokens.swift` (palette, light/dark color roles with `PlatformColor` kept as UIKit system colors, spacing, timing, text presets)                                                                                                                                                                                                                                                                         |
 | `apps/mobile/assets/fonts` (Heebo, Suez One, Secular One; `licensed/` when present)                            | `BetterRailUI/Fonts/`, registered at runtime by `BetterRailFonts`; the Tel Aviv theme falls back to Heebo Bold without the licensed fonts                                                                                                                                                                                                                                                                                       |
 | `apps/mobile/src/data/island-platforms.ts`                                                                     | `BetterRailKit/Generated/IslandPlatforms.swift`                                                                                                                                                                                                                                                                                                                                                                                 |
-| `packages/stations/images` (the stations' photos), `apps/mobile/assets/{important,clock,walking,app-icon}.png` | `BetterRailUI/Resources/Images.xcassets` (`Stations/<image key>`: the JPEGs as RN ships them, one scale; `Glyphs/<name>`: the colored icons, drawn as they are; `Brand/app-icon`). Read them with `StationPhoto` / `StationPhotos`, `Glyph` and `BrandImage`. RN's single-color glyphs are SF Symbols: `tram.fill` (`Image.railwayStation`), `ticket`, `arrow.left`, `chevron.forward`, `checkmark`, `arrow.up.forward.square`. |
+| `packages/stations/images` (the stations' photos), `apps/mobile/assets/{important,clock,walking,app-icon}.png` | `BetterRailUI/Resources/Images.xcassets` (`Stations/<image key>`: the JPEGs as RN ships them, one scale; `Glyphs/<name>`: the colored icons, drawn as they are; `Brand/app-icon`). Read them with `StationPhoto` / `StationPhotos`, `Glyph` and `BrandImage`. A widget uses `StationPhotos.widgetImage(for:filling:)`: WidgetKit leaves a widget blank when an image in it has over 4.4 times the widget's own pixels. RN's single-color glyphs are SF Symbols: `tram.fill` (`Image.railwayStation`), `ticket`, `arrow.left`, `chevron.forward`, `checkmark`, `arrow.up.forward.square`. |
 
 Strings only the native app needs go in `scripts/string-overrides/{en,he,ar,ru}.json` (same key paths as the RN files).
 An override only fills a key the RN file lacks; an RN value always wins and the generator warns.

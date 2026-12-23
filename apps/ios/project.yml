@@ -49,21 +49,19 @@ targets:
         buildPhase: resources
       - path: StoreKit/Tips.storekit
         buildPhase: none
-      # The Siri intent the planner donates (RouteIntent, shared with the widget and StationIntent)
+      # The widget's configuration intent, which the planner donates
       - path: Targets/route-intent
-        attributes: [no_codegen]
       # The Icon Composer icon RN ships
       - path: ../mobile/assets/icons/AppIcon.icon
         buildPhase: resources
     # Debug runs from Xcode sell the tips from the local StoreKit configuration
     scheme:
       storeKitConfiguration: StoreKit/Tips.storekit
-      testTargets: [RouteIntentTests]
+      testTargets: [WidgetTests]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity, BetterRailAlarm, BetterRailTracks, LegacyImport]
       - target: BetterRailWidget
-      - target: StationIntent
       - target: BetterRailNotificationService
       - package: PostHog
         product: PostHog
@@ -137,8 +135,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 
-  # The watch complications and Smart Stack widget (from apps/mobile/targets/watch-widget): kind "BetterRailWidget",
-  # configured with the RouteIntent Xcode generates from the definition the app compiles too.
+  # The watch complications and Smart Stack widget (from apps/mobile/targets/watch-widget): kind "BetterRailWidget"
   BetterRailWidgetWatch:
     type: app-extension
     platform: watchOS
@@ -148,11 +145,9 @@ targets:
         excludes: [Info.plist, "*.entitlements"]
       # Station lookups, clock, the favorites file, strings and colors, shared with the watch app
       - path: Targets/watch/Shared
-      # RouteIntent / INStation and the definition, shared with the iOS app, widget and StationIntent
+      # RouteConfigurationIntent, shared with the iOS app and widget
       - path: Targets/route-intent
-        attributes: [no_codegen]
     dependencies:
-      - sdk: Intents.framework
       - package: BetterRailKit
         products: [BetterRailKit]
     settings:
@@ -179,11 +174,9 @@ targets:
       - path: Targets/widget
         excludes: [Info.plist, "*.entitlements"]
       - path: Targets/route-intent
-        attributes: [no_codegen]
     dependencies:
       - package: BetterRailKit
         products: [BetterRailKit, BetterRailUI, BetterRailActivity]
-      - sdk: Intents.framework
     settings:
       configs:
         Debug:
@@ -198,32 +191,6 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Targets/widget/BetterRailWidget.entitlements
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
-
-  # SiriKit Intents extension: the widget's origin / destination options (from apps/mobile/targets/intent)
-  StationIntent:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: Targets/intent
-        excludes: [Info.plist, "*.entitlements"]
-      - path: Targets/route-intent
-        attributes: [no_codegen]
-    dependencies:
-      - package: BetterRailKit
-        products: [BetterRailKit]
-      - sdk: Intents.framework
-    settings:
-      configs:
-        Debug:
-          APP_BUNDLE_IDENTIFIER: il.co.better-rail.native
-        Release:
-          APP_BUNDLE_IDENTIFIER: il.co.better-rail
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).StationIntent
-        APP_GROUP_IDENTIFIER: group.$(APP_BUNDLE_IDENTIFIER)
-        TARGETED_DEVICE_FAMILY: "1"
-        INFOPLIST_FILE: Targets/intent/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Targets/intent/StationIntent.entitlements
 
   # Moves the arrival alarm when a push says the arrival changed (from apps/mobile/targets/notification-service)
   BetterRailNotificationService:
@@ -248,11 +215,12 @@ targets:
         INFOPLIST_FILE: Targets/notification-service/Info.plist
         CODE_SIGN_ENTITLEMENTS: Targets/notification-service/BetterRailNotificationService.entitlements
 
-  # Hosted in the app, which compiles Route.intentdefinition: placed widgets' archived RouteIntent keeps decoding
-  RouteIntentTests:
+  # Hosted in the app, whose bundle holds the widgets: what the system needs to keep the stations of widgets placed
+  # with the SiriKit RouteIntent, and the size of the widgets' photos
+  WidgetTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests/RouteIntentTests]
+    sources: [Tests/WidgetTests]
     dependencies:
       - target: BetterRail
     settings:

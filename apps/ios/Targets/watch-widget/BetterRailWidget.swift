@@ -3,65 +3,65 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-struct Provider: IntentTimelineProvider {
+struct Provider: AppIntentTimelineProvider {
   typealias Entry = TrainDetail
 
   func placeholder(in context: Context) -> Entry { createSnapshotEntry() }
 
-  func getSnapshot(for configuration: RouteIntent, in context: Context, completion: @escaping (TrainDetail) -> Void) {
-    let stations = WatchLocale.stations
-    if let originId = configuration.origin?.identifier, let origin = stations[originId],
-       let destinationId = configuration.destination?.identifier, let destination = stations[destinationId] {
-      completion(createSnapshotEntry(origin: origin, destination: destination, label: configuration.label))
-    } else {
+  func snapshot(for configuration: RouteConfigurationIntent, in context: Context) async -> Entry {
+    guard let (origin, destination) = stations(of: configuration) else {
       // Sample trains for the gallery only; a complication without known stations asks to be edited
-      completion(context.isPreview ? createSnapshotEntry() : TrainDetail.unconfigured())
+      return context.isPreview ? createSnapshotEntry() : TrainDetail.unconfigured()
     }
+    return createSnapshotEntry(origin: origin, destination: destination, label: configuration.label)
   }
 
   /// The favorites the watch app stored, offered when the rider adds a complication or Smart Stack widget
-  func recommendations() -> [IntentRecommendation<RouteIntent>] {
+  func recommendations() -> [AppIntentRecommendation<RouteConfigurationIntent>] {
     WatchFavoritesStorage.load().map { route in
-      let intent = RouteIntent()
-      intent.label = route.label
-      intent.origin = INStation(identifier: route.origin.id, display: route.originName)
-      intent.destination = INStation(identifier: route.destination.id, display: route.destinationName)
-      return IntentRecommendation(intent: intent, description: route.label ?? (route.originName + " → " + route.destinationName))
+      let intent = RouteConfigurationIntent(
+        origin: RouteStationEntity(route.origin), destination: RouteStationEntity(route.destination), label: route.label)
+      return AppIntentRecommendation(intent: intent, description: route.label ?? (route.originName + " → " + route.destinationName))
     }
   }
 
-  func getTimeline(for configuration: RouteIntent, in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-    let stations = WatchLocale.stations
-    guard let originId = configuration.origin?.identifier, let origin = stations[originId],
-          let destinationId = configuration.destination?.identifier, let destination = stations[destinationId]
-    else {
-      // A station missing from the catalog: WidgetKit waits for a completion, so check again later
+  func timeline(for configuration: RouteConfigurationIntent, in context: Context) async -> Timeline<Entry> {
+    if configuration.lostItsStation {
+      // Not the default route's trains: the rider would take them for theirs.
+      RouteWidgetReload.now()
+      return Timeline(entries: [TrainDetail.unconfigured()], policy: .after(Date().addingTimeInterval(5 * 60)))
+    }
+    guard let (origin, destination) = stations(of: configuration) else {
+      // A station missing from the catalog: check again later
       let retryTime = Date().addingTimeInterval(30 * 60)
-      return completion(Timeline(entries: [TrainDetail.unconfigured()], policy: .after(retryTime)))
+      return Timeline(entries: [TrainDetail.unconfigured()], policy: .after(retryTime))
     }
     let generator = EntriesGenerator(origin: origin, destination: destination, label: configuration.label)
-    // WidgetKit calls the handler once, from any thread
-    nonisolated(unsafe) let completion = completion
 
-    Task {
-      let now = Date()
-      // Calendar days in Israel: adding 24 hours picks the wrong service day across a DST change
-      let tomorrow = IsraelTime.sameTimeNextDay(now)
-      async let todayRoutes = fetchRoutes(originId: originId, destinationId: destinationId, date: now)
-      async let tomorrowRoutes = fetchRoutes(originId: originId, destinationId: destinationId, date: tomorrow)
-      let routes = (today: await todayRoutes, tomorrow: await tomorrowRoutes)
+    let now = Date()
+    // Calendar days in Israel: adding 24 hours picks the wrong service day across a DST change
+    let tomorrow = IsraelTime.sameTimeNextDay(now)
+    async let todayRoutes = fetchRoutes(originId: origin.id, destinationId: destination.id, date: now)
+    async let tomorrowRoutes = fetchRoutes(originId: origin.id, destinationId: destination.id, date: tomorrow)
+    let routes = (today: await todayRoutes, tomorrow: await tomorrowRoutes)
 
-      guard let today = routes.today else {
-        // Something went wrong, try again in 30 minutes
-        let retryTime = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
-        completion(Timeline(entries: [generator.getEmptyEntry(status: .failed)], policy: .after(retryTime)))
-        return
-      }
-
-      let entries = generator.getTrains(todayRoutes: today, tomorrowRoutes: routes.tomorrow ?? [])
-      // Refresh the widget at Israel's next midnight
-      completion(Timeline(entries: entries, policy: .after(IsraelTime.startOfNextDay(now))))
+    guard let today = routes.today else {
+      // Something went wrong, try again in 30 minutes
+      let retryTime = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date()
+      return Timeline(entries: [generator.getEmptyEntry(status: .failed)], policy: .after(retryTime))
     }
+
+    let entries = generator.getTrains(todayRoutes: today, tomorrowRoutes: routes.tomorrow ?? [])
+    // Refresh the widget at Israel's next midnight
+    return Timeline(entries: entries, policy: .after(IsraelTime.startOfNextDay(now)))
+  }
+
+  /// Nil when a station is missing, or isn't in the catalog
+  private func stations(of configuration: RouteConfigurationIntent) -> (origin: Station, destination: Station)? {
+    guard let originId = configuration.origin?.id, let origin = WatchLocale.stations[originId],
+          let destinationId = configuration.destination?.id, let destination = WatchLocale.stations[destinationId]
+    else { return nil }
+    return (origin, destination)
   }
 
   private func fetchRoutes(originId: String, destinationId: String, date: Date) async -> [RouteItem]? {
@@ -75,7 +75,7 @@ struct BetterRailWidget: Widget {
   let kind: String = "BetterRailWidget"
 
   var body: some WidgetConfiguration {
-    IntentConfiguration(kind: kind, intent: RouteIntent.self, provider: Provider()) { entry in
+    AppIntentConfiguration(kind: kind, intent: RouteConfigurationIntent.self, provider: Provider()) { entry in
       BetterRailWidgetView(entry: entry)
     }
     .configurationDisplayName("Schedule")

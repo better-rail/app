@@ -130,7 +130,7 @@ public final class SettingsStore: TipLedgerStore {
         public static let busTransitApp = "busTransitApp"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
-        /// `[originId, destinationId]` as strings, read by the `StationIntent` extension (`saveCurrentRoute`)
+        /// `[originId, destinationId]` as strings, a new widget's route (RN's `saveCurrentRoute`)
         public static let defaultRoute = "defaultRoute"
         public static let appInstallDate = "appInstallDate"
         public static let lastInAppReview = "lastInAppReview"
