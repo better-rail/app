@@ -24,7 +24,7 @@ struct WidgetExtraLargeView: View {
     VStack(spacing: 0) {
       hero
         .frame(height: heroHeight)
-        .background(WidgetBackground(stationId: entry.origin.id, height: heroHeight))
+        .background(WidgetBackground(stationId: entry.origin.id))
         .clipped()
 
       schedule

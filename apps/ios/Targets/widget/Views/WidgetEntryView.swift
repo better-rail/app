@@ -164,7 +164,7 @@ struct WidgetEntryView: View {
         $0.frame(height: 170)
       }
       .if(widgetFamily == .systemLarge) {
-        $0.background(WidgetBackground(stationId: entry.origin.id, height: 170).frame(height: 170))
+        $0.background(WidgetBackground(stationId: entry.origin.id).frame(height: 170))
       }
       
       if (widgetFamily == .systemLarge) {

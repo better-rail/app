@@ -36,11 +36,35 @@ public enum StationPhotos {
     }
 
     #if canImport(UIKit)
-    /// For UIKit and image rendering, e.g. a widget's background
+    /// For UIKit and image rendering
     public static func uiImage(for stationId: String) -> UIImage? {
         assetName(for: stationId).flatMap { UIImage(named: $0, in: .module, with: nil) }
     }
     #endif
+
+    #if os(iOS)
+    /// The photo for a widget, no larger than it takes to fill `size` (in pixels). WidgetKit leaves a widget blank when
+    /// an image in it has over 4.4 times the widget's own pixels, which nearly every photo has in the small widget.
+    /// The entries of a timeline draw the same photo, so it's scaled once and kept.
+    public static func widgetImage(for stationId: String, filling size: CGSize) -> UIImage? {
+        guard size.width > 0, size.height > 0, let name = assetName(for: stationId) else { return nil }
+        let key = "\(name) \(size.width)x\(size.height)"
+        if let image = widgetImages.withLock({ $0[key] }) { return image }
+        guard let photo = UIImage(named: name, in: .module, with: nil) else { return nil }
+        let pixels = CGSize(width: photo.size.width * photo.scale, height: photo.size.height * photo.scale)
+        guard let image = photo.preparingThumbnail(of: scaledDown(pixels, toFill: size)) else { return nil }
+        widgetImages.withLock { $0[key] = image }
+        return image
+    }
+
+    private static let widgetImages = Mutex<[String: UIImage]>([:])
+    #endif
+
+    /// `size` scaled down, never up, to the smallest that covers `frame`, keeping its proportions
+    static func scaledDown(_ size: CGSize, toFill frame: CGSize) -> CGSize {
+        let scale = min(1, max(frame.width / size.width, frame.height / size.height))
+        return CGSize(width: (size.width * scale).rounded(.up), height: (size.height * scale).rounded(.up))
+    }
 }
 
 /// RN's colored PNG icons (`apps/mobile/assets`), generated into `Images.xcassets/Glyphs` and drawn as they are. RN's

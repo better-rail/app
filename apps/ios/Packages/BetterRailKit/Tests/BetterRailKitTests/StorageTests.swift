@@ -310,7 +310,7 @@ struct StorageTests {
         #expect(temp.defaults.object(forKey: "defaultRoute") == nil)
         try store.setRoutePlan(RoutePlan(originId: "4600", destinationId: "680"))
         try store.switchDirection()
-        // The format IntentHandler reads: `array(forKey:) as? [String]`, origin first
+        // The format the widget's default route reads: `array(forKey:) as? [String]`, origin first
         #expect(temp.defaults.array(forKey: "defaultRoute") as? [String] == ["680", "4600"])
     }
 

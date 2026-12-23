@@ -1,6 +1,5 @@
 import AppIntents
 import BetterRailKit
-import Intents
 
 /// Tells Siri the rider searched this route, so it can suggest it. Siri knows of its own runs, but not of searches made
 /// in the app or from the widget.
@@ -11,12 +10,19 @@ enum RouteIntentDonation {
             donateTrainTimes(
                 from: StationEntity(origin, language: language), to: StationEntity(destination, language: language))
         }
-        // RN's `RNBetterRail.donateRouteIntent`: iOS before 27.3, and the widget, which is configured with this intent
-        let intent = RouteIntent()
-        intent.origin = INStation(identifier: originId, display: origin.name(in: language))
-        intent.destination = INStation(identifier: destinationId, display: destination.name(in: language))
-        INInteraction(intent: intent, response: nil).donate { error in
-            if let error { print("RouteIntent donation failed: \(error)") }
+        donateWidget(
+            from: RouteStationEntity(origin, language: language), to: RouteStationEntity(destination, language: language))
+    }
+
+    /// The widget's own intent: iOS compares it with the widgets' configuration, to suggest the widget in a Smart Stack
+    private static func donateWidget(from origin: RouteStationEntity, to destination: RouteStationEntity) {
+        Task {
+            do {
+                let intent = RouteConfigurationIntent(origin: origin, destination: destination)
+                _ = try await IntentDonationManager.shared.donate(intent: intent)
+            } catch {
+                print("Widget donation failed: \(error)")
+            }
         }
     }
 
