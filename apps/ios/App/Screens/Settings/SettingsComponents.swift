@@ -109,8 +109,6 @@ enum SettingRowTrailing: Equatable {
 struct SettingRow<Accessory: View>: View {
     let title: String
     var icon: SettingsIcon?
-    /// The current value, dimmed before the trailing mark
-    var detail: String?
     var isFirst = false
     var trailing = SettingRowTrailing.none
     /// The page shown beside the split settings list
@@ -121,20 +119,11 @@ struct SettingRow<Accessory: View>: View {
     /// Shown at the row's end, before the trailing mark
     @ViewBuilder var accessory: Accessory
 
-    @Environment(\.appTheme) private var theme
-
     var body: some View {
         VStack(spacing: 0) {
             if !isFirst { SettingsRowSeparator() }
             Button(action: action) {
                 SettingRowLabel(title: title, icon: icon) {
-                    if let detail {
-                        Text(detail)
-                            .font(theme.labelFont(size: 16.5))
-                            .foregroundStyle(theme.colors.dim)
-                            .lineLimit(1)
-                            .padding(.trailing, Spacing[2])
-                    }
                     accessory
                     SettingRowTrailingMark(trailing: trailing)
                 }
@@ -149,12 +138,12 @@ struct SettingRow<Accessory: View>: View {
 
 extension SettingRow where Accessory == EmptyView {
     init(
-        title: String, icon: SettingsIcon? = nil, detail: String? = nil, isFirst: Bool = false,
+        title: String, icon: SettingsIcon? = nil, isFirst: Bool = false,
         trailing: SettingRowTrailing = .none, isSelected: Bool = false, identifier: String? = nil,
         action: @escaping () -> Void
     ) {
         self.init(
-            title: title, icon: icon, detail: detail, isFirst: isFirst, trailing: trailing,
+            title: title, icon: icon, isFirst: isFirst, trailing: trailing,
             isSelected: isSelected, identifier: identifier, action: action, accessory: { EmptyView() })
     }
 }
