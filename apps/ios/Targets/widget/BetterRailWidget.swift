@@ -10,8 +10,8 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: RouteConfigurationIntent, in context: Context) async -> Entry {
         let width = context.displaySize.width
-        guard let route = WidgetRoute(configuration) else {
-            // Sample trains for the gallery only; a placed widget without stations asks to be edited
+        guard let route = WidgetRoute(configuration), context.isPreview || !configuration.lostItsStation else {
+            // Sample trains for the gallery only; a placed widget without its stations asks to be edited
             let entry = context.isPreview ? createSnapshotEntry() : EntriesGenerator().unconfiguredEntry()
             return sized(entry, width: width)
         }

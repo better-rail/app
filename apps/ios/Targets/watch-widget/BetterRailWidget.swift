@@ -9,8 +9,9 @@ struct Provider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> Entry { createSnapshotEntry() }
 
   func snapshot(for configuration: RouteConfigurationIntent, in context: Context) async -> Entry {
-    guard let (origin, destination) = stations(of: configuration) else {
-      // Sample trains for the gallery only; a complication without known stations asks to be edited
+    guard let (origin, destination) = stations(of: configuration), context.isPreview || !configuration.lostItsStation
+    else {
+      // Sample trains for the gallery only; a complication without its stations asks to be edited
       return context.isPreview ? createSnapshotEntry() : TrainDetail.unconfigured()
     }
     return createSnapshotEntry(origin: origin, destination: destination, label: configuration.label)
