@@ -33,7 +33,6 @@ struct SettingsScreen: View {
 
     var body: some View {
         SettingsContent(
-            language: language, accentTheme: environment.settings.settings.accentTheme,
             showsWidgetGuide: showsWidgetGuide, selected: split?.selected,
             open: open,
             openWidgetGuide: { router.open(.widgetOnboarding(step: nil)) },
@@ -89,8 +88,6 @@ enum SocialNetwork: String {
 }
 
 struct SettingsContent: View {
-    var language = AppLanguage.hebrew
-    var accentTheme = AccentTheme.default
     var showsWidgetGuide = true
     /// The page beside the list in the split settings
     var selected: AppScreen.Settings?
@@ -105,10 +102,8 @@ struct SettingsContent: View {
     var body: some View {
         SettingsPage {
         SettingsGroup {
-            pageRow(
-                .language, isFirst: true, detail: LanguageSettingsContent.languages.first { $0.0 == language }?.1,
-                identifier: "settings-language")
-            pageRow(.uiSettings, detail: Localized.string(accentTheme.labelKey), identifier: "settings-appearance")
+            pageRow(.language, isFirst: true, identifier: "settings-language")
+            pageRow(.uiSettings, identifier: "settings-appearance")
         }
         SettingsGroup {
             pageRow(.live, isFirst: true, identifier: "settings-live")
@@ -137,11 +132,9 @@ struct SettingsContent: View {
         }
     }
 
-    private func pageRow(
-        _ page: AppScreen.Settings, isFirst: Bool = false, detail: String? = nil, identifier: String
-    ) -> some View {
+    private func pageRow(_ page: AppScreen.Settings, isFirst: Bool = false, identifier: String) -> some View {
         SettingRow(
-            title: page.title, icon: page.icon, detail: detail, isFirst: isFirst,
+            title: page.title, icon: page.icon, isFirst: isFirst,
             trailing: selected == nil ? .chevron : .none, isSelected: selected == page, identifier: identifier
         ) { open(page) }
     }
