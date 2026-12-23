@@ -63,21 +63,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // MARK: Notifications
 
+    // Completion handlers, not the `async` forms: those can call UIKit's handler off the main thread, and after a tap
+    // that handler updates the app's snapshot, which crashes anywhere but on the main thread
+
     /// Only recurring ride reminders and station alerts show while the app is open (`shouldPresentNotification`,
     /// `shouldPresentAlert`)
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
         let payload = notification.request.content.userInfo
-        return RecurringRideReminder.shouldPresent(payload: payload) || StationAlertPush.shouldPresent(payload: payload)
-            ? [.banner, .list, .sound] : []
+        let presents =
+            RecurringRideReminder.shouldPresent(payload: payload) || StationAlertPush.shouldPresent(payload: payload)
+        Task { @MainActor in
+            completionHandler(presents ? [.banner, .list, .sound] : [])
+        }
     }
 
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        guard let link = AppLink.notification(userInfo: response.notification.request.content.userInfo) else { return }
-        await environment.receive(link)
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+        let link = AppLink.notification(userInfo: response.notification.request.content.userInfo)
+        Task { @MainActor in
+            if let link { environment.receive(link) }
+            completionHandler()
+        }
     }
 }
 
