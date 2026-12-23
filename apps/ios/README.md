@@ -26,6 +26,8 @@ truth for data, strings and theme tokens. Xcode 27.1, iOS 26 / watchOS 26, Swift
 and train entities, Get Train Times, Track Train Ride and Stop Tracking Train Ride, plus a `train-trips` app skill in
 `Skills.skillsbundle`. Saved routes and stations are indexed in Spotlight, which is how Siri finds them. Siri AI doesn't
 speak Hebrew, Arabic or Russian yet, so `BetterRailShortcuts` keeps fixed phrases for classic Siri.
+Route searches in the app and widget taps are donated as Get Train Times (`RouteIntentDonation`), plus the SiriKit
+`RouteIntent` for iOS before 27.3 and the widget.
 
 - Strings: `App/Intents/Localizable.xcstrings` and `AppShortcuts.xcstrings`, edited by hand. Descriptions Siri's model
   reads stay English only.

@@ -6,7 +6,7 @@ import UIKit
 
 @available(iOS 27.3, *)
 @AppIntent(.tool)
-struct GetTrainTimesIntent {
+struct GetTrainTimesIntent: PredictableIntent {
     static let title: LocalizedStringResource = "Get Train Times"
     static let description = IntentDescription(
         """
@@ -32,6 +32,13 @@ struct GetTrainTimesIntent {
 
     static var parameterSummary: some ParameterSummary {
         Summary("Get trains from \(\.$origin) to \(\.$destination)") { \.$after }
+    }
+
+    /// How the system words the suggestions it makes from donated searches (`RouteIntentDonation`)
+    static var predictionConfiguration: some IntentPredictionConfiguration {
+        IntentPrediction(parameters: (\.$origin, \.$destination)) { origin, destination in
+            DisplayRepresentation(title: "Trains from \(origin.name) to \(destination.name)")
+        }
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<[TrainTripEntity]> & ProvidesDialog & ShowsSnippetView {

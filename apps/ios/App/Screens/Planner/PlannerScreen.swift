@@ -165,7 +165,9 @@ struct PlannerScreen: View {
     private func findRoutes() {
         let plan = environment.settings.routePlan
         guard let originId = plan.originId, let destinationId = plan.destinationId else { return }
-        RouteIntentDonation.donate(originId: originId, destinationId: destinationId, stations: environment.stations)
+        RouteIntentDonation.donate(
+            originId: originId, destinationId: destinationId, stations: environment.stations,
+            language: environment.settings.language)
         router.open(
             .routeList(
                 RouteListParams(
