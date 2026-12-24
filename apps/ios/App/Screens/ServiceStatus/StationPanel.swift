@@ -163,7 +163,7 @@ struct StationContent: View {
                     }
                 }
 
-                if !card.status.lines.isEmpty {
+                if !card.status.runningLines.isEmpty {
                     section(Localized.string("serviceStatus.station.linesHere")) { linesCard(palette: palette) }
                 }
 
@@ -314,10 +314,10 @@ struct StationContent: View {
 
     // MARK: Lines
 
-    /// The lines calling at the station on the day's timetable, each with how it is running. A line is its colour
+    /// The lines calling at the station around now, each with how it is running. A line is its colour
     /// and its name; a tap opens its page.
     private func linesCard(palette: StatusPalette) -> some View {
-        let lines = card.status.lines
+        let lines = card.status.runningLines
         return VStack(spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
                 Button {
@@ -397,7 +397,7 @@ struct StationContent: View {
                     .font(.heebo(14, weight: .bold))
                     .foregroundStyle(theme.colors.error)
             }
-            if !card.status.lines.isEmpty { linesCard(palette: palette) }
+            if !card.status.runningLines.isEmpty { linesCard(palette: palette) }
             ForEach(card.status.disruptions) { disruption in
                 DisruptionCard(disruption: disruption, density: .compact, showsAlternatives: false)
             }

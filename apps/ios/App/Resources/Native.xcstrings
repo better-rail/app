@@ -1273,6 +1273,15 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Из ваших маршрутов" } }
       }
     },
+    "stationAlerts.nightOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : { "stringUnit" : { "state" : "translated", "value" : "يتوقف هنا ليلاً فقط" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stops here only at night" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "עוצר כאן רק בלילה" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Останавливается здесь только ночью" } }
+      }
+    },
     "stationAlerts.noMatchingStations" : {
       "extractionState" : "manual",
       "localizations" : {

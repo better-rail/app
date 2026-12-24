@@ -94,6 +94,7 @@ import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.isDisrupted
 import com.betterrail.data.status.overallLevel
+import com.betterrail.data.status.runningLines
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.TintedIcon
@@ -305,7 +306,8 @@ private fun NoInternet() {
 
 @Composable
 private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineIds: List<String>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
-    val lines = snapshot.lines
+    // Only what runs around now: a line with no trains on the timetable in force has nothing to say
+    val lines = snapshot.runningLines
     val mine = userLineIds.mapNotNull { id -> lines.firstOrNull { it.lineId == id } }
     val others = lines.filter { it.lineId !in userLineIds }
     val disrupted = others.filter { it.level.isDisrupted }.sortedByDescending { it.level.ordinal }

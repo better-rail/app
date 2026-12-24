@@ -24,6 +24,8 @@ public struct StationStatus: Sendable, Hashable {
     public var level: ServiceStatusLevel?
     /// The lines calling at the station on the day's timetable, in catalogue order
     public var lines: [StationLineStatus]
+    /// The lines the card lists: the ones with trains now or soon, or whose state isn't known
+    public var runningLines: [StationLineStatus] { lines.filter { $0.level != .noService } }
     /// The disruptions that name the station, worst first
     public var disruptions: [Disruption]
     /// A cancelled train is behind the headline. A lone one is filed under severe delays, so the level can't say it.
@@ -151,6 +153,9 @@ extension StationDepartures.Train {
 }
 
 extension ServiceStatusSnapshot {
+    /// The lines with trains now or soon, or whose state isn't known: the ones the status list shows
+    public var runningLines: [LineStatus] { lines.filter { $0.level != .noService } }
+
     /// The disruptions of every line that name the station, once each, worst first (`stationDisruptions`)
     public func disruptions(naming stationId: String) -> [Disruption] {
         var seen = Set<String>()

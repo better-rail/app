@@ -22,7 +22,13 @@ data class StationStatus(
     val disruptions: List<Disruption>,
     /** A cancelled train is behind the headline. A lone one is filed under severe delays, so the level can't say it. */
     val hasCancelledTrains: Boolean,
-)
+) {
+    /** The lines the card lists: the ones with trains now or soon, or whose state isn't known */
+    val runningLines: List<StationLineStatus> get() = lines.filter { it.level != ServiceStatusLevel.NoService }
+}
+
+/** The lines with trains now or soon, or whose state isn't known: the ones the status list shows. */
+val ServiceStatusSnapshot.runningLines: List<LineStatus> get() = lines.filter { it.level != ServiceStatusLevel.NoService }
 
 /**
  * The station's headline the way the card colours it: green when all is well, orange for delays, red for

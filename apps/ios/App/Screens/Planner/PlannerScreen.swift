@@ -74,7 +74,8 @@ struct PlannerScreen: View {
                         PlannerStatusButton(
                             level: UserLines.alertLevel(
                                 in: serviceStatus,
-                                routes: UserLines.routes(plan: plan, favorites: environment.favorites.routes)),
+                                routes: UserLines.routes(plan: plan, favorites: environment.favorites.routes),
+                                on: .current()),
                             action: openServiceStatus)
                             .padding(.leading, Spacing[1])
                         PlannerSettingsButton(action: openSettings)

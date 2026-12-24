@@ -27,6 +27,7 @@
     <string name="stationAlerts_allStations">كل المحطات</string>
     <string name="stationAlerts_everyDay">كل الأيام</string>
     <string name="stationAlerts_fromYourRoutes">من مساراتك</string>
+    <string name="stationAlerts_nightOnly">يتوقف هنا ليلاً فقط</string>
     <string name="stationAlerts_noMatchingStations">لا توجد محطات مطابقة</string>
     <string name="stationAlerts_notificationsOff">الإشعارات متوقفة</string>
     <string name="stationAlerts_offline">غير متصل</string>

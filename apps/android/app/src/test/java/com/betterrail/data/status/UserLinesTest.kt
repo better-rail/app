@@ -47,6 +47,22 @@ class UserLinesTest {
     }
 
     @Test
+    fun aLineCallingAtAnEndOnlyAtNightServesTheRouteOnlyAtNight() {
+        // Hadera West to Tel Aviv: the Nahariya – Modi'in trains run through Hadera West by day
+        val rider = listOf(UserRoute("3100", "3700"))
+        assertTrue("1" in rail.userLineIds(rider))
+        assertTrue("1" in rail.userLineIds(rider, DayType.Night))
+        for (dayType in listOf(DayType.Weekday, DayType.Weekend)) {
+            val ids = rail.userLineIds(rider, dayType)
+            assertFalse("1" in ids)
+            assertTrue("2" in ids)
+        }
+        val lines = listOf(lineStatus("1", listOf(disruption("cut", ServiceStatusLevel.Suspended, listOf("3100", "3300")))))
+        assertEquals(ServiceStatusLevel.SevereDelays, rail.alertLevel(lines, rider, DayType.Night))
+        assertNull(rail.alertLevel(lines, rider, DayType.Weekday))
+    }
+
+    @Test
     fun userLinesInTheOrderOfTheRoutesEachOnce() {
         val ids = rail.userLineIds(listOf(UserRoute("1600", "2100"), UserRoute("3600", "3700")))
         assertEquals("1", ids[0])
@@ -168,6 +184,13 @@ class UserLinesTest {
         val ids = rail.alertLinesFor("3700").map { it.id }
         assertTrue("1" in ids && "2" in ids)
         assertEquals(emptyList<RailLine>(), rail.alertLinesFor("1234"))
+    }
+
+    @Test
+    fun theLinesThatCallAtAStationOnlyAtNight() {
+        assertEquals(setOf("1"), rail.linesOnlyAtNight("3100"))
+        // At Tel Aviv it calls by day too
+        assertEquals(emptySet<String>(), rail.linesOnlyAtNight("3700"))
     }
 
     @Test
