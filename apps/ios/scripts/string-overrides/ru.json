@@ -6,5 +6,14 @@
     "alternativeNoTrainsFrom": "В эти часы нет поездов от станции %{station}",
     "alternativeNoTrainsTo": "В эти часы нет поездов до станции %{station}",
     "alternativeToTitle": "Поезда до станции %{station}"
+  },
+  "serviceStatus": {
+    "partlyCancelled": {
+      "title": "Частичная отмена",
+      "departs": "Отправление: %{station}, %{time}",
+      "notRunning": "Не идёт на участке %{from} – %{to}",
+      "replacement": "Замена: поезд %{train}, отправление %{station}, %{time}",
+      "notStoppingHere": "Без остановки здесь: %{trains}"
+    }
   }
 }

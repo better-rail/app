@@ -684,6 +684,11 @@
         <item quantity="two">עודכן לפני שעתיים</item>
         <item quantity="other">עודכן לפני %1$s שעות</item>
     </plurals>
+    <string name="serviceStatus_partlyCancelled_title" formatted="false">ביטול חלקי</string>
+    <string name="serviceStatus_partlyCancelled_departs">יוצאת מ%1$s ב־%2$s</string>
+    <string name="serviceStatus_partlyCancelled_notRunning">לא נוסעת בין %1$s ל%2$s</string>
+    <string name="serviceStatus_partlyCancelled_replacement">רכבת חלופית %1$s יוצאת מ%2$s ב־%3$s</string>
+    <string name="serviceStatus_partlyCancelled_notStoppingHere">ללא עצירה כאן: %1$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

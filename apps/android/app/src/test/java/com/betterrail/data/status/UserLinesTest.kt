@@ -115,6 +115,30 @@ class UserLinesTest {
     }
 
     @Test
+    fun aPartlyCancelledTrainConcernsOnlyTheRidersItLeavesBehind() {
+        val replaced = partlyCancelled()
+        // To or across Bat Galim, the train's way: in the way
+        assertTrue(concernsRoute(line1, replaced, UserRoute("1600", "3700")))
+        assertTrue(concernsRoute(line1, replaced, UserRoute("2100", "2200")))
+        // Where it or its replacement runs, or the other way: not
+        assertFalse(concernsRoute(line1, replaced, UserRoute("1600", "2100")))
+        assertFalse(concernsRoute(line1, replaced, UserRoute("2300", "3700")))
+        assertFalse(concernsRoute(line1, replaced, UserRoute("3700", "1600")))
+        assertTrue(concernsRoute(line1, partlyCancelled(replaced = false), UserRoute("2300", "3700")))
+        // Badly late, it is also in the way of the riders it still takes, and of nobody going the other way
+        val late = replaced.copy(trains = replaced.trains.map { it.copy(delayMinutes = 15) })
+        assertTrue(concernsRoute(line1, late, UserRoute("1600", "2100")))
+        assertFalse(concernsRoute(line1, late, UserRoute("3700", "1600")))
+    }
+
+    @Test
+    fun aPartlyCancelledTrainIsNamedAtTheStopsItMisses() {
+        val status = lineStatus("1", listOf(partlyCancelled()))
+        val missed = rail.lineStops(line1, status, DayType.Weekday).filter { it.missedBy.isNotEmpty() }
+        assertEquals(listOf("2200" to listOf(121)), missed.map { it.stationId to it.missedBy })
+    }
+
+    @Test
     fun theIconAlertsOnlyToTroubleInTheRidersWay() {
         val rider = listOf(UserRoute("2100", "2800"))
         // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert

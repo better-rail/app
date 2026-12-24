@@ -48,6 +48,17 @@ fun routeStretch(line: RailLine, route: UserRoute): List<String> {
 fun concernsRoute(line: RailLine, disruption: Disruption, route: UserRoute): Boolean {
     if (!disruption.level.isDisrupted) return false
     val stretch = routeStretch(line, route)
+    // A badly late train is listed once, with whatever else is wrong with it, so its delay counts here too
+    val isLate = disruption.trains.any {
+        it.status != AffectedTrainStatus.Cancelled && it.delayMinutes >= SEVERE_DELAY_MINUTES && hasAhead(line, route, it) ?: true
+    }
+    if (isLate) return true
+    // One train, so it counts for the riders it would have taken across the part it no longer runs
+    if (disruption.partlyCancelled) {
+        return disruption.trains.any { train ->
+            train.skippedStationIds.orEmpty().any { it in stretch } && hasAhead(line, route, train) ?: true
+        }
+    }
     disruption.section?.let { section -> return section.stationIds.any { it in stretch } }
     if (disruption.level == ServiceStatusLevel.MinorDelays) return false
     if (disruption.trains.isEmpty()) return true

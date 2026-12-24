@@ -226,8 +226,21 @@ describe("levels", () => {
       [5000, "09:05"],
       [5200, "09:15"],
     ])
-    const two = lineStatus(
+    // Another train runs through: two cancelled trains, but no stretch without service
+    const throughout = lineStatus(
       table(line2Train(230), short, line2Train(232, "09:10")),
+      snapshot({ 230: { cancelled: true }, 240: { cancelled: true } }),
+      "2",
+    )
+    expect(throughout.level).toBe("severeDelays")
+    expect(throughout.disruptions[0]).toMatchObject({ kind: "cancellations", section: null })
+
+    const southOnly = trip(232, [
+      [5800, "09:10"],
+      [5900, "09:25"],
+    ])
+    const two = lineStatus(
+      table(line2Train(230), short, southOnly),
       snapshot({ 230: { cancelled: true }, 240: { cancelled: true } }),
       "2",
     )
@@ -240,8 +253,14 @@ describe("levels", () => {
     expect(two.trains.cancelled).toBe(2)
   })
 
-  test("a curtailed run flags the unserved stretch as part suspended", () => {
-    const status = lineStatus(table(line2Train(230)), snapshot({ 230: { liveDestRailId: 5200, latestDelayMin: 3 } }), "2")
+  test("a curtailed run is a partly cancelled train; two flag the unserved stretch as part suspended", () => {
+    const short = { liveDestRailId: 5200, latestDelayMin: 3 }
+    const lone = lineStatus(table(line2Train(230)), snapshot({ 230: short }), "2")
+    expect(lone.level).toBe("severeDelays")
+    expect(lone.disruptions[0]).toMatchObject({ kind: "skippedStops", partlyCancelled: true })
+    expect(lone.disruptions[0].section?.stationIds).toEqual(["5800", "5900"])
+
+    const status = lineStatus(table(line2Train(230), line2Train(232, "08:40")), snapshot({ 230: short, 232: short }), "2")
     expect(status.level).toBe("partSuspended")
     const [curtailment] = status.disruptions
     expect(curtailment.kind).toBe("curtailment")
@@ -252,6 +271,64 @@ describe("levels", () => {
       stationIds: ["5800", "5900"],
     })
     expect(curtailment.trains[0]).toMatchObject({ status: "curtailed", actualDestinationStationId: "5200" })
+  })
+
+  test("curtailed trains don't close a stretch another train still runs", () => {
+    const status = lineStatus(
+      table(line2Train(230), line2Train(232, "08:40"), line2Train(234, "08:50")),
+      snapshot({ 230: { liveDestRailId: 5200 }, 232: { liveDestRailId: 5200 } }),
+      "2",
+    )
+    expect(status.level).toBe("severeDelays")
+    expect(status.disruptions).toHaveLength(1)
+    expect(status.disruptions[0]).toMatchObject({ kind: "skippedStops", partlyCancelled: true })
+    expect(status.disruptions[0].trains.map((t) => t.trainNumber)).toEqual([230, 232])
+  })
+
+  test("a single station left without service is named with the last one served", () => {
+    const short = { liveDestRailId: 5800 }
+    const status = lineStatus(table(line2Train(230), line2Train(232, "08:40")), snapshot({ 230: short, 232: short }), "2")
+    expect(status.disruptions[0]).toMatchObject({
+      kind: "curtailment",
+      section: { fromStationId: "5800", toStationId: "5900", stationIds: ["5900"] },
+    })
+  })
+
+  test("a train that starts late is partly cancelled, from its real first station", () => {
+    const gone = { delayMin: null, status: "cancelled" as const }
+    const status = lineStatus(
+      table(line2Train(230, "09:05"), line2Train(232, "08:40")),
+      snapshot({ 230: { stations: { "3500": gone, "3700": gone } } }),
+      "2",
+    )
+    expect(status.disruptions).toHaveLength(1)
+    expect(status.disruptions[0]).toMatchObject({ kind: "skippedStops", partlyCancelled: true, level: "severeDelays" })
+    expect(status.disruptions[0].section?.stationIds).toEqual(["3500", "3700"])
+    const [train] = status.disruptions[0].trains
+    expect(train).toMatchObject({
+      status: "skippingStops",
+      originStationId: "3500",
+      departureTime: "2026-09-10T09:05:00",
+      actualOriginStationId: "4900",
+      actualDepartureTime: "2026-09-10T09:25:00",
+      skippedStationIds: ["3500", "3700"],
+      notRunning: { fromStationId: "3500", toStationId: "4900" },
+    })
+    expect(train.nextStationId).toBeUndefined()
+  })
+
+  test("a late train is listed once, with its cancelled part", () => {
+    const status = lineStatus(
+      table(line2Train(230), line2Train(232, "08:40"), line2Train(234, "08:50")),
+      snapshot({ 230: { liveDestRailId: 5800, latestDelayMin: 17 }, 232: { latestDelayMin: 8 }, 234: { latestDelayMin: 9 } }),
+      "2",
+    )
+    expect(status.disruptions.map((d) => [d.kind, d.level, d.trains.map((t) => t.trainNumber)])).toEqual([
+      ["skippedStops", "severeDelays", [230]],
+      ["delays", "minorDelays", [234, 232]],
+    ])
+    expect(status.disruptions[0].trains[0].delayMinutes).toBe(17)
+    expect(status.trains).toMatchObject({ delayed: 3, maxDelayMinutes: 17 })
   })
 
   test("skipped stops are a minor disruption on the skipped stations", () => {
@@ -285,8 +362,8 @@ describe("levels", () => {
       snapshot({ 230: { latestDelayMin: 8 }, 232: { liveDestRailId: 5800 }, 234: { latestDelayMin: 7 } }),
       "2",
     )
-    expect(status.level).toBe("partSuspended")
-    expect(status.disruptions.map((d) => d.kind)).toEqual(["curtailment", "delays"])
+    expect(status.level).toBe("severeDelays")
+    expect(status.disruptions.map((d) => d.kind)).toEqual(["skippedStops", "delays"])
   })
 })
 

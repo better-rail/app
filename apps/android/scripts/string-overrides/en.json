@@ -64,6 +64,13 @@
     "updatedHoursAgo": {
       "one": "Updated 1 hr ago",
       "other": "Updated %{count} hr ago"
+    },
+    "partlyCancelled": {
+      "title": "Partially cancelled",
+      "departs": "Departs %{station} %{time}",
+      "notRunning": "Not running from %{from} to %{to}",
+      "replacement": "Replacement train %{train} leaves %{station} at %{time}",
+      "notStoppingHere": "Not stopping here: %{trains}"
     }
   },
   "stationAlerts": {

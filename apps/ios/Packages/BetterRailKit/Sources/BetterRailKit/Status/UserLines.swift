@@ -118,6 +118,18 @@ extension RailLine {
     public func isConcerned(by disruption: Disruption, on route: UserRoute) -> Bool {
         guard disruption.level.isDisrupted else { return false }
         let stretch = stretch(of: route)
+        // A badly late train is listed once, with whatever else is wrong with it, so its delay counts here too
+        let isLate = disruption.trains.contains {
+            $0.status != .cancelled && $0.delayMinutes >= ServiceStatusLevel.severeDelayMinutes
+                && hasAhead(route, train: $0) ?? true
+        }
+        if isLate { return true }
+        // One train, so it counts for the riders it would have taken across the part it no longer runs
+        if disruption.isPartlyCancelled {
+            return disruption.trains.contains { train in
+                (train.skippedStationIds ?? []).contains(where: stretch.contains) && hasAhead(route, train: train) ?? true
+            }
+        }
         if let section = disruption.section { return section.stationIds.contains(where: stretch.contains) }
         guard disruption.level != .minorDelays else { return false }
         guard !disruption.trains.isEmpty else { return true }

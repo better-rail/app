@@ -146,6 +146,24 @@ struct UserLinesTests {
         #expect(line1.isConcerned(by: late("9999", to: "3100"), on: rider))
     }
 
+    @Test func aPartlyCancelledTrainConcernsOnlyTheRidersItLeavesBehind() throws {
+        let line1 = try #require(RailLines.line("1"))
+        let replaced = Fix.partlyCancelled()
+        // To or across Bat Galim, the train's way: in the way
+        #expect(line1.isConcerned(by: replaced, on: route("1600", "3700")))
+        #expect(line1.isConcerned(by: replaced, on: route("2100", "2200")))
+        // Where it or its replacement runs, or the other way: not
+        #expect(!line1.isConcerned(by: replaced, on: route("1600", "2100")))
+        #expect(!line1.isConcerned(by: replaced, on: route("2300", "3700")))
+        #expect(!line1.isConcerned(by: replaced, on: route("3700", "1600")))
+        #expect(line1.isConcerned(by: Fix.partlyCancelled(replaced: false), on: route("2300", "3700")))
+        // Badly late, it is also in the way of the riders it still takes, and of nobody going the other way
+        var late = replaced
+        late.trains[0].delayMinutes = 15
+        #expect(line1.isConcerned(by: late, on: route("1600", "2100")))
+        #expect(!line1.isConcerned(by: late, on: route("3700", "1600")))
+    }
+
     @Test func theIconAlertsOnlyToTroubleInTheRidersWay() {
         let rider = [route("2100", "2800")]
         // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert

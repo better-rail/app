@@ -10,9 +10,11 @@ import {
   compareLeg,
   coverTrips,
   legStops,
+  replacementFor,
   runTimetableCheck,
   trainCars,
 } from "../../src/service-status/timetable"
+import { deriveStationDepartures } from "../../src/status/departures"
 import { deriveServiceStatus } from "../../src/status/service-status"
 import type { RailApiGetRoutesResult, Train } from "../../src/types/rail-response"
 import { parseOffsetSec, toEpochMs } from "../../src/utils/gtfs-time"
@@ -146,6 +148,21 @@ describe("compareLeg", () => {
     expect(compareLeg(t, short)).toEqual({ curtailedTo: 5800 })
   })
 
+  test("a route starting further on gives the time it starts, on the right day", () => {
+    const leg = legOf(t, PAIR)
+    leg.routeStations = leg.routeStations.slice(1)
+    const [first] = leg.routeStations
+    const planned = t.stops[1]
+    const clock = (ts: number) => new Date(ts).toISOString().slice(11, 16)
+    first.arrivalTime = clock(planned.depTs - 7 * 60_000)
+    expect(compareLeg(t, leg)).toEqual({ skipped: [t.stops[0].railId], startTs: planned.depTs - 7 * 60_000 })
+
+    const night = line2Train(7159, "23:55")
+    const late = legOf(night, PAIR)
+    late.routeStations = late.routeStations.slice(1)
+    expect(compareLeg(night, late)?.startTs).toBe(night.stops[1].depTs)
+  })
+
   test("a route with a station the schedule lacks is a mismatch, not a disruption", () => {
     const leg = legOf(t, PAIR)
     leg.routeStations.push({ stationId: 1600, arrivalTime: "10:00", crowded: 0, platform: 1 })
@@ -225,7 +242,8 @@ describe("runTimetableCheck", () => {
       search: async (pair, date, hour) => {
         searches.push({ pair, date, hour })
         // Train 232 has gone; 704 runs; nothing else.
-        return response([legOf(a, pair), legOf(jerusalem, pair)])
+        const calls = [a, jerusalem].filter((t) => t.stops.some((stop) => stop.railId === pair.from))
+        return response(calls.map((t) => legOf(t, pair)))
       },
       write: async (c) => {
         written = c
@@ -233,8 +251,13 @@ describe("runTimetableCheck", () => {
     })
 
     expect(check).not.toBeNull()
-    // Every train due leaves Herzliya for Savidor: one search, from the earliest of them.
-    expect(searches).toEqual([{ pair: { from: 3500, to: 3700 }, date: DATE, hour: "08:00" }])
+    // Every train due leaves Herzliya for Savidor: one search, from the earliest of them. The one missing from it is
+    // looked for at both ends of its route before it counts as cancelled.
+    expect(searches).toEqual([
+      { pair: { from: 3500, to: 3700 }, date: DATE, hour: "08:00" },
+      { pair: { from: 3500, to: 3700 }, date: DATE, hour: "08:30" },
+      { pair: { from: 5800, to: 5900 }, date: DATE, hour: "09:35" },
+    ])
     expect(check?.scheduled).toBe(3)
     expect(check?.confirmed).toBe(2)
     expect(check?.trains).toEqual({ [b.tripKey]: { cancelled: true } })
@@ -256,6 +279,101 @@ describe("runTimetableCheck", () => {
     })
     expect(check).toMatchObject({ requests: 1, trusted: 0, scheduled: 1, confirmed: 0, trains: {}, extras: [] })
     expect(check?.unchecked).toEqual([a.tripKey])
+  })
+})
+
+// 24/12/2026: 121 ended in Haifa Center, and 8121 ran from Hof HaCarmel in its place, on to Modi'in.
+const train121 = trip(121, [
+  [1600, "14:46"],
+  [1500, "14:53"],
+  [1220, "15:14"],
+  [2100, "15:23"],
+  [2200, "15:28"],
+  [2300, "15:34"],
+  [2800, "15:53"],
+  [3700, "16:29"],
+  [4600, "16:32"],
+  [8600, "16:48"],
+])
+const train8121 = trip(8121, [
+  [2300, "15:36"],
+  [2800, "15:53"],
+  [3700, "16:29"],
+  [4600, "16:32"],
+  [8600, "16:48"],
+  [300, "17:02"],
+  [400, "17:10"],
+])
+const asExtra = (t: TripData) => ({ trainNumber: t.trainNumber, serviceDate: DATE, stops: t.stops })
+
+/** Israel Railways' search over `running`: the trains that call at both stations, in that order. */
+const searchOver = (running: TripData[]) => async (pair: Pair) =>
+  response(
+    running
+      .filter((t) => {
+        const ids = t.stops.map((s) => s.railId)
+        return ids.includes(pair.from) && ids.indexOf(pair.to) > ids.indexOf(pair.from)
+      })
+      .map((t) => legOf(t, pair)),
+  )
+
+const runCheck = (scheduled: TripData[], search: (pair: Pair) => Promise<RailApiGetRoutesResult>, now = "16:12") =>
+  runTimetableCheck({
+    feedId: async () => "66",
+    loadTrips: async (_feedId, date) => (date === DATE ? new Map(scheduled.map((t) => [t.tripKey, t])) : new Map()),
+    nowNaiveMs: () => ts(now),
+    nowRealMs: () => NOW_REAL,
+    search,
+    write: async () => undefined,
+  })
+
+describe("a train cancelled on part of its route", () => {
+  const only = (t: TripData, from: number, to: number): TripData => ({ ...t, stops: t.stops.slice(from, to) })
+  // More trains through Tel Aviv than Haifa, so that is where the check looks
+  const others = [line2Train(230, "16:00"), line2Train(232, "16:10")]
+
+  test("is found where it still runs, with the train that replaces it", async () => {
+    const running = [only(train121, 0, 4), train8121, ...others]
+    // Also once the replacement left too long ago for the list of extra trains
+    for (const now of ["15:00", "16:12", "17:00"]) {
+      const check = await runCheck([train121, ...others], searchOver(running), now)
+      const found = check?.trains[train121.tripKey]
+      expect(found).toMatchObject({ curtailedTo: 2100, replacement: { trainNumber: 8121 } })
+      expect(found?.cancelled).toBeUndefined()
+      expect(check?.unchecked).toEqual([])
+    }
+  })
+
+  test("is found at the end of its route as well", async () => {
+    const check = await runCheck([train121, ...others], searchOver([only(train121, 7, 10), ...others]), "15:00")
+    // Whichever stretch was searched, what is missing is the part before Savidor
+    expect(check?.trains[train121.tripKey]).toMatchObject({ skipped: [1600, 1500, 1220, 2100, 2200, 2300, 2800] })
+  })
+
+  test("is cancelled when it is at neither end, and unjudged when that can't be looked up", async () => {
+    const gone = await runCheck([train121, ...others], searchOver(others))
+    expect(gone?.trains[train121.tripKey]).toEqual({ cancelled: true })
+    const search = searchOver(others)
+    const failing = await runCheck([train121, ...others], (pair) =>
+      pair.from === 1600 ? Promise.reject(new Error("HTTP 500")) : search(pair),
+    )
+    expect(failing?.trains).toEqual({})
+    expect(failing?.unchecked).toEqual([train121.tripKey])
+  })
+})
+
+describe("replacementFor", () => {
+  const cut = { curtailedTo: 2100 }
+  const replaces = (extra: TripData, check: TimetableCheck["trains"][string] = cut) =>
+    replacementFor(train121, check, [asExtra(extra)]) !== undefined
+
+  test("needs the number, the times and the stops that were lost", () => {
+    expect(replaces(train8121)).toBe(true)
+    expect(replaces({ ...train8121, trainNumber: 8123 })).toBe(false)
+    const later = train8121.stops.map((s) => ({ ...s, depTs: s.depTs + 30 * 60_000 }))
+    expect(replaces({ ...train8121, stops: later })).toBe(false)
+    expect(replaces({ ...train8121, stops: train121.stops.slice(0, 4) })).toBe(false)
+    expect(replaces(train8121, { delayMin: 3 })).toBe(false)
   })
 })
 
@@ -383,9 +501,87 @@ describe("deriveServiceStatus with the timetable check", () => {
     const status = derive([a, b], timetable({ [a.tripKey]: { skipped: [5000] }, [b.tripKey]: { curtailedTo: 5800 } }))
     const line = status.lines.find((l) => l.lineId === "2")!
     expect(line.disruptions.map((d) => [d.kind, d.section?.stationIds])).toEqual([
-      ["curtailment", ["5900"]],
+      ["skippedStops", ["5900"]],
       ["skippedStops", ["5000"]],
     ])
+    // A lone train ending early is that train's trouble, not a closed stretch
+    expect(line.disruptions.map((d) => [d.partlyCancelled, d.level])).toEqual([
+      [true, "severeDelays"],
+      [undefined, "minorDelays"],
+    ])
+  })
+
+  const status121 = (check: TimetableCheck["trains"][string], extras = [asExtra(train8121)]) =>
+    deriveServiceStatus({
+      trips: new Map([[train121.tripKey, train121]]),
+      snapshot: null,
+      timetable: timetable({ [train121.tripKey]: check }, extras),
+      nowNaiveMs: ts("16:12"),
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+    }).lines.find((l) => l.lineId === "1")!
+
+  test("a partly cancelled train and its replacement are one disruption, naming the stations left without either", () => {
+    const line = status121({ curtailedTo: 2100, replacement: asExtra(train8121) })
+    expect(line.level).toBe("minorDelays")
+    expect(line.trains.cancelled).toBe(0)
+    expect(line.disruptions).toHaveLength(1)
+    expect(line.disruptions[0]).toMatchObject({
+      kind: "skippedStops",
+      partlyCancelled: true,
+      section: { stationIds: ["2200"] },
+      trains: [
+        {
+          trainNumber: 121,
+          status: "curtailed",
+          actualDestinationStationId: "2100",
+          skippedStationIds: ["2200"],
+          notRunning: { fromStationId: "2100", toStationId: "2300" },
+          replacement: {
+            trainNumber: 8121,
+            originStationId: "2300",
+            destinationStationId: "400",
+            departureTime: iso("15:36"),
+          },
+        },
+      ],
+    })
+    expect(line.disruptions[0].trains[0].nextStationId).toBeUndefined()
+  })
+
+  test("without a replacement it is severe, and every station it no longer reaches is named", () => {
+    const line = status121({ curtailedTo: 2100 }, [])
+    expect(line.level).toBe("severeDelays")
+    expect(line.disruptions[0].section?.stationIds).toEqual(["2200", "2300", "2800", "3700", "4600", "8600"])
+    expect(line.disruptions[0].trains[0].notRunning).toEqual({ fromStationId: "2100", toStationId: "8600" })
+  })
+
+  test("a cancelled train replaced at every stop leaves the service good", () => {
+    const whole = { ...train121, trainNumber: 8121 }
+    const line = status121({ cancelled: true, replacement: asExtra(whole) }, [asExtra(whole)])
+    expect(line.level).toBe("goodService")
+    expect(line.disruptions).toHaveLength(1)
+    expect(line.disruptions[0]).toMatchObject({ partlyCancelled: true, section: null })
+    expect(line.disruptions[0].trains[0]).toMatchObject({ status: "cancelled", replacement: { trainNumber: 8121 } })
+  })
+
+  test("station boards show each of the two where it runs, and the cancellation where neither does", () => {
+    const board = (stationId: string) =>
+      deriveStationDepartures({
+        trips: new Map([[train121.tripKey, train121]]),
+        stationId,
+        snapshot: null,
+        timetable: timetable({ [train121.tripKey]: { curtailedTo: 2100, replacement: asExtra(train8121) } }),
+        nowNaiveMs: ts("14:40"),
+        nowRealMs: NOW_REAL,
+      }).lines.flatMap((l) =>
+        l.directions.flatMap((d) => d.trains.map((t) => [t.trainNumber, t.cancelled, t.destinationStationId])),
+      )
+    expect(board("1500")).toEqual([[121, false, "2100"]])
+    expect(board("2100")).toEqual([[121, true, "8600"]])
+    expect(board("2200")).toEqual([[121, true, "8600"]])
+    expect(board("2300")).toEqual([[8121, false, "400"]])
+    expect(board("8600")).toEqual([[8121, false, "400"]])
   })
 
   test("an extra train is shown on its line without changing its level", () => {

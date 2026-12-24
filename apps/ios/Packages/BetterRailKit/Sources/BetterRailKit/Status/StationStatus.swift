@@ -67,7 +67,7 @@ public struct StationStatus: Sendable, Hashable {
         // The board only says how the trains run while the live feed is in
         let board = departures.value.flatMap { $0.realtime.available ? $0 : nil }
 
-        let here = disruptions.map(\.level) + [board?.nextTrainsLevel(now: now)].compactMap(\.self)
+        let here = disruptions.filter { !$0.isAboutTrains }.map(\.level) + [board?.nextTrainsLevel(now: now)].compactMap(\.self)
         if let worst = ServiceStatusLevel.worst(here.filter(\.isDisrupted)) { return worst }
         if departures.isLoading, !aboutTrains.isEmpty { return nil }
 
@@ -89,9 +89,11 @@ public struct StationStatus: Sendable, Hashable {
         if let board = departures.value, board.realtime.available {
             return board.nextTrains(now: now).contains(where: \.cancelled)
         }
-        guard !disruptions.contains(where: \.level.isDisrupted) else { return false }
+        guard !disruptions.contains(where: { !$0.isAboutTrains && $0.level.isDisrupted }) else { return false }
         return lines.contains { line in
-            line.status?.disruptions.contains { $0.kind == .cancellations && $0.level == .severeDelays } ?? false
+            line.status?.disruptions.contains {
+                ($0.kind == .cancellations || $0.isPartlyCancelled) && $0.level == .severeDelays
+            } ?? false
         }
     }
 
