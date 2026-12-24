@@ -38,7 +38,7 @@ import {
 import { toIsoString } from "../utils/gtfs-time"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
 import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
-import { type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
+import { type ExtraTrain, type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
 // --- windows ----------------------------------------------------------------------
@@ -449,8 +449,8 @@ const emptyCounts = (): Record<ServiceStatusLevel, number> =>
   Object.fromEntries(SERVICE_STATUS_LEVELS.map((level) => [level, 0])) as Record<ServiceStatusLevel, number>
 
 /** The trains Israel Railways runs beyond the schedule, as trips of their own. */
-export const extraTrips = (check: TimetableCheck | null): TripData[] =>
-  (check?.extras ?? [])
+export const extraTrips = (extras: ExtraTrain[]): TripData[] =>
+  extras
     .filter((extra) => extra.stops.length >= 2)
     .map((extra) => ({
       tripKey: `${extra.serviceDate}#extra-${extra.trainNumber}`,
@@ -487,7 +487,7 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     viewsByLine.get(lineId)?.push(unchecked.has(trip.tripKey) ? { ...view, unchecked: true } : view)
   }
   // Trains the timetable runs that the schedule does not know, on whichever line their stops fit.
-  for (const trip of extraTrips(check)) {
+  for (const trip of extraTrips(check?.extras ?? [])) {
     const lineId = assignLine(trip)
     if (!lineId) continue
     viewsByLine.get(lineId)?.push({ ...viewTrip(trip, undefined, undefined, nowNaiveMs), added: true })

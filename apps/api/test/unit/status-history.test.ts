@@ -87,7 +87,8 @@ describe("trainRecords", () => {
   })
 
   test("a train is made up of the cars listed for it", () => {
-    const cars = { [`${DATE}#230`]: { type: "DD", count: 8, seats: 1016, cars: [] } }
+    const cars = { type: "DD", count: 8, seats: 1016, cars: [] }
+    const details = { updatedAt: NOW_REAL, trains: { [`${DATE}#230`]: { cars, platforms: {} } }, extras: [] }
     const input = {
       trips: new Map([[KEY, trip]]),
       snapshot: null,
@@ -95,7 +96,7 @@ describe("trainRecords", () => {
       nowRealMs: NOW_REAL,
       serviceDate: DATE,
     }
-    expect(trainRecords(input, cars)[0]).toMatchObject({ carType: "DD", cars: 8, seats: 1016 })
+    expect(trainRecords(input, { details })[0]).toMatchObject({ carType: "DD", cars: 8, seats: 1016 })
   })
 
   test("a train nobody knows about is recorded as unknown, not as on time", () => {
@@ -232,6 +233,56 @@ describe("stopRecords", () => {
     const extra = stops({ trips: new Map(), timetable }, "08:30")
     expect(extra.map((s) => [s.extra, s.outcome, s.delayMin])).toEqual(Array(4).fill([true, "called", null]))
     expect(stops({ trips: new Map(), timetable }, "08:29")).toEqual([])
+  })
+})
+
+describe("the history's context", () => {
+  const input = (over: Partial<ServiceStatusInput>, now: string): ServiceStatusInput => ({
+    trips: new Map([[KEY, trip]]),
+    snapshot: null,
+    timetable: check(),
+    nowNaiveMs: ts(now),
+    nowRealMs: NOW_REAL,
+    serviceDate: DATE,
+    ...over,
+  })
+
+  test("a platform is the timetable's, else the live feed's", () => {
+    const snapshot = siri({ stations: { 3500: { delayMin: 0, platform: 2 }, 5900: { delayMin: 0, platform: 4 } } })
+    const details = { updatedAt: NOW_REAL, trains: { [`${DATE}#230`]: { platforms: { 3500: 3 } } }, extras: [] }
+    expect(stopRecords(input({ snapshot }, "09:20"), { details }).map((s) => [s.platform, s.scheduledPlatform])).toEqual([
+      [3, 1],
+      [4, 1],
+    ])
+    const timetable = check({ trains: { [KEY]: { cancelled: true } } })
+    expect(stopRecords(input({ snapshot, timetable }, "09:20"), { details }).map((s) => s.platform)).toEqual([null, null])
+  })
+
+  test("a train on record as cancelled stays so until the timetable has it again", () => {
+    const cancelled = new Set([`${DATE}#230`])
+    const outcomes = (timetable: TimetableCheck | null) =>
+      stopRecords(input({ timetable }, "09:20"), { cancelled }).map((s) => s.outcome)
+    expect(outcomes(null)).toEqual(["cancelled", "cancelled"])
+    expect(outcomes(check())).toEqual(["called", "called"])
+  })
+
+  test("an extra train is followed to its end, with the delays the timetable gives", () => {
+    const extras = [{ trainNumber: 9230, serviceDate: DATE, stops: trip.stops }]
+    const trains = { [`${DATE}#9230#extra`]: { platforms: { 5900: 4 }, delays: { 3500: 2, 5900: 6 } } }
+    // Half an hour in, only the details still list it.
+    const context = { details: { updatedAt: NOW_REAL, trains, extras } }
+    const extra = (now: string) => input({ trips: new Map() }, now)
+    expect(trainRecords(extra("09:10"), context)).toMatchObject([
+      { trainNumber: 9230, extra: true, delayMin: 6, arrivalDelayMin: 6 },
+    ])
+    const stops = (now: string) => stopRecords(extra(now), context).map((s) => [s.railId, s.outcome, s.delayMin, s.platform])
+    expect(stops("09:25")).toEqual([
+      [3500, "called", 2, null],
+      [5900, "called", null, 4],
+    ])
+    expect(stops("09:26")[1]).toEqual([5900, "called", 6, 4])
+    // Details of another check are not trusted for what is extra.
+    expect(trainRecords(extra("09:10"), { details: { ...context.details, updatedAt: 0 } })).toEqual([])
   })
 })
 

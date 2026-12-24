@@ -4,6 +4,8 @@ import type { DayTrips, TripData } from "../../src/requests/gtfs-route-api"
 import {
   type Pair,
   type TimetableCheck,
+  type TimetableDetails,
+  carryDelays,
   checkResponse,
   compareLeg,
   coverTrips,
@@ -280,10 +282,52 @@ describe("trainCars", () => {
     const pair = { from: 3500, to: 3700 }
     const extra = legOf(line2Train(230, "10:00"), pair, { visaWagonData: { ...wagons, totkr: 8 } })
     const result = checkResponse(pair, DATE, [a], [a], response([legOf(a, pair, { visaWagonData: wagons }), extra]))
-    expect(Object.entries(result.cars).map(([key, cars]) => [key, cars.count])).toEqual([
+    expect(Object.entries(result.details).map(([key, train]) => [key, train.cars?.count])).toEqual([
       [`${DATE}#230`, 2],
       [`${DATE}#230#extra`, 8],
     ])
+  })
+})
+
+describe("the details of an extra train", () => {
+  const pair = { from: 3500, to: 3700 }
+  const scheduled = line2Train(230, "10:00")
+  const extra = line2Train(9230, "08:00")
+  const leg = legOf(extra, pair, {
+    etaDiffTimes: [
+      { stationId: 3700, difMin: 2.6 },
+      { stationId: 4600, difMin: 0 },
+    ],
+  })
+  const inWindow = (from: number) =>
+    checkResponse(pair, DATE, [scheduled], [scheduled], response([legOf(scheduled, pair), leg]), { from, to: ts("12:00") })
+
+  test("go on after the check itself has dropped it, until it arrives", () => {
+    const listed = (from: number) => {
+      const result = inWindow(from)
+      return [result.extras.length, result.runningExtras.length, `${DATE}#9230#extra` in result.details]
+    }
+    expect(listed(ts("08:00"))).toEqual([1, 1, true])
+    expect(listed(ts("08:01"))).toEqual([0, 1, true])
+    expect(listed(extra.stops[extra.stops.length - 1].arrTs + 60_000)).toEqual([0, 0, false])
+  })
+
+  test("have its platforms and delays; a scheduled train's delays are left to the live feed", () => {
+    const { details } = inWindow(ts("08:00"))
+    expect(details[`${DATE}#9230#extra`]).toMatchObject({ platforms: { 3500: 1 }, delays: { 3700: 3, 4600: 0 } })
+    expect(details[`${DATE}#230`].delays).toBeUndefined()
+  })
+
+  test("keep the delays of the stations behind it from the checks before", () => {
+    const details = (delays: Record<number, number>): TimetableDetails => ({
+      updatedAt: 1,
+      trains: { a: { platforms: {}, delays }, b: { platforms: {} } },
+      extras: [],
+    })
+    const carried = carryDelays(details({ 3500: 1, 3700: 2 }), details({ 3700: 4, 4600: 5 }))
+    expect(carried.trains.a.delays).toEqual({ 3500: 1, 3700: 4, 4600: 5 })
+    expect(carried.trains.b.delays).toBeUndefined()
+    expect(carryDelays(null, details({ 3700: 4 })).trains.a.delays).toEqual({ 3700: 4 })
   })
 })
 

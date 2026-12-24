@@ -14,7 +14,7 @@ import type { TrainRealtime } from "../../src/siri/types"
 import { type ServiceStatusInput, loadServiceStatusInput } from "../../src/status/service-status"
 import { israelServiceClock, makeFeed, seedFeed } from "./helpers"
 
-const nothing = { announcements: async () => null, timetable: async () => null, cars: async () => null }
+const nothing = { announcements: async () => null, timetable: async () => null, details: async () => null }
 const TABLES = [
   "line_status_history",
   "disruption_history",
@@ -133,6 +133,12 @@ describe("the service status history", () => {
     await recorder.write(at(5, predicted))
     expect(await trains()).toMatchObject([{ cancelled: 1 }])
     expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: "cancelled", delay_min: null }])
+    // Nor do the stops after it go unexplained.
+    await recorder.write(at(62, predicted))
+    expect(await stops()).toMatchObject([
+      { rail_id: 3700, outcome: "cancelled", delay_min: null },
+      { rail_id: 3500, outcome: "cancelled", delay_min: null, platform: null, scheduled_platform: 1 },
+    ])
     expect((await disruptions())[0]).toMatchObject({ kind: "cancellations", source: "timetable" })
   })
 
@@ -162,7 +168,14 @@ describe("the service status history", () => {
       bicycle: false,
     })
     const madeUpOf = (...list: ReturnType<typeof car>[]) => ({
-      [`${input.serviceDate}#100`]: { type: "DD", count: list.length, seats: list.length * 125, cars: list },
+      updatedAt: input.nowRealMs,
+      trains: {
+        [`${input.serviceDate}#100`]: {
+          cars: { type: "DD", count: list.length, seats: list.length * 125, cars: list },
+          platforms: {},
+        },
+      },
+      extras: [],
     })
     expect(await recorder.write(at(0), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 1 })
     expect(await recorder.write(at(1), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 0, trains: 0 })
@@ -225,6 +238,28 @@ describe("the service status history", () => {
       { rail_id: 3700, stop_index: 0, outcome: "called", delay_min: 3 },
       { rail_id: 3500, stop_index: 1, outcome: "cancelled", delay_min: null },
     ])
+  })
+
+  it("adds an extra train's delays as it goes", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const stopsOf100 = [...input.trips.values()].find((t) => t.trainNumber === 100)!.stops
+    const extras = [{ trainNumber: 8100, serviceDate: input.serviceDate, stops: stopsOf100 }]
+    const write = async (minutes: number, delays: Record<number, number>) => {
+      const trains = { [`${input.serviceDate}#8100#extra`]: { platforms: { 3700: 5, 3500: 2 }, delays } }
+      const status = { ...at(minutes, undefined, { extras }), trips: new Map() }
+      await recorder.write(status, { updatedAt: status.nowRealMs, trains, extras })
+      return (await stops()).map((s) => [s.rail_id, s.outcome, s.delay_min, s.platform, s.scheduled_platform])
+    }
+    expect(await write(0, { 3700: 3, 3500: 0 })).toEqual([
+      [3700, "called", null, 5, null],
+      [3500, "called", null, 2, null],
+    ])
+    await write(10, { 3700: 3, 3500: 4 })
+    expect(await write(70, { 3700: 3, 3500: 4 })).toEqual([
+      [3700, "called", 3, 5, null],
+      [3500, "called", 4, 2, null],
+    ])
+    expect(await trains()).toMatchObject([{ train_number: 8100, extra: 1, max_delay_min: 4, arrival_delay_min: 4 }])
   })
 
   it("does not stretch a period over time nobody recorded", async () => {

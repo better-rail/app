@@ -177,6 +177,8 @@ CREATE TABLE IF NOT EXISTS train_stop_history (
   departure_time TEXT    NOT NULL,             -- scheduled
   delay_min      INTEGER,                      -- on arrival, as last predicted. NULL = not known, or did not call
   outcome        TEXT,                         -- called / skipped / cutOff (the train ended before) / cancelled. NULL = not known
+  platform           INTEGER,                  -- by Israel Railways' timetable, else the live feed. NULL as delay_min
+  scheduled_platform INTEGER,                  -- the train's usual one. NULL = not known, or an extra train
   PRIMARY KEY (service_date, train_number, extra, rail_id)
 );
 CREATE INDEX IF NOT EXISTS tsh_station_idx ON train_stop_history (rail_id, service_date);
