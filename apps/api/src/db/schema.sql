@@ -128,18 +128,19 @@ CREATE TABLE IF NOT EXISTS status_history_state (
   recorded_at TEXT    NOT NULL
 );
 
--- One row per scheduled train per service day, from its departure on.
+-- One row per train per service day, from its departure on.
 CREATE TABLE IF NOT EXISTS train_history (
   service_date        TEXT    NOT NULL,        -- "YYYY-MM-DD"
   train_number        INTEGER NOT NULL,
+  extra               INTEGER NOT NULL,        -- 1 = run beyond the schedule, 0 = scheduled
   line_id             TEXT,                    -- NULL when the train fits no catalogue line
   origin_rail_id      INTEGER NOT NULL,
   destination_rail_id INTEGER NOT NULL,
-  departure_time      TEXT    NOT NULL,        -- scheduled, from the origin
-  arrival_time        TEXT    NOT NULL,        -- scheduled, at the destination
+  departure_time      TEXT    NOT NULL,        -- scheduled (an extra train's: per Israel Railways' timetable), from the origin
+  arrival_time        TEXT    NOT NULL,        -- likewise, at the destination
   max_delay_min       INTEGER,                 -- worst delay seen on the way; NULL = never tracked live
   arrival_delay_min   INTEGER,                 -- last known delay at the destination; NULL = never known
   cancelled           INTEGER,                 -- 1 / 0; NULL = no source could tell
-  PRIMARY KEY (service_date, train_number)
+  PRIMARY KEY (service_date, train_number, extra)
 );
 CREATE INDEX IF NOT EXISTS train_history_line_idx ON train_history (line_id, service_date);

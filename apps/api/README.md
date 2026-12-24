@@ -255,8 +255,10 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   `GET /siri/announcements`, `GET /siri/timetable` and `GET /siri/tasks` show the stored states and the schedules.
 - **Service status history**: those states only hold the latest, so every `STATUS_HISTORY_SECONDS` (default 60) the
   gatherer also derives the status and writes what changed to D1 (`src/service-status/history.ts`):
-  `line_status_history` has a row per stretch of time a line spent at one level, `train_history` a row per scheduled
-  train per service day (worst delay, delay at the destination, cancelled). NULL and the level `unknown` mean nothing
+  `line_status_history` has a row per stretch of time a line spent at one level, `train_history` a row per train
+  per service day (worst delay, delay at the destination, cancelled). `extra = 1` marks a train run beyond the schedule,
+  whose delays are never known; filter it out for punctuality, and note that a retimed train is both a cancelled
+  scheduled row and an extra one. NULL and the level `unknown` mean nothing
   could tell, not that all was well, and a train that ran wholly while the recorder was down has no row. The recorder
   creates its tables itself, nothing prunes them, and no route serves them: read them with
   `bunx wrangler d1 execute better-rail --remote --command "SELECT …"`.

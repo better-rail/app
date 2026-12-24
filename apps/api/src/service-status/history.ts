@@ -6,8 +6,10 @@
  *
  * - line_status_history: a row per stretch of time a line spent at one level,
  *   with the disruption behind it;
- * - train_history: a row per scheduled train per service day — its worst delay,
- *   its delay at the destination, and whether it was cancelled.
+ * - train_history: a row per train per service day — its worst delay, its delay
+ *   at the destination, and whether it was cancelled. Trains Israel Railways ran
+ *   beyond the schedule are marked `extra`; the live feed is matched to the
+ *   schedule, so their delays are never known.
  *
  * What was not known is recorded as such (`unknown` periods, NULL columns), and
  * a period never spans time nobody was recording: after a gap the open periods
@@ -19,7 +21,7 @@ import type { D1Database } from "@cloudflare/workers-types"
 
 import { applySchema, db, query } from "../db"
 import { logNames, logger } from "../logs"
-import { serviceDateOf } from "../requests/gtfs-route-api"
+import { type TripData, serviceDateOf } from "../requests/gtfs-route-api"
 import { isSnapshotFresh } from "../siri/snapshot"
 import type { TrainRealtime } from "../siri/types"
 import {
@@ -27,6 +29,7 @@ import {
   type ServiceStatusInput,
   assignLine,
   deriveServiceStatus,
+  extraTrips,
   loadServiceStatusInput,
 } from "../status/service-status"
 import type { LineStatus } from "../types/service-status"
@@ -43,6 +46,8 @@ const AFTER_ARRIVAL_MS = 15 * 60_000
 export type TrainRecord = {
   serviceDate: string
   trainNumber: number
+  /** Not in the schedule. May share its number with a scheduled train: a retimed one is cancelled there and extra here. */
+  extra: boolean
   lineId: string | null
   originRailId: number
   destinationRailId: number
@@ -62,7 +67,7 @@ const late = (delayMin: number | null | undefined): number | null => (delayMin =
 const isTracked = (train: TrainRealtime | undefined): train is TrainRealtime =>
   train !== undefined && Object.values(train.stations).some((s) => s.delayMin !== null)
 
-/** Every scheduled train on its way, or just arrived, as the sources see it now. */
+/** Every train, scheduled or extra, on its way, or just arrived, as the sources see it now. */
 export const trainRecords = (input: ServiceStatusInput): TrainRecord[] => {
   const { trips, snapshot, timetable = null, nowNaiveMs, nowRealMs } = input
   const live = isSnapshotFresh(snapshot, nowRealMs) ? snapshot : null
@@ -70,25 +75,29 @@ export const trainRecords = (input: ServiceStatusInput): TrainRecord[] => {
   const unchecked = new Set(check?.unchecked ?? [])
 
   const records: TrainRecord[] = []
-  for (const trip of trips.values()) {
-    if (trip.stops.length < 2) continue
+  const add = (trip: TripData, extra: boolean) => {
+    if (trip.stops.length < 2) return
     const first = trip.stops[0]
     const last = trip.stops[trip.stops.length - 1]
     const serviceDate = serviceDateOf(trip)
-    const train = live?.trains[`${serviceDate}#${trip.trainNumber}`]
+    // Under an extra train's number the live feed can only have the scheduled one.
+    const train = extra ? undefined : live?.trains[`${serviceDate}#${trip.trainNumber}`]
     const tracked = isTracked(train)
 
     const expectedArrival = last.arrTs + (tracked ? Math.max(0, train.latestDelayMin) * 60_000 : 0)
-    if (first.depTs > nowNaiveMs || nowNaiveMs > expectedArrival + AFTER_ARRIVAL_MS) continue
+    if (first.depTs > nowNaiveMs || nowNaiveMs > expectedArrival + AFTER_ARRIVAL_MS) return
 
     let cancelled: boolean | null = null
-    if (train?.cancelled || check?.trains[trip.tripKey]?.cancelled) cancelled = true
+    // Being in the timetable is all that is known of an extra train.
+    if (extra) cancelled = false
+    else if (train?.cancelled || check?.trains[trip.tripKey]?.cancelled) cancelled = true
     // The timetable alone must not take back a cancellation the live feed reported before it went down.
     else if (tracked || (live && check && !unchecked.has(trip.tripKey))) cancelled = false
 
     records.push({
       serviceDate,
       trainNumber: trip.trainNumber,
+      extra,
       lineId: assignLine(trip) ?? null,
       originRailId: first.railId,
       destinationRailId: last.railId,
@@ -99,6 +108,8 @@ export const trainRecords = (input: ServiceStatusInput): TrainRecord[] => {
       cancelled,
     })
   }
+  for (const trip of trips.values()) add(trip, false)
+  for (const trip of extraTrips(check)) add(trip, true)
   return records
 }
 
@@ -136,7 +147,7 @@ export const linePeriodChanges = (
 
 // --- the recorder ----------------------------------------------------------------------
 
-const TRAIN_COLUMNS = 10
+const TRAIN_COLUMNS = 11
 /** D1 binds at most 100 parameters per statement. */
 const TRAINS_PER_STATEMENT = Math.floor(100 / TRAIN_COLUMNS)
 
@@ -148,10 +159,10 @@ const upsertTrains = (database: D1Database, records: TrainRecord[]) => {
     statements.push(
       database
         .prepare(
-          `INSERT INTO train_history (service_date, train_number, line_id, origin_rail_id, destination_rail_id,
+          `INSERT INTO train_history (service_date, train_number, extra, line_id, origin_rail_id, destination_rail_id,
                                       departure_time, arrival_time, max_delay_min, arrival_delay_min, cancelled)
            VALUES ${chunk.map(() => row).join(", ")}
-           ON CONFLICT (service_date, train_number) DO UPDATE SET
+           ON CONFLICT (service_date, train_number, extra) DO UPDATE SET
              max_delay_min = max(coalesce(max_delay_min, excluded.max_delay_min),
                                  coalesce(excluded.max_delay_min, max_delay_min)),
              arrival_delay_min = coalesce(excluded.arrival_delay_min, arrival_delay_min),
@@ -161,6 +172,7 @@ const upsertTrains = (database: D1Database, records: TrainRecord[]) => {
           ...chunk.flatMap((r) => [
             r.serviceDate,
             r.trainNumber,
+            Number(r.extra),
             r.lineId,
             r.originRailId,
             r.destinationRailId,
@@ -205,7 +217,7 @@ export const createHistoryRecorder = (sources: GathererSources) => {
     const following = new Map<string, string>()
     const changed = new Map<string, TrainRecord>()
     for (const record of trainRecords(input)) {
-      const key = `${record.serviceDate}#${record.trainNumber}`
+      const key = `${record.serviceDate}#${record.trainNumber}#${record.extra}`
       const value = JSON.stringify(record)
       following.set(key, value)
       if (written.get(key) !== value) changed.set(key, record)

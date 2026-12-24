@@ -115,6 +115,20 @@ describe("the service status history", () => {
     expect(await trains()).toMatchObject([{ cancelled: 1 }])
   })
 
+  it("keeps an extra train apart from the scheduled one of its number", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const trip = [...input.trips.values()].find((t) => t.trainNumber === 100)!
+    const extras = [{ trainNumber: 100, serviceDate: input.serviceDate, stops: trip.stops }]
+    const timetable = { updatedAt: input.nowRealMs, requests: 1, trusted: 1, trains: {}, unchecked: [], extras }
+    const status = { ...at(0), timetable: timetable as unknown as TimetableCheck }
+    expect(await recorder.write(status)).toMatchObject({ trains: 2 })
+    expect(await recorder.write(status)).toMatchObject({ trains: 0 })
+    expect((await trains()).map((t) => [t.train_number, t.extra, t.line_id, t.cancelled])).toEqual([
+      [100, 0, "1", null],
+      [100, 1, "1", 0],
+    ])
+  })
+
   it("does not stretch a period over time nobody recorded", async () => {
     const recorder = createHistoryRecorder(nothing)
     await recorder.write(at(0))

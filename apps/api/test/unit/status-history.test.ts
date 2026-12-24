@@ -61,6 +61,7 @@ describe("trainRecords", () => {
       {
         serviceDate: DATE,
         trainNumber: 230,
+        extra: false,
         lineId: "2",
         originRailId: 3500,
         destinationRailId: 5900,
@@ -97,6 +98,28 @@ describe("trainRecords", () => {
     expect(records({ snapshot: siri(), timetable: check() })[0].cancelled).toBe(false)
     expect(records({ snapshot: siri(), timetable: check({ unchecked: [KEY] }) })[0].cancelled).toBeNull()
     expect(records({ timetable: check() })[0].cancelled).toBeNull()
+  })
+
+  test("an extra train is recorded beside a scheduled one of its number, without that one's delays", () => {
+    const stops = trip.stops.map((s) => ({ ...s, arrTs: s.arrTs + 1_200_000, depTs: s.depTs + 1_200_000 }))
+    const timetable = check({
+      trains: { [KEY]: { cancelled: true } },
+      extras: [{ trainNumber: 230, serviceDate: DATE, stops }],
+    })
+    const snapshot = siri({ latestDelayMin: 8, stations: { 5900: { delayMin: 8 } } })
+    const [scheduled, extra] = records({ snapshot, timetable })
+    expect(scheduled).toMatchObject({ extra: false, cancelled: true })
+    expect(extra).toMatchObject({
+      trainNumber: 230,
+      extra: true,
+      lineId: "2",
+      departureTime: `${DATE}T08:50:00`,
+      delayMin: null,
+      arrivalDelayMin: null,
+      cancelled: false,
+    })
+    // Not before it leaves.
+    expect(records({ snapshot, timetable }, "08:49").map((r) => r.extra)).toEqual([false])
   })
 
   test("a train is followed from its departure until shortly after its expected arrival", () => {

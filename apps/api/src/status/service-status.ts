@@ -443,6 +443,16 @@ export type ServiceStatusInput = {
 const emptyCounts = (): Record<ServiceStatusLevel, number> =>
   Object.fromEntries(SERVICE_STATUS_LEVELS.map((level) => [level, 0])) as Record<ServiceStatusLevel, number>
 
+/** The trains Israel Railways runs beyond the schedule, as trips of their own. */
+export const extraTrips = (check: TimetableCheck | null): TripData[] =>
+  (check?.extras ?? [])
+    .filter((extra) => extra.stops.length >= 2)
+    .map((extra) => ({
+      tripKey: `${extra.serviceDate}#extra-${extra.trainNumber}`,
+      trainNumber: extra.trainNumber,
+      stops: extra.stops,
+    }))
+
 export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSnapshot => {
   const {
     trips,
@@ -472,13 +482,7 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     viewsByLine.get(lineId)?.push(unchecked.has(trip.tripKey) ? { ...view, unchecked: true } : view)
   }
   // Trains the timetable runs that the schedule does not know, on whichever line their stops fit.
-  for (const extra of check?.extras ?? []) {
-    if (extra.stops.length < 2) continue
-    const trip: TripData = {
-      tripKey: `${extra.serviceDate}#extra-${extra.trainNumber}`,
-      trainNumber: extra.trainNumber,
-      stops: extra.stops,
-    }
+  for (const trip of extraTrips(check)) {
     const lineId = assignLine(trip)
     if (!lineId) continue
     viewsByLine.get(lineId)?.push({ ...viewTrip(trip, undefined, undefined, nowNaiveMs), added: true })
