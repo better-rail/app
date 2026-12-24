@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { TripData } from "../../src/requests/gtfs-route-api"
-import { MAX_GAP_MS, periodChanges, sourceOf, stopRecords, trainRecords } from "../../src/service-status/history"
+import { MAX_GAP_MS, periodChanges, sourceOf, stopRecords, trainFacts, trainRecords } from "../../src/service-status/history"
 import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { SiriSnapshot, TrainRealtime } from "../../src/siri/types"
 import type { ServiceStatusInput } from "../../src/status/service-status"
@@ -53,6 +53,46 @@ const records = (over: Partial<ServiceStatusInput> = {}, now = "09:00") =>
     serviceDate: DATE,
     ...over,
   })
+
+describe("trainFacts", () => {
+  const facts = (
+    over: Partial<ServiceStatusInput> = {},
+    now = "08:00",
+    details: Parameters<typeof trainFacts>[1]["details"] = null,
+  ) =>
+    trainFacts(
+      { trips: new Map([[KEY, trip]]), snapshot: null, nowNaiveMs: ts(now), nowRealMs: NOW_REAL, serviceDate: DATE, ...over },
+      { details },
+      7_200_000,
+    )
+  const news = (...args: Parameters<typeof facts>) =>
+    facts(...args)
+      .filter((f) => f.value !== f.scheduled)
+      .map((f) => [f.kind, f.railId, f.value, f.noticeMin])
+  const changed = (trains: TimetableCheck["trains"][string]) => ({ timetable: check({ trains: { [KEY]: trains } }) })
+
+  test("tell what differs from the schedule, and how long before the departure concerned", () => {
+    expect(news(changed({ cancelled: true }))).toEqual([["cancelled", null, 1, 30]])
+    expect(news(changed({ skipped: [5900] }))).toEqual([["skipped", 5900, 1, 80]])
+    expect(news(changed({ curtailedTo: 3500 }))).toEqual([["endsAt", null, 3500, 30]])
+    expect(news({ snapshot: siri({ latestDelayMin: 7, stations: { 5900: { delayMin: 7 } } }) }, "08:40")).toEqual([
+      ["delay", null, 7, -10],
+    ])
+    const extras = [{ trainNumber: 8230, serviceDate: DATE, stops: trip.stops }]
+    expect(news({ timetable: check({ extras }) })).toEqual([["added", null, 1, 30]])
+  })
+
+  test("leave out what nobody can tell, trains too far off and stops behind", () => {
+    expect(facts()).toEqual([])
+    expect(facts({ timetable: check() }, "06:00")).toEqual([])
+    const details = { updatedAt: NOW_REAL, trains: { [`${DATE}#230`]: { platforms: { 3500: 3, 5900: 4 } } }, extras: [] }
+    expect(news({ timetable: check() }, "08:00", details)).toEqual([
+      ["platform", 3500, 3, 30],
+      ["platform", 5900, 4, 80],
+    ])
+    expect(news({ timetable: check() }, "09:00", details)).toEqual([["platform", 5900, 4, 20]])
+  })
+})
 
 describe("trainRecords", () => {
   test("delays are the live feed's, the rest the timetable's", () => {

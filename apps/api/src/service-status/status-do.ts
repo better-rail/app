@@ -12,7 +12,8 @@
  *   schedule, for trains gone missing (cancelled), lost stops or extra runs.
  *
  * It also keeps the record of what the status was (history.ts, in D1), which
- * nothing else does: every source above only holds its latest state.
+ * nothing else does: every source above only holds its latest state; and of
+ * what Israel Railways told passengers (notices.ts, likewise).
  *
  * All are tasks on one alarm (utils/alarm-tasks.ts); the minute cron re-arms
  * it if it was ever lost. The gathering needs the rail API (RAIL_URL, RAIL_API_KEY),
@@ -27,6 +28,7 @@ import { bindRuntime, type Env } from "../runtime"
 import { AlarmTasks } from "../utils/alarm-tasks"
 import { isAnnouncementsConfigured, pollAnnouncements } from "./announcements"
 import { createHistoryRecorder } from "./history"
+import { recordNotices } from "./notices"
 import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_DETAILS_KEY, TIMETABLE_KEY } from "./state"
 import { type TimetableCheck, type TimetableDetails, carryDelays, runTimetableCheck } from "./timetable"
 
@@ -98,6 +100,14 @@ export class ServiceStatusDO extends DurableObject<Env> {
       run: () => this.history.record(),
       log: { failed: logNames.statusHistory.failed, recovered: logNames.statusHistory.recovered },
     },
+    {
+      name: "notices",
+      everyMs: () => config.noticesPollSeconds * 1000,
+      maxBackoffMs: MAX_BACKOFF_MS,
+      initialDelayMs: 45_000,
+      run: () => recordNotices(() => this.getTimetableCheck()),
+      log: { failed: logNames.statusHistory.noticesFailed, recovered: logNames.statusHistory.noticesRecovered },
+    },
   ])
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -140,7 +150,7 @@ export class ServiceStatusDO extends DurableObject<Env> {
   }
 
   /** Run one task now (tests, operator routes). */
-  async runNow(name: "announcements" | "timetable" | "history"): Promise<unknown> {
+  async runNow(name: "announcements" | "timetable" | "history" | "notices"): Promise<unknown> {
     return this.tasks.runNow(name)
   }
 

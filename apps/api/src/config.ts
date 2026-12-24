@@ -214,6 +214,10 @@ export const config = {
   get statusHistorySeconds() {
     return num("STATUS_HISTORY_SECONDS", 60)
   },
+  /** How often Israel Railways' notices are put on record (src/service-status/notices.ts). */
+  get noticesPollSeconds() {
+    return num("NOTICES_POLL_SECONDS", 900)
+  },
   /** A check older than this is not laid over the status (three poll cycles). */
   get timetableStaleSeconds() {
     return num("TIMETABLE_STALE_SECONDS", 900)

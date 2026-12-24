@@ -208,6 +208,8 @@ export const logNames = {
   statusHistory: {
     failed: "Failed to record the service status history",
     recovered: "Service status history recorder recovered",
+    noticesFailed: "Failed to record Israel Railways' notices",
+    noticesRecovered: "Israel Railways' notices recorder recovered",
     gap: "The service status went unrecorded for a while; closed the open periods where the record stops",
   },
   devices: {

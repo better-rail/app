@@ -263,6 +263,14 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   - `train_stop_history`: a row per stop of each train once it is past it: the delay, the platform and the train's usual
     platform there, and whether it `called`, `skipped` it, was `cutOff` before it or `cancelled`.
   - `train_car_history`: a row per car of each train.
+  - `train_change_history`: a row whenever something about a train became known or changed (cancelled, added, a skipped
+    stop, where it ends, a platform, its delay), and in `notice_min` how long before the scheduled departure. It starts as
+    far ahead as the timetable check looks (`TIMETABLE_WINDOW_MINUTES`, default 120), so notice longer than that shows as that.
+  - `notice_history`: Israel Railways' service updates and the messages on its trains, word for word, every
+    `NOTICES_POLL_SECONDS` (default 900; `src/service-status/notices.ts`). It gives causes nowhere else, and not for every
+    delay. It needs no `ANTHROPIC_API_KEY`; the `reason` of an announced disruption does.
+
+  `actual_arrival_time`, of a train and of each stop, is the scheduled time plus the delay there.
 
   Delays come from SIRI, everything else about a train from the timetable check, an extra train's delays included. SIRI
   keeps predicting cancelled trains, so a delay does not mean that one ran. NULL and the level `unknown` mean nothing could tell, not that all was well, and

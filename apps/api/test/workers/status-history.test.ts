@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { getActiveFeed, invalidateActiveFeedCache } from "../../src/db"
 import { bindRuntime } from "../../src/runtime"
 import { createHistoryRecorder } from "../../src/service-status/history"
+import { recordNotices } from "../../src/service-status/notices"
 import { STATUS_NAME } from "../../src/service-status/state"
 import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { TrainRealtime } from "../../src/siri/types"
@@ -22,6 +23,8 @@ const TABLES = [
   "train_history",
   "train_stop_history",
   "train_car_history",
+  "train_change_history",
+  "notice_history",
 ]
 const MINUTE = 60_000
 
@@ -30,6 +33,13 @@ const line1 = async () =>
 const disruptions = async () => (await env.DB.prepare(`SELECT * FROM disruption_history ORDER BY id`).all<any>()).results
 const stops = async () => (await env.DB.prepare(`SELECT * FROM train_stop_history ORDER BY extra, stop_index`).all<any>()).results
 const cars = async () => (await env.DB.prepare(`SELECT * FROM train_car_history ORDER BY position`).all<any>()).results
+const changes = async () =>
+  (await env.DB.prepare(`SELECT * FROM train_change_history ORDER BY id`).all<any>()).results.map((c) => [
+    c.kind,
+    c.rail_id,
+    c.value,
+    c.notice_min,
+  ])
 const trains = async () => (await env.DB.prepare(`SELECT * FROM train_history`).all<any>()).results
 
 describe("the service status history", () => {
@@ -85,6 +95,7 @@ describe("the service status history", () => {
       trains: 1,
       stops: 1,
       cars: 0,
+      changes: 0,
     })
     expect(await line1()).toMatchObject([{ level: "unknown", kind: null, ended_at: null }])
     expect(await trains()).toMatchObject([
@@ -102,6 +113,7 @@ describe("the service status history", () => {
       trains: 0,
       stops: 0,
       cars: 0,
+      changes: 0,
     })
     await recorder.write(at(2, { latestDelayMin: 20, stations: { 3500: { delayMin: 18 } } }))
 
@@ -260,6 +272,79 @@ describe("the service status history", () => {
       [3500, "called", 4, 2, null],
     ])
     expect(await trains()).toMatchObject([{ train_number: 8100, extra: 1, max_delay_min: 4, arrival_delay_min: 4 }])
+  })
+
+  it("tells when a train arrived: as scheduled plus the delay there", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    await recorder.write(at(80, { latestDelayMin: 18, stations: { 3700: { delayMin: 0 }, 3500: { delayMin: 18 } } }, {}))
+    const [train] = await trains()
+    const later = (iso: string, minutes: number) => new Date(Date.parse(`${iso}Z`) + minutes * MINUTE).toISOString().slice(0, 19)
+    expect(train.actual_arrival_time).toBe(later(train.arrival_time, 18))
+    expect((await stops()).map((s) => s.actual_arrival_time)).toEqual([
+      later(train.departure_time, 0),
+      later(train.arrival_time, 18),
+    ])
+    // Not known, or never happened.
+    await env.DB.prepare(`UPDATE train_stop_history SET delay_min = NULL`).run()
+    expect((await stops()).map((s) => s.actual_arrival_time)).toEqual([null, null])
+  })
+
+  it("keeps when each change became known, before the train leaves too", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const details = (platform: number) => ({
+      updatedAt: 0,
+      trains: { [`${input.serviceDate}#100`]: { platforms: { 3500: platform } } },
+      extras: [],
+    })
+    const late = (delayMin: number) => ({ latestDelayMin: delayMin, stations: { 3500: { delayMin } } })
+    // It leaves a minute before `at(0)`. As scheduled, there is nothing to tell.
+    expect(await recorder.write(at(-100, late(0), {}), details(1))).toMatchObject({ changes: 0, trains: 0 })
+    expect(await recorder.write(at(-90, late(0), {}), details(4))).toMatchObject({ changes: 1, trains: 0 })
+    await recorder.write(at(-60, undefined, cancelling()), details(4))
+    // Neither quiet sources nor a restart are news.
+    expect(await recorder.write(at(-50))).toMatchObject({ changes: 0 })
+    const restarted = createHistoryRecorder(nothing)
+    expect(await restarted.write(at(-40, undefined, cancelling()), details(4))).toMatchObject({ changes: 0 })
+    await restarted.write(at(-30, late(0), {}), details(4))
+    await restarted.write(at(10, late(6), {}), details(4))
+    await restarted.write(at(20, late(6), {}), details(4))
+    await restarted.write(at(30, late(0), {}), details(4))
+    const recorded = await changes()
+    expect(recorded.map((c) => c.slice(0, 3))).toEqual([
+      ["platform", 3500, 4],
+      ["cancelled", null, 1],
+      ["cancelled", null, 0],
+      ["delay", null, 6],
+      ["delay", null, 0],
+    ])
+    // From the origin, but for a stop from there: Herzliya is an hour on. Give or take the seconds the test starts at.
+    const expected = [149, 59, 29, -11, -31]
+    recorded.forEach((c, i) => expect(Math.abs(c[3] - expected[i])).toBeLessThanOrEqual(1))
+  })
+
+  it("keeps Israel Railways' notices word for word, and a reworded one as another", async () => {
+    const message = { trainNumbers: "100,102", title: "שימו לב", message: "תקלה בתשתית החשמל", severity: 1 }
+    const update = (content: string) => ({
+      id: "7",
+      date: "01.12.2026",
+      link: null,
+      stationIds: ["680"],
+      he: { header: "שינויים", content },
+    })
+    const timetable = async () => check(0, { messages: [message] })
+    const notices = async () => (await env.DB.prepare(`SELECT * FROM notice_history ORDER BY rowid`).all<any>()).results
+    expect(await recordNotices(timetable, async () => [update("עבודות תשתית")])).toEqual({ notices: 2 })
+    await recordNotices(timetable, async () => [{ ...update("עבודות תשתית"), en: { header: "Changes", content: "Works" } }])
+    await recordNotices(timetable, async () => [update("עבודות תשתית עד יום ראשון")])
+    expect(await notices()).toMatchObject([
+      { source: "timetable", content: "תקלה בתשתית החשמל", train_numbers: "100,102", update_id: null },
+      { source: "updates", update_id: "7", content: "עבודות תשתית", content_en: "Works", station_ids: '["680"]' },
+      { source: "updates", update_id: "7", content: "עבודות תשתית עד יום ראשון", content_en: null },
+    ])
+    // The messages are kept even when the updates cannot be fetched.
+    await env.DB.prepare(`DELETE FROM notice_history`).run()
+    await expect(recordNotices(timetable, () => Promise.reject(new Error("HTTP 500")))).rejects.toThrow("HTTP 500")
+    expect(await notices()).toMatchObject([{ source: "timetable" }])
   })
 
   it("does not stretch a period over time nobody recorded", async () => {

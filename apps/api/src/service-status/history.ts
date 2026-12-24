@@ -13,7 +13,11 @@
  *   Trains Israel Railways ran beyond the schedule are marked `extra`;
  * - train_car_history: a row per car of each of those trains;
  * - train_stop_history: a row per stop of each of those trains, written once the
- *   train is past it — its delay and platform there, or that it did not call.
+ *   train is past it — its delay and platform there, or that it did not call;
+ * - train_change_history: a row whenever something about a train became known or
+ *   changed, from before it leaves, and how long before its departure that was.
+ *
+ * Beside that, notice_history (notices.ts) keeps what Israel Railways told passengers.
  *
  * The live feed (SIRI) gives delays only: MOT does not report cancellations or
  * changed stops in it, and keeps predicting trains that were cancelled. Whether a
@@ -25,10 +29,11 @@
  * a period never spans time nobody was recording: after a gap the open periods
  * are closed at the last record. Trains that ran wholly within a gap have no row.
  *
- * `trainRecords`, `stopRecords` and `periodChanges` are pure.
+ * `trainRecords`, `stopRecords`, `trainFacts` and `periodChanges` are pure.
  */
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 
+import { config } from "../config"
 import { applySchema, db, query } from "../db"
 import { logNames, logger } from "../logs"
 import { type TripData, serviceDateOf } from "../requests/gtfs-route-api"
@@ -113,8 +118,8 @@ const extraRealtime = (trip: TripData, delays: Record<number, number>, nowNaiveM
   }
 }
 
-/** Every train, scheduled or extra, on its way, or just arrived, as the sources see it now. */
-const followedTrains = (input: ServiceStatusInput, context: HistoryContext): FollowedTrain[] => {
+/** Every train, scheduled or extra, on its way, just arrived, or leaving within `aheadMs`, as the sources see it now. */
+const followedTrains = (input: ServiceStatusInput, context: HistoryContext, aheadMs = 0): FollowedTrain[] => {
   const { trips, snapshot, timetable = null, nowNaiveMs, nowRealMs } = input
   const live = isSnapshotFresh(snapshot, nowRealMs) ? snapshot : null
   const check = usableTimetableCheck(timetable, nowRealMs)
@@ -132,7 +137,7 @@ const followedTrains = (input: ServiceStatusInput, context: HistoryContext): Fol
       : live?.trains[`${serviceDate}#${trip.trainNumber}`]
     const tracked = isTracked(train)
     const view = viewTrip(trip, train, extra ? undefined : check?.trains[trip.tripKey], nowNaiveMs)
-    if (view.startTs > nowNaiveMs || nowNaiveMs > view.endTs + AFTER_ARRIVAL_MS) return
+    if (view.startTs > nowNaiveMs + aheadMs || nowNaiveMs > view.endTs + AFTER_ARRIVAL_MS) return
 
     // A live delay is no evidence that the train ran. Only being in the timetable is: always so for an extra train,
     // and for a scheduled one when the check looked it up (a late train is followed for longer than it is checked).
@@ -245,6 +250,72 @@ export const stopRecords = (input: ServiceStatusInput, context: HistoryContext =
       ]
     })
   })
+
+// --- changes ---------------------------------------------------------------------------
+
+export type TrainFactKind = "cancelled" | "added" | "skipped" | "endsAt" | "platform" | "delay"
+
+/** One thing known about a train right now that can change. */
+export type TrainFact = {
+  serviceDate: string
+  trainNumber: number
+  extra: boolean
+  kind: TrainFactKind
+  /** The stop concerned; null for the train as a whole. */
+  railId: number | null
+  /** See train_change_history (schema.sql). */
+  value: number
+  /** What it is by the schedule: no news unless something else was recorded before. */
+  scheduled: number
+  /** Minutes until the scheduled departure, from the stop concerned or else the origin; negative after it. */
+  noticeMin: number
+}
+
+/**
+ * What is known of each train from `aheadMs` before it leaves. What no source can tell right now is left out, so a
+ * source gone quiet changes nothing; so are the stops behind the train, where nothing is news to anyone.
+ */
+export const trainFacts = (input: ServiceStatusInput, context: HistoryContext, aheadMs: number): TrainFact[] =>
+  followedTrains(input, context, aheadMs).flatMap(({ trip, extra, serviceDate, tracked, view, cancelled, details }) => {
+    const { nowNaiveMs } = input
+    const last = trip.stops[trip.stops.length - 1]
+    const facts: TrainFact[] = []
+    const add = (kind: TrainFactKind, value: number, scheduled: number, stop?: TripData["stops"][number]) =>
+      facts.push({
+        serviceDate,
+        trainNumber: trip.trainNumber,
+        extra,
+        kind,
+        railId: stop?.railId ?? null,
+        value,
+        scheduled,
+        noticeMin: Math.floor(((stop ?? trip.stops[0]).depTs - nowNaiveMs) / 60_000),
+      })
+
+    if (extra) add("added", 1, 0)
+    if (cancelled !== null) add("cancelled", Number(cancelled), 0)
+    if (cancelled) return facts
+
+    if (tracked) add("delay", view.delayMin, 0)
+    if (view.curtailedTo !== undefined) add("endsAt", view.curtailedTo, last.railId)
+    else if (cancelled === false) add("endsAt", last.railId, last.railId)
+    for (const stop of trip.stops) {
+      if (stop.depTs + view.delayMin * 60_000 < nowNaiveMs) continue
+      if (view.skipped.includes(stop.railId)) {
+        add("skipped", 1, 0, stop)
+        continue
+      }
+      if (cancelled === false) add("skipped", 0, 0, stop)
+      // The timetable's only: the live feed often keeps the usual platform, so going by either in turn would look like
+      // changes back and forth.
+      const platform = details?.platforms[stop.railId]
+      if (!extra && platform && stop.platform) add("platform", platform, stop.platform, stop)
+    }
+    return facts
+  })
+
+const factKey = (fact: Pick<TrainFact, "serviceDate" | "trainNumber" | "extra" | "kind" | "railId">): string =>
+  `${trainKey(fact)}|${fact.kind}|${fact.railId ?? ""}`
 
 // --- periods ---------------------------------------------------------------------------
 
@@ -458,6 +529,45 @@ const upsertStops = (database: D1Database, records: StopRecord[]) =>
     ]),
   )
 
+const insertChanges = (database: D1Database, facts: TrainFact[], seenAt: string) =>
+  upserts(
+    database,
+    "train_change_history",
+    ["service_date", "train_number", "extra", "kind", "rail_id", "value", "seen_at", "notice_min"],
+    `DO NOTHING`,
+    facts.map((f) => [f.serviceDate, f.trainNumber, Number(f.extra), f.kind, f.railId, f.value, seenAt, f.noticeMin]),
+  )
+
+/** The last recorded value of everything that ever changed about the trains of `since` and later, by `factKey`. */
+const lastChanges = async (database: D1Database, since: string): Promise<Map<string, number>> => {
+  // SQLite takes the other columns from the row with the max.
+  const { rows } = await query<{
+    service_date: string
+    train_number: number
+    extra: number
+    kind: TrainFactKind
+    rail_id: number | null
+    value: number
+  }>(
+    `SELECT service_date, train_number, extra, kind, rail_id, value, max(id) FROM train_change_history
+     WHERE service_date >= ? GROUP BY service_date, train_number, extra, kind, rail_id`,
+    [since],
+    database,
+  )
+  return new Map(
+    rows.map((r) => [
+      factKey({
+        serviceDate: r.service_date,
+        trainNumber: r.train_number,
+        extra: r.extra === 1,
+        kind: r.kind,
+        railId: r.rail_id,
+      }),
+      r.value,
+    ]),
+  )
+}
+
 /** The records that differ from what was last written, and what to remember as written once they are. */
 const changedSince = <T>(written: Map<string, string>, records: T[], keyOf: (record: T) => string) => {
   const following = new Map(records.map((record) => [keyOf(record), JSON.stringify(record)]))
@@ -471,6 +581,8 @@ export type HistorySummary = {
   stops: number
   /** Trains whose cars were written. */
   cars: number
+  /** Things that became known about a train, or changed. */
+  changes: number
 }
 
 export type HistorySources = GathererSources & { details: () => Promise<TimetableDetails | null> }
@@ -481,6 +593,8 @@ export const createHistoryRecorder = (sources: HistorySources) => {
   let writtenTrains = new Map<string, string>()
   let writtenStops = new Map<string, string>()
   let writtenCars = new Map<string, string>()
+  // The changes on record, read back when starting and after a failed write.
+  let recordedChanges: Map<string, number> | null = null
 
   /** Write what `input` changes about the record: one transaction, so a failed one is simply done again. */
   const write = async (
@@ -547,6 +661,13 @@ export const createHistoryRecorder = (sources: HistorySources) => {
     )
     const stops = changedSince(writtenStops, stopRecords(input, context), (r) => `${trainKey(r)}#${r.railId}`)
 
+    const since = addDays(input.serviceDate, -1)
+    const known = recordedChanges ?? (await lastChanges(database, since))
+    const changes = trainFacts(input, context, config.timetableWindowMinutes * 60_000).filter(
+      (fact) => fact.value !== (known.get(factKey(fact)) ?? fact.scheduled),
+    )
+
+    recordedChanges = null
     await database.batch([
       ...lines.close.map((p) =>
         database.prepare(`UPDATE line_status_history SET ended_at = ? WHERE id = ?`).bind(lines.endedAt, p.id),
@@ -583,6 +704,7 @@ export const createHistoryRecorder = (sources: HistorySources) => {
       ...upsertTrains(database, trains.changed),
       ...upsertStops(database, stops.changed),
       ...replaceCars(database, madeUp.changed),
+      ...insertChanges(database, changes, now),
       database
         .prepare(
           `INSERT INTO status_history_state (id, recorded_at) VALUES (1, ?)
@@ -593,12 +715,17 @@ export const createHistoryRecorder = (sources: HistorySources) => {
     writtenTrains = trains.following
     writtenStops = stops.following
     writtenCars = madeUp.following
+    for (const change of changes) known.set(factKey(change), change.value)
+    // The keys begin with the service date.
+    for (const key of known.keys()) if (key < since) known.delete(key)
+    recordedChanges = known
     return {
       lines: { opened: lines.open.length, closed: lines.close.length },
       disruptions: { opened: disruptions.open.length, closed: disruptions.close.length },
       trains: trains.changed.length,
       stops: stops.changed.length,
       cars: madeUp.changed.length,
+      changes: changes.length,
     }
   }
 
