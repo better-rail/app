@@ -110,7 +110,7 @@ const assignedByStops = new WeakMap<TripData, RailLineId | undefined>()
 
 // --- per-trip realtime view ----------------------------------------------------------
 
-type TripView = {
+export type TripView = {
   trip: TripData
   serviceDate: string
   /** A train Israel Railways runs that the schedule does not know (see service-status/timetable.ts). */
@@ -135,7 +135,12 @@ type TripView = {
  * A train as the live feed and Israel Railways' timetable together see it. Either source can
  * cancel it, take stops off it or end it short; delays are the feed's alone.
  */
-const viewTrip = (trip: TripData, realtime: TrainRealtime | undefined, check: TripCheck | undefined, nowMs: number): TripView => {
+export const viewTrip = (
+  trip: TripData,
+  realtime: TrainRealtime | undefined,
+  check: TripCheck | undefined,
+  nowMs: number,
+): TripView => {
   const serviceDate = serviceDateOf(trip)
   const first = trip.stops[0]
   const last = trip.stops[trip.stops.length - 1]

@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import type { TripData } from "../../src/requests/gtfs-route-api"
-import { MAX_GAP_MS, linePeriodChanges, trainRecords } from "../../src/service-status/history"
+import { MAX_GAP_MS, periodChanges, stopRecords, trainRecords } from "../../src/service-status/history"
 import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { SiriSnapshot, TrainRealtime } from "../../src/siri/types"
 import type { ServiceStatusInput } from "../../src/status/service-status"
-import type { LineStatus, ServiceStatusLevel } from "../../src/types/service-status"
 import { parseOffsetSec, toEpochMs } from "../../src/utils/gtfs-time"
 
 const DATE = "2026-09-10"
@@ -131,40 +130,105 @@ describe("trainRecords", () => {
   })
 })
 
-describe("linePeriodChanges", () => {
-  const line = (lineId: string, level: ServiceStatusLevel) => ({ lineId, level, disruptions: [] }) as unknown as LineStatus
-  const open = [
-    { id: 1, line_id: "1", level: "goodService" },
-    { id: 2, line_id: "2", level: "goodService" },
-  ]
-  const now = new Date(NOW_REAL).toISOString()
-  const ago = (ms: number) => new Date(NOW_REAL - ms).toISOString()
+describe("stopRecords", () => {
+  // Train 230 with two stops on the way: 08:30 Herzliya, 08:40 Savidor, 08:50 HaShalom, 09:20 Ashkelon.
+  const long: TripData = {
+    ...trip,
+    stops: [
+      trip.stops[0],
+      { railId: 3700, platform: 1, arrTs: ts("08:40"), depTs: ts("08:42") },
+      { railId: 4600, platform: 1, arrTs: ts("08:50"), depTs: ts("08:50") },
+      trip.stops[1],
+    ],
+  }
+  const stops = (over: Partial<ServiceStatusInput>, now: string) =>
+    stopRecords({
+      trips: new Map([[KEY, long]]),
+      snapshot: null,
+      nowNaiveMs: ts(now),
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+      ...over,
+    })
+  const outcomes = (over: Partial<ServiceStatusInput>, now = "09:20") =>
+    stops(over, now).map((s) => [s.railId, s.outcome, s.delayMin])
 
-  test("only the lines whose level changed close and open a period", () => {
-    const lines = [line("1", "goodService"), line("2", "severeDelays")]
-    expect(linePeriodChanges(open, lines, ago(60_000), NOW_REAL)).toEqual({
-      close: [{ id: 2, endedAt: now }],
-      open: [lines[1]],
+  test("a stop is recorded once the train has left it, delay included", () => {
+    const snapshot = siri({
+      latestDelayMin: 5,
+      stations: { 3500: { delayMin: -1 }, 3700: { delayMin: 5 }, 4600: { delayMin: 6 } },
+    })
+    expect(outcomes({ snapshot }, "08:46")).toEqual([[3500, "called", 0]])
+    expect(outcomes({ snapshot }, "08:47")).toEqual([
+      [3500, "called", 0],
+      [3700, "called", 5],
+    ])
+    expect(stops({ snapshot }, "08:47")[1]).toMatchObject({
+      stopIndex: 1,
+      arrivalTime: `${DATE}T08:40:00`,
+      departureTime: `${DATE}T08:42:00`,
     })
   })
 
-  test("a line gone from the catalogue closes its period", () => {
-    expect(linePeriodChanges(open, [line("1", "goodService")], ago(60_000), NOW_REAL)).toEqual({
-      close: [{ id: 2, endedAt: now }],
-      open: [],
+  test("skipped, cut-off and cancelled stops are told apart, and have no delay", () => {
+    const snapshot = siri({
+      liveDestRailId: 4600,
+      stations: {
+        3500: { delayMin: 2 },
+        3700: { delayMin: null, status: "cancelled" },
+        4600: { delayMin: 3 },
+        5900: { delayMin: 3 },
+      },
+    })
+    expect(outcomes({ snapshot })).toEqual([
+      [3500, "called", 2],
+      [3700, "skipped", null],
+      [4600, "called", 3],
+      [5900, "cutOff", null],
+    ])
+    const cancelled = check({ trains: { [KEY]: { cancelled: true } } })
+    expect(outcomes({ snapshot, timetable: cancelled }).map((s) => s[1])).toEqual(Array(4).fill("cancelled"))
+  })
+
+  test("without a source, nothing is claimed about a stop", () => {
+    expect(outcomes({}, "08:45")).toEqual([
+      [3500, null, null],
+      [3700, null, null],
+    ])
+  })
+
+  test("an extra train's stops are all recorded as it leaves", () => {
+    const timetable = check({ extras: [{ trainNumber: 9230, serviceDate: DATE, stops: long.stops }] })
+    const extra = stops({ trips: new Map(), timetable }, "08:30")
+    expect(extra.map((s) => [s.extra, s.outcome, s.delayMin])).toEqual(Array(4).fill([true, "called", null]))
+    expect(stops({ trips: new Map(), timetable }, "08:29")).toEqual([])
+  })
+})
+
+describe("periodChanges", () => {
+  const now = new Date(NOW_REAL).toISOString()
+  const ago = (ms: number) => new Date(NOW_REAL - ms).toISOString()
+  const keys = { period: (p: { id: number; key: string }) => p.key, current: (key: string) => key }
+  const a = { id: 1, key: "a" }
+  const b = { id: 2, key: "b" }
+
+  test("what is gone closes, what is new opens once, the rest lasts", () => {
+    expect(periodChanges([a, b], ["a", "c", "c"], keys, ago(60_000), NOW_REAL)).toEqual({
+      close: [b],
+      endedAt: now,
+      open: ["c"],
+      lasting: [{ period: a, current: "a" }],
     })
   })
 
   test("after a gap every period ends at the last record and starts anew", () => {
-    const lines = [line("1", "goodService"), line("2", "goodService")]
-    expect(linePeriodChanges(open, lines, ago(MAX_GAP_MS), NOW_REAL)).toEqual({ close: [], open: [] })
+    expect(periodChanges([a, b], ["a", "b"], keys, ago(MAX_GAP_MS), NOW_REAL)).toMatchObject({ close: [], open: [] })
     const last = ago(MAX_GAP_MS + 1)
-    expect(linePeriodChanges(open, lines, last, NOW_REAL)).toEqual({
-      close: [
-        { id: 1, endedAt: last },
-        { id: 2, endedAt: last },
-      ],
-      open: lines,
+    expect(periodChanges([a, b], ["a", "b"], keys, last, NOW_REAL)).toEqual({
+      close: [a, b],
+      endedAt: last,
+      open: ["a", "b"],
+      lasting: [],
     })
   })
 })

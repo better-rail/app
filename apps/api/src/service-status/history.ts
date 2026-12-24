@@ -5,19 +5,23 @@
  * minute the gatherer (status-do.ts) derives it and writes to D1 what changed:
  *
  * - line_status_history: a row per stretch of time a line spent at one level,
- *   with the disruption behind it;
+ *   with the worst disruption when it began;
+ * - disruption_history: a row per disruption per line, for as long as the status
+ *   showed it;
  * - train_history: a row per train per service day — its worst delay, its delay
  *   at the destination, and whether it was cancelled. Trains Israel Railways ran
  *   beyond the schedule are marked `extra`; the live feed is matched to the
- *   schedule, so their delays are never known.
+ *   schedule, so their delays are never known;
+ * - train_stop_history: a row per stop of each of those trains, written once the
+ *   train is past it — its delay there, or that it did not call.
  *
  * What was not known is recorded as such (`unknown` periods, NULL columns), and
  * a period never spans time nobody was recording: after a gap the open periods
  * are closed at the last record. Trains that ran wholly within a gap have no row.
  *
- * `trainRecords` and `linePeriodChanges` are pure.
+ * `trainRecords`, `stopRecords` and `periodChanges` are pure.
  */
-import type { D1Database } from "@cloudflare/workers-types"
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 
 import { applySchema, db, query } from "../db"
 import { logNames, logger } from "../logs"
@@ -27,12 +31,14 @@ import type { TrainRealtime } from "../siri/types"
 import {
   type GathererSources,
   type ServiceStatusInput,
+  type TripView,
   assignLine,
   deriveServiceStatus,
   extraTrips,
   loadServiceStatusInput,
+  viewTrip,
 } from "../status/service-status"
-import type { LineStatus } from "../types/service-status"
+import { type Disruption, type ServiceStatusLevel, compareLevels } from "../types/service-status"
 import { toIsoString } from "../utils/gtfs-time"
 import { usableTimetableCheck } from "./timetable"
 
@@ -67,34 +73,52 @@ const late = (delayMin: number | null | undefined): number | null => (delayMin =
 const isTracked = (train: TrainRealtime | undefined): train is TrainRealtime =>
   train !== undefined && Object.values(train.stations).some((s) => s.delayMin !== null)
 
+type FollowedTrain = {
+  trip: TripData
+  extra: boolean
+  serviceDate: string
+  /** What the live feed has on the train, whether or not it predicts anything. */
+  live: TrainRealtime | undefined
+  tracked: boolean
+  view: TripView
+  cancelled: boolean | null
+}
+
 /** Every train, scheduled or extra, on its way, or just arrived, as the sources see it now. */
-export const trainRecords = (input: ServiceStatusInput): TrainRecord[] => {
+const followedTrains = (input: ServiceStatusInput): FollowedTrain[] => {
   const { trips, snapshot, timetable = null, nowNaiveMs, nowRealMs } = input
   const live = isSnapshotFresh(snapshot, nowRealMs) ? snapshot : null
   const check = usableTimetableCheck(timetable, nowRealMs)
   const unchecked = new Set(check?.unchecked ?? [])
 
-  const records: TrainRecord[] = []
+  const followed: FollowedTrain[] = []
   const add = (trip: TripData, extra: boolean) => {
     if (trip.stops.length < 2) return
-    const first = trip.stops[0]
-    const last = trip.stops[trip.stops.length - 1]
     const serviceDate = serviceDateOf(trip)
     // Under an extra train's number the live feed can only have the scheduled one.
     const train = extra ? undefined : live?.trains[`${serviceDate}#${trip.trainNumber}`]
     const tracked = isTracked(train)
-
-    const expectedArrival = last.arrTs + (tracked ? Math.max(0, train.latestDelayMin) * 60_000 : 0)
-    if (first.depTs > nowNaiveMs || nowNaiveMs > expectedArrival + AFTER_ARRIVAL_MS) return
+    const view = viewTrip(trip, train, extra ? undefined : check?.trains[trip.tripKey], nowNaiveMs)
+    if (view.startTs > nowNaiveMs || nowNaiveMs > view.endTs + AFTER_ARRIVAL_MS) return
 
     let cancelled: boolean | null = null
-    // Being in the timetable is all that is known of an extra train.
-    if (extra) cancelled = false
-    else if (train?.cancelled || check?.trains[trip.tripKey]?.cancelled) cancelled = true
-    // The timetable alone must not take back a cancellation the live feed reported before it went down.
-    else if (tracked || (live && check && !unchecked.has(trip.tripKey))) cancelled = false
+    if (view.cancelled) cancelled = true
+    // Being in the timetable is all that is known of an extra train. For the others, the timetable alone must
+    // not take back a cancellation the live feed reported before it went down.
+    else if (extra || tracked || (live && check && !unchecked.has(trip.tripKey))) cancelled = false
 
-    records.push({
+    followed.push({ trip, extra, serviceDate, live: train, tracked, view, cancelled })
+  }
+  for (const trip of trips.values()) add(trip, false)
+  for (const trip of extraTrips(check)) add(trip, true)
+  return followed
+}
+
+export const trainRecords = (input: ServiceStatusInput): TrainRecord[] =>
+  followedTrains(input).map(({ trip, extra, serviceDate, live, tracked, view, cancelled }) => {
+    const first = trip.stops[0]
+    const last = trip.stops[trip.stops.length - 1]
+    return {
       serviceDate,
       trainNumber: trip.trainNumber,
       extra,
@@ -103,97 +127,227 @@ export const trainRecords = (input: ServiceStatusInput): TrainRecord[] => {
       destinationRailId: last.railId,
       departureTime: toIsoString(first.depTs),
       arrivalTime: toIsoString(last.arrTs),
-      delayMin: tracked && !cancelled ? late(train.latestDelayMin) : null,
-      arrivalDelayMin: cancelled ? null : late(train?.stations[last.railId]?.delayMin),
+      delayMin: tracked && !cancelled ? view.delayMin : null,
+      arrivalDelayMin: cancelled ? null : late(live?.stations[last.railId]?.delayMin),
       cancelled,
+    }
+  })
+
+// --- stops -----------------------------------------------------------------------------
+
+/** `cutOff`: beyond where a train ending short of its destination ended. */
+export type StopOutcome = "called" | "skipped" | "cutOff" | "cancelled"
+
+export type StopRecord = {
+  serviceDate: string
+  trainNumber: number
+  extra: boolean
+  railId: number
+  /** Position along the run, from 0. */
+  stopIndex: number
+  arrivalTime: string
+  departureTime: string
+  /** Null when never predicted, and where the train did not call. */
+  delayMin: number | null
+  /** Null when no source could tell. */
+  outcome: StopOutcome | null
+}
+
+/**
+ * The stops the followed trains are past, by the schedule and their delay: only then is the last
+ * prediction what happened. A train that will not call somewhere is past it at the same time.
+ */
+export const stopRecords = (input: ServiceStatusInput): StopRecord[] =>
+  followedTrains(input).flatMap(({ trip, extra, serviceDate, live, view, cancelled }) => {
+    const endIndex =
+      view.curtailedTo === undefined ? trip.stops.length - 1 : trip.stops.findIndex((s) => s.railId === view.curtailedTo)
+
+    return trip.stops.flatMap((stop, stopIndex): StopRecord[] => {
+      let outcome: StopOutcome | null = cancelled === false ? "called" : null
+      if (cancelled) outcome = "cancelled"
+      else if (stopIndex > endIndex) outcome = "cutOff"
+      else if (view.skipped.includes(stop.railId)) outcome = "skipped"
+
+      const delayMin = outcome === "called" ? late(live?.stations[stop.railId]?.delayMin) : null
+      const leavesAt = stopIndex === trip.stops.length - 1 ? stop.arrTs : stop.depTs
+      const passed = leavesAt + (delayMin ?? view.delayMin) * 60_000 <= input.nowNaiveMs
+      // The timetable check forgets an extra train half an hour into its run, and nothing more would be learnt of it.
+      if (!passed && !extra) return []
+
+      return [
+        {
+          serviceDate,
+          trainNumber: trip.trainNumber,
+          extra,
+          railId: stop.railId,
+          stopIndex,
+          arrivalTime: toIsoString(stop.arrTs),
+          departureTime: toIsoString(stop.depTs),
+          delayMin,
+          outcome,
+        },
+      ]
     })
-  }
-  for (const trip of trips.values()) add(trip, false)
-  for (const trip of extraTrips(check)) add(trip, true)
-  return records
+  })
+
+// --- periods ---------------------------------------------------------------------------
+
+const isGap = (recordedAt: string | null, nowRealMs: number): recordedAt is string =>
+  recordedAt !== null && nowRealMs - Date.parse(recordedAt) > MAX_GAP_MS
+
+export type PeriodChanges<P, T> = {
+  /** Periods that are over. */
+  close: P[]
+  /** When they ended: now, or after a gap when they were last seen. */
+  endedAt: string
+  /** What began now. */
+  open: T[]
+  /** What goes on, with the period it is in. */
+  lasting: { period: P; current: T }[]
 }
 
-// --- lines -----------------------------------------------------------------------------
-
-export type OpenPeriod = { id: number; line_id: string; level: string }
-
-export type LinePeriodChanges = {
-  /** Periods that are over, and since when. */
-  close: { id: number; endedAt: string }[]
-  /** Lines that entered a new level now. */
-  open: LineStatus[]
-}
-
-/** What the lines' levels now change about the open periods. */
-export const linePeriodChanges = (
-  openPeriods: OpenPeriod[],
-  lines: LineStatus[],
+/** What is true now against the periods still open, matched by key. */
+export const periodChanges = <P, T>(
+  openPeriods: P[],
+  current: T[],
+  keys: { period: (period: P) => string; current: (current: T) => string },
   /** Real UTC ISO of the previous record; null for the first. */
   recordedAt: string | null,
   nowRealMs: number,
-): LinePeriodChanges => {
-  const gap = recordedAt !== null && nowRealMs - Date.parse(recordedAt) > MAX_GAP_MS
-  const endedAt = gap ? recordedAt : new Date(nowRealMs).toISOString()
-  const levels = new Map(lines.map((line) => [line.lineId, line.level as string]))
-  // A line dropped from the catalogue has no level any more, so its period closes too.
-  const lasting = gap ? [] : openPeriods.filter((p) => levels.get(p.line_id) === p.level)
-  const lastingIds = new Set(lasting.map((p) => p.id))
-  const lastingLines = new Set(lasting.map((p) => p.line_id))
-  return {
-    close: openPeriods.filter((p) => !lastingIds.has(p.id)).map((p) => ({ id: p.id, endedAt })),
-    open: lines.filter((line) => !lastingLines.has(line.lineId)),
+): PeriodChanges<P, T> => {
+  const gap = isGap(recordedAt, nowRealMs)
+  // By key also so that two of the same open one period.
+  const starting = new Map(current.map((item) => [keys.current(item), item]))
+  const close: P[] = []
+  const lasting: { period: P; current: T }[] = []
+  for (const period of openPeriods) {
+    const item = gap ? undefined : starting.get(keys.period(period))
+    if (item === undefined) {
+      close.push(period)
+    } else {
+      lasting.push({ period, current: item })
+      starting.delete(keys.period(period))
+    }
   }
+  return { close, endedAt: gap ? recordedAt : new Date(nowRealMs).toISOString(), open: [...starting.values()], lasting }
 }
+
+type OpenLinePeriod = { id: number; line_id: string; level: string }
+type OpenDisruption = { id: number; line_id: string; disruption_id: string; level: ServiceStatusLevel }
+type LineDisruption = { lineId: string; disruption: Disruption }
+
+const reasonOf = (disruption: Disruption | undefined): string | null =>
+  disruption?.reason ? JSON.stringify(disruption.reason) : null
 
 // --- the recorder ----------------------------------------------------------------------
 
-const TRAIN_COLUMNS = 11
-/** D1 binds at most 100 parameters per statement. */
-const TRAINS_PER_STATEMENT = Math.floor(100 / TRAIN_COLUMNS)
+type Scalar = string | number | null
 
-const upsertTrains = (database: D1Database, records: TrainRecord[]) => {
-  const statements = []
-  for (let i = 0; i < records.length; i += TRAINS_PER_STATEMENT) {
-    const chunk = records.slice(i, i + TRAINS_PER_STATEMENT)
-    const row = `(${Array(TRAIN_COLUMNS).fill("?").join(", ")})`
+/** D1 binds at most 100 parameters per statement. */
+const MAX_PARAMS = 100
+
+/** Multi-row upserts of `rows`, as few statements as the parameter limit allows. */
+const upserts = (database: D1Database, table: string, columns: string[], onConflict: string, rows: Scalar[][]) => {
+  const perStatement = Math.floor(MAX_PARAMS / columns.length)
+  const placeholders = `(${columns.map(() => "?").join(", ")})`
+  const statements: D1PreparedStatement[] = []
+  for (let i = 0; i < rows.length; i += perStatement) {
+    const chunk = rows.slice(i, i + perStatement)
+    const values = chunk.map(() => placeholders).join(", ")
     statements.push(
       database
-        .prepare(
-          `INSERT INTO train_history (service_date, train_number, extra, line_id, origin_rail_id, destination_rail_id,
-                                      departure_time, arrival_time, max_delay_min, arrival_delay_min, cancelled)
-           VALUES ${chunk.map(() => row).join(", ")}
-           ON CONFLICT (service_date, train_number, extra) DO UPDATE SET
-             max_delay_min = max(coalesce(max_delay_min, excluded.max_delay_min),
-                                 coalesce(excluded.max_delay_min, max_delay_min)),
-             arrival_delay_min = coalesce(excluded.arrival_delay_min, arrival_delay_min),
-             cancelled = coalesce(excluded.cancelled, cancelled)`,
-        )
-        .bind(
-          ...chunk.flatMap((r) => [
-            r.serviceDate,
-            r.trainNumber,
-            Number(r.extra),
-            r.lineId,
-            r.originRailId,
-            r.destinationRailId,
-            r.departureTime,
-            r.arrivalTime,
-            r.delayMin,
-            r.arrivalDelayMin,
-            r.cancelled === null ? null : Number(r.cancelled),
-          ]),
-        ),
+        .prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES ${values} ON CONFLICT ${onConflict}`)
+        .bind(...chunk.flat()),
     )
   }
   return statements
 }
 
-export type HistorySummary = { opened: number; closed: number; trains: number }
+const upsertTrains = (database: D1Database, records: TrainRecord[]) =>
+  upserts(
+    database,
+    "train_history",
+    [
+      "service_date",
+      "train_number",
+      "extra",
+      "line_id",
+      "origin_rail_id",
+      "destination_rail_id",
+      "departure_time",
+      "arrival_time",
+      "max_delay_min",
+      "arrival_delay_min",
+      "cancelled",
+    ],
+    `(service_date, train_number, extra) DO UPDATE SET
+       max_delay_min = max(coalesce(max_delay_min, excluded.max_delay_min),
+                           coalesce(excluded.max_delay_min, max_delay_min)),
+       arrival_delay_min = coalesce(excluded.arrival_delay_min, arrival_delay_min),
+       cancelled = coalesce(excluded.cancelled, cancelled)`,
+    records.map((r) => [
+      r.serviceDate,
+      r.trainNumber,
+      Number(r.extra),
+      r.lineId,
+      r.originRailId,
+      r.destinationRailId,
+      r.departureTime,
+      r.arrivalTime,
+      r.delayMin,
+      r.arrivalDelayMin,
+      r.cancelled === null ? null : Number(r.cancelled),
+    ]),
+  )
+
+/**
+ * What a stop was when the train passed it stands: a train cancelled further on did call here, and a
+ * source gone quiet since changes nothing. Only a call nobody saw (no delay known) may still be corrected.
+ */
+const upsertStops = (database: D1Database, records: StopRecord[]) =>
+  upserts(
+    database,
+    "train_stop_history",
+    ["service_date", "train_number", "extra", "rail_id", "stop_index", "arrival_time", "departure_time", "delay_min", "outcome"],
+    `(service_date, train_number, extra, rail_id) DO UPDATE SET
+       outcome = CASE WHEN outcome IS NULL OR (outcome = 'called' AND delay_min IS NULL)
+                      THEN coalesce(excluded.outcome, outcome) ELSE outcome END,
+       delay_min = CASE WHEN coalesce(outcome, 'called') = 'called'
+                        THEN coalesce(excluded.delay_min, delay_min) END`,
+    records.map((r) => [
+      r.serviceDate,
+      r.trainNumber,
+      Number(r.extra),
+      r.railId,
+      r.stopIndex,
+      r.arrivalTime,
+      r.departureTime,
+      r.delayMin,
+      r.outcome,
+    ]),
+  )
+
+/** The records that differ from what was last written, and what to remember as written once they are. */
+const changedSince = <T>(written: Map<string, string>, records: T[], keyOf: (record: T) => string) => {
+  const following = new Map(records.map((record) => [keyOf(record), JSON.stringify(record)]))
+  return { following, changed: records.filter((r) => written.get(keyOf(r)) !== following.get(keyOf(r))) }
+}
+
+const trainKey = (r: { serviceDate: string; trainNumber: number; extra: boolean }) =>
+  `${r.serviceDate}#${r.trainNumber}#${r.extra}`
+
+export type HistorySummary = {
+  lines: { opened: number; closed: number }
+  disruptions: { opened: number; closed: number }
+  trains: number
+  stops: number
+}
 
 export const createHistoryRecorder = (sources: GathererSources) => {
   let schemaApplied = false
-  // What was last written per train still being followed, so an unchanged train costs no write.
-  let written = new Map<string, string>()
+  // What was last written per train still being followed and its stops, so what is unchanged costs no write.
+  let writtenTrains = new Map<string, string>()
+  let writtenStops = new Map<string, string>()
 
   /** Write what `input` changes about the record: one transaction, so a failed one is simply done again. */
   const write = async (input: ServiceStatusInput, database = db()): Promise<HistorySummary> => {
@@ -203,42 +357,74 @@ export const createHistoryRecorder = (sources: GathererSources) => {
       schemaApplied = true
     }
 
-    const [periods, state] = await Promise.all([
-      query<OpenPeriod>(`SELECT id, line_id, level FROM line_status_history WHERE ended_at IS NULL`, [], database),
+    const [openLines, openDisruptions, state] = await Promise.all([
+      query<OpenLinePeriod>(`SELECT id, line_id, level FROM line_status_history WHERE ended_at IS NULL`, [], database),
+      query<OpenDisruption>(
+        `SELECT id, line_id, disruption_id, level FROM disruption_history WHERE ended_at IS NULL`,
+        [],
+        database,
+      ),
       query<{ recorded_at: string }>(`SELECT recorded_at FROM status_history_state WHERE id = 1`, [], database),
     ])
     const recordedAt = state.rows[0]?.recorded_at ?? null
     const now = new Date(input.nowRealMs).toISOString()
-    const { close, open } = linePeriodChanges(periods.rows, deriveServiceStatus(input).lines, recordedAt, input.nowRealMs)
-    if (recordedAt && input.nowRealMs - Date.parse(recordedAt) > MAX_GAP_MS) {
-      logger.warn(logNames.statusHistory.gap, { from: recordedAt, to: now })
-    }
+    if (isGap(recordedAt, input.nowRealMs)) logger.warn(logNames.statusHistory.gap, { from: recordedAt, to: now })
 
-    const following = new Map<string, string>()
-    const changed = new Map<string, TrainRecord>()
-    for (const record of trainRecords(input)) {
-      const key = `${record.serviceDate}#${record.trainNumber}#${record.extra}`
-      const value = JSON.stringify(record)
-      following.set(key, value)
-      if (written.get(key) !== value) changed.set(key, record)
-    }
+    const statuses = deriveServiceStatus(input).lines
+    const lines = periodChanges(
+      openLines.rows,
+      statuses,
+      { period: (p) => `${p.line_id}|${p.level}`, current: (line) => `${line.lineId}|${line.level}` },
+      recordedAt,
+      input.nowRealMs,
+    )
+    const disruptions = periodChanges(
+      openDisruptions.rows,
+      statuses.flatMap(({ lineId, disruptions }) => disruptions.map((disruption): LineDisruption => ({ lineId, disruption }))),
+      { period: (p) => `${p.line_id}|${p.disruption_id}`, current: (d) => `${d.lineId}|${d.disruption.id}` },
+      recordedAt,
+      input.nowRealMs,
+    )
+    const worsened = disruptions.lasting.filter((d) => compareLevels(d.current.disruption.level, d.period.level) > 0)
+
+    const trains = changedSince(writtenTrains, trainRecords(input), trainKey)
+    const stops = changedSince(writtenStops, stopRecords(input), (r) => `${trainKey(r)}#${r.railId}`)
 
     await database.batch([
-      ...close.map((p) => database.prepare(`UPDATE line_status_history SET ended_at = ? WHERE id = ?`).bind(p.endedAt, p.id)),
-      ...open.map((line) => {
+      ...lines.close.map((p) =>
+        database.prepare(`UPDATE line_status_history SET ended_at = ? WHERE id = ?`).bind(lines.endedAt, p.id),
+      ),
+      ...lines.open.map((line) => {
         const worst = line.disruptions[0]
         return database
           .prepare(`INSERT INTO line_status_history (line_id, level, kind, source, reason, started_at) VALUES (?, ?, ?, ?, ?, ?)`)
-          .bind(
-            line.lineId,
-            line.level,
-            worst?.kind ?? null,
-            worst?.source ?? null,
-            worst?.reason ? JSON.stringify(worst.reason) : null,
-            now,
-          )
+          .bind(line.lineId, line.level, worst?.kind ?? null, worst?.source ?? null, reasonOf(worst), now)
       }),
-      ...upsertTrains(database, [...changed.values()]),
+      ...disruptions.close.map((p) =>
+        database.prepare(`UPDATE disruption_history SET ended_at = ? WHERE id = ?`).bind(disruptions.endedAt, p.id),
+      ),
+      ...worsened.map((d) =>
+        database.prepare(`UPDATE disruption_history SET level = ? WHERE id = ?`).bind(d.current.disruption.level, d.period.id),
+      ),
+      ...disruptions.open.map(({ lineId, disruption }) =>
+        database
+          .prepare(
+            `INSERT INTO disruption_history (line_id, disruption_id, kind, source, level, station_ids, reason, started_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            lineId,
+            disruption.id,
+            disruption.kind,
+            disruption.source,
+            disruption.level,
+            disruption.section ? JSON.stringify(disruption.section.stationIds) : null,
+            reasonOf(disruption),
+            now,
+          ),
+      ),
+      ...upsertTrains(database, trains.changed),
+      ...upsertStops(database, stops.changed),
       database
         .prepare(
           `INSERT INTO status_history_state (id, recorded_at) VALUES (1, ?)
@@ -246,8 +432,14 @@ export const createHistoryRecorder = (sources: GathererSources) => {
         )
         .bind(now),
     ])
-    written = following
-    return { opened: open.length, closed: close.length, trains: changed.size }
+    writtenTrains = trains.following
+    writtenStops = stops.following
+    return {
+      lines: { opened: lines.open.length, closed: lines.close.length },
+      disruptions: { opened: disruptions.open.length, closed: disruptions.close.length },
+      trains: trains.changed.length,
+      stops: stops.changed.length,
+    }
   }
 
   return {

@@ -15,11 +15,13 @@ import { type ServiceStatusInput, loadServiceStatusInput } from "../../src/statu
 import { israelServiceClock, makeFeed, seedFeed } from "./helpers"
 
 const nothing = { announcements: async () => null, timetable: async () => null }
-const TABLES = ["line_status_history", "status_history_state", "train_history"]
+const TABLES = ["line_status_history", "disruption_history", "status_history_state", "train_history", "train_stop_history"]
 const MINUTE = 60_000
 
 const line1 = async () =>
   (await env.DB.prepare(`SELECT * FROM line_status_history WHERE line_id = '1' ORDER BY id`).all<any>()).results
+const disruptions = async () => (await env.DB.prepare(`SELECT * FROM disruption_history ORDER BY id`).all<any>()).results
+const stops = async () => (await env.DB.prepare(`SELECT * FROM train_stop_history ORDER BY extra, stop_index`).all<any>()).results
 const trains = async () => (await env.DB.prepare(`SELECT * FROM train_history`).all<any>()).results
 
 describe("the service status history", () => {
@@ -51,7 +53,12 @@ describe("the service status history", () => {
   it("is recorded by the gatherer, which creates the tables", async () => {
     for (const table of TABLES) await env.DB.prepare(`DROP TABLE ${table}`).run()
     const summary = await env.STATUS.getByName(STATUS_NAME).runNow("history")
-    expect(summary).toEqual({ opened: 14, closed: 0, trains: 1 })
+    expect(summary).toEqual({
+      lines: { opened: 14, closed: 0 },
+      disruptions: { opened: 0, closed: 0 },
+      trains: 1,
+      stops: 1,
+    })
     expect(await line1()).toMatchObject([{ level: "unknown", kind: null, ended_at: null }])
     expect(await trains()).toMatchObject([
       { train_number: 100, line_id: "1", max_delay_min: null, arrival_delay_min: null, cancelled: null },
@@ -62,7 +69,12 @@ describe("the service status history", () => {
     const recorder = createHistoryRecorder(nothing)
     const onTime = { stations: { 3500: { delayMin: 0 } } }
     await recorder.write(at(0, onTime))
-    expect(await recorder.write(at(1, onTime))).toEqual({ opened: 0, closed: 0, trains: 0 })
+    expect(await recorder.write(at(1, onTime))).toEqual({
+      lines: { opened: 0, closed: 0 },
+      disruptions: { opened: 0, closed: 0 },
+      trains: 0,
+      stops: 0,
+    })
     await recorder.write(at(2, { latestDelayMin: 20, stations: { 3500: { delayMin: 18 } } }))
 
     const changedAt = new Date(input.nowRealMs + 2 * MINUTE).toISOString()
@@ -126,6 +138,45 @@ describe("the service status history", () => {
     expect((await trains()).map((t) => [t.train_number, t.extra, t.line_id, t.cancelled])).toEqual([
       [100, 0, "1", null],
       [100, 1, "1", 0],
+    ])
+  })
+
+  it("keeps every disruption, with the worst level it reached", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const late = (delayMin: number): Partial<TrainRealtime> => ({
+      latestDelayMin: delayMin,
+      stations: { 3700: { delayMin: null, status: "cancelled" }, 3500: { delayMin } },
+    })
+    // A lone late train is a disruption from 15 minutes; it also skipped Savidor all along.
+    await recorder.write(at(0, late(5)))
+    await recorder.write(at(1, late(20)))
+    await recorder.write(at(2, late(5)))
+    const time = (minutes: number) => new Date(input.nowRealMs + minutes * MINUTE).toISOString()
+    expect(await disruptions()).toMatchObject([
+      { line_id: "1", kind: "skippedStops", source: "realtime", station_ids: '["3700"]', started_at: time(0), ended_at: null },
+      { line_id: "1", kind: "delays", level: "severeDelays", station_ids: null, started_at: time(1), ended_at: time(2) },
+    ])
+
+    // One that worsens stays one row, and does not get better again in the record.
+    await env.DB.prepare(`UPDATE disruption_history SET level = 'goodService' WHERE kind = 'skippedStops'`).run()
+    await recorder.write(at(3, late(5)))
+    expect((await disruptions()).map((d) => d.level)).toEqual(["minorDelays", "severeDelays"])
+  })
+
+  it("keeps what a stop was when the train passed it", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    // Not known at first, then seen calling at Savidor three minutes late.
+    await recorder.write(at(0))
+    expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: null, delay_min: null }])
+    await recorder.write(at(5, { latestDelayMin: 3, stations: { 3700: { delayMin: 3 } } }))
+    expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: "called", delay_min: 3 }])
+
+    // Cancelled on the way, before Herzliya; then the live feed goes down.
+    await recorder.write(at(61, { cancelled: true }))
+    await recorder.write(at(62))
+    expect(await stops()).toMatchObject([
+      { rail_id: 3700, stop_index: 0, outcome: "called", delay_min: 3 },
+      { rail_id: 3500, stop_index: 1, outcome: "cancelled", delay_min: null },
     ])
   })
 

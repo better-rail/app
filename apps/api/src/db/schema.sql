@@ -122,6 +122,23 @@ CREATE INDEX IF NOT EXISTS lsh_line_idx ON line_status_history (line_id, started
 -- At most one open period per line.
 CREATE UNIQUE INDEX IF NOT EXISTS lsh_open_idx ON line_status_history (line_id) WHERE ended_at IS NULL;
 
+-- One row per disruption per line, overlapping ones included, for as long as the status showed it. It
+-- also ends when what showed it goes quiet: the live feed down, or no service on the line for the night.
+CREATE TABLE IF NOT EXISTS disruption_history (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_id       TEXT    NOT NULL,
+  disruption_id TEXT    NOT NULL,              -- Disruption.id, kind + section for a live one: a new section is a new row
+  kind          TEXT    NOT NULL,              -- DisruptionKind
+  source        TEXT    NOT NULL,              -- DisruptionSource
+  level         TEXT    NOT NULL,              -- the worst ServiceStatusLevel it reached
+  station_ids   TEXT,                          -- the stations concerned (JSON array), NULL = the line or single trains
+  reason        TEXT,                          -- the announced reason (LocalizedText as JSON)
+  started_at    TEXT    NOT NULL,
+  ended_at      TEXT                           -- NULL while it lasts
+);
+CREATE INDEX IF NOT EXISTS dh_line_idx ON disruption_history (line_id, started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS dh_open_idx ON disruption_history (line_id, disruption_id) WHERE ended_at IS NULL;
+
 -- When the status was last recorded (one row): tells a period that lasted from a recorder that was down.
 CREATE TABLE IF NOT EXISTS status_history_state (
   id          INTEGER PRIMARY KEY CHECK (id = 1),
@@ -144,3 +161,19 @@ CREATE TABLE IF NOT EXISTS train_history (
   PRIMARY KEY (service_date, train_number, extra)
 );
 CREATE INDEX IF NOT EXISTS train_history_line_idx ON train_history (line_id, service_date);
+
+-- One row per stop of each train in train_history, written once the train is past it (an extra train's all at once,
+-- when it leaves).
+CREATE TABLE IF NOT EXISTS train_stop_history (
+  service_date   TEXT    NOT NULL,
+  train_number   INTEGER NOT NULL,
+  extra          INTEGER NOT NULL,
+  rail_id        INTEGER NOT NULL,
+  stop_index     INTEGER NOT NULL,             -- position along the run, from 0
+  arrival_time   TEXT    NOT NULL,             -- scheduled
+  departure_time TEXT    NOT NULL,             -- scheduled
+  delay_min      INTEGER,                      -- on arrival, as last predicted. NULL = not known, or did not call
+  outcome        TEXT,                         -- called / skipped / cutOff (the train ended before) / cancelled. NULL = not known
+  PRIMARY KEY (service_date, train_number, extra, rail_id)
+);
+CREATE INDEX IF NOT EXISTS tsh_station_idx ON train_stop_history (rail_id, service_date);

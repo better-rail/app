@@ -258,7 +258,9 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   `line_status_history` has a row per stretch of time a line spent at one level, `train_history` a row per train
   per service day (worst delay, delay at the destination, cancelled). `extra = 1` marks a train run beyond the schedule,
   whose delays are never known; filter it out for punctuality, and note that a retimed train is both a cancelled
-  scheduled row and an extra one. NULL and the level `unknown` mean nothing
+  scheduled row and an extra one. `disruption_history` has a row per disruption per line, overlapping ones included
+  (kind, stations, reason, worst level), and `train_stop_history` a row per stop of each train once it is past it: the
+  delay there, and whether it `called`, `skipped` it, was `cutOff` before it or `cancelled`. NULL and the level `unknown` mean nothing
   could tell, not that all was well, and a train that ran wholly while the recorder was down has no row. The recorder
   creates its tables itself, nothing prunes them, and no route serves them: read them with
   `bunx wrangler d1 execute better-rail --remote --command "SELECT …"`.
