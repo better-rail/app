@@ -11,8 +11,12 @@
  * - timetable.ts: Israel Railways' own timetable compared with the GTFS
  *   schedule, for trains gone missing (cancelled), lost stops or extra runs.
  *
- * Both are tasks on one alarm (utils/alarm-tasks.ts); the minute cron re-arms
- * it if it was ever lost. Both need the rail API (RAIL_URL, RAIL_API_KEY),
+ * It also keeps the record of what the status was (history.ts, in D1), which
+ * nothing else does: every source above only holds its latest state; and of
+ * what Israel Railways told passengers (notices.ts, likewise).
+ *
+ * All are tasks on one alarm (utils/alarm-tasks.ts); the minute cron re-arms
+ * it if it was ever lost. The gathering needs the rail API (RAIL_URL, RAIL_API_KEY),
  * the announcements a model too (ANTHROPIC_API_KEY).
  */
 import { DurableObject } from "cloudflare:workers"
@@ -23,20 +27,30 @@ import { isRailApiConfigured } from "../requests/rail-api"
 import { bindRuntime, type Env } from "../runtime"
 import { AlarmTasks } from "../utils/alarm-tasks"
 import { isAnnouncementsConfigured, pollAnnouncements } from "./announcements"
-import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_KEY } from "./state"
-import { type TimetableCheck, runTimetableCheck } from "./timetable"
+import { createHistoryRecorder } from "./history"
+import { recordNotices } from "./notices"
+import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_DETAILS_KEY, TIMETABLE_KEY } from "./state"
+import { type TimetableCheck, type TimetableDetails, carryDelays, runTimetableCheck } from "./timetable"
 
 /** Refreshed every poll; the backstop that clears stale disruptions when the gatherer is gone for good. */
 const ANNOUNCEMENTS_TTL_MS = 3 * 24 * 60 * 60_000
 /** The check is only trusted while fresh (timetableStaleSeconds); the TTL just tidies up after the gatherer. */
 const TIMETABLE_TTL_MS = 60 * 60_000
 const MAX_BACKOFF_MS = 30 * 60_000
+/** Shorter than the others': what the recorder misses is lost, and it only talks to our own storage. */
+const HISTORY_MAX_BACKOFF_MS = 5 * 60_000
 
 type Stamped<T> = { value: T; expiresAt: number }
 
 let announcedIdle = false
 
 export class ServiceStatusDO extends DurableObject<Env> {
+  private readonly history = createHistoryRecorder({
+    announcements: () => this.getAnnouncements(),
+    timetable: () => this.getTimetableCheck(),
+    details: () => this.readStamped<TimetableDetails>(TIMETABLE_DETAILS_KEY),
+  })
+
   private readonly tasks = new AlarmTasks(this.ctx.storage, [
     {
       name: "announcements",
@@ -64,9 +78,35 @@ export class ServiceStatusDO extends DurableObject<Env> {
       initialDelayMs: 5_000,
       run: () =>
         runTimetableCheck({
-          write: (check) => this.writeStamped(TIMETABLE_KEY, check, TIMETABLE_TTL_MS, logNames.timetableCheck.writeFailed),
+          write: async (check, details) => {
+            await this.writeStamped(TIMETABLE_KEY, check, TIMETABLE_TTL_MS, logNames.timetableCheck.writeFailed)
+            const previous = await this.readStamped<TimetableDetails>(TIMETABLE_DETAILS_KEY)
+            await this.writeStamped(
+              TIMETABLE_DETAILS_KEY,
+              carryDelays(previous, details),
+              TIMETABLE_TTL_MS,
+              logNames.timetableCheck.writeFailed,
+            )
+          },
         }),
       log: { failed: logNames.timetableCheck.failed, recovered: logNames.timetableCheck.recovered },
+    },
+    {
+      name: "history",
+      everyMs: () => config.statusHistorySeconds * 1000,
+      maxBackoffMs: HISTORY_MAX_BACKOFF_MS,
+      // After the first timetable check, so the first record already has it.
+      initialDelayMs: 30_000,
+      run: () => this.history.record(),
+      log: { failed: logNames.statusHistory.failed, recovered: logNames.statusHistory.recovered },
+    },
+    {
+      name: "notices",
+      everyMs: () => config.noticesPollSeconds * 1000,
+      maxBackoffMs: MAX_BACKOFF_MS,
+      initialDelayMs: 45_000,
+      run: () => recordNotices(() => this.getTimetableCheck()),
+      log: { failed: logNames.statusHistory.noticesFailed, recovered: logNames.statusHistory.noticesRecovered },
     },
   ])
 
@@ -110,7 +150,7 @@ export class ServiceStatusDO extends DurableObject<Env> {
   }
 
   /** Run one task now (tests, operator routes). */
-  async runNow(name: "announcements" | "timetable"): Promise<unknown> {
+  async runNow(name: "announcements" | "timetable" | "history" | "notices"): Promise<unknown> {
     return this.tasks.runNow(name)
   }
 

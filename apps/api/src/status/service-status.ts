@@ -7,8 +7,9 @@
  * `loadDayTrips` (D1 SELECTs only), the realtime through `getRealtimeSnapshot`
  * (the SIRI poller object, over RPC) and the announced disruptions and the
  * timetable check through service-status/state.ts (the gatherer object, over
- * RPC). Nothing is written back anywhere; the result is recomputed on demand
- * and cached per isolate for a few seconds.
+ * RPC). Nothing is written back from here; the result is recomputed on demand
+ * and cached per isolate for a few seconds. What the status was over time is
+ * recorded by the gatherer (service-status/history.ts).
  *
  * `deriveServiceStatus` is pure — feed it trips, a snapshot, announcements and
  * "now" — so the thresholds are testable without a database (see
@@ -36,8 +37,8 @@ import {
 } from "../types/service-status"
 import { toIsoString } from "../utils/gtfs-time"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
-import { getAnnouncementsState, getTimetableCheck } from "../service-status/state"
-import { type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
+import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
+import { type ExtraTrain, type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
 // --- windows ----------------------------------------------------------------------
@@ -109,7 +110,7 @@ const assignedByStops = new WeakMap<TripData, RailLineId | undefined>()
 
 // --- per-trip realtime view ----------------------------------------------------------
 
-type TripView = {
+export type TripView = {
   trip: TripData
   serviceDate: string
   /** A train Israel Railways runs that the schedule does not know (see service-status/timetable.ts). */
@@ -134,7 +135,12 @@ type TripView = {
  * A train as the live feed and Israel Railways' timetable together see it. Either source can
  * cancel it, take stops off it or end it short; delays are the feed's alone.
  */
-const viewTrip = (trip: TripData, realtime: TrainRealtime | undefined, check: TripCheck | undefined, nowMs: number): TripView => {
+export const viewTrip = (
+  trip: TripData,
+  realtime: TrainRealtime | undefined,
+  check: TripCheck | undefined,
+  nowMs: number,
+): TripView => {
   const serviceDate = serviceDateOf(trip)
   const first = trip.stops[0]
   const last = trip.stops[trip.stops.length - 1]
@@ -442,6 +448,16 @@ export type ServiceStatusInput = {
 const emptyCounts = (): Record<ServiceStatusLevel, number> =>
   Object.fromEntries(SERVICE_STATUS_LEVELS.map((level) => [level, 0])) as Record<ServiceStatusLevel, number>
 
+/** The trains Israel Railways runs beyond the schedule, as trips of their own. */
+export const extraTrips = (extras: ExtraTrain[]): TripData[] =>
+  extras
+    .filter((extra) => extra.stops.length >= 2)
+    .map((extra) => ({
+      tripKey: `${extra.serviceDate}#extra-${extra.trainNumber}`,
+      trainNumber: extra.trainNumber,
+      stops: extra.stops,
+    }))
+
 export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSnapshot => {
   const {
     trips,
@@ -471,13 +487,7 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     viewsByLine.get(lineId)?.push(unchecked.has(trip.tripKey) ? { ...view, unchecked: true } : view)
   }
   // Trains the timetable runs that the schedule does not know, on whichever line their stops fit.
-  for (const extra of check?.extras ?? []) {
-    if (extra.stops.length < 2) continue
-    const trip: TripData = {
-      tripKey: `${extra.serviceDate}#extra-${extra.trainNumber}`,
-      trainNumber: extra.trainNumber,
-      stops: extra.stops,
-    }
+  for (const trip of extraTrips(check?.extras ?? [])) {
     const lineId = assignLine(trip)
     if (!lineId) continue
     viewsByLine.get(lineId)?.push({ ...viewTrip(trip, undefined, undefined, nowNaiveMs), added: true })
@@ -518,7 +528,18 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
 const STATUS_CACHE_TTL_MS = 10_000
 let statusCache: { promise: Promise<ServiceStatusSnapshot | null>; expiresAt: number } | undefined
 
-const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => {
+/** Where the gatherer's findings are read from: over RPC, except by the gatherer itself (its own storage). */
+export type GathererSources = {
+  announcements: () => Promise<AnnouncementsState | null>
+  timetable: () => Promise<TimetableCheck | null>
+}
+
+const rpcSources: GathererSources = { announcements: getAnnouncementsState, timetable: getTimetableCheck }
+
+/** Everything the status is derived from, as of now. Null when there is no active feed. */
+export const loadServiceStatusInput = async (
+  sources: GathererSources = rpcSources,
+): Promise<Required<ServiceStatusInput> | null> => {
   const feed = await getActiveFeed()
   if (!feed) {
     logger.error(logNames.gtfs.noActiveFeed)
@@ -532,20 +553,27 @@ const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => 
   const [trips, snapshot, announcements, timetable] = await Promise.all([
     loadTripsAround(feed.feedId, nowNaiveMs),
     getRealtimeSnapshot(),
-    getAnnouncementsState(),
-    getTimetableCheck(),
+    sources.announcements(),
+    sources.timetable(),
   ])
 
-  return deriveServiceStatus({
+  return {
     trips,
     snapshot,
     announced: announcements?.disruptions ?? [],
     announcementsUpdatedAt: announcements?.fetchedAt ?? null,
-    timetable,
+    // Trip ids mean nothing outside their feed: right after a feed swap, a check of the previous one would name none
+    // of these trips, and so seem to confirm the trains it had found cancelled.
+    timetable: timetable?.feedId === feed.feedId ? timetable : null,
     nowNaiveMs,
     nowRealMs,
     serviceDate,
-  })
+  }
+}
+
+const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => {
+  const input = await loadServiceStatusInput()
+  return input && deriveServiceStatus(input)
 }
 
 /** The current status, recomputed at most every few seconds. Null when there is no active feed. */

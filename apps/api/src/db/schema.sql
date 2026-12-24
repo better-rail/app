@@ -101,3 +101,136 @@ CREATE TABLE IF NOT EXISTS train_platforms (
   updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   PRIMARY KEY (train_number, rail_id)
 );
+
+-- What the service status was over time, recorded every minute by the gatherer
+-- (see service-status/history.ts). Like train_platforms these are NOT feed-scoped
+-- and never pruned. The *_at columns are real UTC; train times are the planner's
+-- naive Israel wall clock.
+
+-- One row per stretch of time a line spent at one level.
+CREATE TABLE IF NOT EXISTS line_status_history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_id    TEXT    NOT NULL,                 -- catalogue line id (status/lines.ts)
+  level      TEXT    NOT NULL,                 -- ServiceStatusLevel; 'unknown' = no data to judge by
+  kind       TEXT,                             -- the worst disruption when the period began: its DisruptionKind,
+  source     TEXT,                             -- its DisruptionSource,
+  reason     TEXT,                             -- and its announced reason (LocalizedText as JSON)
+  started_at TEXT    NOT NULL,
+  ended_at   TEXT                              -- NULL while it lasts
+);
+CREATE INDEX IF NOT EXISTS lsh_line_idx ON line_status_history (line_id, started_at);
+-- At most one open period per line.
+CREATE UNIQUE INDEX IF NOT EXISTS lsh_open_idx ON line_status_history (line_id) WHERE ended_at IS NULL;
+
+-- One row per disruption per line, overlapping ones included, for as long as the status showed it. It
+-- also ends when what showed it goes quiet: the live feed down, or no service on the line for the night.
+CREATE TABLE IF NOT EXISTS disruption_history (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_id       TEXT    NOT NULL,
+  disruption_id TEXT    NOT NULL,              -- Disruption.id, kind + section for a live one: a new section is a new row
+  kind          TEXT    NOT NULL,              -- DisruptionKind
+  source        TEXT    NOT NULL,              -- DisruptionSource, 'timetable' also for what only the timetable check saw
+  level         TEXT    NOT NULL,              -- the worst ServiceStatusLevel it reached
+  station_ids   TEXT,                          -- the stations concerned (JSON array), NULL = the line or single trains
+  reason        TEXT,                          -- the announced reason (LocalizedText as JSON)
+  started_at    TEXT    NOT NULL,
+  ended_at      TEXT                           -- NULL while it lasts
+);
+CREATE INDEX IF NOT EXISTS dh_line_idx ON disruption_history (line_id, started_at);
+CREATE UNIQUE INDEX IF NOT EXISTS dh_open_idx ON disruption_history (line_id, disruption_id) WHERE ended_at IS NULL;
+
+-- When the status was last recorded (one row): tells a period that lasted from a recorder that was down.
+CREATE TABLE IF NOT EXISTS status_history_state (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  recorded_at TEXT    NOT NULL
+);
+
+-- One row per train per service day, from its departure on.
+CREATE TABLE IF NOT EXISTS train_history (
+  service_date        TEXT    NOT NULL,        -- "YYYY-MM-DD"
+  train_number        INTEGER NOT NULL,
+  extra               INTEGER NOT NULL,        -- 1 = run beyond the schedule, 0 = scheduled
+  line_id             TEXT,                    -- NULL when the train fits no catalogue line
+  origin_rail_id      INTEGER NOT NULL,
+  destination_rail_id INTEGER NOT NULL,
+  departure_time      TEXT    NOT NULL,        -- scheduled (an extra train's: per Israel Railways' timetable), from the origin
+  arrival_time        TEXT    NOT NULL,        -- likewise, at the destination
+  max_delay_min       INTEGER,                 -- worst delay seen on the way; NULL = never tracked live
+  arrival_delay_min   INTEGER,                 -- last known delay at the destination; NULL = never known
+  cancelled           INTEGER,                 -- 1 / 0 by Israel Railways' timetable; NULL = it was not looked up
+  car_type            TEXT,                    -- DD / EMU. NULL, with the two below = never listed
+  cars                INTEGER,
+  seats               INTEGER,
+  -- When it reached the destination: the scheduled time and the delay there. NULL without a known delay.
+  actual_arrival_time TEXT GENERATED ALWAYS AS (strftime('%Y-%m-%dT%H:%M:%S', arrival_time, arrival_delay_min || ' minutes')),
+  PRIMARY KEY (service_date, train_number, extra)
+);
+CREATE INDEX IF NOT EXISTS train_history_line_idx ON train_history (line_id, service_date);
+
+-- One row per stop of each train in train_history, written once the train is past it (an extra train's all at once,
+-- when it leaves).
+CREATE TABLE IF NOT EXISTS train_stop_history (
+  service_date   TEXT    NOT NULL,
+  train_number   INTEGER NOT NULL,
+  extra          INTEGER NOT NULL,
+  rail_id        INTEGER NOT NULL,
+  stop_index     INTEGER NOT NULL,             -- position along the run, from 0
+  arrival_time   TEXT    NOT NULL,             -- scheduled
+  departure_time TEXT    NOT NULL,             -- scheduled
+  delay_min      INTEGER,                      -- on arrival, as last predicted. NULL = not known, or did not call
+  outcome        TEXT,                         -- called / skipped / cutOff (the train ended before) / cancelled. NULL = not known
+  platform           INTEGER,                  -- by Israel Railways' timetable, else the live feed. NULL as delay_min
+  scheduled_platform INTEGER,                  -- the train's usual one. NULL = not known, or an extra train
+  -- When it arrived: the scheduled time and the delay there. NULL as delay_min.
+  actual_arrival_time TEXT GENERATED ALWAYS AS (strftime('%Y-%m-%dT%H:%M:%S', arrival_time, delay_min || ' minutes')),
+  PRIMARY KEY (service_date, train_number, extra, rail_id)
+);
+CREATE INDEX IF NOT EXISTS tsh_station_idx ON train_stop_history (rail_id, service_date);
+
+-- One row per car of each train in train_history, as Israel Railways last listed them.
+CREATE TABLE IF NOT EXISTS train_car_history (
+  service_date TEXT    NOT NULL,
+  train_number INTEGER NOT NULL,
+  extra        INTEGER NOT NULL,
+  position     INTEGER NOT NULL,               -- place in the train as given: a hauled train's often start at 2
+  car_id       INTEGER NOT NULL,               -- the car's own number
+  type         TEXT,                           -- DD / EMU
+  model        TEXT,                           -- e.g. NS81
+  accessible   INTEGER NOT NULL,
+  bicycle      INTEGER NOT NULL,
+  PRIMARY KEY (service_date, train_number, extra, position)
+);
+CREATE INDEX IF NOT EXISTS tch_car_idx ON train_car_history (car_id, service_date);
+
+-- When each thing about a train became known: one row per change, from about two hours before it leaves (as far
+-- ahead as the timetable check looks) until it arrives. Nothing is written for what is as scheduled from the start.
+CREATE TABLE IF NOT EXISTS train_change_history (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  service_date TEXT    NOT NULL,
+  train_number INTEGER NOT NULL,
+  extra        INTEGER NOT NULL,
+  kind         TEXT    NOT NULL,               -- cancelled / added / skipped / endsAt / platform / delay
+  rail_id      INTEGER,                        -- the stop concerned (skipped, platform), NULL = the train
+  value        INTEGER NOT NULL,               -- cancelled, added, skipped: 1, or 0 once taken back. endsAt: the rail id it
+                                               -- now ends at. platform: the platform. delay: minutes, at the next stop
+  seen_at      TEXT    NOT NULL,               -- when first seen (UTC), which is later than announced after a gap
+  notice_min   INTEGER NOT NULL                -- minutes from then to the scheduled departure, from the stop concerned or else
+                                               -- the origin. Negative = after it
+);
+CREATE INDEX IF NOT EXISTS tchh_train_idx ON train_change_history (service_date, train_number);
+
+-- What Israel Railways told passengers, word for word: the only place it gives causes. One row per wording.
+CREATE TABLE IF NOT EXISTS notice_history (
+  fingerprint   TEXT    PRIMARY KEY,           -- of the source and the wording
+  source        TEXT    NOT NULL,              -- updates (its service updates) / timetable (messages on trains in its search)
+  update_id     TEXT,                          -- the update's id, kept when it is reworded. NULL for a message
+  title         TEXT    NOT NULL,              -- Hebrew
+  content       TEXT    NOT NULL,              -- Hebrew
+  title_en      TEXT,
+  content_en    TEXT,
+  station_ids   TEXT,                          -- the stations it names (JSON array)
+  train_numbers TEXT,                          -- the trains it names, as given (comma-separated)
+  first_seen_at TEXT    NOT NULL,
+  last_seen_at  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS nh_seen_idx ON notice_history (last_seen_at);

@@ -20,6 +20,7 @@ export const STATUS_NAME = "status"
 /** Storage keys inside the gatherer. */
 export const ANNOUNCEMENTS_KEY = "status:announcements"
 export const TIMETABLE_KEY = "status:timetable"
+export const TIMETABLE_DETAILS_KEY = "status:timetable-details"
 
 const READ_CACHE_TTL_MS = 10_000
 
