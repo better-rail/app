@@ -207,6 +207,28 @@ class StationStatusTest {
     }
 
     @Test
+    fun aLoneCancelledTrainIsACancellationNotADelay() {
+        val cancelled = Disruption("cancellations", DisruptionKind.Cancellations, ServiceStatusLevel.SevereDelays)
+        val snap = snapshot(listOf(lineStatus("1", ServiceStatusLevel.SevereDelays, listOf(cancelled))))
+        fun kind(departures: DeparturesState, of: ServiceStatusSnapshot = snap) =
+            stationStatusKind(rail.stationStatus(of, "1500", DayType.Weekday, departures, NOW))
+        fun kind(vararg trains: StationDeparture) = kind(loaded(board("1500", trains.toList())))
+
+        assertEquals(StationStatusKind.Cancellations, kind(departure(101, 10, cancelled = true)))
+        assertEquals(StationStatusKind.Cancellations, kind(departure(101, 10, cancelled = true), departure(103, 25, 18)))
+        // The cancelled train is elsewhere on the line, or too far off: only the station's own late one counts
+        assertEquals(StationStatusKind.Delays, kind(departure(103, 25, 18)))
+        assertEquals(StationStatusKind.Delays, kind(departure(103, 25, 18), departure(105, 90, cancelled = true)))
+        assertEquals(StationStatusKind.Good, kind(departure(103, 25)))
+        // Without the board the lines stand in
+        assertEquals(StationStatusKind.Cancellations, kind(DeparturesState.Unavailable))
+        // Unless something else names the station
+        val named = disruption("delays", ServiceStatusLevel.SevereDelays, listOf("1500", "1600"), DisruptionKind.Delays)
+        val both = snapshot(listOf(lineStatus("1", ServiceStatusLevel.SevereDelays, listOf(named, cancelled))))
+        assertEquals(StationStatusKind.Delays, kind(DeparturesState.Unavailable, both))
+    }
+
+    @Test
     fun theDayTypeFollowsIsraelsClock() {
         // Sunday afternoon, Monday 02:00 (the night after Sunday), Friday evening, Saturday 01:00 (Friday's service day)
         assertEquals(DayType.Weekday, currentDayType(NOW))

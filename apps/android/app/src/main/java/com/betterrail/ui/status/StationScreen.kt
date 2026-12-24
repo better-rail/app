@@ -333,7 +333,7 @@ private fun StationLineRow(line: StationLineStatus, texts: StatusTexts, shape: S
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val name = line.line.name.forLanguage(texts.language)
-    val level = texts.levelLabel(line.level)
+    val level = line.status?.let(texts::lineLevels) ?: texts.levelLabel(line.level)
     Surface(
         onClick = onClick,
         shape = shape,
@@ -880,7 +880,7 @@ private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, 
     }
 }
 
-/** How the station is doing: "Good service", "Delays · Minor delays", "Closed". */
+/** How the station is doing: "Good service", "Delays · Minor delays", "Cancellations", "Closed". */
 @Composable
 private fun StatusPill(ui: StationCardUi, texts: StatusTexts, overPhoto: Boolean, onClick: () -> Unit) {
     val kind = ui.kind
@@ -888,7 +888,9 @@ private fun StatusPill(ui: StationCardUi, texts: StatusTexts, overPhoto: Boolean
     val dot = if (kind == null) GREY_DOT else stationKindColor(kind, overPhoto || BetterRailTheme.colors.isDark)
     val label = kind?.let(texts::stationKindLabel) ?: "…"
     val level = ui.status.level
-    val detail = if ((kind == StationStatusKind.Delays || kind == StationStatusKind.Cancellations) && level != null) texts.levelLabel(level) else null
+    // A lone cancellation is filed under severe delays, which its pill shouldn't say
+    val showsLevel = kind == StationStatusKind.Delays || (kind == StationStatusKind.Cancellations && level != ServiceStatusLevel.SevereDelays)
+    val detail = if (showsLevel && level != null) texts.levelLabel(level) else null
     Pill(stringResource(R.string.serviceStatus_station_status), dot, detail?.let { "$label · $it" } ?: label, overPhoto, onClick)
 }
 

@@ -371,7 +371,7 @@ struct LineStatusRow: View {
         }
         .buttonStyle(StatusRowButtonStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(text.levelLabel(status.level))")
+        .accessibilityLabel("\(name), \(text.lineLevels(status))")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("service-status-line-row")
     }

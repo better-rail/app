@@ -153,7 +153,18 @@ data class LineStatus(
     val disruptions: List<Disruption> = emptyList(),
     val trains: LineTrainCounts = LineTrainCounts(),
     val line: LineEcho = LineEcho(),
-)
+) {
+    /**
+     * What a list row says is wrong with the line, worst first. Extra trains aren't a problem, and delays give way to
+     * cancelled trains: the line's own page has both.
+     */
+    val headlineDisruptions: List<Disruption>
+        get() {
+            val problems = disruptions.filter { it.level != ServiceStatusLevel.GoodService }
+            if (problems.none { it.kind == DisruptionKind.Cancellations }) return problems
+            return problems.filter { it.kind != DisruptionKind.Delays }
+        }
+}
 
 /**
  * How these lines are running, taken together: the worst disruption; NoService when nothing runs on any of them

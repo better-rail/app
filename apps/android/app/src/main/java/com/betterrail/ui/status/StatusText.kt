@@ -67,11 +67,15 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         },
     )
 
-    /** What is wrong on the line in words, worst first ("Part suspended, Minor delays"), or its level alone. */
+    /**
+     * What is wrong on the line in words, worst first ("Part suspended, Minor delays"), or its level alone. Cancelled
+     * trains go by that name: the server has no level for them, and files a lone one under severe delays.
+     */
     fun lineLevels(status: LineStatus): String {
-        // Extra trains are a good-service card; they're not what is wrong with the line
-        val levels = status.disruptions.map { it.level }.filter { it != ServiceStatusLevel.GoodService }.distinct()
-        return levels.ifEmpty { listOf(status.level) }.joinToString(", ") { levelLabel(it) }
+        val labels = status.headlineDisruptions.map {
+            if (it.kind == DisruptionKind.Cancellations) disruptionTitle(it) else levelLabel(it.level)
+        }
+        return labels.distinct().ifEmpty { listOf(levelLabel(status.level)) }.joinToString(", ")
     }
 
     fun disruptionTitle(disruption: Disruption): String = string(

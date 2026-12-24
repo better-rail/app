@@ -84,6 +84,28 @@ struct ServiceStatusTextTests {
         #expect(try text(.hebrew).levelLabel(.unknown) == Localized.string("serviceStatus.levels.unknown", bundle: Localized.bundle(for: .hebrew)))
     }
 
+    @Test func cancelledTrainsGoByNameAndNotAsDelays() throws {
+        func levels(_ level: String, _ disruptions: (kind: String, level: String)...) throws -> String {
+            let list = disruptions.enumerated().map {
+                #"{"id": "\#($0)", "kind": "\#($1.kind)", "level": "\#($1.level)", "section": null, "trains": []}"#
+            }
+            return try text().lineLevels(
+                line(
+                    #"""
+                    {"lineId": "2", "level": "\#(level)", "disruptions": [\#(list.joined(separator: ", "))],
+                     "trains": {"active": 4, "delayed": 0, "cancelled": 1, "maxDelayMinutes": 0}}
+                    """#))
+        }
+        #expect(try levels("severeDelays", ("cancellations", "severeDelays")) == "Cancelled trains")
+        #expect(try levels("partSuspended", ("cancellations", "partSuspended")) == "Cancelled trains")
+        #expect(
+            try levels("severeDelays", ("delays", "severeDelays"), ("cancellations", "severeDelays")) == "Cancelled trains")
+        #expect(
+            try levels("partSuspended", ("curtailment", "partSuspended"), ("cancellations", "severeDelays"))
+                == "Part suspended, Cancelled trains")
+        #expect(try levels("severeDelays", ("delays", "severeDelays")) == "Severe delays")
+    }
+
     @Test func theNetworksHeadlineIsOnlyGoodWhileTrainsRun() throws {
         func headline(_ levels: String...) throws -> String {
             let lines = levels.enumerated().map {

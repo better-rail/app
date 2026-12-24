@@ -20,6 +20,8 @@ data class StationStatus(
     val lines: List<StationLineStatus>,
     /** The disruptions that name the station, worst first */
     val disruptions: List<Disruption>,
+    /** A cancelled train is behind the headline. A lone one is filed under severe delays, so the level can't say it. */
+    val hasCancelledTrains: Boolean,
 )
 
 /**
@@ -88,15 +90,20 @@ private fun Disruption.isAboutTrains() = section == null && source != Disruption
 /** A naive wall-clock ISO string ("2026-09-13T15:42:00"), or null when it doesn't read as one. */
 fun parseNaiveTime(time: String): LocalDateTime? = runCatching { LocalDateTime.parse(time.take(19)) }.getOrNull()
 
+/** The trains near enough to count towards the station's headline. */
+private fun nextTrains(departures: StationDepartures, now: LocalDateTime): List<StationDeparture> {
+    val horizon = now.plusMinutes(NEXT_TRAINS_HORIZON_MINUTES)
+    return departures.lines.flatMap { line -> line.directions.flatMap { it.trains } }
+        .filter { train -> parseNaiveTime(train.time)?.let { !it.isAfter(horizon) } ?: false }
+}
+
 /**
  * How the trains about to call at the station are running, the way the board on its card shows them: a cancelled
  * train, or one badly late, is severe; two or more cancelled leave the station part suspended; a few late trains are
  * delays. A single train a few minutes late is not the station's news.
  */
 fun nextTrainsLevel(departures: StationDepartures, now: LocalDateTime): ServiceStatusLevel? {
-    val horizon = now.plusMinutes(NEXT_TRAINS_HORIZON_MINUTES)
-    val soon = departures.lines.flatMap { line -> line.directions.flatMap { it.trains } }
-        .filter { train -> parseNaiveTime(train.time)?.let { !it.isAfter(horizon) } ?: false }
+    val soon = nextTrains(departures, now)
     val cancelled = soon.filter { it.cancelled }
     val late = soon.filter { !it.cancelled && it.delayMinutes >= MINOR_DELAY_MINUTES }
     if (cancelled.size >= 2) return ServiceStatusLevel.PartSuspended
@@ -141,6 +148,24 @@ private fun headline(
     return ServiceStatusLevel.Unknown
 }
 
+/**
+ * Whether one of the station's own next trains is cancelled; without its board, whether the lines' level it falls back
+ * to counts a lone cancellation.
+ */
+private fun hasCancelledTrains(
+    lines: List<StationLineStatus>,
+    disruptions: List<Disruption>,
+    departures: DeparturesState,
+    now: LocalDateTime,
+): Boolean {
+    val known = (departures as? DeparturesState.Loaded)?.departures?.takeIf { it.realtime.available }
+    if (known != null) return nextTrains(known, now).any { it.cancelled }
+    if (disruptions.any { it.level.isDisrupted }) return false
+    return lines.any { line ->
+        line.status?.disruptions.orEmpty().any { it.kind == DisruptionKind.Cancellations && it.level == ServiceStatusLevel.SevereDelays }
+    }
+}
+
 /** The disruptions of every line in the snapshot that name the station, once each, worst first. */
 fun stationDisruptions(snapshot: ServiceStatusSnapshot?, stationId: String): List<Disruption> {
     if (snapshot == null) return emptyList()
@@ -172,7 +197,12 @@ fun RailLines.stationStatus(
         StationLineStatus(line, status, level)
     }
     val disruptions = stationDisruptions(snapshot, stationId)
-    return StationStatus(headline(lines, disruptions, departures, now), lines, disruptions)
+    return StationStatus(
+        level = headline(lines, disruptions, departures, now),
+        lines = lines,
+        disruptions = disruptions,
+        hasCancelledTrains = hasCancelledTrains(lines, disruptions, departures, now),
+    )
 }
 
 /** Null while the headline waits on the station's next trains. */
@@ -184,7 +214,8 @@ fun stationStatusKind(status: StationStatus, stationClosed: Boolean = false): St
     if (worstNamed?.source == DisruptionSource.Announcement) return StationStatusKind.Planned
     return when (level) {
         ServiceStatusLevel.GoodService -> StationStatusKind.Good
-        ServiceStatusLevel.MinorDelays, ServiceStatusLevel.SevereDelays -> StationStatusKind.Delays
+        ServiceStatusLevel.MinorDelays -> StationStatusKind.Delays
+        ServiceStatusLevel.SevereDelays -> if (status.hasCancelledTrains) StationStatusKind.Cancellations else StationStatusKind.Delays
         ServiceStatusLevel.PartSuspended, ServiceStatusLevel.Suspended -> StationStatusKind.Cancellations
         ServiceStatusLevel.NoService -> StationStatusKind.NoService
         ServiceStatusLevel.Unknown -> StationStatusKind.Unknown

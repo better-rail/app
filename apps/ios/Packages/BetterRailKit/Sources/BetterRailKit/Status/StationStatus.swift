@@ -26,6 +26,8 @@ public struct StationStatus: Sendable, Hashable {
     public var lines: [StationLineStatus]
     /// The disruptions that name the station, worst first
     public var disruptions: [Disruption]
+    /// A cancelled train is behind the headline. A lone one is filed under severe delays, so the level can't say it.
+    public var hasCancelledTrains: Bool
 
     /// How far ahead the station's own trains count towards its headline
     static let nextTrainsHorizon: TimeInterval = 60 * 60
@@ -49,6 +51,8 @@ public struct StationStatus: Sendable, Hashable {
         }
         disruptions = snapshot?.disruptions(naming: stationId) ?? []
         level = Self.headline(lines: lines, disruptions: disruptions, departures: departures, now: now)
+        hasCancelledTrains = Self.hasCancelledTrains(
+            lines: lines, disruptions: disruptions, departures: departures, now: now)
     }
 
     /// The station's headline: what names it, with how its own next trains run; else the worst of what its lines
@@ -77,6 +81,20 @@ public struct StationStatus: Sendable, Hashable {
         return .unknown
     }
 
+    /// Whether one of the station's own next trains is cancelled; without its board, whether the lines' level it falls
+    /// back to counts a lone cancellation
+    private static func hasCancelledTrains(
+        lines: [StationLineStatus], disruptions: [Disruption], departures: Fetched<StationDepartures>, now: Date
+    ) -> Bool {
+        if let board = departures.value, board.realtime.available {
+            return board.nextTrains(now: now).contains(where: \.cancelled)
+        }
+        guard !disruptions.contains(where: \.level.isDisrupted) else { return false }
+        return lines.contains { line in
+            line.status?.disruptions.contains { $0.kind == .cancellations && $0.level == .severeDelays } ?? false
+        }
+    }
+
     /// How the card colours the headline; nil while the headline waits on the station's next trains
     /// (`stationStatusKind`).
     /// - Parameter stationClosed: the station's page says the whole station is closed (`StationInfo.closed`)
@@ -88,6 +106,7 @@ public struct StationStatus: Sendable, Hashable {
         if disruptions.first(where: \.level.isDisrupted)?.source == .announcement { return .planned }
         return switch level {
         case .goodService: .good
+        case .severeDelays where hasCancelledTrains: .cancellations
         case .minorDelays, .severeDelays: .delays
         case .partSuspended, .suspended: .cancellations
         case .noService: .noService
@@ -100,13 +119,18 @@ extension StationDepartures {
     /// Every train on the board, across lines and directions
     public var trains: [Train] { lines.flatMap { $0.directions.flatMap(\.trains) } }
 
+    /// The trains near enough to count towards the station's headline
+    func nextTrains(now: Date) -> [Train] {
+        let horizon = now.addingTimeInterval(StationStatus.nextTrainsHorizon)
+        return trains.filter { train in train.date.map { $0 <= horizon } ?? false }
+    }
+
     /// How the trains about to call at the station are running, the way the board on its card shows them: a
     /// cancelled train, or one badly late, is severe; two or more cancelled leave the station part suspended; a few
     /// late trains are delays. A single train a few minutes late isn't the station's news, so that's nil
     /// (`nextTrainsLevel`).
     public func nextTrainsLevel(now: Date) -> ServiceStatusLevel? {
-        let horizon = now.addingTimeInterval(StationStatus.nextTrainsHorizon)
-        let soon = trains.filter { train in train.date.map { $0 <= horizon } ?? false }
+        let soon = nextTrains(now: now)
         let cancelled = soon.filter(\.cancelled)
         let late = soon.filter { !$0.cancelled && $0.delayMinutes >= ServiceStatusLevel.minorDelayMinutes }
         if cancelled.count >= 2 { return .partSuspended }
