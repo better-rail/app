@@ -104,6 +104,7 @@ import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.alertLinesFor
 import com.betterrail.data.status.knownDayTypes
+import com.betterrail.data.status.linesOnlyAtNight
 import com.betterrail.data.status.suggestedAlertStationIds
 import com.betterrail.data.status.toggleChoice
 import com.betterrail.data.telemetry.Analytics
@@ -970,6 +971,7 @@ internal fun StationAlertSheet(
     val context = LocalContext.current
     val alert = actions.alert
     val lines = remember(stationId) { rail.alertLinesFor(stationId) }
+    val nightOnly = remember(stationId) { rail.linesOnlyAtNight(stationId) }
     val denied = alert != null && actions.permission.granted == false
 
     ModalBottomSheet(
@@ -1030,6 +1032,7 @@ internal fun StationAlertSheet(
                         )
                         SheetLineItem(
                             label = line.name.forLanguage(texts.language),
+                            detail = if (line.id in nightOnly) stringResource(R.string.stationAlerts_nightOnly) else null,
                             colorHex = line.color,
                             checked = alert.lineIds?.contains(line.id) == true,
                             onClick = {
@@ -1141,7 +1144,7 @@ internal fun StationAlertSheet(
 }
 
 @Composable
-private fun SheetLineItem(label: String, colorHex: String?, checked: Boolean, onClick: () -> Unit) {
+private fun SheetLineItem(label: String, colorHex: String?, checked: Boolean, detail: String? = null, onClick: () -> Unit) {
     val skin = BetterRailTheme.skin
     ListItem(
         modifier = Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = onClick),
@@ -1162,6 +1165,15 @@ private fun SheetLineItem(label: String, colorHex: String?, checked: Boolean, on
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        supportingContent = detail?.let {
+            {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         trailingContent = {
             Checkbox(checked = checked, onCheckedChange = null)

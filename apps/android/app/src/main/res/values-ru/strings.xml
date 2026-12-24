@@ -23,6 +23,7 @@
     <string name="stationAlerts_allStations">Все станции</string>
     <string name="stationAlerts_everyDay">Все дни</string>
     <string name="stationAlerts_fromYourRoutes">Из ваших маршрутов</string>
+    <string name="stationAlerts_nightOnly">Останавливается здесь только ночью</string>
     <string name="stationAlerts_noMatchingStations">Подходящие станции не найдены</string>
     <string name="stationAlerts_notificationsOff">Уведомления выключены</string>
     <string name="stationAlerts_offline">Нет сети</string>

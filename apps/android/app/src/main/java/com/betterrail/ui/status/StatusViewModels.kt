@@ -26,6 +26,7 @@ import com.betterrail.data.status.UserDisruption
 import com.betterrail.data.status.UserRoute
 import com.betterrail.data.status.alertLevel
 import com.betterrail.data.status.WallClock
+import com.betterrail.data.status.currentDayType
 import com.betterrail.data.status.dayTypeForStation
 import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -69,6 +71,9 @@ fun israelMinutes(): Flow<LocalDateTime> = flow {
     }
 }
 
+/** The timetable in force: Sunday–Thursday, Friday–Saturday or the night's. */
+private fun dayTypes(): Flow<DayType> = israelMinutes().map { currentDayType(it) }.distinctUntilChanged()
+
 private fun favoritePairs(routes: List<FavoriteRoute>) = routes.map { it.originId to it.destinationId }
 
 /** The Service Status list and a line's screen: the live status, and the rider's own lines. */
@@ -84,9 +89,9 @@ class ServiceStatusViewModel @Inject constructor(
     val status: StateFlow<QueryState<ServiceStatusSnapshot>> =
         repository.serviceStatus().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueryState(isFetching = true))
 
-    /** The rider's lines (the route being planned, the favourites), in that order */
-    val userLineIds: StateFlow<List<String>> = combine(userData.routePlan, userData.favorites) { plan, favorites ->
-        rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
+    /** The rider's lines (the route being planned, the favourites) on the timetable in force, in that order */
+    val userLineIds: StateFlow<List<String>> = combine(userData.routePlan, userData.favorites, dayTypes()) { plan, favorites, dayType ->
+        rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun refresh() = repository.refreshServiceStatus()
@@ -109,8 +114,10 @@ class ServiceStatusBannerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The worst disruption in the rider's way as a traffic light (iOS `UserLines.alertLevel`); null while there is none */
-    val alertLevel: StateFlow<ServiceStatusLevel?> = combine(snapshot, userData.routePlan, userData.favorites) { snapshot, plan, favorites ->
-        rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)))
+    val alertLevel: StateFlow<ServiceStatusLevel?> = combine(
+        snapshot, userData.routePlan, userData.favorites, dayTypes(),
+    ) { snapshot, plan, favorites, dayType ->
+        rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The disruptions in the way between the two stations, worst first */

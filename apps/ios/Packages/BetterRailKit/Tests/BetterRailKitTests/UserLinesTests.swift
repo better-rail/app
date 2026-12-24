@@ -43,6 +43,39 @@ struct UserLinesTests {
         #expect(UserLines.linesServing(route("3600", "3700")).count > 2)
     }
 
+    @Test func aLineCallingAtAnEndOnlyAtNightServesTheRouteOnlyAtNight() {
+        // Hadera West to Tel Aviv: the Nahariya – Modi'in trains run through Hadera West by day
+        let rider = route("3100", "3700")
+        #expect(UserLines.lineIds(for: [rider]).contains("1"))
+        #expect(UserLines.lineIds(for: [rider], on: .night).contains("1"))
+        for dayType in [DayType.weekday, .weekend] {
+            let ids = UserLines.lineIds(for: [rider], on: dayType)
+            #expect(!ids.contains("1"))
+            #expect(ids.contains("2"))
+        }
+        let snapshot = Fix.snapshot([lineStatus("1", [disruption("cut", .suspended, ["3100", "3300"])])])
+        #expect(UserLines.alertLevel(in: snapshot, routes: [rider], on: .night) == .severeDelays)
+        #expect(UserLines.alertLevel(in: snapshot, routes: [rider], on: .weekday) == nil)
+    }
+
+    @Test func theLinesThatCallAtAStationOnlyAtNight() {
+        #expect(RailLines.callingOnlyAtNight(at: "3100") == ["1"])
+        // At Tel Aviv it calls by day too
+        #expect(RailLines.callingOnlyAtNight(at: "3700").isEmpty)
+    }
+
+    @Test func aLineWithNoTrainsAroundNowIsNotListed() {
+        let snapshot = Fix.snapshot([
+            Fix.lineStatus("1", .goodService), Fix.lineStatus("2", .noService), Fix.lineStatus("3", .unknown),
+            Fix.lineStatus("7", .suspended),
+        ])
+        #expect(snapshot.runningLines.map(\.lineId) == ["1", "3", "7"])
+        let station = StationStatus(
+            snapshot: snapshot, stationId: "3100", dayType: .weekday, departures: .unavailable, now: Fix.now)
+        #expect(station.lines.map(\.id) == ["2", "7"])
+        #expect(station.runningLines.map(\.id) == ["7"])
+    }
+
     @Test func noLineServesARouteBetweenStationsNoLineShares() {
         // Nahariya and Dimona: a change is needed between them
         #expect(UserLines.linesServing(route("1600", "7500")).isEmpty)

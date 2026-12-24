@@ -21,6 +21,7 @@
     <string name="stationAlerts_allStations">כל התחנות</string>
     <string name="stationAlerts_everyDay">כל הימים</string>
     <string name="stationAlerts_fromYourRoutes">מהמסלולים שלכם</string>
+    <string name="stationAlerts_nightOnly">עוצר כאן רק בלילה</string>
     <string name="stationAlerts_noMatchingStations">לא נמצאו תחנות תואמות</string>
     <string name="stationAlerts_notificationsOff">ההתראות כבויות</string>
     <string name="stationAlerts_offline">אין חיבור</string>

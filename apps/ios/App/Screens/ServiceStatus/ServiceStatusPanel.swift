@@ -22,7 +22,8 @@ struct ServiceStatusPanel: View {
         LineListContent(
             state: state,
             updatedAt: status.dataUpdatedAt,
-            userLineIds: UserLines.lineIds(plan: environment.settings.routePlan, favorites: environment.favorites.routes),
+            userLineIds: UserLines.lineIds(
+                plan: environment.settings.routePlan, favorites: environment.favorites.routes, on: .current()),
             density: density,
             onSelectLine: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
@@ -90,7 +91,8 @@ struct LineListContent: View {
     }
 
     @ViewBuilder private func list(_ snapshot: ServiceStatusSnapshot) -> some View {
-        let lines = snapshot.lines
+        // Only what runs around now: a line with no trains on the timetable in force has nothing to say
+        let lines = snapshot.runningLines
         let mine = userLineIds.compactMap { id in lines.first { $0.lineId == id } }
         let others = lines.filter { !userLineIds.contains($0.lineId) }
         let disrupted = others.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }

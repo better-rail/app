@@ -39,8 +39,16 @@ public enum UserLines {
 
     /// The lines calling at both ends of the route: the ones a train from the one to the other runs on
     /// (`linesServing`)
-    public static func linesServing(_ route: UserRoute) -> [RailLine] {
-        RailLines.all.filter { $0.calls(at: route.originId) && $0.calls(at: route.destinationId) }
+    /// - Parameter dayType: leaves out the lines that run through either end without calling on that timetable: the
+    ///   Nahariya – Modi'in trains call at Hadera West only at night. nil goes by every timetable.
+    public static func linesServing(_ route: UserRoute, on dayType: DayType? = nil) -> [RailLine] {
+        let skipped = dayType.map { ServicePatterns.pattern(for: $0).skipped } ?? []
+        return RailLines.all.filter { line in
+            line.calls(at: route.originId) && line.calls(at: route.destinationId)
+                && !skipped.contains {
+                    $0.lineId == line.id && ($0.stationId == route.originId || $0.stationId == route.destinationId)
+                }
+        }
     }
 
     /// The lines a train calling at these stations runs on: the ones calling at all of them, or else the ones serving
@@ -64,26 +72,28 @@ public enum UserLines {
     }
 
     /// The rider's lines, in the order of their routes, each once (`userLineIds`)
-    public static func lineIds(for routes: [UserRoute]) -> [String] {
+    public static func lineIds(for routes: [UserRoute], on dayType: DayType? = nil) -> [String] {
         var ids: [String] = []
         for route in routes {
-            for line in linesServing(route) where !ids.contains(line.id) { ids.append(line.id) }
+            for line in linesServing(route, on: dayType) where !ids.contains(line.id) { ids.append(line.id) }
         }
         return ids
     }
 
     /// The rider's lines straight from the stores: the planned route's first, then the favourites'
-    public static func lineIds(plan: RoutePlan, favorites: [FavoriteRoute]) -> [String] {
-        lineIds(for: routes(plan: plan, favorites: favorites))
+    public static func lineIds(plan: RoutePlan, favorites: [FavoriteRoute], on dayType: DayType? = nil) -> [String] {
+        lineIds(for: routes(plan: plan, favorites: favorites), on: dayType)
     }
 
     /// The disruptions in the rider's way, worst first, each once (`userDisruptions`)
-    public static func disruptions(in snapshot: ServiceStatusSnapshot?, routes: [UserRoute]) -> [UserDisruption] {
+    public static func disruptions(
+        in snapshot: ServiceStatusSnapshot?, routes: [UserRoute], on dayType: DayType? = nil
+    ) -> [UserDisruption] {
         guard let snapshot else { return [] }
         var found: [UserDisruption] = []
         var seen = Set<String>()
         for route in routes {
-            for line in linesServing(route) {
+            for line in linesServing(route, on: dayType) {
                 guard let status = snapshot.line(line.id) else { continue }
                 for disruption in status.disruptions
                 where line.isConcerned(by: disruption, on: route) && seen.insert("\(line.id):\(disruption.id)").inserted {
@@ -96,8 +106,10 @@ public enum UserLines {
 
     /// The planner icon's traffic light: the worst disruption in the rider's way, nil while there is none, however
     /// the rest of the network runs
-    public static func alertLevel(in snapshot: ServiceStatusSnapshot?, routes: [UserRoute]) -> ServiceStatusLevel? {
-        disruptions(in: snapshot, routes: routes).first?.disruption.level.trafficLight
+    public static func alertLevel(
+        in snapshot: ServiceStatusSnapshot?, routes: [UserRoute], on dayType: DayType? = nil
+    ) -> ServiceStatusLevel? {
+        disruptions(in: snapshot, routes: routes, on: dayType).first?.disruption.level.trafficLight
     }
 }
 

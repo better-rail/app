@@ -274,11 +274,11 @@ private fun StationDetails(
         }
     }
 
-    if (ui.status.lines.isNotEmpty()) {
+    if (ui.status.runningLines.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_linesHere)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ui.status.lines.forEachIndexed { index, line ->
-                    StationLineRow(line, texts, statusGroupedItemShape(index, ui.status.lines.size)) { onOpenLine(line.line.id) }
+                ui.status.runningLines.forEachIndexed { index, line ->
+                    StationLineRow(line, texts, statusGroupedItemShape(index, ui.status.runningLines.size)) { onOpenLine(line.line.id) }
                 }
             }
         }

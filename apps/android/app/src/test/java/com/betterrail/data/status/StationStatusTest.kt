@@ -95,6 +95,22 @@ class StationStatusTest {
     }
 
     @Test
+    fun aLineWithNoTrainsAroundNowIsNotListed() {
+        val snap = snapshot(
+            listOf(
+                lineStatus("1", ServiceStatusLevel.GoodService),
+                lineStatus("2", ServiceStatusLevel.NoService),
+                lineStatus("3", ServiceStatusLevel.Unknown),
+                lineStatus("7", ServiceStatusLevel.Suspended),
+            ),
+        )
+        assertEquals(listOf("1", "3", "7"), snap.runningLines.map { it.lineId })
+        val station = rail.stationStatus(snap, "3100", DayType.Weekday, DeparturesState.Unavailable, NOW)
+        assertEquals(listOf("2", "7"), station.lines.map { it.line.id })
+        assertEquals(listOf("7"), station.runningLines.map { it.line.id })
+    }
+
+    @Test
     fun aDisruptionNamingTheStationIsTheHeadlineAheadOfTheLinesOwnLevels() {
         val works = disruption("announcement:5800-5900", ServiceStatusLevel.PartSuspended, listOf("5800", "5900"))
         val late = disruption("delays", ServiceStatusLevel.MinorDelays, listOf("3700", "4600", "4900"), DisruptionKind.Delays)

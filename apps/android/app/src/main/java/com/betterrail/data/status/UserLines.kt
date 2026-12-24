@@ -19,14 +19,21 @@ fun userRoutes(planOriginId: String?, planDestinationId: String?, favorites: Lis
     return routes
 }
 
-/** The lines calling at both ends of the route: the ones a train from the one to the other runs on. */
-fun RailLines.linesServing(route: UserRoute): List<RailLine> =
-    lines.filter { route.originId in it.stationIds && route.destinationId in it.stationIds }
+/**
+ * The lines calling at both ends of the route: the ones a train from the one to the other runs on. A [dayType] leaves
+ * out the lines that run through either end without calling on that timetable: the Nahariya – Modi'in trains call at
+ * Hadera West only at night. Null goes by every timetable.
+ */
+fun RailLines.linesServing(route: UserRoute, dayType: DayType? = null): List<RailLine> {
+    val ends = setOf(route.originId, route.destinationId)
+    val skipping = dayType?.let { pattern(it).skipped }.orEmpty().filter { it.stationId in ends }.map { it.lineId }.toSet()
+    return lines.filter { it.stationIds.containsAll(ends) && it.id !in skipping }
+}
 
 /** The rider's lines, in the order of their routes, each once. */
-fun RailLines.userLineIds(routes: List<UserRoute>): List<String> {
+fun RailLines.userLineIds(routes: List<UserRoute>, dayType: DayType? = null): List<String> {
     val ids = LinkedHashSet<String>()
-    for (route in routes) for (line in linesServing(route)) ids += line.id
+    for (route in routes) for (line in linesServing(route, dayType)) ids += line.id
     return ids.toList()
 }
 
@@ -76,12 +83,16 @@ val DisruptionKind.stopsService: Boolean get() = this == DisruptionKind.Suspensi
 data class UserDisruption(val status: LineStatus, val disruption: Disruption, val route: UserRoute)
 
 /** The disruptions in the rider's way, worst first, each once. */
-fun RailLines.userDisruptions(snapshotLines: List<LineStatus>?, routes: List<UserRoute>): List<UserDisruption> {
+fun RailLines.userDisruptions(
+    snapshotLines: List<LineStatus>?,
+    routes: List<UserRoute>,
+    dayType: DayType? = null,
+): List<UserDisruption> {
     if (snapshotLines == null) return emptyList()
     val found = ArrayList<UserDisruption>()
     val seen = HashSet<String>()
     for (route in routes) {
-        for (line in linesServing(route)) {
+        for (line in linesServing(route, dayType)) {
             val status = snapshotLines.firstOrNull { it.lineId == line.id } ?: continue
             for (disruption in status.disruptions) {
                 val key = "${line.id}:${disruption.id}"
@@ -98,8 +109,12 @@ fun RailLines.userDisruptions(snapshotLines: List<LineStatus>?, routes: List<Use
  * The planner icon's traffic light (iOS `UserLines.alertLevel`): the worst disruption in the rider's way, null while
  * there is none, however the rest of the network runs.
  */
-fun RailLines.alertLevel(snapshotLines: List<LineStatus>?, routes: List<UserRoute>): ServiceStatusLevel? =
-    trafficLight(userDisruptions(snapshotLines, routes).firstOrNull()?.disruption?.level)
+fun RailLines.alertLevel(
+    snapshotLines: List<LineStatus>?,
+    routes: List<UserRoute>,
+    dayType: DayType? = null,
+): ServiceStatusLevel? =
+    trafficLight(userDisruptions(snapshotLines, routes, dayType).firstOrNull()?.disruption?.level)
 
 /**
  * The network's level as a traffic light: green while all is well, orange for minor delays, red for anything worse;
@@ -117,6 +132,15 @@ fun trafficLight(level: ServiceStatusLevel?): ServiceStatusLevel? = when (level)
 fun RailLines.alertLinesFor(stationId: String): List<RailLine> {
     val ids = DAY_TYPES.flatMap { day -> linesCallingAt(stationId, day).map { it.id } }.toSet()
     return lines.filter { it.id in ids }
+}
+
+/**
+ * The lines whose only trains calling at the station are the night's: by day and at the weekend they run through it,
+ * as Nahariya – Modi'in does at Hadera West. The alerts' list of lines says so on them.
+ */
+fun RailLines.linesOnlyAtNight(stationId: String): Set<String> {
+    val byDay = listOf(DayType.Weekday, DayType.Weekend).flatMap { day -> linesCallingAt(stationId, day).map { it.id } }
+    return linesCallingAt(stationId, DayType.Night).map { it.id }.toSet() - byDay.toSet()
 }
 
 /**

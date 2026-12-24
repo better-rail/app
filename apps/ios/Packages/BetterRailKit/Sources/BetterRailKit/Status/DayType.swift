@@ -46,6 +46,13 @@ extension RailLines {
         let ids = Set(DayType.allCases.flatMap { calling(at: stationId, on: $0).map(\.id) })
         return all.filter { ids.contains($0.id) }
     }
+
+    /// The lines whose only trains calling at the station are the night's: by day and at the weekend they run through
+    /// it, as Nahariya – Modi'in does at Hadera West. The alerts' list of lines says so on them.
+    public static func callingOnlyAtNight(at stationId: String) -> Set<String> {
+        let byDay = [DayType.weekday, .weekend].flatMap { calling(at: stationId, on: $0).map(\.id) }
+        return Set(calling(at: stationId, on: .night).map(\.id)).subtracting(byDay)
+    }
 }
 
 extension DayType {

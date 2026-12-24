@@ -166,6 +166,7 @@ struct StationAlertSheet: View {
         if let station = environment.stations[stationId] {
             let alert = environment.settings.settings.stationAlerts.alert(for: stationId)
             let lines = RailLines.callingOnAnyDay(at: stationId)
+            let nightOnly = RailLines.callingOnlyAtNight(at: stationId)
             let isDenied = alert != nil && permission != nil && permission != .granted
             let stationName = station.name(in: language)
 
@@ -201,6 +202,8 @@ struct StationAlertSheet: View {
                                 ForEach(lines) { line in
                                     AlertLineRow(
                                         label: line.name(in: language),
+                                        detail: nightOnly.contains(line.id)
+                                            ? NativeStrings.string("stationAlerts.nightOnly") : nil,
                                         color: line.fill.color,
                                         isSelected: alert.lineIds?.contains(line.id) == true,
                                         identifier: "station-alerts-line-\(line.id)"
@@ -314,6 +317,8 @@ struct StationAlertSheet: View {
 /// One selectable row in the lines checklist: the line's color bar, its name, and a trailing checkmark when chosen.
 private struct AlertLineRow: View {
     let label: String
+    /// A quiet line under the name
+    var detail: String?
     var color: Color?
     let isSelected: Bool
     let identifier: String
@@ -330,12 +335,19 @@ private struct AlertLineRow: View {
                         .frame(width: 4, height: 20)
                         .accessibilityHidden(true)
                 }
-                Text(label)
-                    .font(.heebo(15, weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(label)
+                        .font(.heebo(15, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(theme.colors.text)
+                        .lineLimit(2)
+                    if let detail {
+                        Text(detail)
+                            .font(.heebo(13))
+                            .foregroundStyle(theme.colors.label)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 14, weight: .semibold))
@@ -346,7 +358,7 @@ private struct AlertLineRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel([label, detail].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityIdentifier("\(identifier)\(isSelected ? "-selected" : "")")
     }
