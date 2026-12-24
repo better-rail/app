@@ -101,3 +101,45 @@ CREATE TABLE IF NOT EXISTS train_platforms (
   updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   PRIMARY KEY (train_number, rail_id)
 );
+
+-- What the service status was over time, recorded every minute by the gatherer
+-- (see service-status/history.ts). Like train_platforms these are NOT feed-scoped
+-- and never pruned. The *_at columns are real UTC; train times are the planner's
+-- naive Israel wall clock.
+
+-- One row per stretch of time a line spent at one level.
+CREATE TABLE IF NOT EXISTS line_status_history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_id    TEXT    NOT NULL,                 -- catalogue line id (status/lines.ts)
+  level      TEXT    NOT NULL,                 -- ServiceStatusLevel; 'unknown' = no data to judge by
+  kind       TEXT,                             -- the worst disruption when the period began: its DisruptionKind,
+  source     TEXT,                             -- its DisruptionSource,
+  reason     TEXT,                             -- and its announced reason (LocalizedText as JSON)
+  started_at TEXT    NOT NULL,
+  ended_at   TEXT                              -- NULL while it lasts
+);
+CREATE INDEX IF NOT EXISTS lsh_line_idx ON line_status_history (line_id, started_at);
+-- At most one open period per line.
+CREATE UNIQUE INDEX IF NOT EXISTS lsh_open_idx ON line_status_history (line_id) WHERE ended_at IS NULL;
+
+-- When the status was last recorded (one row): tells a period that lasted from a recorder that was down.
+CREATE TABLE IF NOT EXISTS status_history_state (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  recorded_at TEXT    NOT NULL
+);
+
+-- One row per scheduled train per service day, from its departure on.
+CREATE TABLE IF NOT EXISTS train_history (
+  service_date        TEXT    NOT NULL,        -- "YYYY-MM-DD"
+  train_number        INTEGER NOT NULL,
+  line_id             TEXT,                    -- NULL when the train fits no catalogue line
+  origin_rail_id      INTEGER NOT NULL,
+  destination_rail_id INTEGER NOT NULL,
+  departure_time      TEXT    NOT NULL,        -- scheduled, from the origin
+  arrival_time        TEXT    NOT NULL,        -- scheduled, at the destination
+  max_delay_min       INTEGER,                 -- worst delay seen on the way; NULL = never tracked live
+  arrival_delay_min   INTEGER,                 -- last known delay at the destination; NULL = never known
+  cancelled           INTEGER,                 -- 1 / 0; NULL = no source could tell
+  PRIMARY KEY (service_date, train_number)
+);
+CREATE INDEX IF NOT EXISTS train_history_line_idx ON train_history (line_id, service_date);

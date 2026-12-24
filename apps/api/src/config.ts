@@ -210,6 +210,10 @@ export const config = {
   get timetableWindowMinutes() {
     return num("TIMETABLE_WINDOW_MINUTES", 120)
   },
+  /** How often the status is written to the history tables (src/service-status/history.ts). */
+  get statusHistorySeconds() {
+    return num("STATUS_HISTORY_SECONDS", 60)
+  },
   /** A check older than this is not laid over the status (three poll cycles). */
   get timetableStaleSeconds() {
     return num("TIMETABLE_STALE_SECONDS", 900)

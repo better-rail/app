@@ -7,8 +7,9 @@
  * `loadDayTrips` (D1 SELECTs only), the realtime through `getRealtimeSnapshot`
  * (the SIRI poller object, over RPC) and the announced disruptions and the
  * timetable check through service-status/state.ts (the gatherer object, over
- * RPC). Nothing is written back anywhere; the result is recomputed on demand
- * and cached per isolate for a few seconds.
+ * RPC). Nothing is written back from here; the result is recomputed on demand
+ * and cached per isolate for a few seconds. What the status was over time is
+ * recorded by the gatherer (service-status/history.ts).
  *
  * `deriveServiceStatus` is pure — feed it trips, a snapshot, announcements and
  * "now" — so the thresholds are testable without a database (see
@@ -36,7 +37,7 @@ import {
 } from "../types/service-status"
 import { toIsoString } from "../utils/gtfs-time"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
-import { getAnnouncementsState, getTimetableCheck } from "../service-status/state"
+import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
 import { type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
@@ -518,7 +519,18 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
 const STATUS_CACHE_TTL_MS = 10_000
 let statusCache: { promise: Promise<ServiceStatusSnapshot | null>; expiresAt: number } | undefined
 
-const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => {
+/** Where the gatherer's findings are read from: over RPC, except by the gatherer itself (its own storage). */
+export type GathererSources = {
+  announcements: () => Promise<AnnouncementsState | null>
+  timetable: () => Promise<TimetableCheck | null>
+}
+
+const rpcSources: GathererSources = { announcements: getAnnouncementsState, timetable: getTimetableCheck }
+
+/** Everything the status is derived from, as of now. Null when there is no active feed. */
+export const loadServiceStatusInput = async (
+  sources: GathererSources = rpcSources,
+): Promise<Required<ServiceStatusInput> | null> => {
   const feed = await getActiveFeed()
   if (!feed) {
     logger.error(logNames.gtfs.noActiveFeed)
@@ -532,11 +544,11 @@ const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => 
   const [trips, snapshot, announcements, timetable] = await Promise.all([
     loadTripsAround(feed.feedId, nowNaiveMs),
     getRealtimeSnapshot(),
-    getAnnouncementsState(),
-    getTimetableCheck(),
+    sources.announcements(),
+    sources.timetable(),
   ])
 
-  return deriveServiceStatus({
+  return {
     trips,
     snapshot,
     announced: announcements?.disruptions ?? [],
@@ -545,7 +557,12 @@ const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => 
     nowNaiveMs,
     nowRealMs,
     serviceDate,
-  })
+  }
+}
+
+const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => {
+  const input = await loadServiceStatusInput()
+  return input && deriveServiceStatus(input)
 }
 
 /** The current status, recomputed at most every few seconds. Null when there is no active feed. */
