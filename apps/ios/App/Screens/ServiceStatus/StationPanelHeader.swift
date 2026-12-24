@@ -94,7 +94,7 @@ enum StationPillStyle {
     case plain(StatusPalette)
 }
 
-/// How the station is doing: "Good service", "Delays · Minor delays", "Closed"
+/// How the station is doing: "Good service", "Delays · Minor delays", "Cancellations", "Closed"
 struct StationStatusPill: View {
     let card: StationCardStatus
     let text: ServiceStatusText
@@ -113,7 +113,10 @@ struct StationStatusPill: View {
             }
         let label = kind.map(text.kindLabel) ?? "…"
         let detail: String? =
-            if let kind, kind == .delays || kind == .cancellations, let level = card.status.level {
+            // A lone cancellation is filed under severe delays, which its pill shouldn't say
+            if let kind, let level = card.status.level,
+                kind == .delays || (kind == .cancellations && level != .severeDelays)
+            {
                 text.levelLabel(level)
             } else {
                 nil

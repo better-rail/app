@@ -169,6 +169,27 @@ struct StationStatusTests {
         #expect(status([Fix.lineStatus("1", .partSuspended, [live, works])], "1500", .weekday).kind() == .cancellations)
     }
 
+    @Test func aLoneCancelledTrainIsACancellationNotADelay() {
+        let cancelled = Fix.disruption("cancellations", .severeDelays, nil, kind: .cancellations)
+        let lines = [Fix.lineStatus("1", .severeDelays, [cancelled])]
+        func kind(_ trains: StationDepartures.Train...) -> StationStatusKind? {
+            status(lines, "1500", .weekday, .loaded(Fix.board("1500", trains))).kind()
+        }
+        #expect(kind(Fix.departure(101, 10, cancelled: true)) == .cancellations)
+        #expect(kind(Fix.departure(101, 10, cancelled: true), Fix.departure(103, 25, delay: 18)) == .cancellations)
+        // The cancelled train is elsewhere on the line, or too far off: only the station's own late one counts
+        #expect(kind(Fix.departure(103, 25, delay: 18)) == .delays)
+        #expect(kind(Fix.departure(103, 25, delay: 18), Fix.departure(105, 90, cancelled: true)) == .delays)
+        #expect(kind(Fix.departure(103, 25)) == .good)
+        // Without the board the lines stand in
+        #expect(status(lines, "1500", .weekday, .unavailable).kind() == .cancellations)
+        // Unless something else names the station
+        let named = Fix.disruption("delays", .severeDelays, ["1500", "1600"], kind: .delays)
+        #expect(
+            status([Fix.lineStatus("1", .severeDelays, [named, cancelled])], "1500", .weekday, .unavailable).kind()
+                == .delays)
+    }
+
     /// `use-station-card-status.ts`: the headline, the kind and the open state in one
     @Test func theCardComposesTheHeadlineWithTheStationsPage() throws {
         let page = Data(
