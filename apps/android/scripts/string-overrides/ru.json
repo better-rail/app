@@ -71,6 +71,13 @@
     },
     "updatedHoursAgo": {
       "other": "Обновлено %{count} ч назад"
+    },
+    "partlyCancelled": {
+      "title": "Частичная отмена",
+      "departs": "Отправление: %{station}, %{time}",
+      "notRunning": "Не идёт на участке %{from} – %{to}",
+      "replacement": "Замена: поезд %{train}, отправление %{station}, %{time}",
+      "notStoppingHere": "Без остановки здесь: %{trains}"
     }
   },
   "stationAlerts": {

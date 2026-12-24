@@ -679,6 +679,11 @@
         <item quantity="one">Updated 1 hr ago</item>
         <item quantity="other">Updated %1$s hr ago</item>
     </plurals>
+    <string name="serviceStatus_partlyCancelled_title" formatted="false">Partially cancelled</string>
+    <string name="serviceStatus_partlyCancelled_departs">Departs %1$s %2$s</string>
+    <string name="serviceStatus_partlyCancelled_notRunning">Not running from %1$s to %2$s</string>
+    <string name="serviceStatus_partlyCancelled_replacement">Replacement train %1$s leaves %2$s at %3$s</string>
+    <string name="serviceStatus_partlyCancelled_notStoppingHere">Not stopping here: %1$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
     <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

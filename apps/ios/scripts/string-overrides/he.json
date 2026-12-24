@@ -6,5 +6,14 @@
     "alternativeNoTrainsFrom": "אין רכבות מ%{station} בשעות אלה",
     "alternativeNoTrainsTo": "אין רכבות ל%{station} בשעות אלה",
     "alternativeToTitle": "רכבות ל%{station}"
+  },
+  "serviceStatus": {
+    "partlyCancelled": {
+      "title": "ביטול חלקי",
+      "departs": "יוצאת מ%{station} ב־%{time}",
+      "notRunning": "לא נוסעת בין %{from} ל%{to}",
+      "replacement": "רכבת חלופית %{train} יוצאת מ%{station} ב־%{time}",
+      "notStoppingHere": "ללא עצירה כאן: %{trains}"
+    }
   }
 }

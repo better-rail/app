@@ -273,13 +273,11 @@ describe("deriveServiceStatus with announcements", () => {
     )
     const l2 = line(status, "2")
     expect(l2.level).toBe("partSuspended")
-    expect(l2.disruptions.map((d) => [d.kind, d.source])).toEqual([
-      ["suspension", "announcement"],
-      ["delays", "realtime"],
-    ])
-    expect(l2.disruptions[0].trains.map((t) => [t.trainNumber, t.status])).toEqual([
-      [230, "curtailed"],
-      [232, "curtailed"],
+    expect(l2.disruptions.map((d) => [d.kind, d.source])).toEqual([["suspension", "announcement"]])
+    // Their delays come along: a train is listed once
+    expect(l2.disruptions[0].trains.map((t) => [t.trainNumber, t.status, t.delayMinutes])).toEqual([
+      [230, "curtailed", 7],
+      [232, "curtailed", 7],
     ])
     expect(l2.disruptions[0].reason?.he).toBe("Infrastructure works")
     expect(status.announcements.updatedAt).toBe("2026-08-20T06:00:00.000Z")

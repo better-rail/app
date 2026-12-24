@@ -65,6 +65,13 @@
       "one": "עודכן לפני שעה",
       "two": "עודכן לפני שעתיים",
       "other": "עודכן לפני %{count} שעות"
+    },
+    "partlyCancelled": {
+      "title": "ביטול חלקי",
+      "departs": "יוצאת מ%{station} ב־%{time}",
+      "notRunning": "לא נוסעת בין %{from} ל%{to}",
+      "replacement": "רכבת חלופית %{train} יוצאת מ%{station} ב־%{time}",
+      "notStoppingHere": "ללא עצירה כאן: %{trains}"
     }
   },
   "stationAlerts": {

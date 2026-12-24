@@ -75,7 +75,8 @@ struct DisruptionCard: View {
         if let meta {
             Text(meta).font(.heebo(14)).foregroundStyle(palette.secondary)
         }
-        if let lineId, let section = disruption.section {
+        // A partly cancelled train's stretch is in words on its row, and other trains run it
+        if let lineId, let section = disruption.section, !disruption.isPartlyCancelled {
             DisruptionMap(lineId: lineId, section: section, isClosure: disruption.kind.closesTheLine)
                 .padding(.top, Spacing[2])
         }
@@ -181,7 +182,9 @@ struct DisruptionCard: View {
 
     /// A train by its number on a tag, where it is heading, and under that what has become of it
     private func trainRow(_ train: AffectedTrain, text: ServiceStatusText, palette: StatusPalette) -> some View {
-        HStack(alignment: .top, spacing: Spacing[3]) {
+        let details = text.trainDetails(train, of: disruption)
+        let isCancelled = train.status == .cancelled && !disruption.isPartlyCancelled
+        return HStack(alignment: .top, spacing: Spacing[3]) {
             Text(verbatim: String(train.trainNumber))
                 .font(.heebo(14, weight: .bold))
                 .monospacedDigit()
@@ -191,20 +194,24 @@ struct DisruptionCard: View {
                 .padding(.horizontal, 4)
                 .background(palette.chip, in: .rect(cornerRadius: 6, style: .continuous))
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: disruption.isPartlyCancelled ? 4 : 0) {
                 Text(text.stationName(train.destinationStationId))
                     .font(.heebo(15, weight: .medium))
                     .foregroundStyle(palette.text)
-                Text(text.trainConsequence(train))
-                    .font(.heebo(14))
-                    .foregroundStyle(train.status == .cancelled ? theme.colors.error.color : palette.secondary)
+                ForEach(Array(details.enumerated()), id: \.offset) { index, detail in
+                    // Where a partly cancelled train doesn't run is the news
+                    let isNews = disruption.isPartlyCancelled && index == 1
+                    Text(detail)
+                        .font(.heebo(14, weight: isNews ? .medium : .regular))
+                        .foregroundStyle(isCancelled ? theme.colors.error.color : isNews ? palette.text : palette.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(Localized.string("serviceStatus.trainNumber", train.trainNumber)), "
-                + "\(text.stationName(train.destinationStationId)), \(text.trainConsequence(train))")
+                + "\(text.stationName(train.destinationStationId)), \(details.joined(separator: ", "))")
     }
 }
 

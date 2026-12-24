@@ -29,6 +29,49 @@ struct ServiceStatusTextTests {
             """#)
     }
 
+    @Test func aPartlyCancelledTrainSaysWhereItDoesNotRunAndWhatRunsThere() throws {
+        let partly = try disruption(
+            #"""
+            "kind": "skippedStops", "level": "minorDelays", "partlyCancelled": true,
+            "section": {"fromStationId": "2200", "toStationId": "2200", "stationIds": ["2200"]}
+            """#)
+        let fields = #""status": "curtailed", "delayMinutes": 0, "actualDestinationStationId": "2100""#
+        let replaced = try train(
+            #"""
+            \#(fields), "notRunning": {"fromStationId": "2100", "toStationId": "2300"},
+            "replacement": {"trainNumber": 8121, "originStationId": "2300", "destinationStationId": "400",
+                            "departureTime": "2026-09-10T15:36:00"}
+            """#)
+        let english = try text()
+        #expect(english.disruptionTitle(partly) == "Partially cancelled")
+        #expect(english.disruptionSummary(partly) == nil)
+        let (center, carmel) = (english.stationName("2100"), english.stationName("2300"))
+        #expect(
+            english.trainDetails(replaced, of: partly) == [
+                "Departs \(english.stationName("1600")) 08:30", "Not running from \(center) to \(carmel)",
+                "Replacement train 8121 leaves \(carmel) at 15:36",
+            ])
+        // One that starts late goes by where and when it really sets out, and says how late it runs
+        let late = try train(
+            #"""
+            "status": "skippingStops", "delayMinutes": 17, "actualOriginStationId": "2300",
+            "actualDepartureTime": "2026-09-10T09:05:00", "notRunning": {"fromStationId": "1600", "toStationId": "2300"}
+            """#)
+        #expect(
+            english.trainDetails(late, of: partly) == [
+                "Departs \(carmel) 09:05 · 17 min late", "Not running from \(english.stationName("1600")) to \(carmel)",
+            ])
+        // Without a single stretch to name, what became of it; any other disruption's train has only that
+        #expect(english.trainDetails(try train(fields), of: partly).last == "Terminates at \(center)")
+        let skipped = try disruption(#""kind": "skippedStops", "level": "minorDelays", "section": null"#)
+        #expect(english.trainDetails(replaced, of: skipped) == ["Terminates at \(center)"])
+        #expect(english.trainDetails(late, of: skipped).last == "17 min late")
+
+        #expect(english.stopNote(LineStop(stationId: "2200", level: .minorDelays, missedBy: [121])) == "Not stopping here: 121")
+        #expect(english.stopNote(LineStop(stationId: "2200", level: .minorDelays)) == "Minor delays")
+        #expect(english.stopNote(LineStop(stationId: "2200")) == nil)
+    }
+
     @Test func aLineGoesByItsNameAndAnUnknownOneByWhatTheServerSent() throws {
         let known = try line(
             #"{"lineId": "1", "level": "goodService", "disruptions": [], "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}"#

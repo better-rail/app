@@ -113,6 +113,20 @@ public enum DisruptionSource: String, Sendable, Hashable, Decodable {
 }
 
 public struct AffectedTrain: Sendable, Hashable, Decodable {
+    /// A stretch by its two ends
+    public struct Stretch: Sendable, Hashable, Decodable {
+        public var fromStationId: String
+        public var toStationId: String
+    }
+
+    /// The train run in place of the cancelled part of another
+    public struct Replacement: Sendable, Hashable, Decodable {
+        public var trainNumber: Int
+        public var originStationId: String
+        public var destinationStationId: String
+        public var departureTime: String
+    }
+
     public var trainNumber: Int
     public var status: AffectedTrainStatus
     public var originStationId: String
@@ -124,7 +138,15 @@ public struct AffectedTrain: Sendable, Hashable, Decodable {
     public var nextStationId: String?
     /// Where a curtailed train ends instead
     public var actualDestinationStationId: String?
+    /// Where and when a partly cancelled train that starts late sets out instead
+    public var actualOriginStationId: String?
+    public var actualDepartureTime: String?
+    /// The stations it passes; for a partly cancelled train, the ones left without it and without its replacement
     public var skippedStationIds: [String]?
+    /// Partly cancelled trains only: the stretch neither it nor its replacement runs, when there is one such stretch
+    public var notRunning: Stretch?
+    /// Partly cancelled trains only
+    public var replacement: Replacement?
 }
 
 /// The stretch of a line a disruption concerns
@@ -150,6 +172,9 @@ public struct Disruption: Sendable, Hashable, Decodable, Identifiable {
     public var section: DisruptionSection?
     /// Live trains it concerns; empty for an announcement no live train has confirmed yet
     public var trains: [AffectedTrain]
+    /// On skipped stops: the trains are cancelled on part of their route, and the section is the stations left
+    /// without them
+    public var partlyCancelled: Bool?
     /// Missing from older servers, which only had the live feed
     public var source: DisruptionSource?
     /// Why, as Israel Railways put it. Announcements only.
@@ -160,9 +185,11 @@ public struct Disruption: Sendable, Hashable, Decodable, Identifiable {
     public var link: String?
     public var validity: Validity?
 
-    /// About single live trains rather than a stretch of the line: the delays, and a lone cancellation. Those can be
-    /// anywhere on the line, so a station goes by its own next trains instead (`isAboutTrains` in `station-status.ts`).
-    public var isAboutTrains: Bool { section == nil && source != .announcement }
+    public var isPartlyCancelled: Bool { partlyCancelled == true }
+
+    /// About single live trains rather than a stretch of the line: the delays, and a lone cancellation, whole or in
+    /// part. Those can be anywhere on the line, so a station goes by its own next trains instead (`isAboutTrains` in `station-status.ts`).
+    public var isAboutTrains: Bool { isPartlyCancelled || (section == nil && source != .announcement) }
 }
 
 public struct LineStatus: Sendable, Hashable, Decodable, Identifiable {

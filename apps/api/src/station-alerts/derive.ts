@@ -81,7 +81,8 @@ export const deriveStationAlertState = (input: StationAlertInput): StationAlertS
   const named: (AlertHeadline & { level: ServiceStatusLevel })[] = []
   for (const line of lines) {
     for (const d of line.disruptions) {
-      if (!isDisruptedLevel(d.level) || !d.section?.stationIds.includes(stationId)) continue
+      // A partly cancelled train is one train: the station's own trains tell whether it is missing here
+      if (d.partlyCancelled || !isDisruptedLevel(d.level) || !d.section?.stationIds.includes(stationId)) continue
       named.push({
         id: d.id,
         lineId: line.lineId,
