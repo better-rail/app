@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS disruption_history (
   line_id       TEXT    NOT NULL,
   disruption_id TEXT    NOT NULL,              -- Disruption.id, kind + section for a live one: a new section is a new row
   kind          TEXT    NOT NULL,              -- DisruptionKind
-  source        TEXT    NOT NULL,              -- DisruptionSource
+  source        TEXT    NOT NULL,              -- DisruptionSource, 'timetable' also for what only the timetable check saw
   level         TEXT    NOT NULL,              -- the worst ServiceStatusLevel it reached
   station_ids   TEXT,                          -- the stations concerned (JSON array), NULL = the line or single trains
   reason        TEXT,                          -- the announced reason (LocalizedText as JSON)
@@ -157,7 +157,10 @@ CREATE TABLE IF NOT EXISTS train_history (
   arrival_time        TEXT    NOT NULL,        -- likewise, at the destination
   max_delay_min       INTEGER,                 -- worst delay seen on the way; NULL = never tracked live
   arrival_delay_min   INTEGER,                 -- last known delay at the destination; NULL = never known
-  cancelled           INTEGER,                 -- 1 / 0; NULL = no source could tell
+  cancelled           INTEGER,                 -- 1 / 0 by Israel Railways' timetable; NULL = it was not looked up
+  car_type            TEXT,                    -- DD / EMU. NULL, with the two below = never listed
+  cars                INTEGER,
+  seats               INTEGER,
   PRIMARY KEY (service_date, train_number, extra)
 );
 CREATE INDEX IF NOT EXISTS train_history_line_idx ON train_history (line_id, service_date);
@@ -177,3 +180,18 @@ CREATE TABLE IF NOT EXISTS train_stop_history (
   PRIMARY KEY (service_date, train_number, extra, rail_id)
 );
 CREATE INDEX IF NOT EXISTS tsh_station_idx ON train_stop_history (rail_id, service_date);
+
+-- One row per car of each train in train_history, as Israel Railways last listed them.
+CREATE TABLE IF NOT EXISTS train_car_history (
+  service_date TEXT    NOT NULL,
+  train_number INTEGER NOT NULL,
+  extra        INTEGER NOT NULL,
+  position     INTEGER NOT NULL,               -- place in the train as given: a hauled train's often start at 2
+  car_id       INTEGER NOT NULL,               -- the car's own number
+  type         TEXT,                           -- DD / EMU
+  model        TEXT,                           -- e.g. NS81
+  accessible   INTEGER NOT NULL,
+  bicycle      INTEGER NOT NULL,
+  PRIMARY KEY (service_date, train_number, extra, position)
+);
+CREATE INDEX IF NOT EXISTS tch_car_idx ON train_car_history (car_id, service_date);

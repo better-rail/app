@@ -255,14 +255,20 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   `GET /siri/announcements`, `GET /siri/timetable` and `GET /siri/tasks` show the stored states and the schedules.
 - **Service status history**: those states only hold the latest, so every `STATUS_HISTORY_SECONDS` (default 60) the
   gatherer also derives the status and writes what changed to D1 (`src/service-status/history.ts`):
-  `line_status_history` has a row per stretch of time a line spent at one level, `train_history` a row per train
-  per service day (worst delay, delay at the destination, cancelled). `extra = 1` marks a train run beyond the schedule,
-  whose delays are never known; filter it out for punctuality, and note that a retimed train is both a cancelled
-  scheduled row and an extra one. `disruption_history` has a row per disruption per line, overlapping ones included
-  (kind, stations, reason, worst level), and `train_stop_history` a row per stop of each train once it is past it: the
-  delay there, and whether it `called`, `skipped` it, was `cutOff` before it or `cancelled`. NULL and the level `unknown` mean nothing
-  could tell, not that all was well, and a train that ran wholly while the recorder was down has no row. The recorder
-  creates its tables itself, nothing prunes them, and no route serves them: read them with
+  - `line_status_history`: a row per stretch of time a line spent at one level.
+  - `disruption_history`: a row per disruption per line, overlapping ones included (kind, stations, reason, worst level).
+  - `train_history`: a row per train per service day (worst delay, delay at the destination, cancelled, train type, cars,
+    seats). `extra = 1` marks a train run beyond the schedule, whose delays are not recorded; filter it out for
+    punctuality, and note that a retimed train is both a cancelled scheduled row and an extra one.
+  - `train_stop_history`: a row per stop of each train once it is past it: the delay there, and whether it `called`,
+    `skipped` it, was `cutOff` before it or `cancelled`.
+  - `train_car_history`: a row per car of each train.
+
+  Delays come from SIRI, everything else about a train from the timetable check. SIRI keeps predicting cancelled trains,
+  so a delay does not mean that one ran. NULL and the level `unknown` mean nothing could tell, not that all was well, and
+  a train that ran wholly while the recorder was down has no row. A stop of a cancelled train can have no outcome when the
+  check was gone by then, so read stops together with `train_history.cancelled`. The recorder creates its tables itself, nothing prunes
+  them, and no route serves them: read them with
   `bunx wrangler d1 execute better-rail --remote --command "SELECT …"`.
 - **Station alerts**: the alerts object checks every subscription each
   `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and the SIRI snapshot and pushes (a plain

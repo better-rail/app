@@ -14,24 +14,50 @@ import type { TrainRealtime } from "../../src/siri/types"
 import { type ServiceStatusInput, loadServiceStatusInput } from "../../src/status/service-status"
 import { israelServiceClock, makeFeed, seedFeed } from "./helpers"
 
-const nothing = { announcements: async () => null, timetable: async () => null }
-const TABLES = ["line_status_history", "disruption_history", "status_history_state", "train_history", "train_stop_history"]
+const nothing = { announcements: async () => null, timetable: async () => null, cars: async () => null }
+const TABLES = [
+  "line_status_history",
+  "disruption_history",
+  "status_history_state",
+  "train_history",
+  "train_stop_history",
+  "train_car_history",
+]
 const MINUTE = 60_000
 
 const line1 = async () =>
   (await env.DB.prepare(`SELECT * FROM line_status_history WHERE line_id = '1' ORDER BY id`).all<any>()).results
 const disruptions = async () => (await env.DB.prepare(`SELECT * FROM disruption_history ORDER BY id`).all<any>()).results
 const stops = async () => (await env.DB.prepare(`SELECT * FROM train_stop_history ORDER BY extra, stop_index`).all<any>()).results
+const cars = async () => (await env.DB.prepare(`SELECT * FROM train_car_history ORDER BY position`).all<any>()).results
 const trains = async () => (await env.DB.prepare(`SELECT * FROM train_history`).all<any>()).results
 
 describe("the service status history", () => {
   let input: ServiceStatusInput
-  /** The status `minutes` from now, with train 100 as the live feed would show it. */
-  const at = (minutes: number, train?: Partial<TrainRealtime>): ServiceStatusInput => {
+  /** A timetable check that looked train 100 up `minutes` from now. */
+  const check = (minutes: number, over: Partial<TimetableCheck> = {}): TimetableCheck => ({
+    updatedAt: input.nowRealMs + minutes * MINUTE,
+    feedId: "1",
+    window: { from: "2000-01-01T00:00:00", to: "2100-01-01T00:00:00" },
+    requests: 1,
+    trusted: 1,
+    scheduled: 1,
+    confirmed: 1,
+    trains: {},
+    unchecked: [],
+    extras: [],
+    messages: [],
+    ...over,
+  })
+  const cancelling = () => ({ trains: { [`${input.serviceDate}#T100`]: { cancelled: true as const } } })
+
+  /** The status `minutes` from now, with train 100 as the live feed and the timetable would show it. */
+  const at = (minutes: number, train?: Partial<TrainRealtime>, timetable?: Partial<TimetableCheck>): ServiceStatusInput => {
     const nowRealMs = input.nowRealMs + minutes * MINUTE
     const key = `${input.serviceDate}#100`
     return {
       ...input,
+      timetable: timetable ? check(minutes, timetable) : null,
       nowRealMs,
       nowNaiveMs: input.nowNaiveMs + minutes * MINUTE,
       snapshot: train
@@ -58,6 +84,7 @@ describe("the service status history", () => {
       disruptions: { opened: 0, closed: 0 },
       trains: 1,
       stops: 1,
+      cars: 0,
     })
     expect(await line1()).toMatchObject([{ level: "unknown", kind: null, ended_at: null }])
     expect(await trains()).toMatchObject([
@@ -74,6 +101,7 @@ describe("the service status history", () => {
       disruptions: { opened: 0, closed: 0 },
       trains: 0,
       stops: 0,
+      cars: 0,
     })
     await recorder.write(at(2, { latestDelayMin: 20, stations: { 3500: { delayMin: 18 } } }))
 
@@ -87,56 +115,75 @@ describe("the service status history", () => {
   it("keeps a train's worst delay, its last arrival delay, and what is no longer known", async () => {
     const recorder = createHistoryRecorder(nothing)
     await recorder.write(at(0))
-    await recorder.write(at(1, { latestDelayMin: 20, stations: { 3500: { delayMin: 18 } } }))
-    await recorder.write(at(2, { latestDelayMin: 5, stations: { 3500: { delayMin: 4 } } }))
-    await recorder.write(at(3)) // the live feed is gone
+    await recorder.write(at(1, { latestDelayMin: 20, stations: { 3500: { delayMin: 18 } } }, {}))
+    await recorder.write(at(2, { latestDelayMin: 5, stations: { 3500: { delayMin: 4 } } }, {}))
+    await recorder.write(at(3)) // both sources are gone
     expect(await trains()).toMatchObject([{ max_delay_min: 20, arrival_delay_min: 4, cancelled: 0 }])
 
-    await recorder.write(at(4, { cancelled: true }))
+    await recorder.write(at(4, undefined, cancelling()))
     // A restarted recorder has nothing in memory and changes nothing either.
     await createHistoryRecorder(nothing).write(at(5))
     expect(await trains()).toMatchObject([{ max_delay_min: 20, arrival_delay_min: 4, cancelled: 1 }])
   })
 
+  it("keeps a cancellation while the live feed still predicts the train and the timetable check is gone", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const predicted = { latestDelayMin: 2, stations: { 3700: { delayMin: 2 }, 3500: { delayMin: 2 } } }
+    await recorder.write(at(0, predicted, cancelling()))
+    await recorder.write(at(5, predicted))
+    expect(await trains()).toMatchObject([{ cancelled: 1 }])
+    expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: "cancelled", delay_min: null }])
+    expect((await disruptions())[0]).toMatchObject({ kind: "cancellations", source: "timetable" })
+  })
+
   it("keeps a cancellation when the feed is swapped under the timetable check", async () => {
-    const checkOf = (feedId: string, tripKey: string): TimetableCheck => ({
-      updatedAt: Date.now(),
-      feedId,
-      window: { from: "", to: "" },
-      requests: 1,
-      trusted: 1,
-      scheduled: 1,
-      confirmed: 0,
-      trains: { [tripKey]: { cancelled: true } },
-      unchecked: [],
-      extras: [],
-      messages: [],
-    })
-    /** What the loader makes of a check, beside a live feed that does not show the cancelled train. */
-    const withCheck = async (check: TimetableCheck): Promise<ServiceStatusInput> => {
-      const loaded = (await loadServiceStatusInput({ ...nothing, timetable: async () => check }))!
-      return { ...loaded, snapshot: { updatedAt: loaded.nowRealMs, feedId: "1", trains: {} } }
-    }
+    /** What the loader makes of a check. */
+    const withCheck = async (timetable: TimetableCheck) =>
+      (await loadServiceStatusInput({ ...nothing, timetable: async () => timetable }))!
     const { feedId } = (await getActiveFeed())!
     const recorder = createHistoryRecorder(nothing)
 
-    await recorder.write(await withCheck(checkOf(feedId, `${input.serviceDate}#T100`)))
+    await recorder.write(await withCheck(check(0, { feedId, ...cancelling() })))
     expect(await trains()).toMatchObject([{ cancelled: 1 }])
     // The previous feed knew the same train under another trip id.
-    await recorder.write(await withCheck(checkOf("previous", `${input.serviceDate}#OLD100`)))
+    const previous = { feedId: "previous", trains: { [`${input.serviceDate}#OLD100`]: { cancelled: true as const } } }
+    await recorder.write(await withCheck(check(0, previous)))
     expect(await trains()).toMatchObject([{ cancelled: 1 }])
+  })
+
+  it("keeps a train's cars, all of them replaced when it is made up anew", async () => {
+    const recorder = createHistoryRecorder(nothing)
+    const car = (position: number, id: number) => ({
+      id,
+      position,
+      type: "DD",
+      model: "NS81",
+      accessible: position === 2,
+      bicycle: false,
+    })
+    const madeUpOf = (...list: ReturnType<typeof car>[]) => ({
+      [`${input.serviceDate}#100`]: { type: "DD", count: list.length, seats: list.length * 125, cars: list },
+    })
+    expect(await recorder.write(at(0), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 1 })
+    expect(await recorder.write(at(1), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 0, trains: 0 })
+    await recorder.write(at(2), madeUpOf(car(2, 34), car(3, 99)))
+    await recorder.write(at(3)) // not listed any more
+    expect(await trains()).toMatchObject([{ car_type: "DD", cars: 2, seats: 250 }])
+    expect((await cars()).map((c) => [c.train_number, c.extra, c.position, c.car_id, c.model, c.accessible])).toEqual([
+      [100, 0, 2, 34, "NS81", 1],
+      [100, 0, 3, 99, "NS81", 0],
+    ])
   })
 
   it("keeps an extra train apart from the scheduled one of its number", async () => {
     const recorder = createHistoryRecorder(nothing)
     const trip = [...input.trips.values()].find((t) => t.trainNumber === 100)!
     const extras = [{ trainNumber: 100, serviceDate: input.serviceDate, stops: trip.stops }]
-    const timetable = { updatedAt: input.nowRealMs, requests: 1, trusted: 1, trains: {}, unchecked: [], extras }
-    const status = { ...at(0), timetable: timetable as unknown as TimetableCheck }
+    const status = at(0, undefined, { extras })
     expect(await recorder.write(status)).toMatchObject({ trains: 2 })
     expect(await recorder.write(status)).toMatchObject({ trains: 0 })
     expect((await trains()).map((t) => [t.train_number, t.extra, t.line_id, t.cancelled])).toEqual([
-      [100, 0, "1", null],
+      [100, 0, "1", 0],
       [100, 1, "1", 0],
     ])
   })
@@ -168,11 +215,11 @@ describe("the service status history", () => {
     // Not known at first, then seen calling at Savidor three minutes late.
     await recorder.write(at(0))
     expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: null, delay_min: null }])
-    await recorder.write(at(5, { latestDelayMin: 3, stations: { 3700: { delayMin: 3 } } }))
+    await recorder.write(at(5, { latestDelayMin: 3, stations: { 3700: { delayMin: 3 } } }, {}))
     expect(await stops()).toMatchObject([{ rail_id: 3700, outcome: "called", delay_min: 3 }])
 
-    // Cancelled on the way, before Herzliya; then the live feed goes down.
-    await recorder.write(at(61, { cancelled: true }))
+    // Cancelled on the way, before Herzliya; then both sources go down.
+    await recorder.write(at(61, undefined, cancelling()))
     await recorder.write(at(62))
     expect(await stops()).toMatchObject([
       { rail_id: 3700, stop_index: 0, outcome: "called", delay_min: 3 },

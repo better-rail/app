@@ -27,8 +27,8 @@ import { bindRuntime, type Env } from "../runtime"
 import { AlarmTasks } from "../utils/alarm-tasks"
 import { isAnnouncementsConfigured, pollAnnouncements } from "./announcements"
 import { createHistoryRecorder } from "./history"
-import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_KEY } from "./state"
-import { type TimetableCheck, runTimetableCheck } from "./timetable"
+import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_KEY, TRAIN_CARS_KEY } from "./state"
+import { type TimetableCheck, type TrainCarsByKey, runTimetableCheck } from "./timetable"
 
 /** Refreshed every poll; the backstop that clears stale disruptions when the gatherer is gone for good. */
 const ANNOUNCEMENTS_TTL_MS = 3 * 24 * 60 * 60_000
@@ -46,6 +46,7 @@ export class ServiceStatusDO extends DurableObject<Env> {
   private readonly history = createHistoryRecorder({
     announcements: () => this.getAnnouncements(),
     timetable: () => this.getTimetableCheck(),
+    cars: () => this.readStamped<TrainCarsByKey>(TRAIN_CARS_KEY),
   })
 
   private readonly tasks = new AlarmTasks(this.ctx.storage, [
@@ -75,7 +76,10 @@ export class ServiceStatusDO extends DurableObject<Env> {
       initialDelayMs: 5_000,
       run: () =>
         runTimetableCheck({
-          write: (check) => this.writeStamped(TIMETABLE_KEY, check, TIMETABLE_TTL_MS, logNames.timetableCheck.writeFailed),
+          write: async (check, cars) => {
+            await this.writeStamped(TIMETABLE_KEY, check, TIMETABLE_TTL_MS, logNames.timetableCheck.writeFailed)
+            await this.writeStamped(TRAIN_CARS_KEY, cars, TIMETABLE_TTL_MS, logNames.timetableCheck.writeFailed)
+          },
         }),
       log: { failed: logNames.timetableCheck.failed, recovered: logNames.timetableCheck.recovered },
     },

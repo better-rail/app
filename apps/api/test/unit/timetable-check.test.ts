@@ -9,6 +9,7 @@ import {
   coverTrips,
   legStops,
   runTimetableCheck,
+  trainCars,
 } from "../../src/service-status/timetable"
 import { deriveServiceStatus } from "../../src/status/service-status"
 import type { RailApiGetRoutesResult, Train } from "../../src/types/rail-response"
@@ -253,6 +254,36 @@ describe("runTimetableCheck", () => {
     })
     expect(check).toMatchObject({ requests: 1, trusted: 0, scheduled: 1, confirmed: 0, trains: {}, extras: [] })
     expect(check?.unchecked).toEqual([a.tripKey])
+  })
+})
+
+describe("trainCars", () => {
+  const wagon = { krsid: 34, shurA2: 3, krsG3: "DD", kvsgkr: "NS83", handicapped: true, bicycle: false }
+  const wagons = { totkr: 2, seatplaces: 250, wagons: [wagon, { ...wagon, krsid: 28, shurA2: 2, handicapped: false }] }
+  const a = line2Train(230, "08:00")
+
+  test("are listed front first, and not at all until Israel Railways has them", () => {
+    expect(trainCars(legOf(a, PAIR, { visaWagonData: wagons }))).toEqual({
+      type: "DD",
+      count: 2,
+      seats: 250,
+      cars: [
+        { id: 28, position: 2, type: "DD", model: "NS83", accessible: false, bicycle: false },
+        { id: 34, position: 3, type: "DD", model: "NS83", accessible: true, bicycle: false },
+      ],
+    })
+    expect(trainCars(legOf(a, PAIR))).toBeUndefined()
+    expect(trainCars(legOf(a, PAIR, { visaWagonData: { wagons: [] } }))).toBeUndefined()
+  })
+
+  test("are kept per train, an extra one apart from a scheduled one of its number", () => {
+    const pair = { from: 3500, to: 3700 }
+    const extra = legOf(line2Train(230, "10:00"), pair, { visaWagonData: { ...wagons, totkr: 8 } })
+    const result = checkResponse(pair, DATE, [a], [a], response([legOf(a, pair, { visaWagonData: wagons }), extra]))
+    expect(Object.entries(result.cars).map(([key, cars]) => [key, cars.count])).toEqual([
+      [`${DATE}#230`, 2],
+      [`${DATE}#230#extra`, 8],
+    ])
   })
 })
 

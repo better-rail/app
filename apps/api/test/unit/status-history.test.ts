@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
 import type { TripData } from "../../src/requests/gtfs-route-api"
-import { MAX_GAP_MS, periodChanges, stopRecords, trainRecords } from "../../src/service-status/history"
+import { MAX_GAP_MS, periodChanges, sourceOf, stopRecords, trainRecords } from "../../src/service-status/history"
 import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { SiriSnapshot, TrainRealtime } from "../../src/siri/types"
 import type { ServiceStatusInput } from "../../src/status/service-status"
+import type { Disruption, DisruptionKind, DisruptionSource } from "../../src/types/service-status"
 import { parseOffsetSec, toEpochMs } from "../../src/utils/gtfs-time"
 
 const DATE = "2026-09-10"
@@ -31,7 +32,7 @@ const siri = (train?: Partial<TrainRealtime>, updatedAt = NOW_REAL): SiriSnapsho
 const check = (over: Partial<TimetableCheck> = {}): TimetableCheck => ({
   updatedAt: NOW_REAL,
   feedId: "1",
-  window: { from: "", to: "" },
+  window: { from: `${DATE}T08:30:00`, to: `${DATE}T11:00:00` },
   requests: 1,
   trusted: 1,
   scheduled: 1,
@@ -54,9 +55,9 @@ const records = (over: Partial<ServiceStatusInput> = {}, now = "09:00") =>
   })
 
 describe("trainRecords", () => {
-  test("a tracked train has its delays and is known to run", () => {
+  test("delays are the live feed's, the rest the timetable's", () => {
     const snapshot = siri({ latestDelayMin: 8, stations: { 5900: { delayMin: 6 } } })
-    expect(records({ snapshot })).toEqual([
+    expect(records({ snapshot, timetable: check() })).toEqual([
       {
         serviceDate: DATE,
         trainNumber: 230,
@@ -69,8 +70,32 @@ describe("trainRecords", () => {
         delayMin: 8,
         arrivalDelayMin: 6,
         cancelled: false,
+        carType: null,
+        cars: null,
+        seats: null,
       },
     ])
+  })
+
+  test("a live delay does not say that the train ran", () => {
+    const snapshot = siri({ latestDelayMin: 50, stations: { 5900: { delayMin: 50 } } })
+    expect(records({ snapshot })[0]).toMatchObject({ delayMin: 50, cancelled: null })
+    expect(records({ snapshot, timetable: check({ unchecked: [KEY] }) })[0].cancelled).toBeNull()
+    // Followed for as long as it is late, but no longer among the trains the check looks up.
+    const past = check({ window: { from: `${DATE}T09:21:00`, to: `${DATE}T12:00:00` } })
+    expect(records({ snapshot, timetable: past }, "09:51")[0].cancelled).toBeNull()
+  })
+
+  test("a train is made up of the cars listed for it", () => {
+    const cars = { [`${DATE}#230`]: { type: "DD", count: 8, seats: 1016, cars: [] } }
+    const input = {
+      trips: new Map([[KEY, trip]]),
+      snapshot: null,
+      nowNaiveMs: ts("09:00"),
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+    }
+    expect(trainRecords(input, cars)[0]).toMatchObject({ carType: "DD", cars: 8, seats: 1016 })
   })
 
   test("a train nobody knows about is recorded as unknown, not as on time", () => {
@@ -93,10 +118,10 @@ describe("trainRecords", () => {
     )
   })
 
-  test("the timetable vouches for a train it looked up, but only beside a live feed", () => {
+  test("the timetable vouches for a train it looked up, live feed or not", () => {
     expect(records({ snapshot: siri(), timetable: check() })[0].cancelled).toBe(false)
-    expect(records({ snapshot: siri(), timetable: check({ unchecked: [KEY] }) })[0].cancelled).toBeNull()
-    expect(records({ timetable: check() })[0].cancelled).toBeNull()
+    expect(records({ timetable: check() })[0].cancelled).toBe(false)
+    expect(records({ timetable: check({ unchecked: [KEY] }) })[0].cancelled).toBeNull()
   })
 
   test("an extra train is recorded beside a scheduled one of its number, without that one's delays", () => {
@@ -151,7 +176,7 @@ describe("stopRecords", () => {
       ...over,
     })
   const outcomes = (over: Partial<ServiceStatusInput>, now = "09:20") =>
-    stops(over, now).map((s) => [s.railId, s.outcome, s.delayMin])
+    stops({ timetable: check(), ...over }, now).map((s) => [s.railId, s.outcome, s.delayMin])
 
   test("a stop is recorded once the train has left it, delay included", () => {
     const snapshot = siri({
@@ -190,8 +215,13 @@ describe("stopRecords", () => {
     expect(outcomes({ snapshot, timetable: cancelled }).map((s) => s[1])).toEqual(Array(4).fill("cancelled"))
   })
 
-  test("without a source, nothing is claimed about a stop", () => {
-    expect(outcomes({}, "08:45")).toEqual([
+  test("without a timetable check only the delay is known", () => {
+    const snapshot = siri({ stations: { 3500: { delayMin: 2 } } })
+    expect(outcomes({ timetable: null, snapshot }, "08:45")).toEqual([
+      [3500, null, 2],
+      [3700, null, null],
+    ])
+    expect(outcomes({ timetable: null }, "08:45")).toEqual([
       [3500, null, null],
       [3700, null, null],
     ])
@@ -202,6 +232,29 @@ describe("stopRecords", () => {
     const extra = stops({ trips: new Map(), timetable }, "08:30")
     expect(extra.map((s) => [s.extra, s.outcome, s.delayMin])).toEqual(Array(4).fill([true, "called", null]))
     expect(stops({ trips: new Map(), timetable }, "08:29")).toEqual([])
+  })
+})
+
+describe("sourceOf", () => {
+  const input = (snapshot: SiriSnapshot | null) => ({ snapshot, nowRealMs: NOW_REAL }) as ServiceStatusInput
+  const disruption = (kind: DisruptionKind, source: DisruptionSource = "realtime") =>
+    ({ kind, source, trains: [{ trainNumber: 230, departureTime: `${DATE}T08:30:00` }] }) as Disruption
+
+  test("what the live feed does not have came from the timetable", () => {
+    const delayed = input(siri({ latestDelayMin: 2, stations: { 5900: { delayMin: 2 } } }))
+    for (const kind of ["cancellations", "suspension", "curtailment", "skippedStops"] as const) {
+      expect(sourceOf(disruption(kind), delayed)).toBe("timetable")
+      expect(sourceOf(disruption(kind), input(null))).toBe("timetable")
+    }
+    expect(sourceOf(disruption("delays"), delayed)).toBe("realtime")
+    expect(sourceOf(disruption("suspension", "announcement"), delayed)).toBe("announcement")
+  })
+
+  test("what it does have stays its own", () => {
+    expect(sourceOf(disruption("cancellations"), input(siri({ cancelled: true })))).toBe("realtime")
+    expect(sourceOf(disruption("curtailment"), input(siri({ liveDestRailId: 3700 })))).toBe("realtime")
+    const skipping = siri({ stations: { 3700: { delayMin: null, status: "cancelled" } } })
+    expect(sourceOf(disruption("skippedStops"), input(skipping))).toBe("realtime")
   })
 })
 

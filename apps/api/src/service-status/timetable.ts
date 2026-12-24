@@ -23,7 +23,7 @@
 import { config } from "../config"
 import { getActiveFeed } from "../db"
 import { logNames, logger } from "../logs"
-import { type DayTrips, type StopNode, type TripData, loadDayTrips } from "../requests/gtfs-route-api"
+import { type DayTrips, type StopNode, type TripData, loadDayTrips, serviceDateOf } from "../requests/gtfs-route-api"
 import { searchTimetableOnRailApi } from "../requests/rail-api"
 import { LanguageCode, railApiLocales } from "../locales/i18n"
 import { naiveNowMs } from "../siri/correlate"
@@ -71,6 +71,49 @@ export type TimetableCheck = {
   extras: ExtraTrain[]
   /** Itinerary notices the timetable attached, deduplicated, for the debug route. */
   messages: { trainNumbers: string; title: string; message: string; severity: number }[]
+}
+
+/** One car, as Israel Railways lists it. */
+export type TrainCar = {
+  id: number
+  /** Its place in the train as given: a hauled train's often start at 2. */
+  position: number
+  type: string | null
+  model: string | null
+  accessible: boolean
+  bicycle: boolean
+}
+
+export type TrainCars = {
+  /** The first car's type, which is the train's (DD, EMU). */
+  type: string | null
+  count: number
+  seats: number | null
+  cars: TrainCar[]
+}
+
+/** One train on one service day. An extra train may share its number with a scheduled one. */
+export const trainKey = (train: { serviceDate: string; trainNumber: number; extra: boolean }): string =>
+  `${train.serviceDate}#${train.trainNumber}${train.extra ? "#extra" : ""}`
+
+/** What the trains looked at are made up of, by `trainKey`; only those whose cars are known. */
+export type TrainCarsByKey = Record<string, TrainCars>
+
+/** A train's cars, front first; undefined while Israel Railways doesn't list them. */
+export const trainCars = (leg: Train): TrainCars | undefined => {
+  const data = leg.visaWagonData
+  if (!data?.wagons?.length) return undefined
+  const cars = data.wagons
+    .map((wagon) => ({
+      id: wagon.krsid,
+      position: wagon.shurA2,
+      type: wagon.krsG3 || null,
+      model: wagon.kvsgkr || null,
+      accessible: wagon.handicapped === true,
+      bicycle: wagon.bicycle === true,
+    }))
+    .sort((a, b) => a.position - b.position)
+  return { type: cars[0].type, count: data.totkr || cars.length, seats: data.seatplaces || null, cars }
 }
 
 // --- the cover -------------------------------------------------------------------------
@@ -194,6 +237,7 @@ export type ResponseCheck = {
   /** Keyed by trip key. */
   trains: Record<string, TripCheck>
   extras: ExtraTrain[]
+  cars: TrainCarsByKey
   confirmed: number
 }
 
@@ -227,6 +271,11 @@ export const checkResponse = (
   }
   const matchedLegs = new Set<Train>()
   const trains: Record<string, TripCheck> = {}
+  const cars: TrainCarsByKey = {}
+  const addCars = (leg: Train, train: Parameters<typeof trainKey>[0]) => {
+    const known = trainCars(leg)
+    if (known) cars[trainKey(train)] = known
+  }
   let confirmed = 0
   let missing = 0
 
@@ -240,12 +289,13 @@ export const checkResponse = (
     }
     matchedLegs.add(leg)
     confirmed += 1
+    addCars(leg, { serviceDate: serviceDateOf(trip), trainNumber: trip.trainNumber, extra: false })
     const diff = compareLeg(trip, leg)
     if (diff) trains[trip.tripKey] = diff
   }
 
   const trusted = !(missing >= DISTRUST_MIN_EXPECTED && missing / Math.max(1, expected.length) > DISTRUST_MISSING_SHARE)
-  if (!trusted) return { trusted, trains: {}, extras: [], confirmed }
+  if (!trusted) return { trusted, trains: {}, extras: [], cars: {}, confirmed }
 
   // Trains the schedule has no trip for: by number near the departure, over every loaded date.
   const extras: ExtraTrain[] = []
@@ -258,10 +308,12 @@ export const checkResponse = (
     const stops = legStops(leg, serviceDate)
     if (stops.length < 2) continue
     seen.add(Number(leg.trainNumber))
-    extras.push({ trainNumber: Number(leg.trainNumber), serviceDate: toIsoString(stops[0].depTs).slice(0, 10), stops })
+    const extra = { trainNumber: Number(leg.trainNumber), serviceDate: toIsoString(stops[0].depTs).slice(0, 10), stops }
+    extras.push(extra)
+    addCars(leg, { ...extra, extra: true })
   }
 
-  return { trusted, trains, extras, confirmed }
+  return { trusted, trains, extras, cars, confirmed }
 }
 
 // --- one check --------------------------------------------------------------------------
@@ -272,8 +324,8 @@ export type CheckDeps = {
   feedId: () => Promise<string | null>
   nowNaiveMs: () => number
   nowRealMs: () => number
-  /** Publish the check (the gatherer's storage). */
-  write: (check: TimetableCheck) => Promise<void>
+  /** Publish the check (the gatherer's storage), and beside it the trains' cars, which only the history wants. */
+  write: (check: TimetableCheck, cars: TrainCarsByKey) => Promise<void>
 }
 
 const defaultDeps: Omit<CheckDeps, "write"> = {
@@ -353,6 +405,7 @@ export const runTimetableCheck = async (
   }
   const seenMessages = new Set<string>()
   const seenExtras = new Set<string>()
+  const cars: TrainCarsByKey = {}
 
   for (const search of searches) {
     let response: RailApiGetRoutesResult
@@ -377,6 +430,7 @@ export const runTimetableCheck = async (
     }
     check.trusted += 1
     Object.assign(check.trains, result.trains)
+    Object.assign(cars, result.cars)
     for (const extra of result.extras) {
       const key = `${extra.serviceDate}#${extra.trainNumber}`
       if (seenExtras.has(key)) continue
@@ -398,7 +452,7 @@ export const runTimetableCheck = async (
     }
   }
 
-  await deps.write(check)
+  await deps.write(check, cars)
   logger.info(logNames.timetableCheck.checked, {
     requests: check.requests,
     trusted: check.trusted,
@@ -408,6 +462,7 @@ export const runTimetableCheck = async (
     changed: Object.values(check.trains).filter((t) => !t.cancelled).length,
     extras: check.extras.length,
     unchecked: check.unchecked.length,
+    withCars: Object.keys(cars).length,
   })
   return check
 }
