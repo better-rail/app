@@ -113,8 +113,7 @@ private struct RouteListScroller: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var position: ScrollPosition
-    /// The first row in view. Set after the rows are laid out, so when a filter shortens the list it can be past the
-    /// end for one update.
+    /// The first row in view; past the end for one update when a filter shortens the list
     @State private var topIndex: Int?
     @State private var now = Date.now
     @State private var appeared = false

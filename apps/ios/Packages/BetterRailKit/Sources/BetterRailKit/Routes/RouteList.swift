@@ -275,8 +275,7 @@ public enum RouteList {
         return entries
     }
 
-    /// The departure hour of the first route from the row at `topIndex` down; nil before `searchedDay` (the evening
-    /// before isn't on the hour index) and past the end of a list that just got shorter.
+    /// The hour of the first route from `topIndex` down; nil before `searchedDay` or past the end.
     public static func topHour(_ data: [RouteListItem], topIndex: Int, from searchedDay: Date) -> Int? {
         guard topIndex >= 0, let route = data.dropFirst(topIndex).lazy.compactMap(\.route).first,
             route.departureTime >= searchedDay

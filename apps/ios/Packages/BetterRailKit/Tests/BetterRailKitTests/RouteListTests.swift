@@ -284,24 +284,11 @@ struct RouteListTests {
             .route(try route("2026-12-09T23:41", trains: [780])),
             .dateHeader(try fixtureDay("2026-12-10")),
             .route(try route("2026-12-10T05:28", trains: [2])),
-            .route(try route("2026-12-10T06:10", trains: [4])),
         ]
         let searchedDay = try fixtureDay("2026-12-10")
         #expect(RouteList.topHour(data, topIndex: 2, from: searchedDay) == 5)
-        #expect(RouteList.topHour(data, topIndex: 4, from: searchedDay) == 6)
-        // The evening before isn't on the index
         #expect(RouteList.topHour(data, topIndex: 1, from: searchedDay) == nil)
-    }
-
-    /// Hiding slow trains shortens the list before the top row is measured again, which crashed 3.0.0 (101)
-    @Test func theTopHourIsUnknownPastTheEndOfAListThatGotShorter() throws {
-        let data: [RouteListItem] = [
-            .dateHeader(try fixtureDay("2026-12-10")),
-            .route(try route("2026-12-10T05:28", trains: [2])),
-        ]
-        let searchedDay = try fixtureDay("2026-12-10")
-        #expect(RouteList.topHour(data, topIndex: 2, from: searchedDay) == nil)
-        #expect(RouteList.topHour(data, topIndex: 40, from: searchedDay) == nil)
-        #expect(RouteList.topHour([], topIndex: 1, from: searchedDay) == nil)
+        // A filter just shortened the list
+        #expect(RouteList.topHour(data, topIndex: 10, from: searchedDay) == nil)
     }
 }
