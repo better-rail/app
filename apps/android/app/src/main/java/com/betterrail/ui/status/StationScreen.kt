@@ -333,7 +333,7 @@ private fun StationLineRow(line: StationLineStatus, texts: StatusTexts, shape: S
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val name = line.line.name.forLanguage(texts.language)
-    val level = texts.levelLabel(line.level)
+    val level = line.status?.let(texts::lineLevels) ?: texts.levelLabel(line.level)
     Surface(
         onClick = onClick,
         shape = shape,

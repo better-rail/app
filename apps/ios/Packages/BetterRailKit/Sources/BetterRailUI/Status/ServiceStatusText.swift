@@ -59,14 +59,15 @@ public struct ServiceStatusText {
     }
 
     /// What is wrong on the line in words, worst first ("Part suspended, Minor delays"), or its level alone
-    /// (`lineLevels`)
+    /// (`lineLevels`). Cancelled trains go by that name: the server has no level for them, and files a lone one under
+    /// severe delays.
     public func lineLevels(_ status: LineStatus) -> String {
-        // Extra trains are a good-service card; they are not what is wrong with the line
-        var levels: [ServiceStatusLevel] = []
-        for level in status.disruptions.map(\.level) where level != .goodService && !levels.contains(level) {
-            levels.append(level)
+        var labels: [String] = []
+        for disruption in status.headlineDisruptions {
+            let label = disruption.kind == .cancellations ? disruptionTitle(disruption) : levelLabel(disruption.level)
+            if !labels.contains(label) { labels.append(label) }
         }
-        return (levels.isEmpty ? [status.level] : levels).map(levelLabel).joined(separator: ", ")
+        return labels.isEmpty ? levelLabel(status.level) : labels.joined(separator: ", ")
     }
 
     /// The station card's headline word: "Good service", "Delays", "Planned works"…

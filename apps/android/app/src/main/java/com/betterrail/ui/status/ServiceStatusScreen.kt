@@ -492,7 +492,7 @@ fun LineStatusRow(
     val skin = BetterRailTheme.skin
     val lineColor = parseHex(rail.line(status.lineId)?.color ?: status.line.color)
     val name = texts.lineName(status)
-    val label = "$name, ${texts.levelLabel(status.level)}"
+    val label = "$name, ${texts.lineLevels(status)}"
     Surface(
         onClick = onClick,
         shape = shape,

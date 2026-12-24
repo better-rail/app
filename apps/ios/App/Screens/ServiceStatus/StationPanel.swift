@@ -331,7 +331,7 @@ struct StationContent: View {
                                 .font(.heebo(density == .full ? 16 : 15, weight: .semibold))
                                 .foregroundStyle(palette.text)
                                 .lineLimit(2)
-                            Text(text.levelLabel(line.level))
+                            Text(line.status.map(text.lineLevels) ?? text.levelLabel(line.level))
                                 .font(.heebo(14, weight: .medium))
                                 .foregroundStyle(line.level.ink)
                         }

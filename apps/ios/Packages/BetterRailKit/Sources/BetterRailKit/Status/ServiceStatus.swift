@@ -195,6 +195,14 @@ public struct LineStatus: Sendable, Hashable, Decodable, Identifiable {
     public var line: CatalogueEcho?
 
     public var id: String { lineId }
+
+    /// What a list row says is wrong with the line, worst first. Extra trains aren't a problem, and delays give way to
+    /// cancelled trains: the line's own page has both.
+    public var headlineDisruptions: [Disruption] {
+        let problems = disruptions.filter { $0.level != .goodService }
+        guard problems.contains(where: { $0.kind == .cancellations }) else { return problems }
+        return problems.filter { $0.kind != .delays }
+    }
 }
 
 /// The network's health per line (`GET /service-status`)
