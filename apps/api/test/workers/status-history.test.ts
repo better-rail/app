@@ -5,10 +5,11 @@
 import { env } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { invalidateActiveFeedCache } from "../../src/db"
+import { getActiveFeed, invalidateActiveFeedCache } from "../../src/db"
 import { bindRuntime } from "../../src/runtime"
 import { createHistoryRecorder } from "../../src/service-status/history"
 import { STATUS_NAME } from "../../src/service-status/state"
+import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { TrainRealtime } from "../../src/siri/types"
 import { type ServiceStatusInput, loadServiceStatusInput } from "../../src/status/service-status"
 import { israelServiceClock, makeFeed, seedFeed } from "./helpers"
@@ -83,6 +84,35 @@ describe("the service status history", () => {
     // A restarted recorder has nothing in memory and changes nothing either.
     await createHistoryRecorder(nothing).write(at(5))
     expect(await trains()).toMatchObject([{ max_delay_min: 20, arrival_delay_min: 4, cancelled: 1 }])
+  })
+
+  it("keeps a cancellation when the feed is swapped under the timetable check", async () => {
+    const checkOf = (feedId: string, tripKey: string): TimetableCheck => ({
+      updatedAt: Date.now(),
+      feedId,
+      window: { from: "", to: "" },
+      requests: 1,
+      trusted: 1,
+      scheduled: 1,
+      confirmed: 0,
+      trains: { [tripKey]: { cancelled: true } },
+      unchecked: [],
+      extras: [],
+      messages: [],
+    })
+    /** What the loader makes of a check, beside a live feed that does not show the cancelled train. */
+    const withCheck = async (check: TimetableCheck): Promise<ServiceStatusInput> => {
+      const loaded = (await loadServiceStatusInput({ ...nothing, timetable: async () => check }))!
+      return { ...loaded, snapshot: { updatedAt: loaded.nowRealMs, feedId: "1", trains: {} } }
+    }
+    const { feedId } = (await getActiveFeed())!
+    const recorder = createHistoryRecorder(nothing)
+
+    await recorder.write(await withCheck(checkOf(feedId, `${input.serviceDate}#T100`)))
+    expect(await trains()).toMatchObject([{ cancelled: 1 }])
+    // The previous feed knew the same train under another trip id.
+    await recorder.write(await withCheck(checkOf("previous", `${input.serviceDate}#OLD100`)))
+    expect(await trains()).toMatchObject([{ cancelled: 1 }])
   })
 
   it("does not stretch a period over time nobody recorded", async () => {

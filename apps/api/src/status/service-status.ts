@@ -553,7 +553,9 @@ export const loadServiceStatusInput = async (
     snapshot,
     announced: announcements?.disruptions ?? [],
     announcementsUpdatedAt: announcements?.fetchedAt ?? null,
-    timetable,
+    // Trip ids mean nothing outside their feed: right after a feed swap, a check of the previous one would name none
+    // of these trips, and so seem to confirm the trains it had found cancelled.
+    timetable: timetable?.feedId === feed.feedId ? timetable : null,
     nowNaiveMs,
     nowRealMs,
     serviceDate,
