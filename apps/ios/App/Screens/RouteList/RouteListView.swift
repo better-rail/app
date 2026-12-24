@@ -113,7 +113,7 @@ private struct RouteListScroller: View {
     @Environment(\.appLanguage) private var language
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var position: ScrollPosition
-    /// The first rows at least half visible
+    /// The first row in view; past the end for one update when a filter shortens the list
     @State private var topIndex: Int?
     @State private var now = Date.now
     @State private var appeared = false
@@ -186,10 +186,7 @@ private struct RouteListScroller: View {
     }
 
     private var topHour: Int {
-        guard let topIndex else { return -1 }
-        let route = list.data[topIndex...].lazy.compactMap(\.route).first
-        guard let departure = route?.departureTime, departure >= searchedDay else { return -1 }
-        return IsraelTime.calendar.component(.hour, from: departure)
+        topIndex.flatMap { RouteList.topHour(list.data, topIndex: $0, from: searchedDay) } ?? -1
     }
 
     private var hourEntries: [HourIndexEntry] {

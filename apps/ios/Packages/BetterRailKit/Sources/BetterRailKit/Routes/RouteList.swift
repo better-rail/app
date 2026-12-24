@@ -275,6 +275,14 @@ public enum RouteList {
         return entries
     }
 
+    /// The hour of the first route from `topIndex` down; nil before `searchedDay` or past the end.
+    public static func topHour(_ data: [RouteListItem], topIndex: Int, from searchedDay: Date) -> Int? {
+        guard topIndex >= 0, let route = data.dropFirst(topIndex).lazy.compactMap(\.route).first,
+            route.departureTime >= searchedDay
+        else { return nil }
+        return IsraelTime.calendar.component(.hour, from: route.departureTime)
+    }
+
     /// - Parameter today: any time today; routes on later days get `headerHeight` of room for the pinned header.
     public static func scrollTarget(
         _ data: [RouteListItem], index: Int, headerHeight: Double, today: Date

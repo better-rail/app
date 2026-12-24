@@ -277,4 +277,18 @@ struct RouteListTests {
         #expect(RouteList.initialScrollIndex(data, time: time, dateType: .departure) == 0)
         #expect(RouteList.initialScrollIndex(data, time: time, dateType: .arrival) == 2)
     }
+
+    @Test func theTopHourIsTheFirstRoutesFromTheTopRowDown() throws {
+        let data: [RouteListItem] = [
+            .dateHeader(try fixtureDay("2026-12-09")),
+            .route(try route("2026-12-09T23:41", trains: [780])),
+            .dateHeader(try fixtureDay("2026-12-10")),
+            .route(try route("2026-12-10T05:28", trains: [2])),
+        ]
+        let searchedDay = try fixtureDay("2026-12-10")
+        #expect(RouteList.topHour(data, topIndex: 2, from: searchedDay) == 5)
+        #expect(RouteList.topHour(data, topIndex: 1, from: searchedDay) == nil)
+        // A filter just shortened the list
+        #expect(RouteList.topHour(data, topIndex: 10, from: searchedDay) == nil)
+    }
 }
