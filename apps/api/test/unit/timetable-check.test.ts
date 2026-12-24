@@ -511,12 +511,12 @@ describe("deriveServiceStatus with the timetable check", () => {
     ])
   })
 
-  const status121 = (check: TimetableCheck["trains"][string], extras = [asExtra(train8121)]) =>
+  const status121 = (check: TimetableCheck["trains"][string], extras = [asExtra(train8121)], now = "16:12") =>
     deriveServiceStatus({
       trips: new Map([[train121.tripKey, train121]]),
       snapshot: null,
       timetable: timetable({ [train121.tripKey]: check }, extras),
-      nowNaiveMs: ts("16:12"),
+      nowNaiveMs: ts(now),
       nowRealMs: NOW_REAL,
       serviceDate: DATE,
     }).lines.find((l) => l.lineId === "1")!
@@ -547,6 +547,12 @@ describe("deriveServiceStatus with the timetable check", () => {
       ],
     })
     expect(line.disruptions[0].trains[0].nextStationId).toBeUndefined()
+  })
+
+  test("the line still runs while the replacement does, past the scheduled train's arrival", () => {
+    const check = { curtailedTo: 2100, replacement: asExtra(train8121) }
+    expect(status121(check, undefined, "16:55")).toMatchObject({ level: "minorDelays", trains: { active: 1 } })
+    expect(status121(check, undefined, "17:11").level).toBe("noService")
   })
 
   test("without a replacement it is severe, and every station it no longer reaches is named", () => {

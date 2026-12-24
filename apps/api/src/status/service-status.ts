@@ -137,7 +137,7 @@ export type TripView = {
   nextStop?: StopNode
   /** Scheduled origin departure. */
   startTs: number
-  /** Expected destination arrival (schedule + delay). */
+  /** Expected destination arrival (schedule + delay), or its replacement's when that is later. */
   endTs: number
 }
 
@@ -183,7 +183,7 @@ export const viewTrip = (
     replacement: check?.replacement,
     nextStop: trip.stops.find((s) => s.arrTs + delayMs >= nowMs),
     startTs: first.depTs,
-    endTs: last.arrTs + delayMs,
+    endTs: Math.max(last.arrTs + delayMs, check?.replacement?.stops.at(-1)?.arrTs ?? 0),
   }
 }
 
@@ -334,11 +334,16 @@ const toPartlyCancelledTrain = (view: TripView): AffectedTrain => {
 
 /**
  * Trains cancelled on part of their route. With another train in place of that part it is minor, or nothing at all
- * when that train makes every stop; without one it weighs what a lone cancelled train does.
+ * when that train makes every stop; without one it weighs what a lone cancelled train does. `isSevere` tells of a train
+ * whose delay alone is severe.
  */
-const partlyCancelledDisruption = (line: RailLineDefinition, views: TripView[]): Disruption => {
+const partlyCancelledDisruption = (
+  line: RailLineDefinition,
+  views: TripView[],
+  isSevere: (view: TripView) => boolean,
+): Disruption => {
   const levelOf = (view: TripView): ServiceStatusLevel => {
-    if (!view.replacement || (!view.cancelled && view.delayMin >= SEVERE_DELAY_MINUTES)) return "severeDelays"
+    if (!view.replacement || isSevere(view)) return "severeDelays"
     return view.cancelled && uncoveredStops(view).length === 0 ? "goodService" : "minorDelays"
   }
   return {
@@ -372,6 +377,10 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
   const active = views.filter((v) => !v.added)
   const running = active.filter((v) => !v.cancelled)
   const cancelled = active.filter(isCancelled)
+  // Delays are weighed over every running train, whichever disruption ends up listing it
+  const late = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES)
+  const widespread = late.length >= SEVERE_DELAYED_MIN_TRAINS && late.length / running.length >= SEVERE_DELAYED_SHARE
+  const isSevere = (v: TripView): boolean => late.includes(v) && (widespread || v.delayMin >= SEVERE_DELAY_MINUTES)
   // A stretch has no service only when none of the line's trains is still to call there
   const served = new Set(views.flatMap(stopsAhead))
 
@@ -422,6 +431,7 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
       partlyCancelledDisruption(
         line,
         partly.sort((a, b) => a.startTs - b.startTs),
+        isSevere,
       ),
     )
   }
@@ -458,7 +468,7 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
     disruptions.push({
       id: `skippedStops:${sectionKey(section)}`,
       kind: "skippedStops",
-      level: skipping.some((v) => v.delayMin >= SEVERE_DELAY_MINUTES) ? "severeDelays" : "minorDelays",
+      level: skipping.some(isSevere) ? "severeDelays" : "minorDelays",
       section,
       trains: skipping.map((v) => toAffectedTrain(v, "skippingStops")),
       source: "realtime",
@@ -468,11 +478,9 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
   // A lone train a few minutes late is left alone; a badly late one, or a few late ones, are a disruption. A train
   // listed above is not listed again: its delay is given there.
   const listed = new Set([...partly, ...curtailed, ...skipping])
-  const delayed = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES && !listed.has(v))
-  const maxDelayMinutes = delayed.reduce((max, v) => Math.max(max, v.delayMin), 0)
-  const widespread = delayed.length >= SEVERE_DELAYED_MIN_TRAINS && delayed.length / running.length >= SEVERE_DELAYED_SHARE
-  const severe = maxDelayMinutes >= SEVERE_DELAY_MINUTES || widespread
-  if (severe || delayed.length >= MINOR_DELAYED_MIN_TRAINS) {
+  const delayed = late.filter((v) => !listed.has(v))
+  const severe = delayed.some(isSevere)
+  if (severe || (delayed.length > 0 && late.length >= MINOR_DELAYED_MIN_TRAINS)) {
     disruptions.push({
       id: "delays",
       kind: "delays",

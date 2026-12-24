@@ -320,15 +320,25 @@ describe("levels", () => {
   test("a late train is listed once, with its cancelled part", () => {
     const status = lineStatus(
       table(line2Train(230), line2Train(232, "08:40"), line2Train(234, "08:50")),
-      snapshot({ 230: { liveDestRailId: 5800, latestDelayMin: 17 }, 232: { latestDelayMin: 8 }, 234: { latestDelayMin: 9 } }),
+      snapshot({ 230: { liveDestRailId: 5800, latestDelayMin: 17 }, 234: { latestDelayMin: 9 } }),
       "2",
     )
     expect(status.disruptions.map((d) => [d.kind, d.level, d.trains.map((t) => t.trainNumber)])).toEqual([
       ["skippedStops", "severeDelays", [230]],
-      ["delays", "minorDelays", [234, 232]],
+      ["delays", "minorDelays", [234]],
     ])
     expect(status.disruptions[0].trains[0].delayMinutes).toBe(17)
-    expect(status.trains).toMatchObject({ delayed: 3, maxDelayMinutes: 17 })
+    expect(status.trains).toMatchObject({ delayed: 2, maxDelayMinutes: 17 })
+  })
+
+  test("widespread delays stay severe when the late trains are listed for their skipped stops", () => {
+    const late = { latestDelayMin: 8, stations: { "5200": { delayMin: null, status: "cancelled" as const } } }
+    const status = lineStatus(
+      table(line2Train(230), line2Train(232, "08:40"), line2Train(234, "08:50"), line2Train(236, "09:05")),
+      snapshot({ 230: late, 232: late, 234: late }),
+      "2",
+    )
+    expect(status.disruptions.map((d) => [d.kind, d.level])).toEqual([["skippedStops", "severeDelays"]])
   })
 
   test("skipped stops are a minor disruption on the skipped stations", () => {
