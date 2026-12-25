@@ -37,6 +37,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,9 +91,12 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -206,7 +210,13 @@ fun RouteDetailsScreen(
     var showsLaterStops by rememberSaveable { mutableStateOf(false) }
     val contentScroll = rememberScrollState()
     val laterFold = remember(contentScroll) { LaterStopsFold(contentScroll, showsLaterStops) }
-    val detent = rememberEarlierStopsDetent { haptics.perform(HapticFeedbackType.GestureThresholdActivate) }
+    // The pull that reveals the first train's earlier stops also unfolds those of the trains after a change, for good: the
+    // rider scrolls down to them
+    var showsConnectingStops by rememberSaveable { mutableStateOf(false) }
+    val detent = rememberEarlierStopsDetent {
+        haptics.perform(HapticFeedbackType.GestureThresholdActivate)
+        showsConnectingStops = true
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var showPermissions by rememberSaveable { mutableStateOf(false) }
     var showRideExists by remember { mutableStateOf(false) }
@@ -427,6 +437,8 @@ fun RouteDetailsScreen(
             val lineStates = progress?.stations
             val firstTrain = route.trains.first()
             val earlierStations = remember(firstTrain) { stationsOutsideJourney(firstTrain).before }
+            val hasConnectingStops = remember(route.trains) { route.trains.drop(1).any { stationsOutsideJourney(it).before.isNotEmpty() } }
+            SideEffect { detent.pullsWithoutStops = earlierStations.isEmpty() && hasConnectingStops && !showsConnectingStops }
             Column(
                 Modifier
                     .weight(1f)
@@ -486,6 +498,9 @@ fun RouteDetailsScreen(
                     val isLast = index == route.trains.lastIndex
                     TrainLeg(
                         train, twelveHour, name, lineStates,
+                        isFirst = index == 0,
+                        showsEarlierStops = showsConnectingStops,
+                        onToggleEarlierStops = { showsConnectingStops = !showsConnectingStops },
                         isLast = isLast,
                         showsLaterStops = showsLaterStops,
                         laterFold = laterFold,
@@ -704,6 +719,10 @@ private fun TrainLeg(
     twelveHour: Boolean,
     name: (Int) -> String,
     lineStates: Map<Int, StopLineState>?,
+    /** The first train's earlier stops wait above the timeline ([EarlierStops]); a later train's unfold in it */
+    isFirst: Boolean,
+    showsEarlierStops: Boolean,
+    onToggleEarlierStops: () -> Unit,
     /** The route's last train has the later stops */
     isLast: Boolean,
     showsLaterStops: Boolean,
@@ -712,9 +731,24 @@ private fun TrainLeg(
 ) {
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
     val bottom = { id: Int -> lineStates?.get(id)?.bottom ?: LineState.Idle }
-    val laterStations = remember(train) { stationsOutsideJourney(train).after }
+    val (earlierStations, laterStations) = remember(train) { stationsOutsideJourney(train) }
     Column {
         RouteChangeWarnings(train, name)
+        if (!isFirst && earlierStations.isNotEmpty()) {
+            // Unrolls from the station below, as the first train's
+            AnimatedVisibility(
+                visible = showsEarlierStops,
+                enter = expandVertically(tween(300), expandFrom = Alignment.Bottom),
+                exit = shrinkVertically(tween(300), shrinkTowards = Alignment.Bottom),
+            ) {
+                Column {
+                    earlierStations.forEachIndexed { i, station ->
+                        OutsideStop(train, station, twelveHour, name, top = if (i == 0) LineState.Hidden else LineState.Idle)
+                    }
+                }
+            }
+            EarlierStopsHint(earlierStations.size, showsEarlierStops, onToggle = onToggleEarlierStops)
+        }
         RouteStationRow(
             stationName = name(train.originStationId),
             time = DateFormatting.time(train.departureTime, twelveHour),
