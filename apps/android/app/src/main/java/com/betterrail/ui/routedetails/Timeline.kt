@@ -280,8 +280,8 @@ fun LaterStopsToggle(count: Int, expanded: Boolean, modifier: Modifier = Modifie
 }
 
 /**
- * The gap above the boarding station: the line fades out in it, or runs on to the earlier stops once they're in view. A pull
- * reveals them; TalkBack, which can't pull, gets [onToggle].
+ * The gap above the station the rider boards a train at: the line fades out in it, or runs on to the train's earlier stops once
+ * they're in view. A pull at the top of the timeline reveals them; TalkBack, which can't pull, gets [onToggle].
  */
 @Composable
 fun EarlierStopsHint(count: Int, showsStops: Boolean, onToggle: () -> Unit) {

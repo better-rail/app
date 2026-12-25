@@ -43,6 +43,9 @@ import kotlin.math.roundToInt
 class EarlierStopsDetent(private val scope: CoroutineScope, private val pullLength: Float, private val onGiveWay: () -> Unit) {
     /** The stops' full height; 0 without any */
     var stopsHeight by mutableIntStateOf(0)
+    /** Only the trains after a change have earlier stops: with none to drag here, the pull at the top just gives way */
+    var pullsWithoutStops = false
+    private var pulledWithoutStops = 0f
     /** How far the finger pulled the stops down */
     private var pulled by mutableFloatStateOf(0f)
     /** How far they trail it */
@@ -55,14 +58,22 @@ class EarlierStopsDetent(private val scope: CoroutineScope, private val pullLeng
 
     val connection = object : NestedScrollConnection {
         // Back up, the stops go before the timeline scrolls
-        override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-            if (available.y < 0f && pulled > 0f) Offset(0f, moveBy(available.y)) else Offset.Zero
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (available.y < 0f) pulledWithoutStops = 0f
+            return if (available.y < 0f && pulled > 0f) Offset(0f, moveBy(available.y)) else Offset.Zero
+        }
 
         // Down, they come once the timeline is at its top; a fling stops there until they've given way
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-            if (available.y > 0f && stopsHeight > 0 && (isOpen || source == NestedScrollSource.UserInput)) Offset(0f, moveBy(available.y)) else Offset.Zero
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (available.y <= 0f || !isOpen && source != NestedScrollSource.UserInput) return Offset.Zero
+            if (stopsHeight > 0) return Offset(0f, moveBy(available.y))
+            if (pullsWithoutStops) pullWithoutStops(available.y)
+            // Left to the overscroll, which stretches as the finger pulls
+            return Offset.Zero
+        }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
+            pulledWithoutStops = 0f
             if (isOpen || pulled == 0f) return Velocity.Zero
             move { animate(pulled, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { value, _ -> hold(value) } }
             // Either way: a fling up would stop the return halfway
@@ -109,6 +120,14 @@ class EarlierStopsDetent(private val scope: CoroutineScope, private val pullLeng
         hold((before + delta).coerceAtLeast(0f))
         if (pulled > pullLength) giveWay()
         return if (delta > 0f) delta else pulled - before
+    }
+
+    private fun pullWithoutStops(delta: Float) {
+        pulledWithoutStops += delta
+        if (pulledWithoutStops <= pullLength) return
+        pulledWithoutStops = 0f
+        pullsWithoutStops = false
+        onGiveWay()
     }
 
     private fun hold(pull: Float) {
