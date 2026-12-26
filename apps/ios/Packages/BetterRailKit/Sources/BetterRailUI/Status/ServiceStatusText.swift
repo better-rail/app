@@ -64,7 +64,8 @@ public struct ServiceStatusText {
     public func lineLevels(_ status: LineStatus) -> String {
         var labels: [String] = []
         for disruption in status.headlineDisruptions {
-            let label = disruption.kind == .cancellations ? disruptionTitle(disruption) : levelLabel(disruption.level)
+            let isCancellation = disruption.kind == .cancellations || disruption.isPartlyCancelled
+            let label = isCancellation ? disruptionTitle(disruption) : levelLabel(disruption.level)
             if !labels.contains(label) { labels.append(label) }
         }
         return labels.isEmpty ? levelLabel(status.level) : labels.joined(separator: ", ")
@@ -80,13 +81,15 @@ public struct ServiceStatusText {
 
     /// "Delayed trains", "No service"…; the level's own label for a kind this build doesn't know (`disruptionTitle`)
     public func disruptionTitle(_ disruption: Disruption) -> String {
-        disruption.kind == .other
+        if disruption.isPartlyCancelled { return string("serviceStatus.partlyCancelled.title") }
+        return disruption.kind == .other
             ? levelLabel(disruption.level) : string("serviceStatus.disruptions.\(disruption.kind.rawValue)")
     }
 
     /// One sentence on what the disruption means for the line, when there is a stretch to name (`disruptionSummary`)
     public func disruptionSummary(_ disruption: Disruption) -> String? {
-        guard let section = disruption.section else { return nil }
+        // A partly cancelled train tells of itself: other trains still call at the stations it leaves out
+        guard let section = disruption.section, !disruption.isPartlyCancelled else { return nil }
         let (from, to) = (stationName(section.fromStationId), stationName(section.toStationId))
         switch disruption.kind {
         case .skippedStops:
@@ -148,6 +151,43 @@ public struct ServiceStatusText {
         case .delayed, .other:
             string("serviceStatus.minutesLate", train.delayMinutes)
         }
+    }
+
+    /// Everything there is to say of a train on its disruption's card, a line each. A partly cancelled train has when
+    /// it leaves, where it doesn't run, and the train that runs there instead; any other just its consequence. Either
+    /// says how late the train is, as it isn't listed again among the delays.
+    public func trainDetails(_ train: AffectedTrain, of disruption: Disruption) -> [String] {
+        let isLateToo =
+            [.curtailed, .skippingStops].contains(train.status) && train.delayMinutes >= ServiceStatusLevel.minorDelayMinutes
+        let late = isLateToo ? string("serviceStatus.minutesLate", train.delayMinutes) : nil
+        guard disruption.isPartlyCancelled else { return [trainConsequence(train), late].compactMap(\.self) }
+        let departs = string(
+            "serviceStatus.partlyCancelled.departs", stationName(train.actualOriginStationId ?? train.originStationId),
+            Self.clockTime(train.actualDepartureTime ?? train.departureTime))
+        var details = [[departs, late].compactMap(\.self).joined(separator: " · ")]
+        if let stretch = train.notRunning {
+            details.append(
+                string(
+                    "serviceStatus.partlyCancelled.notRunning", stationName(stretch.fromStationId),
+                    stationName(stretch.toStationId)))
+        } else {
+            details.append(trainConsequence(train))
+        }
+        if let replacement = train.replacement {
+            details.append(
+                string(
+                    "serviceStatus.partlyCancelled.replacement", replacement.trainNumber,
+                    stationName(replacement.originStationId), Self.clockTime(replacement.departureTime)))
+        }
+        return details
+    }
+
+    /// What a disruption means at a stop on the line's strip: the trains that miss it, or how the line runs there
+    public func stopNote(_ stop: LineStop) -> String? {
+        guard stop.missedBy.isEmpty else {
+            return string("serviceStatus.partlyCancelled.notStoppingHere", stop.missedBy.map(String.init).joined(separator: ", "))
+        }
+        return stop.level.map(levelLabel)
     }
 
     // MARK: Station hours

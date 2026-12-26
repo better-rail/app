@@ -33,8 +33,8 @@ struct LineStationsStrip: View {
     private func row(_ stop: LineStop, isFirst: Bool, isLast: Bool, text: ServiceStatusText) -> some View {
         let isTerminal = isFirst || isLast
         let note: (text: String, color: Color)? =
-            if let level = stop.level {
-                (text.levelLabel(level), level.ink.color(for: colorScheme))
+            if let level = stop.level, let label = text.stopNote(stop) {
+                (label, level.ink.color(for: colorScheme))
             } else if stop.irregular {
                 (Localized.string("serviceStatus.someTrainsSkip"), theme.colors.label.color)
             } else {

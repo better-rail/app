@@ -136,7 +136,8 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                 )
             }
 
-            if (lineId != null) DisruptionMap(lineId, disruption, rail, stations, texts)
+            // A partly cancelled train's stretch is in words on its row, and other trains run it
+            if (lineId != null && !disruption.partlyCancelled) DisruptionMap(lineId, disruption, rail, stations, texts)
 
             if (alternatives.isNotEmpty()) {
                 InsetBlock(stringResource(R.string.serviceStatus_alternatives)) {
@@ -147,7 +148,7 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                 val heading = if (disruption.trains.size == 1) stringResource(R.string.serviceStatus_affectedTrain)
                 else stringResource(R.string.serviceStatus_affectedTrains, disruption.trains.size.toString())
                 InsetBlock(heading) {
-                    trains.forEach { TrainRow(it, texts) }
+                    trains.forEach { TrainRow(it, disruption, texts) }
                     if (disruption.trains.size > trains.size) {
                         Text(
                             "+${disruption.trains.size - trains.size}",
@@ -261,7 +262,7 @@ private fun ModeIcon(mode: TransportMode) {
 
 /** A train by its number on a tag, where it is heading, and under that what has become of it. */
 @Composable
-private fun TrainRow(train: AffectedTrain, texts: StatusTexts) {
+private fun TrainRow(train: AffectedTrain, disruption: Disruption, texts: StatusTexts) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
@@ -289,7 +290,7 @@ private fun TrainRow(train: AffectedTrain, texts: StatusTexts) {
                 maxLines = 1,
             )
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (disruption.partlyCancelled) 4.dp else 1.dp)) {
             Text(
                 texts.stationName(train.destinationStationId),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
@@ -297,14 +298,18 @@ private fun TrainRow(train: AffectedTrain, texts: StatusTexts) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val cancelled = train.status == AffectedTrainStatus.Cancelled
-            Text(
-                texts.trainConsequence(train),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = if (cancelled) FontWeight.Medium else FontWeight.Normal,
-                ).withSkin(skin.labelFont),
-                color = if (cancelled) colors.destroy else scheme.onSurfaceVariant,
-            )
+            val cancelled = train.status == AffectedTrainStatus.Cancelled && !disruption.partlyCancelled
+            texts.trainDetails(train, disruption).forEachIndexed { index, detail ->
+                // Where a partly cancelled train doesn't run is the news
+                val news = disruption.partlyCancelled && index == 1
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = if (cancelled || news) FontWeight.Medium else FontWeight.Normal,
+                    ).withSkin(skin.labelFont),
+                    color = if (cancelled) colors.destroy else if (news) scheme.onSurface else scheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

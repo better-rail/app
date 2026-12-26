@@ -283,7 +283,7 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                             )
                             when {
                                 stop.level != null -> Text(
-                                    texts.levelLabel(stop.level),
+                                    texts.stopNote(stop).orEmpty(),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
                                     color = levelInk(stop.level),
                                 )

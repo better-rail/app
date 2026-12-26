@@ -82,6 +82,13 @@
       "few": "تم التحديث قبل %{count} ساعات",
       "many": "تم التحديث قبل %{count} ساعة",
       "other": "تم التحديث قبل %{count} ساعة"
+    },
+    "partlyCancelled": {
+      "title": "إلغاء جزئي",
+      "departs": "ينطلق من %{station} في %{time}",
+      "notRunning": "لا يسير بين %{from} و%{to}",
+      "replacement": "القطار البديل %{train} ينطلق من %{station} في %{time}",
+      "notStoppingHere": "بدون توقف هنا: %{trains}"
     }
   },
   "stationAlerts": {

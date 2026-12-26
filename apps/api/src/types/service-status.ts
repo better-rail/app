@@ -90,8 +90,28 @@ export const AffectedTrainSchema = z.object({
   nextStationId: StationId.optional(),
   /** For curtailed runs: where the train now terminates instead of `destinationStationId`. */
   actualDestinationStationId: StationId.optional(),
-  /** For runs skipping stops: the stations the train will not call at. */
+  /** For partly cancelled runs that start late: where and when (not counting delays) the train now sets out, instead of the origin. */
+  actualOriginStationId: StationId.optional(),
+  actualDepartureTime: NaiveIso.optional(),
+  /**
+   * For runs skipping stops: the stations the train will not call at. For partly cancelled ones, whatever their
+   * status: the stations left without the train and without its replacement.
+   */
   skippedStationIds: z.array(StationId).optional(),
+  /**
+   * For a partly cancelled run: the one stretch neither it nor its replacement covers, from the last station still
+   * served to the next one that is (or the end of the run). Absent when there is none, or more than one.
+   */
+  notRunning: z.object({ fromStationId: StationId, toStationId: StationId }).optional(),
+  /** The train Israel Railways runs in place of the cancelled part. It is not listed among the extra trains. */
+  replacement: z
+    .object({
+      trainNumber: z.number().int().nonnegative(),
+      originStationId: StationId,
+      destinationStationId: StationId,
+      departureTime: NaiveIso,
+    })
+    .optional(),
 })
 
 export const DisruptionSectionSchema = z.object({
@@ -100,7 +120,8 @@ export const DisruptionSectionSchema = z.object({
   /**
    * The stations the disruption concerns, in the line's station order. For a stretch with no
    * service (suspension, curtailment, cancellations) that is every station of it, inclusive; for
-   * `skippedStops` only the stations trains pass without stopping, which need not be adjacent.
+   * `skippedStops` only the stations trains pass without stopping, which need not be adjacent. A curtailment
+   * that leaves out a single station lists it alone, while from/to also name the last station before it.
    */
   stationIds: z.array(StationId).min(1),
 })
@@ -123,6 +144,12 @@ export const DisruptionSchema = z.object({
   section: DisruptionSectionSchema.nullable(),
   /** Live trains the disruption concerns. Empty for an announcement no live train has confirmed yet. */
   trains: z.array(AffectedTrainSchema),
+  /**
+   * Set on `skippedStops` when its trains are cancelled on part of their route rather than passing stations. The
+   * section is then the stations left without them. A flag and not a kind of its own, which apps that don't know it
+   * would show as delays.
+   */
+  partlyCancelled: z.literal(true).optional(),
   source: z.enum(DISRUPTION_SOURCES),
   /** Why, as Israel Railways put it ("infrastructure works near Zevulun"). Announcements only. */
   reason: LocalizedTextSchema.optional(),

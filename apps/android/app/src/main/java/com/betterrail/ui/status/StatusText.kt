@@ -14,7 +14,9 @@ import com.betterrail.data.status.DayType
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.DisruptionKind
 import com.betterrail.data.status.LineStatus
+import com.betterrail.data.status.LineStop
 import com.betterrail.data.status.LocalizedText
+import com.betterrail.data.status.MINOR_DELAY_MINUTES
 import com.betterrail.data.status.OpenState
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
@@ -73,13 +75,13 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
      */
     fun lineLevels(status: LineStatus): String {
         val labels = status.headlineDisruptions.map {
-            if (it.kind == DisruptionKind.Cancellations) disruptionTitle(it) else levelLabel(it.level)
+            if (it.kind == DisruptionKind.Cancellations || it.partlyCancelled) disruptionTitle(it) else levelLabel(it.level)
         }
         return labels.distinct().ifEmpty { listOf(levelLabel(status.level)) }.joinToString(", ")
     }
 
     fun disruptionTitle(disruption: Disruption): String = string(
-        when (disruption.kind) {
+        if (disruption.partlyCancelled) R.string.serviceStatus_partlyCancelled_title else when (disruption.kind) {
             DisruptionKind.Delays -> R.string.serviceStatus_disruptions_delays
             DisruptionKind.Cancellations -> R.string.serviceStatus_disruptions_cancellations
             DisruptionKind.SkippedStops -> R.string.serviceStatus_disruptions_skippedStops
@@ -91,6 +93,8 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
 
     /** One sentence on what the disruption means for the line, when there is a stretch to name. */
     fun disruptionSummary(disruption: Disruption): String? {
+        // A partly cancelled train tells of itself: other trains still call at the stations it leaves out
+        if (disruption.partlyCancelled) return null
         val section = disruption.section ?: return null
         val from = stationName(section.fromStationId)
         val to = stationName(section.toStationId)
@@ -109,6 +113,40 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         AffectedTrainStatus.Added -> string(R.string.serviceStatus_addedTrain, clockTime(train.departureTime))
         AffectedTrainStatus.Delayed -> string(R.string.serviceStatus_minutesLate, train.delayMinutes.toString())
     }
+
+    /**
+     * Everything there is to say of a train on its disruption's card, a line each. A partly cancelled train has when it
+     * leaves, where it doesn't run, and the train that runs there instead; any other just its consequence.
+     * Either says how late the train is, as it isn't listed again among the delays.
+     */
+    fun trainDetails(train: AffectedTrain, disruption: Disruption): List<String> {
+        val isLateToo = (train.status == AffectedTrainStatus.Curtailed || train.status == AffectedTrainStatus.SkippingStops) &&
+            train.delayMinutes >= MINOR_DELAY_MINUTES
+        val late = if (isLateToo) string(R.string.serviceStatus_minutesLate, train.delayMinutes.toString()) else null
+        if (!disruption.partlyCancelled) return listOfNotNull(trainConsequence(train), late)
+        val departs = string(
+            R.string.serviceStatus_partlyCancelled_departs,
+            stationName(train.actualOriginStationId ?: train.originStationId),
+            clockTime(train.actualDepartureTime ?: train.departureTime),
+        )
+        return listOfNotNull(
+            listOfNotNull(departs, late).joinToString(" · "),
+            train.notRunning?.let {
+                string(R.string.serviceStatus_partlyCancelled_notRunning, stationName(it.fromStationId), stationName(it.toStationId))
+            } ?: trainConsequence(train),
+            train.replacement?.let {
+                string(
+                    R.string.serviceStatus_partlyCancelled_replacement,
+                    it.trainNumber.toString(), stationName(it.originStationId), clockTime(it.departureTime),
+                )
+            },
+        )
+    }
+
+    /** What a disruption means at a stop on the line's strip: the trains that miss it, or how the line runs there. */
+    fun stopNote(stop: LineStop): String? =
+        if (stop.missedBy.isEmpty()) stop.level?.let(::levelLabel)
+        else string(R.string.serviceStatus_partlyCancelled_notStoppingHere, stop.missedBy.joinToString(", "))
 
     /** The app language, or English, or whatever there is. */
     fun localizedText(text: LocalizedText): String = localizedTextIn(text, language)

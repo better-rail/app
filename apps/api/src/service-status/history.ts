@@ -374,6 +374,7 @@ export const sourceOf = (disruption: Disruption, input: ServiceStatusInput): Dis
     const train = live?.trains[`${departureTime.slice(0, 10)}#${trainNumber}`]
     if (!train) return false
     if (disruption.kind === "curtailment") return train.liveDestRailId !== undefined
+    if (disruption.partlyCancelled && train.liveDestRailId !== undefined) return true
     if (disruption.kind === "skippedStops") return Object.values(train.stations).some((s) => s.status === "cancelled")
     return train.cancelled === true
   })

@@ -655,6 +655,11 @@
         <item quantity="many">Обновлено %1$s ч назад</item>
         <item quantity="other">Обновлено %1$s ч назад</item>
     </plurals>
+    <string name="serviceStatus_partlyCancelled_title" formatted="false">Частичная отмена</string>
+    <string name="serviceStatus_partlyCancelled_departs">Отправление: %1$s, %2$s</string>
+    <string name="serviceStatus_partlyCancelled_notRunning">Не идёт на участке %1$s – %2$s</string>
+    <string name="serviceStatus_partlyCancelled_replacement">Замена: поезд %1$s, отправление %2$s, %3$s</string>
+    <string name="serviceStatus_partlyCancelled_notStoppingHere">Без остановки здесь: %1$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
     <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>
 </resources>

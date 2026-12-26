@@ -53,4 +53,12 @@ struct LineStopsTests {
             AppLink.notification(userInfo: ["type": "station-alert", "stationId": "3700"])
                 == .stationAlert(stationId: "3700"))
     }
+
+    @Test func aPartlyCancelledTrainIsNamedAtTheStopsItMisses() throws {
+        let line1 = try #require(RailLines.line("1"))
+        let status = StatusFixture.lineStatus("1", .minorDelays, [StatusFixture.partlyCancelled()])
+        let missed = line1.stops(status: status, on: .weekday).filter { !$0.missedBy.isEmpty }
+        #expect(missed.map(\.stationId) == ["2200"])
+        #expect(missed.first?.missedBy == [121])
+    }
 }

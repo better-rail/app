@@ -14,13 +14,13 @@ import type { DayTrips, TripData } from "../requests/gtfs-route-api"
 import { loadTripsAround, serviceDateOf } from "../requests/gtfs-route-api"
 import { naiveNowMs } from "../siri/correlate"
 import { getTimetableCheck } from "../service-status/state"
-import { type TimetableCheck, usableTimetableCheck } from "../service-status/timetable"
+import { type TimetableCheck, lostStops, usableTimetableCheck } from "../service-status/timetable"
 import { getRealtimeSnapshot, isSnapshotFresh, makeRealtimeLookup } from "../siri/snapshot"
 import type { SiriSnapshot } from "../siri/types"
 import type { StationDeparture, StationDepartures, StationLineDepartures } from "../types/station-departures"
 import { toIsoString } from "../utils/gtfs-time"
 import { RAIL_LINES, type RailLineId, railLineById } from "./lines"
-import { assignLine } from "./service-status"
+import { assignLine, replacementTrips } from "./service-status"
 
 /** How far ahead the board looks. */
 const WINDOW_MS = 3 * 60 * 60_000
@@ -68,7 +68,7 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
 
   type Candidate = StationDeparture & { expectedTs: number; lineId: RailLineId; towardsStationId: string }
   const candidates: Candidate[] = []
-  for (const trip of trips.values()) {
+  for (const trip of [...trips.values(), ...replacementTrips(check)]) {
     // The train must call here and go on somewhere: a train ending here is not a departure.
     const index = trip.stops.findIndex((s) => s.railId === railId)
     if (index < 0 || index >= trip.stops.length - 1) continue
@@ -86,17 +86,20 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
     if (expectedTs < nowNaiveMs - GRACE_MS) continue
     // Gone from the timetable, or no longer stopping here, counts as SIRI's cancellations do (as the line status reads them)
     const tripCheck = check?.trains[trip.tripKey]
+    // Its replacement calls here, and is on the board itself
+    if (tripCheck?.replacement?.stops.slice(0, -1).some((s) => s.railId === railId)) continue
     const cancelled =
       rt.trainCancelled === true ||
       rt.status === "cancelled" ||
-      tripCheck?.cancelled === true ||
-      tripCheck?.skipped?.includes(railId) === true
+      // The last station it still reaches included: it takes nobody on from there
+      (tripCheck !== undefined && (tripCheck.curtailedTo === railId || lostStops(trip, tripCheck).includes(railId)))
+    const lastStop = trip.stops[trip.stops.length - 1].railId
     candidates.push({
       trainNumber: trip.trainNumber,
       time: toIsoString(scheduledTs),
       delayMinutes: rt.delayMin,
       platform: rt.platform ?? stop.platform,
-      destinationStationId: String(rt.liveDestRailId ?? trip.stops[trip.stops.length - 1].railId),
+      destinationStationId: String(rt.liveDestRailId ?? (cancelled ? lastStop : (tripCheck?.curtailedTo ?? lastStop))),
       cancelled,
       live: realtimeAvailable && snapshot?.trains[`${serviceDate}#${trip.trainNumber}`] !== undefined,
       expectedTs,
