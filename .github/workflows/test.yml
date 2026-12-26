@@ -51,14 +51,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # main's last build, with the Gradle home it used. A pull request starts from them and compiles only what it changes.
+      - uses: actions/cache/restore@v6
+        id: cache
+        background: true
+        with:
+          path: &android-cache |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            apps/android/.gradle
+            apps/android/app/build
+          key: android-${{ hashFiles('apps/android/**', 'apps/mobile/**', 'packages/**') }}
+          restore-keys: android-
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/wrapper-validation@v6
+      - wait: cache
       # Restores the gitignored binary assets (photos, fonts, art) the build needs
       - run: bun apps/android/scripts/generate.ts
-      # Read-only configuration cache: an ephemeral runner would only spend time writing an entry nothing reuses
-      - run: ./gradlew :app:testDebugUnitTest -Dorg.gradle.configuration-cache.read-only=true
+      # main saves only clean builds, so pull requests never start from one that was itself incremental
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf apps/android/app/build
+      - run: ./gradlew :app:testDebugUnitTest --no-build-cache
         working-directory: apps/android
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        run: ./gradlew --stop
+        working-directory: apps/android
+      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *android-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
