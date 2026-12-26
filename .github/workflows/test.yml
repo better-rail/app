@@ -52,6 +52,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+      # C1 only: these JVMs live for one build, too short to earn back the time C2 takes to optimise their code
+      - run: |
+          args="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=320m -Dfile.encoding=UTF-8"
+          mkdir -p ~/.gradle
+          printf 'org.gradle.jvmargs=%s\nkotlin.daemon.jvmargs=%s\n' "$args" "$args" > ~/.gradle/gradle.properties
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
