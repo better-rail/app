@@ -30,5 +30,29 @@ export default defineConfig({
   test: {
     include: ["test/workers/**/*.test.ts"],
     testTimeout: 30_000,
+    // Each test file loads the whole Worker again, so bundle its packages once instead of loading their hundreds of files
+    // every time. List every import of a package: one that's missing loads a second copy of what it shares with the rest.
+    deps: {
+      optimizer: {
+        ssr: {
+          enabled: true,
+          include: [
+            "@anthropic-ai/sdk",
+            "@anthropic-ai/sdk/helpers/beta/zod",
+            "@sentry/cloudflare",
+            "date-fns",
+            "date-fns/locale",
+            "dayjs",
+            "dayjs/plugin/isSameOrBefore",
+            "elysia",
+            "elysia/adapter/cloudflare-worker",
+            "lodash",
+            "zod",
+            "zod/v4",
+          ],
+          rolldownOptions: { external: [/^node:/, /^cloudflare:/] },
+        },
+      },
+    },
   },
 })
