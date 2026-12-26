@@ -4,6 +4,17 @@ on:
     branches:
       - main
   pull_request:
+    # Everything but what no job below reads. A later pattern wins, so the last two put files back.
+    paths:
+      - "**"
+      - "!apps/ios/**"
+      - "!apps/web/**"
+      - "!docs/**"
+      - "!**/*.md"
+      # bun.lock covers every workspace
+      - "**/package.json"
+      # The API's tests check the railway catalogue the iOS app ships
+      - "apps/ios/Packages/BetterRailKit/Sources/*/Resources/*.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
