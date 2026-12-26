@@ -69,7 +69,24 @@ jobs:
   test-android:
     runs-on: ubuntu-latest
     steps:
+      # In memory: the runner's disk is slow, and this is 19,000 files
+      - run: mkdir -p ~/.gradle && sudo mount -t tmpfs tmpfs ~/.gradle
+      # The last build main saved, with the Gradle home it used. A pull request starts from them and compiles only what it changes.
+      # The project's part waits in ~/android-build, since the checkout running meanwhile empties the workspace.
+      - uses: actions/cache/restore@v6
+        id: cache
+        background: true
+        with:
+          path: &android-cache |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/android-build
+          key: android-
+          restore-keys: android-
       - uses: actions/checkout@v7
+      # Off the slow disk while the cache downloads, or Gradle's start waits for it
+      - run: cat "$JAVA_HOME_21_X64"/lib/{modules,server/*} > /dev/null || true
+        background: true
       - uses: oven-sh/setup-bun@v2
       # Gradle's and Kotlin's JVMs live for one build here: too short to earn back the time C2 takes to optimise their code,
       # or the time it takes to verify the build tools' bytecode. The tests' JVMs keep the defaults.
@@ -82,9 +99,34 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/wrapper-validation@v6
+      - wait: cache
+      # A restore that fails halfway only warns, and leaves what it had unpacked
+      - if: "!steps.cache.outputs.cache-matched-key"
+        run: rm -rf ~/.gradle/{caches,wrapper} ~/android-build
+      # When these files changed, main builds them from scratch and saves that, so no saved build was itself incremental.
+      # A key can't be reused, so the time is what lets main save a version again after a revert.
+      - id: main
+        if: github.event_name == 'push'
+        run: |
+          key=android-$(git rev-parse HEAD:.github/workflows/test.yml HEAD:apps/android HEAD:apps/mobile HEAD:packages | git hash-object --stdin)
+          if [[ "${{ steps.cache.outputs.cache-matched-key }}" != $key-* ]]; then
+            rm -rf ~/android-build/build
+            echo "save-as=$key-$(date +%s)" >> "$GITHUB_OUTPUT"
+          fi
+      - run: |
+          mkdir -p ~/android-build/{.gradle,build}
+          mv ~/android-build/.gradle apps/android/
+          mv ~/android-build/build apps/android/app/
       # Restores the gitignored binary assets (photos, fonts, art) the build needs
       - run: bun apps/android/scripts/generate.ts
-      # Read-only configuration cache: an ephemeral runner would only spend time writing an entry nothing reuses
-      - run: ./gradlew :app:testDebugUnitTest -Dorg.gradle.configuration-cache.read-only=true
+      - run: ./gradlew :app:testDebugUnitTest --no-build-cache
         working-directory: apps/android
+      - if: steps.main.outputs.save-as
+        run: ./gradlew --stop && mv .gradle app/build ~/android-build/
+        working-directory: apps/android
+      - if: steps.main.outputs.save-as
+        uses: actions/cache/save@v6
+        with:
+          path: *android-cache
+          key: ${{ steps.main.outputs.save-as }}
