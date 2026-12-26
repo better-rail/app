@@ -14,6 +14,23 @@
       "notRunning": "Не идёт на участке %{from} – %{to}",
       "replacement": "Замена: поезд %{train}, отправление %{station}, %{time}",
       "notStoppingHere": "Без остановки здесь: %{trains}"
+    },
+    "trainList": {
+      "all": "Все",
+      "cancelled": "Отменены",
+      "delayed": "Опаздывают",
+      "extra": "Дополнительные",
+      "to": "До %{station}",
+      "towards": "Направление: %{station}",
+      "startsAt": "Отправляется от %{station}",
+      "number": "Поезд № %{number}",
+      "late": "Опоздание %{minutes} мин",
+      "skipsCount": "Пропускает %{count} ст.",
+      "fromTo": "%{from} – %{to}",
+      "showMore": "Показать ещё %{count}",
+      "stretch": "Часть поездов не идёт на участке %{from} – %{to}",
+      "extraTrain": "Дополнительный поезд",
+      "notStoppingBetween": "Поезда не останавливаются на %{count} ст.: %{from} – %{to}"
     }
   }
 }

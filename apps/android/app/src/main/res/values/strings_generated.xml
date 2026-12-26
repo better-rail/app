@@ -684,6 +684,21 @@
     <string name="serviceStatus_partlyCancelled_notRunning">Not running from %1$s to %2$s</string>
     <string name="serviceStatus_partlyCancelled_replacement">Replacement train %1$s leaves %2$s at %3$s</string>
     <string name="serviceStatus_partlyCancelled_notStoppingHere">Not stopping here: %1$s</string>
+    <string name="serviceStatus_trainList_all" formatted="false">All</string>
+    <string name="serviceStatus_trainList_cancelled" formatted="false">Cancelled</string>
+    <string name="serviceStatus_trainList_delayed" formatted="false">Delayed</string>
+    <string name="serviceStatus_trainList_extra" formatted="false">Extra</string>
+    <string name="serviceStatus_trainList_to">To %1$s</string>
+    <string name="serviceStatus_trainList_towards">Towards %1$s</string>
+    <string name="serviceStatus_trainList_startsAt">Starts at %1$s</string>
+    <string name="serviceStatus_trainList_number">Train no. %1$s</string>
+    <string name="serviceStatus_trainList_late">%1$s min late</string>
+    <string name="serviceStatus_trainList_skipsCount">Skips %1$s stations</string>
+    <string name="serviceStatus_trainList_fromTo">%1$s to %2$s</string>
+    <string name="serviceStatus_trainList_showMore">Show %1$s more trains</string>
+    <string name="serviceStatus_trainList_stretch">Some trains are not running between %1$s and %2$s</string>
+    <string name="serviceStatus_trainList_extraTrain" formatted="false">Extra train</string>
+    <string name="serviceStatus_trainList_notStoppingBetween">Trains are not calling at %1$s stations, %2$s to %3$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
     <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

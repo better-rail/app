@@ -85,6 +85,15 @@ struct LineContent: View {
                 if let status {
                     if status.disruptions.isEmpty {
                         summary(status, text: text, palette: palette)
+                    } else if density == .full {
+                        // What a disruption has to say beyond its trains, then the trains of all of them as one list
+                        let trains = status.trainList(on: line)
+                        ForEach(status.disruptions.filter { $0.hasNotice || $0.trains.isEmpty }) { disruption in
+                            DisruptionCard(disruption: disruption, lineId: lineId, showsTrains: false)
+                        }
+                        if !trains.entries.isEmpty {
+                            LineTrainList(trains: trains, line: line)
+                        }
                     } else {
                         ForEach(status.disruptions) { disruption in
                             DisruptionCard(disruption: disruption, lineId: lineId, density: density)
@@ -169,6 +178,15 @@ struct LineContent: View {
     }
     .background(AppTheme.default.colors.background)
     .appLanguage(.english)
+}
+
+#Preview("Line, a day of changes") {
+    ScrollView {
+        LineContent(lineId: "6", state: .loaded(StatusFixtures.busyLine))
+            .padding(Spacing[4])
+    }
+    .background(AppTheme.default.colors.background)
+    .appLanguage(.hebrew)
 }
 
 #Preview("Line, good, Hebrew") {

@@ -58,7 +58,9 @@ import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.dayTypeForLine
+import com.betterrail.data.status.hasNotice
 import com.betterrail.data.status.lineStops
+import com.betterrail.data.status.trainList
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.rememberHaptics
@@ -101,10 +103,11 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
         Column(
             modifier
                 .verticalScroll(scroll)
-                .padding(horizontal = 16.dp)
+                // Outside the padding, so the trains' filter can scroll to the edges of the screen without being cut
+                .animateContentSize()
+                .padding(horizontal = PagePadding)
                 .padding(top = 8.dp, bottom = 28.dp)
-                .navigationBarsPadding()
-                .animateContentSize(),
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             LineHeroBanner(title = title, bandColor = bandColor, bandText = bandText)
@@ -115,7 +118,12 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
                 }
                 state.data == null -> StatusError(onRetry = viewModel::refresh)
                 status != null && status.disruptions.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    status.disruptions.forEach { DisruptionCard(it, lineId, rail, viewModel.stations, texts) }
+                    // What a disruption has to say beyond its trains, then the trains of all of them as one list
+                    val trains = remember(status, line) { status.trainList(line) }
+                    status.disruptions.filter { it.hasNotice || it.trains.isEmpty() }.forEach {
+                        DisruptionCard(it, lineId, rail, viewModel.stations, texts, showTrains = false)
+                    }
+                    if (trains.entries.isNotEmpty()) LineTrainList(trains, line, texts, bleed = PagePadding)
                 }
                 status != null -> StatusSummary(status, texts)
             }
@@ -134,6 +142,9 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
         }
     }
 }
+
+/** The page's margin at either side */
+private val PagePadding = 16.dp
 
 /**
  * The line's header in its own colour: just its name. The summary or disruption cards under it say how it is running,

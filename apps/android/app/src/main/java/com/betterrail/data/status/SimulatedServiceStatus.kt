@@ -49,6 +49,28 @@ private class Simulation(private val rail: RailLines, private val now: LocalDate
         )
     }
 
+    /**
+     * A train that runs only part of [line]: one that sets out from [at] half an hour after it should have left its
+     * origin, or one that ends there.
+     */
+    fun partial(line: RailLine, spec: TrainSpec, at: String, startsLate: Boolean): AffectedTrain {
+        val whole = train(line, spec)
+        return if (startsLate) {
+            whole.copy(
+                status = AffectedTrainStatus.SkippingStops,
+                actualOriginStationId = at,
+                actualDepartureTime = at(now, spec.departed + 30),
+                notRunning = TrainStretch(whole.originStationId, at),
+            )
+        } else {
+            whole.copy(
+                status = AffectedTrainStatus.Curtailed,
+                actualDestinationStationId = at,
+                notRunning = TrainStretch(at, whole.destinationStationId),
+            )
+        }
+    }
+
     /** The stretch of [line] between two of its stations, inclusive, in the line's order. */
     fun section(line: RailLine, from: String, to: String): DisruptionSection {
         val a = line.stationIds.indexOf(from)
@@ -194,7 +216,46 @@ fun simulatedServiceStatus(rail: RailLines, now: LocalDateTime, zone: ZoneId = Z
                 ),
             ),
         ),
-        quiet(catalogue("3X"), ServiceStatusLevel.GoodService, 2),
+        // Karmiel – Be'er Sheva on a day of protests: trains that leave out the north of the line, and around them
+        // cancelled and late ones, more than the page lists at once
+        catalogue("3X").let { l3x ->
+            disrupted(
+                l3x, 9,
+                listOf(
+                    Disruption(
+                        id = "partlyCancelled",
+                        kind = DisruptionKind.SkippedStops,
+                        level = ServiceStatusLevel.PartSuspended,
+                        partlyCancelled = true,
+                        source = DisruptionSource.Realtime,
+                        trains = listOf(
+                            partial(l3x, TrainSpec(331, AffectedTrainStatus.SkippingStops, -20, 200, delay = 8), "2300", startsLate = true),
+                            partial(l3x, TrainSpec(332, AffectedTrainStatus.Curtailed, -90, 200, back = true), "2100", startsLate = false),
+                            partial(l3x, TrainSpec(335, AffectedTrainStatus.SkippingStops, 40, 200), "2100", startsLate = true),
+                            partial(l3x, TrainSpec(336, AffectedTrainStatus.Curtailed, 10, 200, delay = 16, back = true), "2300", startsLate = false),
+                        ),
+                    ),
+                    disruption(
+                        DisruptionKind.Cancellations, ServiceStatusLevel.SevereDelays, null,
+                        listOf(
+                            train(l3x, TrainSpec(333, AffectedTrainStatus.Cancelled, 15, 200)),
+                            train(l3x, TrainSpec(338, AffectedTrainStatus.Cancelled, 70, 200, back = true)),
+                        ),
+                    ),
+                    disruption(
+                        DisruptionKind.Delays, ServiceStatusLevel.SevereDelays, null,
+                        listOf(
+                            train(l3x, TrainSpec(329, AffectedTrainStatus.Delayed, -50, 200, delay = 19)),
+                            train(l3x, TrainSpec(334, AffectedTrainStatus.Delayed, -5, 200, delay = 9, back = true)),
+                            train(l3x, TrainSpec(337, AffectedTrainStatus.Delayed, 100, 200, delay = 7)),
+                            train(l3x, TrainSpec(340, AffectedTrainStatus.Delayed, 130, 200, delay = 12, back = true)),
+                            train(l3x, TrainSpec(341, AffectedTrainStatus.Delayed, 160, 200, delay = 7)),
+                            train(l3x, TrainSpec(342, AffectedTrainStatus.Delayed, 190, 200, delay = 10, back = true)),
+                        ),
+                    ),
+                ),
+            )
+        },
         quiet(catalogue("4"), ServiceStatusLevel.GoodService, 4),
         // Netanya – Bet Shemesh: the trains past Lod are cancelled
         disrupted(

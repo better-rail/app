@@ -668,6 +668,21 @@
     <string name="serviceStatus_partlyCancelled_notRunning">لا يسير بين %1$s و%2$s</string>
     <string name="serviceStatus_partlyCancelled_replacement">القطار البديل %1$s ينطلق من %2$s في %3$s</string>
     <string name="serviceStatus_partlyCancelled_notStoppingHere">بدون توقف هنا: %1$s</string>
+    <string name="serviceStatus_trainList_all" formatted="false">الكل</string>
+    <string name="serviceStatus_trainList_cancelled" formatted="false">ملغاة</string>
+    <string name="serviceStatus_trainList_delayed" formatted="false">متأخرة</string>
+    <string name="serviceStatus_trainList_extra" formatted="false">إضافية</string>
+    <string name="serviceStatus_trainList_to">إلى %1$s</string>
+    <string name="serviceStatus_trainList_towards">باتجاه %1$s</string>
+    <string name="serviceStatus_trainList_startsAt">ينطلق من %1$s</string>
+    <string name="serviceStatus_trainList_number">قطار رقم %1$s</string>
+    <string name="serviceStatus_trainList_late">تأخير %1$s د</string>
+    <string name="serviceStatus_trainList_skipsCount">يتخطى %1$s محطات</string>
+    <string name="serviceStatus_trainList_fromTo">من %1$s إلى %2$s</string>
+    <string name="serviceStatus_trainList_showMore">عرض %1$s أخرى</string>
+    <string name="serviceStatus_trainList_stretch">بعض القطارات لا تسير بين %1$s و%2$s</string>
+    <string name="serviceStatus_trainList_extraTrain" formatted="false">قطار إضافي</string>
+    <string name="serviceStatus_trainList_notStoppingBetween">القطارات لا تتوقف في %1$s محطات، من %2$s إلى %3$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.</string>
     <string name="stationAlerts_stationLimit" formatted="false">يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى.</string>
 </resources>

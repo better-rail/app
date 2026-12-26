@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,18 +42,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.betterrail.R
 import com.betterrail.data.stations.StationsRepository
-import com.betterrail.data.status.AffectedTrain
-import com.betterrail.data.status.AffectedTrainStatus
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.DisruptionSource
+import com.betterrail.data.status.LineTrainEntry
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
+import com.betterrail.data.status.trainKind
 import com.betterrail.ui.ExternalActions
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.theme.BetterRailTheme
@@ -66,16 +64,25 @@ internal val CardShape = StatusCardShape
 /**
  * One thing wrong on a line, laid out to be scanned (RN disruption-card.tsx): what and where, why and until when on one
  * quiet line, a picture of where on the map, then the ways around it and the trains it concerns as two inset blocks.
- * With [lineId], the picture of where on the map, when the disruption names a stretch.
+ * With [lineId], the picture of where on the map, when the disruption names a stretch. The line's page lists the trains
+ * of all its disruptions together under the cards, and leaves them out of each ([showTrains]).
  */
 @Composable
-fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, stations: StationsRepository, texts: StatusTexts) {
+fun DisruptionCard(
+    disruption: Disruption,
+    lineId: String?,
+    rail: RailLines,
+    stations: StationsRepository,
+    texts: StatusTexts,
+    showTrains: Boolean = true,
+) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val severityColor = levelColor(disruption.level)
-    val summary = texts.disruptionSummary(disruption)
+    val line = rail.line(lineId)
+    val summary = texts.disruptionSummary(disruption, line)
     val reason = disruption.reason?.let(texts::localizedText)?.takeIf { it.isNotEmpty() }
     val meta = listOfNotNull(
         texts.disruptionUntil(disruption),
@@ -86,7 +93,7 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
         },
     ).joinToString(" · ")
     val alternatives = disruption.alternatives.orEmpty()
-    val trains = disruption.trains.take(MAX_TRAINS_SHOWN)
+    val trains = if (showTrains) disruption.trains.take(MAX_TRAINS_SHOWN) else emptyList()
 
     Card(
         shape = StatusCardShape,
@@ -148,7 +155,7 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                 val heading = if (disruption.trains.size == 1) stringResource(R.string.serviceStatus_affectedTrain)
                 else stringResource(R.string.serviceStatus_affectedTrains, disruption.trains.size.toString())
                 InsetBlock(heading) {
-                    trains.forEach { TrainRow(it, disruption, texts) }
+                    trains.forEach { TrainListRow(LineTrainEntry(it, trainKind(it, disruption)), line, texts) }
                     if (disruption.trains.size > trains.size) {
                         Text(
                             "+${disruption.trains.size - trains.size}",
@@ -257,60 +264,6 @@ private fun ModeIcon(mode: TransportMode) {
     val fill = MaterialTheme.colorScheme.primary
     Canvas(Modifier.size(18.dp)) {
         scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) { drawPath(path, fill) }
-    }
-}
-
-/** A train by its number on a tag, where it is heading, and under that what has become of it. */
-@Composable
-private fun TrainRow(train: AffectedTrain, disruption: Disruption, texts: StatusTexts) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    ) {
-        Box(
-            Modifier
-                .widthIn(min = 54.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(statusPillContainer())
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                train.trainNumber.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (disruption.partlyCancelled) 4.dp else 1.dp)) {
-            Text(
-                texts.stationName(train.destinationStationId),
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val cancelled = train.status == AffectedTrainStatus.Cancelled && !disruption.partlyCancelled
-            texts.trainDetails(train, disruption).forEachIndexed { index, detail ->
-                // Where a partly cancelled train doesn't run is the news
-                val news = disruption.partlyCancelled && index == 1
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = if (cancelled || news) FontWeight.Medium else FontWeight.Normal,
-                    ).withSkin(skin.labelFont),
-                    color = if (cancelled) colors.destroy else if (news) scheme.onSurface else scheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 

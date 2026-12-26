@@ -15,15 +15,21 @@ import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.DisruptionKind
 import com.betterrail.data.status.LineStatus
 import com.betterrail.data.status.LineStop
+import com.betterrail.data.status.LineTrainEntry
+import com.betterrail.data.status.LineTrains
 import com.betterrail.data.status.LocalizedText
 import com.betterrail.data.status.MINOR_DELAY_MINUTES
+import com.betterrail.data.status.MissedStretch
 import com.betterrail.data.status.OpenState
+import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.StationStatusKind
+import com.betterrail.data.status.TrainKind
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
 import com.betterrail.data.status.parseNaiveTime
+import com.betterrail.data.status.stationRun
 import com.betterrail.ui.currentLanguage
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
@@ -91,15 +97,20 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         },
     )
 
-    /** One sentence on what the disruption means for the line, when there is a stretch to name. */
-    fun disruptionSummary(disruption: Disruption): String? {
+    /**
+     * One sentence on what the disruption means for the line, when there is a stretch to name. With the [line] it is
+     * on, a long row of skipped stations goes by its two ends.
+     */
+    fun disruptionSummary(disruption: Disruption, line: RailLine? = null): String? {
         // A partly cancelled train tells of itself: other trains still call at the stations it leaves out
         if (disruption.partlyCancelled) return null
         val section = disruption.section ?: return null
         val from = stationName(section.fromStationId)
         val to = stationName(section.toStationId)
         return when (disruption.kind) {
-            DisruptionKind.SkippedStops -> string(R.string.serviceStatus_notStoppingAt, section.stationIds.joinToString(", ", transform = ::stationName))
+            DisruptionKind.SkippedStops -> line?.stationRun(section.stationIds)?.let { (first, last) ->
+                string(R.string.serviceStatus_trainList_notStoppingBetween, section.stationIds.size.toString(), stationName(first), stationName(last))
+            } ?: string(R.string.serviceStatus_notStoppingAt, section.stationIds.joinToString(", ", transform = ::stationName))
             DisruptionKind.Suspension, DisruptionKind.Curtailment, DisruptionKind.Cancellations -> string(R.string.serviceStatus_noServiceBetween, from, to)
             DisruptionKind.Delays, DisruptionKind.ExtraTrains -> string(R.string.serviceStatus_affectedStretch, from, to)
         }
@@ -109,7 +120,8 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
     fun trainConsequence(train: AffectedTrain): String = when (train.status) {
         AffectedTrainStatus.Cancelled -> string(R.string.serviceStatus_cancelled)
         AffectedTrainStatus.Curtailed -> string(R.string.serviceStatus_terminatesAt, stationName(train.actualDestinationStationId ?: train.destinationStationId))
-        AffectedTrainStatus.SkippingStops -> string(R.string.serviceStatus_skipsStations, train.skippedStationIds.orEmpty().joinToString(", ", transform = ::stationName))
+        AffectedTrainStatus.SkippingStops ->
+            string(R.string.serviceStatus_skipsStations, train.skippedStationIds.orEmpty().joinToString(", ", transform = ::stationName))
         AffectedTrainStatus.Added -> string(R.string.serviceStatus_addedTrain, clockTime(train.departureTime))
         AffectedTrainStatus.Delayed -> string(R.string.serviceStatus_minutesLate, train.delayMinutes.toString())
     }
@@ -142,6 +154,116 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
             },
         )
     }
+
+    // The line's list of trains
+
+    /** A kind of train on the list's filter: "Partially cancelled", "Cancelled", "Delayed", "Extra". */
+    fun trainKindLabel(kind: TrainKind): String = string(
+        when (kind) {
+            TrainKind.PartlyCancelled -> R.string.serviceStatus_partlyCancelled_title
+            TrainKind.Cancelled -> R.string.serviceStatus_trainList_cancelled
+            TrainKind.Delayed -> R.string.serviceStatus_trainList_delayed
+            TrainKind.Added -> R.string.serviceStatus_trainList_extra
+        },
+    )
+
+    /** The list's title when its trains are all of one kind: "Delayed trains". */
+    fun trainKindTitle(kind: TrainKind): String = string(
+        when (kind) {
+            TrainKind.PartlyCancelled -> R.string.serviceStatus_partlyCancelled_title
+            TrainKind.Cancelled -> R.string.serviceStatus_disruptions_cancellations
+            TrainKind.Delayed -> R.string.serviceStatus_disruptions_delays
+            TrainKind.Added -> R.string.serviceStatus_disruptions_extraTrains
+        },
+    )
+
+    /** When the train leaves, from where it really sets out: "18:34". */
+    fun trainTime(entry: LineTrainEntry): String = clockTime(entry.departureTime)
+
+    /** Where the train is heading: "To Herzliya". */
+    fun trainHeading(entry: LineTrainEntry): String = string(R.string.serviceStatus_trainList_to, stationName(entry.train.destinationStationId))
+
+    /** The train's number as a row of the list says it, under what became of the train: "Train no. 335". */
+    fun trainNumber(entry: LineTrainEntry): String = string(R.string.serviceStatus_trainList_number, entry.train.trainNumber.toString())
+
+    /** "19 min late" for a train that runs late; nothing for one on time, or one that doesn't run. */
+    fun trainLateness(entry: LineTrainEntry): String? {
+        val minutes = entry.train.delayMinutes
+        val late = if (entry.kind == TrainKind.Delayed) minutes > 0 else minutes >= MINOR_DELAY_MINUTES
+        if (!late || entry.kind == TrainKind.Cancelled) return null
+        return string(R.string.serviceStatus_trainList_late, minutes.toString())
+    }
+
+    /**
+     * What became of the train's route, in as few words as say it ([trainDetails] says the same at length): where it
+     * starts or ends instead, a line each. With the [line] it runs on, a long row of skipped stations is how many they
+     * are, and under that its two ends.
+     */
+    fun trainNote(entry: LineTrainEntry, line: RailLine? = null): TrainNote {
+        val train = entry.train
+        return when (entry.kind) {
+            // How late it is, or that it doesn't run, says it all
+            TrainKind.Delayed, TrainKind.Cancelled -> TrainNote()
+            TrainKind.Added -> TrainNote(news = listOf(string(R.string.serviceStatus_trainList_extraTrain)))
+            TrainKind.PartlyCancelled -> {
+                val starts = entry.lateOrigin?.let { string(R.string.serviceStatus_trainList_startsAt, stationName(it)) }
+                val ends = entry.earlyDestination?.let { string(R.string.serviceStatus_terminatesAt, stationName(it)) }
+                val stretch = train.notRunning
+                val skipped = train.skippedStationIds.orEmpty()
+                val run = if (train.status == AffectedTrainStatus.SkippingStops) line?.stationRun(skipped) else null
+                var detail: String? = null
+                val news = when {
+                    starts != null || ends != null -> listOfNotNull(starts, ends)
+                    stretch != null ->
+                        listOf(string(R.string.serviceStatus_partlyCancelled_notRunning, stationName(stretch.fromStationId), stationName(stretch.toStationId)))
+                    run != null -> {
+                        detail = string(R.string.serviceStatus_trainList_fromTo, stationName(run.first), stationName(run.second))
+                        listOf(string(R.string.serviceStatus_trainList_skipsCount, skipped.size.toString()))
+                    }
+                    else -> listOf(trainConsequence(train))
+                }
+                TrainNote(
+                    news = news,
+                    detail = detail,
+                    replacement = train.replacement?.let {
+                        string(
+                            R.string.serviceStatus_partlyCancelled_replacement,
+                            it.trainNumber.toString(), stationName(it.originStationId), clockTime(it.departureTime),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Everything a row of the list says, for TalkBack: "Train 665, 18:34, To Be'er Sheva, +8 min, Starts at…". */
+    fun trainDescription(entry: LineTrainEntry, line: RailLine? = null): String {
+        val note = trainNote(entry, line)
+        return listOfNotNull(
+            string(R.string.serviceStatus_trainNumber, entry.train.trainNumber.toString()),
+            trainTime(entry),
+            trainHeading(entry),
+            if (entry.kind == TrainKind.Cancelled) string(R.string.serviceStatus_cancelled) else null,
+            *note.news.toTypedArray(),
+            note.detail,
+            trainLateness(entry),
+            note.replacement,
+        ).joinToString(", ")
+    }
+
+    /** The list's heading: how many trains it has, or with one kind of them which: "12 affected trains", "Delayed trains · 6". */
+    fun trainListTitle(trains: LineTrains): String {
+        val count = trains.entries.size
+        trains.kinds.singleOrNull()?.let { return if (count > 1) "${trainKindTitle(it)} · $count" else trainKindTitle(it) }
+        return if (count == 1) string(R.string.serviceStatus_affectedTrain) else string(R.string.serviceStatus_affectedTrains, count.toString())
+    }
+
+    /** The way a group of the list's trains heads: "Towards Karmiel". */
+    fun trainDirection(stationId: String): String = string(R.string.serviceStatus_trainList_towards, stationName(stationId))
+
+    /** "Some trains are not running between Herzliya and Bnei Brak". */
+    fun stretchSummary(stretch: MissedStretch): String =
+        string(R.string.serviceStatus_trainList_stretch, stationName(stretch.fromStationId), stationName(stretch.toStationId))
 
     /** What a disruption means at a stop on the line's strip: the trains that miss it, or how the line runs there. */
     fun stopNote(stop: LineStop): String? =
@@ -208,6 +330,16 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         },
     )
 }
+
+/**
+ * What there is to say of a train under its heading: the news, a quieter detail after it, and the train run in place of
+ * the part it leaves out.
+ */
+/**
+ * What a row of the line's list says of a train's route: the changes to it, a line each; under them something quieter
+ * that places a change on the line; and the train that runs instead.
+ */
+data class TrainNote(val news: List<String> = emptyList(), val detail: String? = null, val replacement: String? = null)
 
 /** "HH:mm" of a naive wall-clock ISO string from the timetable ("2026-09-10T08:30:00"). */
 fun clockTime(naiveIso: String): String = parseNaiveTime(naiveIso)?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: naiveIso.drop(11).take(5)

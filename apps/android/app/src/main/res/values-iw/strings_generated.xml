@@ -689,6 +689,21 @@
     <string name="serviceStatus_partlyCancelled_notRunning">לא נוסעת בין %1$s ל%2$s</string>
     <string name="serviceStatus_partlyCancelled_replacement">רכבת חלופית %1$s יוצאת מ%2$s ב־%3$s</string>
     <string name="serviceStatus_partlyCancelled_notStoppingHere">ללא עצירה כאן: %1$s</string>
+    <string name="serviceStatus_trainList_all" formatted="false">הכול</string>
+    <string name="serviceStatus_trainList_cancelled" formatted="false">בוטלו</string>
+    <string name="serviceStatus_trainList_delayed" formatted="false">מאחרות</string>
+    <string name="serviceStatus_trainList_extra" formatted="false">נוספות</string>
+    <string name="serviceStatus_trainList_to">ל%1$s</string>
+    <string name="serviceStatus_trainList_towards">לכיוון %1$s</string>
+    <string name="serviceStatus_trainList_startsAt">מתחילה ב%1$s</string>
+    <string name="serviceStatus_trainList_number">רכבת מס׳ %1$s</string>
+    <string name="serviceStatus_trainList_late">איחור %1$s דק׳</string>
+    <string name="serviceStatus_trainList_skipsCount">מדלגת על %1$s תחנות</string>
+    <string name="serviceStatus_trainList_fromTo">מ%1$s עד %2$s</string>
+    <string name="serviceStatus_trainList_showMore">הצג עוד %1$s רכבות</string>
+    <string name="serviceStatus_trainList_stretch">חלק מהרכבות לא נוסעות בין %1$s ל%2$s</string>
+    <string name="serviceStatus_trainList_extraTrain" formatted="false">רכבת נוספת</string>
+    <string name="serviceStatus_trainList_notStoppingBetween">הרכבות אינן עוצרות ב־%1$s תחנות, מ%2$s עד %3$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

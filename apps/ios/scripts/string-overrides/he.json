@@ -14,6 +14,23 @@
       "notRunning": "לא נוסעת בין %{from} ל%{to}",
       "replacement": "רכבת חלופית %{train} יוצאת מ%{station} ב־%{time}",
       "notStoppingHere": "ללא עצירה כאן: %{trains}"
+    },
+    "trainList": {
+      "all": "הכול",
+      "cancelled": "בוטלו",
+      "delayed": "מאחרות",
+      "extra": "נוספות",
+      "to": "ל%{station}",
+      "towards": "לכיוון %{station}",
+      "startsAt": "מתחילה ב%{station}",
+      "number": "רכבת מס׳ %{number}",
+      "late": "איחור %{minutes} דק׳",
+      "skipsCount": "מדלגת על %{count} תחנות",
+      "fromTo": "מ%{from} עד %{to}",
+      "showMore": "הצג עוד %{count} רכבות",
+      "stretch": "חלק מהרכבות לא נוסעות בין %{from} ל%{to}",
+      "extraTrain": "רכבת נוספת",
+      "notStoppingBetween": "הרכבות אינן עוצרות ב־%{count} תחנות, מ%{from} עד %{to}"
     }
   }
 }
