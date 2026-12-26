@@ -52,9 +52,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # C1 only: these JVMs live for one build, too short to earn back the time C2 takes to optimise their code
+      # These JVMs live for one build, too short to earn back the time C2 takes to optimise their code or checking the
+      # bytecode of the build tools takes
       - run: |
-          args="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=320m -Dfile.encoding=UTF-8"
+          args="-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          args="$args -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=320m -XX:+UnlockDiagnosticVMOptions -XX:-BytecodeVerificationRemote"
           mkdir -p ~/.gradle
           printf 'org.gradle.jvmargs=%s\nkotlin.daemon.jvmargs=%s\n' "$args" "$args" > ~/.gradle/gradle.properties
       - uses: actions/setup-java@v6
