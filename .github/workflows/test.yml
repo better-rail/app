@@ -52,7 +52,7 @@ jobs:
     steps:
       # In memory: the runner's disk is slow, and this is 19,000 files
       - run: mkdir -p ~/.gradle && sudo mount -t tmpfs tmpfs ~/.gradle
-      # main's last build, with the Gradle home it used. A pull request starts from them and compiles only what it changes.
+      # The last build main saved, with the Gradle home it used. A pull request starts from them and compiles only what it changes.
       # The project's part waits in ~/android-build, since the checkout running meanwhile empties the workspace.
       - uses: actions/cache/restore@v6
         id: cache
@@ -66,7 +66,7 @@ jobs:
           restore-keys: android-
       - uses: actions/checkout@v7
       # Off the slow disk while the cache downloads, or Gradle's start waits for it
-      - run: cat "$JAVA_HOME_21_X64"/lib/{modules,server/*} > /dev/null
+      - run: cat "$JAVA_HOME_21_X64"/lib/{modules,server/*} > /dev/null || true
         background: true
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-java@v6
@@ -75,14 +75,18 @@ jobs:
           java-version: 21
       - uses: gradle/actions/wrapper-validation@v6
       - wait: cache
-      # main saves each version of the files below once, and only as a clean build: never one that was itself incremental
+      # A restore that fails halfway only warns, and leaves what it had unpacked
+      - if: "!steps.cache.outputs.cache-matched-key"
+        run: rm -rf ~/.gradle/{caches,wrapper} ~/android-build
+      # When these files changed, main builds them from scratch and saves that, so no saved build was itself incremental.
+      # A key can't be reused, so the time is what lets main save a version again after a revert.
       - id: main
         if: github.event_name == 'push'
         run: |
           key=android-$(git rev-parse HEAD:.github/workflows/test.yml HEAD:apps/android HEAD:apps/mobile HEAD:packages | git hash-object --stdin)
-          if [ "$key" != "${{ steps.cache.outputs.cache-matched-key }}" ]; then
+          if [[ "${{ steps.cache.outputs.cache-matched-key }}" != $key-* ]]; then
             rm -rf ~/android-build/build
-            echo "save-as=$key" >> "$GITHUB_OUTPUT"
+            echo "save-as=$key-$(date +%s)" >> "$GITHUB_OUTPUT"
           fi
       - run: |
           mkdir -p ~/android-build/{.gradle,build}
