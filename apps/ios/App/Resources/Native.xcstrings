@@ -1022,6 +1022,64 @@
         }
       }
     },
+    "routes.fallbackMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Times are from the Ministry of Transport and may be inaccurate"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזמנים ממשרד התחבורה וייתכנו אי-דיוקים"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المواعيد من وزارة المواصلات وقد لا تكون دقيقة"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расписание Министерства транспорта — возможны неточности"
+          }
+        }
+      }
+    },
+    "routes.fallbackTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Israel Railways info is unavailable right now"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין כרגע מידע מרכבת ישראל"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "معلومات قطارات إسرائيل غير متاحة حاليًا"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные Израильских железных дорог сейчас недоступны"
+          }
+        }
+      }
+    },
     "selectStation.clearSearch" : {
       "extractionState" : "manual",
       "localizations" : {

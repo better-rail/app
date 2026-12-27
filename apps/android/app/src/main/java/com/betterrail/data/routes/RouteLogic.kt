@@ -458,6 +458,9 @@ fun routeListWarning(results: List<RouteSearchResult>): RouteListWarning? {
     return RouteListWarning(result.requestedTime, result.routes[0].trains[0].departureTime, result.resultType)
 }
 
+/** Any day on screen came from the Ministry of Transport's timetable instead of Israel Railways. */
+fun showsFallbackRoutes(results: List<RouteSearchResult>): Boolean = results.any { day -> day.routes.any { it.isFallback } }
+
 /**
  * Merges fresh live data (delays, platforms, cancellations) into matching routes, keeping list-relative flags. Routes
  * whose live data is unchanged stay the same objects, and with nothing changed the same list comes back.
@@ -467,9 +470,9 @@ fun patchRoutes(routes: List<RouteItem>, fresh: List<RouteItem>): List<RouteItem
     var changed = false
     val patched = routes.map { route ->
         val live = byId[route.id] ?: return@map route
-        if (live.delay == route.delay && live.isCancelled == route.isCancelled && live.trains == route.trains) return@map route
+        if (live.delay == route.delay && live.isCancelled == route.isCancelled && live.trains == route.trains && live.isFallback == route.isFallback) return@map route
         changed = true
-        route.copy(delay = live.delay, isCancelled = live.isCancelled, trains = live.trains)
+        route.copy(delay = live.delay, isCancelled = live.isCancelled, trains = live.trains, isFallback = live.isFallback)
     }
     return if (changed) patched else routes
 }

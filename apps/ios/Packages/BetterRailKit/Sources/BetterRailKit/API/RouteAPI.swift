@@ -65,7 +65,7 @@ public struct RouteAPI: Sendable {
         let response = try await client.send(request, as: RailAPI.SearchResponse.self)
         guard let result = response.result, let travels = result.travels else { throw .missingResult }
         return RouteNormalization.routes(
-            from: travels, alternative: result.alternative, withAlternative: withAlternative, requestDay: requestDay,
-            stations: stations)
+            from: travels, alternative: result.alternative, withAlternative: withAlternative,
+            isFallback: result.source == "gtfs", requestDay: requestDay, stations: stations)
     }
 }

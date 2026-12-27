@@ -50,8 +50,9 @@ class RouteApi @Inject constructor(
         /** The asked travels and, when wanted, the alternative ones, in one list by departure. */
         fun mapResult(result: SearchTrainsResult, requestDate: LocalDate, withAlternative: Boolean, isKnownStation: (Int) -> Boolean): List<RouteItem> {
             val routes = mapTravels(result.travels, requestDate, isKnownStation)
-            val alternative = result.alternative?.takeIf { withAlternative } ?: return routes
-            return mergeAlternativeRoutes(routes, mapAlternativeTravels(alternative, requestDate, isKnownStation))
+            val alternative = result.alternative?.takeIf { withAlternative }
+            val merged = if (alternative == null) routes else mergeAlternativeRoutes(routes, mapAlternativeTravels(alternative, requestDate, isKnownStation))
+            return if (result.source == "gtfs") merged.map { it.copy(isFallback = true) } else merged
         }
 
         /**

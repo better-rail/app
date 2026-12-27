@@ -35,4 +35,7 @@
     <string name="stationAlerts_syncError">לא מסונכרן</string>
     <string name="stationAlerts_travelDays">ימי הנסיעה שלכם</string>
     <string name="stationAlerts_undo">ביטול</string>
+    <!-- Native-only: the route list while Israel Railways' API is down -->
+    <string name="routes_fallbackTitle">אין כרגע מידע מרכבת ישראל</string>
+    <string name="routes_fallbackMessage">הזמנים ממשרד התחבורה וייתכנו אי-דיוקים</string>
 </resources>

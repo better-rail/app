@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -302,12 +304,15 @@ fun RouteListScreen(
                     originId = key.originId,
                     destinationId = key.destinationId,
                     onOpenLine = onOpenLine,
-                    modifier = Modifier.padding(bottom = if (ui.warning == null) 12.dp + navigationBarsBottom() else 12.dp),
+                    modifier = Modifier.padding(bottom = if (ui.warning == null && !ui.showsFallback) 12.dp + navigationBarsBottom() else 12.dp),
                 )
             }
         }
 
-        ui.warning?.let { warning -> WarningBanner(warning, language) }
+        if (ui.showsFallback) {
+            WarningBanner(stringResource(R.string.routes_fallbackTitle), stringResource(R.string.routes_fallbackMessage), atBottom = ui.warning == null)
+        }
+        ui.warning?.let { warning -> androidx.compose.runtime.key(warning) { DateWarningBanner(warning, language) } }
     }
 
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
@@ -801,7 +806,7 @@ private fun FilteredMessage(ui: RouteListUi, viewModel: RouteListViewModel) {
 }
 
 @Composable
-private fun WarningBanner(warning: com.betterrail.data.routes.RouteListWarning, language: AppLanguage) {
+private fun DateWarningBanner(warning: com.betterrail.data.routes.RouteListWarning, language: AppLanguage) {
     val title = if (warning.type == ResultType.DifferentHour) {
         stringResource(R.string.modals_noTrainsFoundForHour)
     } else {
@@ -812,15 +817,21 @@ private fun WarningBanner(warning: com.betterrail.data.routes.RouteListWarning, 
     } else {
         stringResource(R.string.modals_showingTrainsForDate, DateFormatting.weekdayDate(warning.routesDate.toLocalDate(), language))
     }
-    // Slides up once per warning; the system animator scale (Remove animations) turns it off
-    val shown = remember(warning) { MutableTransitionState(false).apply { targetState = true } }
+    WarningBanner(title, message, atBottom = true)
+}
+
+/** `atBottom`: nothing under it, so it also covers the bottom navigation bar. */
+@Composable
+private fun WarningBanner(title: String, message: String, atBottom: Boolean) {
+    // Slides up once; the system animator scale (Remove animations) turns it off
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(shown, enter = slideInVertically { it } + fadeIn()) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .background(Color(0xFFFFF0C2))
                 .border(0.5.dp, Color(0xFFD4A029))
-                .navigationBarsPadding()
+                .windowInsetsPadding(if (atBottom) WindowInsets.navigationBars else WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text(title, color = Color(0xFF4D3400), style = BetterRailTheme.skin.label(14f, FontWeight.Bold))

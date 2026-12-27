@@ -44,4 +44,7 @@
     <string name="stationAlerts_syncError">غير متزامن</string>
     <string name="stationAlerts_travelDays">أيام سفركم</string>
     <string name="stationAlerts_undo">تراجع</string>
+    <!-- Native-only: the route list while Israel Railways' API is down -->
+    <string name="routes_fallbackTitle">معلومات قطارات إسرائيل غير متاحة حاليًا</string>
+    <string name="routes_fallbackMessage">المواعيد من وزارة المواصلات وقد لا تكون دقيقة</string>
 </resources>

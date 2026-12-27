@@ -28,6 +28,8 @@ data class SearchTrainsResult(
     val travels: List<ApiTravel> = emptyList(),
     /** An open station's trains for hours the asked stations have none (the night line); absent when there are none */
     val alternative: ApiAlternativeTravels? = null,
+    /** "gtfs" when the Ministry of Transport's timetable stands in for a failing rail API; absent otherwise */
+    val source: String? = null,
 )
 
 /** The server already kept only the travels that fill a gap in `travels`: the app shows them as they come. */

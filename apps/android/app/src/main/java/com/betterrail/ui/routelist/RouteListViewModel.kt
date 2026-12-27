@@ -17,6 +17,7 @@ import com.betterrail.data.routes.filterRouteData
 import com.betterrail.data.routes.groupAlternativeRoutes
 import com.betterrail.data.routes.organizeRouteResults
 import com.betterrail.data.routes.routeListWarning
+import com.betterrail.data.routes.showsFallbackRoutes
 import com.betterrail.data.routes.upsertRouteResult
 import com.betterrail.ui.navigation.RouteListKey
 import dagger.assisted.Assisted
@@ -54,6 +55,8 @@ data class RouteListUi(
     val nextDay: LocalDateTime? = null,
     val loadingNextDay: Boolean = false,
     val warning: RouteListWarning? = null,
+    /** Some routes come from the Ministry of Transport, as Israel Railways' API didn't answer */
+    val showsFallback: Boolean = false,
 )
 
 enum class NextDayAction { Add, Retry }
@@ -82,6 +85,7 @@ private fun uiFor(key: RouteListKey, requestedTime: LocalDateTime, o: Organized,
     nextDay = (o.results.lastOrNull()?.resolvedTime ?: requestedTime).plusDays(1),
     loadingNextDay = o.pageCount > 1 && o.last.data == null && o.last.isFetching,
     warning = routeListWarning(o.results),
+    showsFallback = showsFallbackRoutes(o.results),
 )
 
 private fun status(results: List<RouteSearchResult>, first: QueryState<RouteSearchResult>) = when {
