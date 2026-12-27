@@ -131,3 +131,13 @@ export const reportError = (message: string, metadata: Record<string, unknown> =
     // Reporting must never take the caller down.
   }
 }
+
+/** Reports the start or end of an outage. Both share `issue`; `alert` is the tag Sentry's alert matches. */
+export const reportOutage = (report: { alert: string; issue: string; message: string; level: "warning" | "info" }) => {
+  const { alert, issue, message, level } = report
+  try {
+    Sentry.captureMessage(message, { level, fingerprint: [alert, issue], tags: { log: alert } })
+  } catch {
+    // Reporting must never take the caller down.
+  }
+}

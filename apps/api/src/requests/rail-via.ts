@@ -163,8 +163,13 @@ export const searchViaOnRailApi = async (
     nextDay?.cancel()
     throw error
   })
-  const firstLegs = toVia.result?.travels ?? []
-  let onwardLegs = onward.result?.travels ?? []
+  const firstLegs = toVia.result?.travels
+  let onwardLegs = onward.result?.travels
+  // A failed leg, not one without trains.
+  if (!Array.isArray(firstLegs) || !Array.isArray(onwardLegs)) {
+    nextDay?.cancel()
+    throw new Error("Israel Railways API answered without travels")
+  }
 
   const lastArrival = Math.max(...firstLegs.map((travel) => epochMs(travel.arrivalTime)))
   if (nextDay && lastArrival + CONNECTION_LIMITS.maxMs >= nextDay.startsAt) {

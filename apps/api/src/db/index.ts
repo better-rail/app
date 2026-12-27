@@ -15,16 +15,30 @@ export type Row = Record<string, unknown>
 
 export const db = (): D1Database => runtime().DB
 
+// D1 refuses reads for a while when many isolates load the timetable at once; the random part spreads their next tries.
+const OVERLOAD_RETRIES = 2
+const retryOverloaded = async <T>(read: () => Promise<T>, attempt = 0): Promise<T> => {
+  try {
+    return await read()
+  } catch (error) {
+    if (attempt >= OVERLOAD_RETRIES || !/overloaded/i.test(String(error))) throw error
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt + Math.random() * 1_000))
+    return retryOverloaded(read, attempt + 1)
+  }
+}
+
 /** `SELECT`: the matching rows. `?` placeholders, positional params. */
 export const query = async <T extends Row = Row>(
   sql: string,
   params: unknown[] = [],
   database = db(),
 ): Promise<{ rows: T[] }> => {
-  const result = await database
-    .prepare(sql)
-    .bind(...params)
-    .all<T>()
+  const result = await retryOverloaded(() =>
+    database
+      .prepare(sql)
+      .bind(...params)
+      .all<T>(),
+  )
   return { rows: result.results }
 }
 
