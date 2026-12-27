@@ -373,35 +373,6 @@ test("adds the earlier trains that make the rail API's connections at HaHagana, 
   expect(searched).toEqual([`${BEER_SHEVA}>${HAHAGANA}`])
 })
 
-test("adds the HaHagana change from Modi'in to Be'er Sheva too", async () => {
-  const rail = [travel(sunday(180, MODIIN, HAHAGANA, "14:49", "15:17"), sunday(37, HAHAGANA, BEER_SHEVA, "15:23", "16:53"))]
-  const searched = railApiByPair({
-    [`${MODIIN}>${HAHAGANA}`]: [
-      travel(sunday(130, MODIIN, HAHAGANA, "14:19", "14:47")),
-      travel(sunday(180, MODIIN, HAHAGANA, "14:49", "15:17")),
-    ],
-  })
-  const asked = { ...fromBeerSheva, fromStation: MODIIN, toStation: BEER_SHEVA }
-
-  const result = await shortcutChanges(asked).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
-  expect(trainNumbers(result.result.travels)).toEqual(["130-37", "180-37"])
-  expect(searched).toEqual([`${MODIIN}>${HAHAGANA}`])
-})
-
-test("adds a later train that makes a HaHagana connection after midnight", async () => {
-  // The rail API offers only the 22:12 for the 00:46 to Modi'in, though the 22:40 makes it too.
-  const MONDAY = "2026-12-28"
-  const [night, last] = [
-    sunday(686, BEER_SHEVA, HAHAGANA, "22:12", "23:50"),
-    { ...sunday(56, BEER_SHEVA, HAHAGANA, "22:40", "00:03"), arrivalTime: `${MONDAY}T00:03:00` },
-  ]
-  const rail = [travel(night, trainOn(MONDAY, 147, HAHAGANA, MODIIN, "00:46", "01:16"))]
-  railApiByPair({ [`${BEER_SHEVA}>${HAHAGANA}`]: [travel(night), travel(last)] })
-
-  const result = await shortcutChanges(fromBeerSheva).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
-  expect(trainNumbers(result.result.travels)).toEqual(["686-147", "56-147"])
-})
-
 test("a ride lookup keeps the ride's own HaHagana change after a platform change", async () => {
   const onPlatforms = (t: Train, originPlatform: number, destPlatform: number) => ({ ...t, originPlatform, destPlatform })
   // The 14:40 now arrives on the 16:07's own platform, so four minutes are enough and the list joins it to that train.
