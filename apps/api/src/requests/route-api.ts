@@ -45,7 +45,7 @@ const searchTimetableWithShortcuts = async (railSearch: RailTimetableSearch, bud
   // What the main search left of the whole lookup's budget.
   const shortcutBudgetMs = Math.min(RIDE_LOOKUP_SHORTCUT_BUDGET_MS, budget.totalMs - (Date.now() - startedAt))
   if (shortcutBudgetMs <= 0) return railResult
-  return shortcutChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing }).addTo(railResult)
+  return shortcutChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing, trains }).addTo(railResult)
 }
 
 /** How long a lookup may take, by who waits on it. */

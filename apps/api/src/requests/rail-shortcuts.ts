@@ -1,10 +1,11 @@
+import { CONNECTION_LIMITS } from "./gtfs-route-api"
 import { logNames, logger } from "../logs"
 import { RailApiGetRoutesResult, RailApiRouteItem } from "../types/rail-response"
-import { RailRequestTiming, RailTimetableSearch, withStartFromIndex } from "./rail-api"
-import { searchViaOnRailApi } from "./rail-via"
+import { RailRequestTiming, RailTimetableSearch, searchTimetableOnRailApi, withStartFromIndex } from "./rail-api"
+import { searchViaOnRailApi, stitchViaTravels } from "./rail-via"
 
 /**
- * Changes the Israel Railways API never offers, added to its answers.
+ * Changes the Israel Railways API doesn't offer, added to its answers.
  *
  * Pa'ate Modi'in: out of Jerusalem-Yitzhak Navon, the xx:03 Modi'in train
  * reaches Pa'ate Modi'in at xx:18, and the Modi'in-Center train to the coast and
@@ -30,11 +31,22 @@ import { searchViaOnRailApi } from "./rail-via"
  * Ha'Ayin-North, two changes and 10:32, when the 08:57 changes at Hof HaCarmel for
  * 09:33. Coming back is worse: Hadera-East to Haifa Center at 09:33 arrives 12:00,
  * and the 09:32 to Hof HaCarmel has the rider there at 10:14.
+ *
+ * Tel Aviv-HaHagana, between Be'er Sheva and Modi'in: the rail API does change here, but lists only the last train
+ * that makes each connection. From Be'er Sheva-Center it offers the 14:28 (16:40) and the 15:06 (17:10), and a rider
+ * on the platform watches the 14:12 and the 14:40 leave for the same two trains to Modi'in. Those are added, and the
+ * apps mark them better to wait. They save no time, but the 14:40 has 34 minutes for the change, the 15:06 only six.
  */
 
 type Shortcut = {
-  /** The station the rail API never changes at. */
+  /** The station the rail API misses changes at. */
   viaStation: number
+  /**
+   * The rail API changes here too, so its own answer has the trains on, and only the trains to the change station are
+   * searched. A search out of HaHagana takes 11-14 seconds uncached (January 2027 dates), past `SHORTCUT_BUDGET_MS`; a
+   * search to it takes about two.
+   */
+  railListsOnward?: boolean
   appliesTo: (search: RailTimetableSearch) => boolean
 }
 
@@ -120,7 +132,24 @@ const hofHaCarmel: Shortcut = {
     changesAtHofHaCarmel(fromStation, toStation) || changesAtHofHaCarmel(toStation, fromStation),
 }
 
-const SHORTCUTS = [paateModiin, mosheDayan, hofHaCarmel]
+const HAHAGANA = 4900
+const BEER_SHEVA = new Set([
+  7300, // Be'er Sheva-North/University
+  7320, // Be'er Sheva-Center
+])
+const MODIIN = new Set([
+  PAATE_MODIIN,
+  400, // Modi'in-Center
+])
+
+const haHagana: Shortcut = {
+  viaStation: HAHAGANA,
+  railListsOnward: true,
+  appliesTo: ({ fromStation, toStation }) =>
+    (BEER_SHEVA.has(fromStation) && MODIIN.has(toStation)) || (MODIIN.has(fromStation) && BEER_SHEVA.has(toStation)),
+}
+
+const SHORTCUTS = [paateModiin, mosheDayan, hofHaCarmel, haHagana]
 
 const shortcutFor = (search: RailTimetableSearch) => SHORTCUTS.find((shortcut) => shortcut.appliesTo(search))
 
@@ -160,6 +189,30 @@ const unbeaten = (travels: RailApiRouteItem[]) =>
         return !alike || otherIndex < index
       }),
   )
+
+/** The trains on from `viaStation` in the rail API's travels, each as a travel of its own. */
+const onwardLegs = (railTravels: RailApiRouteItem[], viaStation: number): RailApiRouteItem[] =>
+  railTravels.flatMap((travel) => {
+    const train = travel.trains[travel.trains.length - 1]
+    if (train.orignStation !== viaStation) return []
+    const { departureTime, arrivalTime, freeSeats } = train
+    // The travel's messages may be about its first train.
+    return [{ departureTime, arrivalTime, freeSeats, travelMessages: [], trains: [train] }]
+  })
+
+/**
+ * The change made of a ride's own two trains, by number. A ride already chosen keeps them whatever the list would offer
+ * now: a platform change moves the shortest change allowed, so the first train may now be listed with another train on.
+ */
+const rideOnTrains = (toVia: RailApiRouteItem[], onward: RailApiRouteItem[], [first, second]: number[]): RailApiRouteItem[] =>
+  toVia.flatMap((travel) => {
+    if (travel.trains.length !== 1 || travel.trains[0].trainNumber !== first) return []
+    const next = onward.find(({ departureTime, trains: [train] }) => {
+      const wait = epochMs(departureTime) - epochMs(travel.arrivalTime)
+      return train.trainNumber === second && wait >= 0 && wait <= CONNECTION_LIMITS.maxMs
+    })
+    return next ? [{ ...travel, arrivalTime: next.arrivalTime, trains: [...travel.trains, ...next.trains] }] : []
+  })
 
 /**
  * The rail API's travels with the changes at `viaStation` it missed. A change is
@@ -240,24 +293,41 @@ export const dayListedInstead = (travels: RailApiRouteItem[], date: string): str
  * worth failing the search over. Either way the search is stopped then, and
  * `cancel` stops it when the rail API's own search failed and `addTo` won't run:
  * a request left running keeps a ride's Durable Object awake to its deadline.
+ *
+ * `trains` are the ride's own, when looking one up (`rideOnTrains`).
  */
 export const shortcutChanges = (
   search: RailTimetableSearch,
-  { budgetMs = SHORTCUT_BUDGET_MS, timing, cached }: { budgetMs?: number; timing?: RailRequestTiming; cached?: boolean } = {},
+  {
+    budgetMs = SHORTCUT_BUDGET_MS,
+    timing,
+    cached,
+    trains,
+  }: { budgetMs?: number; timing?: RailRequestTiming; cached?: boolean; trains?: number[] } = {},
 ) => {
   const controller = new AbortController()
   const shortcut = shortcutFor(search)
-  /** A via search `controller` stops, which `stop` stops on its own. */
-  const searchVia = (viaStation: number, asked: RailTimetableSearch) => {
+  /** A search `controller` stops, which `stop` stops on its own. It finds what `withChanges` takes. */
+  const searchVia = ({ viaStation, railListsOnward }: Shortcut, asked: RailTimetableSearch) => {
     const own = new AbortController()
     const stop = () => own.abort()
     controller.signal.addEventListener("abort", stop, { once: true })
-    const result = searchViaOnRailApi(asked, viaStation, { pastMidnight: false, timing, signal: own.signal, cached })
+    const options = { timing, signal: own.signal, cached }
+    const result = railListsOnward
+      ? searchTimetableOnRailApi({ ...asked, toStation: viaStation }, options)
+      : searchViaOnRailApi(asked, viaStation, { ...options, pastMidnight: false })
     // Left unawaited when the rail API's own search fails, so a failure here must not go unhandled.
     result.catch(() => {})
     return { result, stop }
   }
-  const via = shortcut ? searchVia(shortcut.viaStation, search) : undefined
+  /** `travels` with the changes added, from what `searchVia` found: the changes, or only the trains to the change station. */
+  const withChanges = (travels: RailApiRouteItem[], found: RailApiRouteItem[], { viaStation, railListsOnward }: Shortcut) => {
+    if (!railListsOnward) return mergeShortcutTravels(travels, found, viaStation)
+    const onward = onwardLegs(travels, viaStation)
+    if (trains) return [...travels, ...rideOnTrains(found, onward, trains)]
+    return mergeShortcutTravels(travels, stitchViaTravels(found, onward), viaStation)
+  }
+  const via = shortcut ? searchVia(shortcut, search) : undefined
 
   return {
     cancel: () => controller.abort(),
@@ -273,7 +343,7 @@ export const shortcutChanges = (
       if (listedDay) {
         via.stop()
         // The hour doesn't narrow the answer (the whole day is listed), and noon is the hour it is most likely cached at.
-        changes = searchVia(shortcut.viaStation, { ...search, date: listedDay, hour: "12:00" }).result
+        changes = searchVia(shortcut, { ...search, date: listedDay, hour: "12:00" }).result
       }
 
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -282,7 +352,7 @@ export const shortcutChanges = (
       })
       try {
         const viaResult = await Promise.race([changes, outOfTime])
-        const merged = mergeShortcutTravels(travels, viaResult.result?.travels ?? [], shortcut.viaStation)
+        const merged = withChanges(travels, viaResult.result?.travels ?? [], shortcut)
         if (merged === travels) return railResult
         // The added changes move the travels the rail API's `startFromIndex` counted.
         return withStartFromIndex({ ...railResult, result: { ...railResult.result, travels: merged } }, search)
