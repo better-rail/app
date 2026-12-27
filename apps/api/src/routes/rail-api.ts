@@ -68,8 +68,9 @@ const markFallback = ({ status, body }: Reply): Reply => {
     : { status, body }
 }
 
-const isTimetableSearchPath = (path: string) =>
-  path.endsWith("/timetable/searchTrainForMobile") || path.endsWith("/timetable/searchTrain")
+// Exact, so that a made-up path the rail API refuses doesn't count as an outage.
+const TIMETABLE_SEARCH_PATHS = ["/rjpa/api/v1/timetable/searchTrainForMobile", "/rjpa/api/v1/timetable/searchTrain"]
+const isTimetableSearchPath = (path: string) => TIMETABLE_SEARCH_PATHS.includes(path)
 
 // The response envelope the Israel Railways API wrapped every payload in.
 // Retired endpoints keep answering with it (empty) so shipped clients render

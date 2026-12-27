@@ -366,10 +366,8 @@ const loadTable = (feedId: string, serviceDates: string[]): Promise<DayTrips> =>
 
   const promise = (async () => {
     const allTrips: DayTrips = new Map()
-    for (const serviceDate of serviceDates) {
-      const dayTrips = await loadDayTrips(feedId, serviceDate)
-      for (const [key, trip] of dayTrips) allTrips.set(key, trip)
-    }
+    const days = await Promise.all(serviceDates.map((date) => loadDayTrips(feedId, date)))
+    for (const day of days) for (const [key, trip] of day) allTrips.set(key, trip)
     return allTrips
   })()
   promise.catch(() => tableCache.delete(cacheKey)) // don't cache failures

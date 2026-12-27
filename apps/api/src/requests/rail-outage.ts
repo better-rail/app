@@ -64,7 +64,9 @@ export const recordFailure = async (failure: string) => {
   report(outage, "warning", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)
 }
 
-export const recordSuccess = async (outage: Outage) => {
+export const recordSuccess = async (seen: Outage) => {
+  // It may have gone down since the search that succeeded read it.
+  const outage = (await readOutage()) ?? seen
   known = undefined
   await deleteShared(KEY)
   if (!isDown(outage)) return
