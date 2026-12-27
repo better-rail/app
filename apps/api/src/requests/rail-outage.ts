@@ -6,7 +6,8 @@ import { deleteShared, edgeCache, readShared, writeShared } from "../utils/edge-
 /**
  * Whether the Israel Railways API is down, shared by a data centre's isolates so that a new one doesn't have to find
  * out for itself. Sentry hears of an outage twice, when it starts and when it ends, both on one issue per day and data
- * centre. Only from Israel: the API refuses requests from abroad on any day, and those riders just get GTFS.
+ * centre. A warning rather than an error, which the high-priority alert would post to Discord a second time.
+ * Only from Israel: the API refuses requests from abroad on any day, and those riders just get GTFS.
  */
 export type Outage = {
   /** When the first failure was, epoch ms. */
@@ -46,7 +47,7 @@ export const claimRetry = (outage: Outage) => save({ ...outage, retryAt: Date.no
 
 const ISRAELI_DATA_CENTRES = ["TLV", "HFA"]
 
-const report = ({ since }: Outage, level: "error" | "info", message: string) => {
+const report = ({ since }: Outage, level: "warning" | "info", message: string) => {
   const start = new Date(since).toISOString()
   logger.warn(message, { since: start })
   if (!ISRAELI_DATA_CENTRES.includes(dataCentre())) return
@@ -59,7 +60,7 @@ export const recordFailure = async (failure: string) => {
   const outage = { since: before?.since ?? now, failures: (before?.failures ?? 0) + 1, retryAt: now + RETRY_AFTER_MS }
   await save(outage)
   if (isDown(before) || !isDown(outage)) return
-  report(outage, "error", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)
+  report(outage, "warning", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)
 }
 
 export const recordSuccess = async (outage: Outage) => {

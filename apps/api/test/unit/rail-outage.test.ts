@@ -23,7 +23,7 @@ test("an outage reaches Sentry's alert when it starts and when it ends, as one i
   const [start, end] = sent.mock.calls as unknown as [string, any][]
   expect(sent).toHaveBeenCalledTimes(2)
   expect(start[0]).toContain("Upstream answered 403")
-  expect([start[1].level, end[1].level]).toEqual(["error", "info"])
+  expect([start[1].level, end[1].level]).toEqual(["warning", "info"])
   expect(end[1].fingerprint).toEqual(start[1].fingerprint)
   // The text the alert in Sentry is set to.
   expect(start[1].tags.log).toBe("Israel Railways API failed a timetable search, answered it from GTFS")
