@@ -1,14 +1,41 @@
 import { getActiveFeed } from "../db"
-import { RailRequestTiming, lastRailAnswerAt } from "./rail-api"
-import { claimRetry, isDown, readOutage, recordFailure, recordSuccess } from "./rail-outage"
+import { israelDateAndHour } from "../utils/israel-time"
+import { RailRequestTiming, lastRailAnswerAt, searchTimetableOnRailApi } from "./rail-api"
+import { Outage, claimRetry, isDown, readOutage, recordFailure, recordSuccess } from "./rail-outage"
 
 /**
  * Under `RAIL_DATA_SOURCE=rail`, a timetable search the Israel Railways API fails is answered from the GTFS timetable
- * instead. While the API is down (requests/rail-outage.ts) searches go straight to GTFS, and one a minute tries it again.
+ * instead. While the API is down (requests/rail-outage.ts) searches go straight to GTFS, and one a minute also checks on it.
  */
 
-/** For a search that asks an API known to be down: a rider waits on it. */
-export const TRIAL_TIMING: RailRequestTiming = { timeoutMs: 5_000 }
+/** For asking an API known to be down: a rider waits on it. */
+const DOWN_TIMING: RailRequestTiming = { timeoutMs: 5_000 }
+
+/**
+ * Whether the API answers again. Always the same busy search: a rider's own can be one it takes 7-13 seconds over even
+ * when it works, while this one is quick from the second time on, since it caches an answer nobody waited for.
+ */
+const isBack = async (): Promise<boolean> => {
+  const { date } = israelDateAndHour(new Date().toISOString())
+  const search = {
+    fromStation: 3700,
+    toStation: 2300,
+    date,
+    hour: "12:00",
+    scheduleType: "ByDeparture",
+    languageId: "Hebrew",
+  } as const
+  try {
+    return Array.isArray((await searchTimetableOnRailApi(search, { timing: DOWN_TIMING }))?.result?.travels)
+  } catch {
+    return false
+  }
+}
+
+const checkOnApi = async (outage: Outage) => {
+  if (Date.now() < outage.retryAt || !(await claimRetry(outage))) return
+  if (await isBack()) await recordSuccess(outage)
+}
 
 type Search<T> = {
   /** The searched service date, `YYYY-MM-DD`. */
@@ -54,13 +81,12 @@ export const withGtfsFallback = async <T>({ date, rail, gtfs, failureOf }: Searc
 
   const startedAt = Date.now()
   const outage = await readOutage()
-  const down = isDown(outage)
-  if (down && (startedAt < outage.retryAt || !(await claimRetry(outage)))) {
-    const fromGtfs = await askGtfs()
-    return fromGtfs.failure === undefined ? fromGtfs.result() : rail(TRIAL_TIMING)
+  if (isDown(outage)) {
+    const [fromGtfs] = await Promise.all([askGtfs(), checkOnApi(outage)])
+    return fromGtfs.failure === undefined ? fromGtfs.result() : rail(DOWN_TIMING)
   }
 
-  const fromRail = await attempt(() => rail(down ? TRIAL_TIMING : undefined), failureOf)
+  const fromRail = await attempt(() => rail(), failureOf)
   if (fromRail.failure === undefined) {
     // An answer from our own cache doesn't show that the rail API works.
     if (outage && lastRailAnswerAt() >= startedAt) await recordSuccess(outage)

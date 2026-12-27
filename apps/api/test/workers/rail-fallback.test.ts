@@ -105,8 +105,10 @@ describe("a failing rail API", () => {
     expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
     expect(asked).toBe(0)
 
+    // The search that finds it back is still answered from GTFS.
     upstream = railAnswer
     waitForRetry()
+    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
     expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
     expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
   })
@@ -114,12 +116,12 @@ describe("a failing rail API", () => {
   it("is tried again by one of an isolate's searches, however many come in at once", async () => {
     await goDown()
     waitForRetry()
-    const rail = vi.fn(async (): Promise<string> => {
-      throw new Error("down")
-    })
+    asked = 0
+    const rail = vi.fn(async () => "rail")
     const searchOnce = () => withGtfsFallback({ date: serviceDate, rail, gtfs: async () => "gtfs", failureOf: () => undefined })
     expect(await Promise.all(Array.from({ length: 8 }, searchOnce))).toEqual(Array(8).fill("gtfs"))
-    expect(rail).toHaveBeenCalledTimes(1)
+    expect(asked).toBe(1)
+    expect(rail).not.toHaveBeenCalled()
   })
 
   it("isn't down after failures with an answer in between", async () => {
@@ -134,6 +136,13 @@ describe("a failing rail API", () => {
     asked = 0
     await search(serviceDate, 2300)
     expect(asked).toBeGreaterThan(0)
+  })
+
+  it("is replaced by GTFS when it answers a change-station search without travels", async () => {
+    upstream = () => Response.json({ result: null })
+    const travels = await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", { viaStation: 2300 })
+    expect(travels).toEqual([]) // GTFS has no such change; what matters is that the failure counted
+    expect((await readOutage())?.failures).toBe(1)
   })
 
   it("fails a date the feed doesn't cover instead of showing a day without trains", async () => {
