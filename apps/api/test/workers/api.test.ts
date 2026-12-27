@@ -163,6 +163,29 @@ describe("timetable", () => {
     expect(search.status).toBe(200)
     expect(await search.json()).toEqual({ result: { travels: [] } })
   })
+
+  it("answers 400 to a search without a valid date or stations instead of failing it", async () => {
+    await applySchema(env.DB)
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      for (const body of [
+        {},
+        { fromStation: 3700, toStation: 3500, hour: "07:00" },
+        { fromStation: 3700, toStation: 3500, date: "not-a-date", hour: "07:00" },
+        { date: "2031-01-01", hour: "07:00" },
+      ]) {
+        const res = await SELF.fetch(`${api}/rail-api/rjpa/api/v1/timetable/searchTrainForMobile`, jsonInit("POST", body))
+        expect(res.status).toBe(400)
+      }
+      const legacy = await SELF.fetch(
+        `${api}/rail-api/rjpa/api/v1/timetable/searchTrainLuzForDateTime?fromStation=3700&toStation=3500&hour=07:00&scheduleType=1`,
+      )
+      expect(legacy.status).toBe(400)
+      expect(consoleError).not.toHaveBeenCalled()
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
 })
 
 describe("rides", () => {
