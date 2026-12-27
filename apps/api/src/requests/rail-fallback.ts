@@ -3,18 +3,12 @@ import { israelDateAndHour } from "../utils/israel-time"
 import { RailRequestTiming, lastRailAnswerAt, searchTimetableOnRailApi } from "./rail-api"
 import { Outage, claimRetry, isDown, readOutage, recordFailure, recordSuccess } from "./rail-outage"
 
-/**
- * Under `RAIL_DATA_SOURCE=rail`, a timetable search the Israel Railways API fails is answered from the GTFS timetable
- * instead. While the API is down (requests/rail-outage.ts) searches go straight to GTFS, and one a minute also checks on it.
- */
+// Answers a timetable search from GTFS when the Israel Railways API fails it. While the API is down
+// (requests/rail-outage.ts) searches go straight to GTFS, and one a minute also checks on it.
 
-/** For asking an API known to be down: a rider waits on it. */
 const DOWN_TIMING: RailRequestTiming = { timeoutMs: 5_000 }
 
-/**
- * Whether the API answers again. Always the same busy search: a rider's own can be one it takes 7-13 seconds over even
- * when it works, while this one is quick from the second time on, since it caches an answer nobody waited for.
- */
+// Always the same busy search, which the API has cached: a rider's own can take it 7-13 seconds even when it works.
 const isBack = async (): Promise<boolean> => {
   const { date } = israelDateAndHour(new Date().toISOString())
   const search = {
@@ -38,12 +32,10 @@ const checkOnApi = async (outage: Outage) => {
 }
 
 type Search<T> = {
-  /** The searched service date, `YYYY-MM-DD`. */
   date: string
-  /** Asks the rail API, with its usual deadlines unless given others. */
   rail: (timing?: RailRequestTiming) => Promise<T>
   gtfs: () => Promise<T>
-  /** What is wrong with an answer, for the searches that answer a failure instead of throwing it. */
+  /** What is wrong with an answer, for searches that return a failure instead of throwing it. */
   failureOf: (answer: T) => string | undefined
 }
 
@@ -63,7 +55,7 @@ const attempt = async <T>(ask: () => Promise<T>, failureOf: Search<T>["failureOf
   }
 }
 
-/** The feed lists about ten days. Past them GTFS finds no trains, which would read as no service. */
+// The feed lists about ten days. Past them GTFS finds no trains, which would read as no service.
 const assertInFeed = async (date: string) => {
   const feed = await getActiveFeed()
   if (!feed) throw new Error("No active GTFS feed")

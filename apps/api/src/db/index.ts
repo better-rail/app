@@ -15,8 +15,7 @@ export type Row = Record<string, unknown>
 
 export const db = (): D1Database => runtime().DB
 
-// D1 refuses queries for a few seconds when many isolates load the timetable at once, as they do when the rail API
-// fails (requests/rail-fallback.ts). The random part spreads their next tries.
+// D1 refuses reads for a while when many isolates load the timetable at once; the random part spreads their next tries.
 const OVERLOAD_RETRIES = 2
 const retryOverloaded = async <T>(read: () => Promise<T>, attempt = 0): Promise<T> => {
   try {

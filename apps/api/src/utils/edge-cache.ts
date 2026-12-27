@@ -1,11 +1,8 @@
 import { logNames, logger } from "../logs"
 
-/**
- * Small JSON values shared by every isolate of a data centre, over the Cache API. It is missing in Bun (the unit tests)
- * and does nothing on workers.dev (Previews), and may drop a value at any time: callers must work without it.
- */
+// JSON shared by a data centre's isolates over the Cache API. Callers must work without it: it may drop a value at any
+// time, does nothing on workers.dev (Previews) and is missing in Bun (the unit tests).
 
-// The Worker's own domain; the Cache API stores by URL but never fetches it.
 const urlOf = (key: string) => `https://api.better-rail.co.il/__cache/${key}`
 
 export const edgeCache = (): Cache | undefined => (globalThis as { caches?: { default?: Cache } }).caches?.default

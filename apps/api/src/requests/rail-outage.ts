@@ -3,24 +3,16 @@ import { logNames, logger } from "../logs"
 import { reportOutage } from "../sentry"
 import { deleteShared, edgeCache, readShared, writeShared } from "../utils/edge-cache"
 
-/**
- * Whether the Israel Railways API is down, shared by a data centre's isolates so that a new one doesn't have to find
- * out for itself. Sentry hears of an outage twice, when it starts and when it ends, both on one issue per day and data
- * centre. A warning rather than an error, which the high-priority alert would post to Discord a second time.
- * Only from Israel: the API refuses requests from abroad on any day, and those riders just get GTFS.
- */
+// Whether the Israel Railways API is down, shared by a data centre's isolates.
+
 export type Outage = {
-  /** When the first failure was, epoch ms. */
   since: number
-  /** Failures in a row. */
   failures: number
-  /** When one search may try the API again. */
   retryAt: number
 }
 
-/** It times out now and then on a normal day, so it takes this many failures in a row to call it down. */
+/** In a row: the API times out now and then on a normal day. */
 export const FAILURES_TO_BE_DOWN = 3
-/** How long searches skip the API while it is down, before one tries it again. */
 export const RETRY_AFTER_MS = 60_000
 
 const KEY = "rail-outage"
@@ -32,11 +24,10 @@ export const isDown = (outage: Outage | undefined): outage is Outage => (outage?
 
 const isSkipped = (outage: Outage | undefined): outage is Outage => isDown(outage) && Date.now() < outage.retryAt
 
-/** The current run of failures, if any. */
 export const readOutage = async (): Promise<Outage | undefined> => {
   if (isSkipped(known) || !edgeCache()) return known
   const shared = await readShared<Outage>(KEY)
-  // Another search may have claimed the retry meanwhile, which this read is too old to show.
+  // Another search may have claimed the retry since this read started.
   if (!isSkipped(known)) known = shared
   return known
 }
@@ -46,16 +37,14 @@ const save = async (outage: Outage) => {
   await writeShared(KEY, outage, KEPT_SECONDS)
 }
 
-/**
- * Whether this search is the one to try the API again, which keeps the others off it. Exact within an isolate. Two
- * isolates that read the outage within the same few milliseconds both try: not worth a lock across them.
- */
+/** Whether this search is the one to check on the API. Two isolates may both get it, which isn't worth a lock. */
 export const claimRetry = async (outage: Outage): Promise<boolean> => {
   if (isSkipped(known)) return false
   await save({ ...outage, retryAt: Date.now() + RETRY_AFTER_MS })
   return true
 }
 
+// The API refuses requests from abroad on any day, so an outage is only reported from Israel.
 const ISRAELI_DATA_CENTRES = ["TLV", "HFA"]
 
 const report = ({ since }: Outage, level: "warning" | "info", message: string) => {
@@ -71,6 +60,7 @@ export const recordFailure = async (failure: string) => {
   const outage = { since: before?.since ?? now, failures: (before?.failures ?? 0) + 1, retryAt: now + RETRY_AFTER_MS }
   await save(outage)
   if (isDown(before) || !isDown(outage)) return
+  // An error would also set off the high-priority alert, a second Discord message.
   report(outage, "warning", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)
 }
 
@@ -82,7 +72,7 @@ export const recordSuccess = async (outage: Outage) => {
   report(outage, "info", `${logNames.railApi.outage.ended} (${dataCentre()}) after ${minutes} min`)
 }
 
-/** Tests: what a new isolate knows. */
+/** Tests: start as a new isolate. */
 export const forgetOutage = () => {
   known = undefined
 }

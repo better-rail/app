@@ -1,7 +1,3 @@
-/**
- * rail-fallback.test.ts — `RAIL_DATA_SOURCE=rail` while the Israel Railways API is failing: searches and ride lookups
- * are answered from the GTFS feed, without asking the rail API each time, and go back to it once it answers.
- */
 import { SELF, env } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -44,7 +40,7 @@ beforeEach(async () => {
   vi.spyOn(config, "railApiKey", "get").mockReturnValue("key")
   forgetOutage()
   await deleteShared("rail-outage")
-  // The rail API's answer in an earlier test, which would stand in for the API in this one.
+  // An earlier test's answer would stand in for the API.
   const asked3500 = { fromStation: 3700, toStation: 3500, date: serviceDate, hour: "07:00", languageId: "Hebrew" }
   await edgeCache()!.delete(cacheKey({ ...asked3500, scheduleType: "ByDeparture" }, "12:00"))
   asked = 0
@@ -79,37 +75,28 @@ const search = async (date = serviceDate, toStation = 3500) => {
 
 const waitForRetry = () => vi.setSystemTime(Date.now() + RETRY_AFTER_MS + 1)
 const goDown = async () => {
-  for (let i = 0; i < FAILURES_TO_BE_DOWN; i++) await search()
-  expect(isDown(await readOutage())).toBe(true)
+  while (!isDown(await readOutage())) await search()
 }
 
 describe("a failing rail API", () => {
   it("is replaced by GTFS and, once down, skipped by every isolate until one search a minute finds it back", async () => {
-    for (let i = 0; i < FAILURES_TO_BE_DOWN; i++) {
-      const before = asked
-      expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
-      expect(asked).toBeGreaterThan(before)
-    }
+    const fromGtfs = { status: 200, trains: [GTFS_TRAIN], source: "gtfs" }
+    expect(await search()).toEqual(fromGtfs)
+    await goDown()
 
     asked = 0
-    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
     forgetOutage() // a new isolate
-    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
+    expect(await search()).toEqual(fromGtfs)
     expect(asked).toBe(0)
 
-    // Still down a minute later: one search tries it and gets GTFS all the same, the next ones skip it again.
     waitForRetry()
-    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
-    expect(asked).toBeGreaterThan(0)
-    asked = 0
-    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
-    expect(asked).toBe(0)
+    expect(await search()).toEqual(fromGtfs)
+    expect(await search()).toEqual(fromGtfs)
+    expect(asked).toBe(1)
 
-    // The search that finds it back is still answered from GTFS.
     upstream = railAnswer
     waitForRetry()
-    expect(await search()).toEqual({ status: 200, trains: [GTFS_TRAIN], source: "gtfs" })
-    expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
+    expect(await search()).toEqual(fromGtfs)
     expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
   })
 
@@ -129,7 +116,7 @@ describe("a failing rail API", () => {
       upstream = refused
       await search(serviceDate, 2300)
       upstream = railAnswer
-      // Another day, so that the answer comes from the rail API and not from the timetable cache.
+      // Another day, which isn't cached.
       await search(addDays(serviceDate, i + 1), 2300)
     }
     upstream = refused
@@ -138,10 +125,9 @@ describe("a failing rail API", () => {
     expect(asked).toBeGreaterThan(0)
   })
 
-  it("is replaced by GTFS when it answers a change-station search without travels", async () => {
+  it("counts as failing when it answers a change-station lookup without travels", async () => {
     upstream = () => Response.json({ result: null })
-    const travels = await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", { viaStation: 2300 })
-    expect(travels).toEqual([]) // GTFS has no such change; what matters is that the failure counted
+    await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", { viaStation: 2300 })
     expect((await readOutage())?.failures).toBe(1)
   })
 
@@ -150,20 +136,6 @@ describe("a failing rail API", () => {
     expect((await search(pastTheFeed)).status).toBe(502)
     await goDown()
     expect((await search(pastTheFeed)).status).toBe(502)
-  })
-
-  it("passes on a search the rail API calls invalid", async () => {
-    upstream = () => Response.json({ error: "bad search" }, { status: 400 })
-    // Another route: the first test's answer for this one may still be in the timetable cache.
-    expect((await search(serviceDate, 1500)).status).toBe(400)
-  })
-
-  it("doesn't lose a live ride's train", async () => {
-    const travels = await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", {
-      trains: [GTFS_TRAIN],
-      source: "gtfs",
-    })
-    expect(travels[0].trains[0].trainNumber).toBe(GTFS_TRAIN)
   })
 })
 

@@ -292,8 +292,7 @@ const loadDayTrips = (feedId: string, serviceDate: string): Promise<DayTrips> =>
   return promise
 }
 
-// A day of a feed never changes, so a data centre's isolates share one read of it: when they all turn to GTFS at once
-// (requests/rail-fallback.ts), D1 refuses them as overloaded.
+// A day of a feed never changes. Sharing one read of it keeps D1 from being overloaded when every isolate turns to GTFS.
 const SHARED_DAY_SECONDS = 24 * 60 * 60
 
 const sharedDayTrips = async (feedId: string, serviceDate: string): Promise<DayTrips> => {

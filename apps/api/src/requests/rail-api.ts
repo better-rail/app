@@ -70,7 +70,7 @@ export const timingLeft = (timing: RailRequestTiming, startedAt: number): RailRe
 
 let answeredAt = 0
 
-/** When the rail API last answered a timetable search in this isolate, for telling its answers from our cache's (requests/rail-fallback.ts). */
+/** When the rail API itself, not our cache, last answered a timetable search in this isolate. */
 export const lastRailAnswerAt = () => answeredAt
 
 /** `path` is appended to RAIL_URL as-is, query string included. */

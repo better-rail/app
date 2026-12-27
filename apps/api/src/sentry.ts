@@ -132,7 +132,7 @@ export const reportError = (message: string, metadata: Record<string, unknown> =
   }
 }
 
-/** Reports one end of an outage. Both ends share `issue`, so Sentry shows them as one; `alert` is what its alert matches. */
+/** Reports the start or end of an outage. Both share `issue`; `alert` is the tag Sentry's alert matches. */
 export const reportOutage = (report: { alert: string; issue: string; message: string; level: "warning" | "info" }) => {
   const { alert, issue, message, level } = report
   try {

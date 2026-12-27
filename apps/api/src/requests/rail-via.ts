@@ -165,7 +165,7 @@ export const searchViaOnRailApi = async (
   })
   const firstLegs = toVia.result?.travels
   let onwardLegs = onward.result?.travels
-  // Not the same as a leg without trains: joined, it would read as no way through the change station.
+  // A failed leg, not one without trains.
   if (!Array.isArray(firstLegs) || !Array.isArray(onwardLegs)) {
     nextDay?.cancel()
     throw new Error("Israel Railways API answered without travels")
