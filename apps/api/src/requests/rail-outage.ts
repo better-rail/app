@@ -30,10 +30,14 @@ let known: Outage | undefined
 
 export const isDown = (outage: Outage | undefined): outage is Outage => (outage?.failures ?? 0) >= FAILURES_TO_BE_DOWN
 
+const isSkipped = (outage: Outage | undefined): outage is Outage => isDown(outage) && Date.now() < outage.retryAt
+
 /** The current run of failures, if any. */
 export const readOutage = async (): Promise<Outage | undefined> => {
-  if (isDown(known) && Date.now() < known.retryAt) return known
-  if (edgeCache()) known = await readShared<Outage>(KEY)
+  if (isSkipped(known) || !edgeCache()) return known
+  const shared = await readShared<Outage>(KEY)
+  // Another search may have claimed the retry meanwhile, which this read is too old to show.
+  if (!isSkipped(known)) known = shared
   return known
 }
 
@@ -42,8 +46,15 @@ const save = async (outage: Outage) => {
   await writeShared(KEY, outage, KEPT_SECONDS)
 }
 
-/** Keeps the other searches off the API while one tries it. */
-export const claimRetry = (outage: Outage) => save({ ...outage, retryAt: Date.now() + RETRY_AFTER_MS })
+/**
+ * Whether this search is the one to try the API again, which keeps the others off it. Exact within an isolate. Two
+ * isolates that read the outage within the same few milliseconds both try: not worth a lock across them.
+ */
+export const claimRetry = async (outage: Outage): Promise<boolean> => {
+  if (isSkipped(known)) return false
+  await save({ ...outage, retryAt: Date.now() + RETRY_AFTER_MS })
+  return true
+}
 
 const ISRAELI_DATA_CENTRES = ["TLV", "HFA"]
 

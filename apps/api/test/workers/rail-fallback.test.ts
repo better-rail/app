@@ -9,9 +9,11 @@ import { config } from "../../src/config"
 import { getActiveFeed, invalidateActiveFeedCache } from "../../src/db"
 import { addDays } from "../../src/utils/gtfs-time"
 import { invalidateDayCacheForFeed, loadDayTrips } from "../../src/requests/gtfs-route-api"
-import { FAILURES_TO_BE_DOWN, RETRY_AFTER_MS, forgetOutage } from "../../src/requests/rail-outage"
+import { FAILURES_TO_BE_DOWN, RETRY_AFTER_MS, forgetOutage, isDown, readOutage } from "../../src/requests/rail-outage"
 import { searchTravels } from "../../src/requests/route-api"
-import { deleteShared } from "../../src/utils/edge-cache"
+import { withGtfsFallback } from "../../src/requests/rail-fallback"
+import { cacheKey } from "../../src/requests/rail-cache"
+import { deleteShared, edgeCache } from "../../src/utils/edge-cache"
 import { israelServiceClock, makeFeed, naiveIso, seedFeed } from "./helpers"
 
 const GTFS_TRAIN = 100
@@ -42,6 +44,9 @@ beforeEach(async () => {
   vi.spyOn(config, "railApiKey", "get").mockReturnValue("key")
   forgetOutage()
   await deleteShared("rail-outage")
+  // The rail API's answer in an earlier test, which would stand in for the API in this one.
+  const asked3500 = { fromStation: 3700, toStation: 3500, date: serviceDate, hour: "07:00", languageId: "Hebrew" }
+  await edgeCache()!.delete(cacheKey({ ...asked3500, scheduleType: "ByDeparture" }, "12:00"))
   asked = 0
   upstream = refused
   globalThis.fetch = (async () => {
@@ -75,6 +80,7 @@ const search = async (date = serviceDate, toStation = 3500) => {
 const waitForRetry = () => vi.setSystemTime(Date.now() + RETRY_AFTER_MS + 1)
 const goDown = async () => {
   for (let i = 0; i < FAILURES_TO_BE_DOWN; i++) await search()
+  expect(isDown(await readOutage())).toBe(true)
 }
 
 describe("a failing rail API", () => {
@@ -103,6 +109,17 @@ describe("a failing rail API", () => {
     waitForRetry()
     expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
     expect(await search()).toEqual({ status: 200, trains: [RAIL_TRAIN] })
+  })
+
+  it("is tried again by one of an isolate's searches, however many come in at once", async () => {
+    await goDown()
+    waitForRetry()
+    const rail = vi.fn(async (): Promise<string> => {
+      throw new Error("down")
+    })
+    const searchOnce = () => withGtfsFallback({ date: serviceDate, rail, gtfs: async () => "gtfs", failureOf: () => undefined })
+    expect(await Promise.all(Array.from({ length: 8 }, searchOnce))).toEqual(Array(8).fill("gtfs"))
+    expect(rail).toHaveBeenCalledTimes(1)
   })
 
   it("isn't down after failures with an answer in between", async () => {

@@ -55,12 +55,11 @@ export const withGtfsFallback = async <T>({ date, rail, gtfs, failureOf }: Searc
   const startedAt = Date.now()
   const outage = await readOutage()
   const down = isDown(outage)
-  if (down && startedAt < outage.retryAt) {
+  if (down && (startedAt < outage.retryAt || !(await claimRetry(outage)))) {
     const fromGtfs = await askGtfs()
     return fromGtfs.failure === undefined ? fromGtfs.result() : rail(TRIAL_TIMING)
   }
 
-  if (down) await claimRetry(outage)
   const fromRail = await attempt(() => rail(down ? TRIAL_TIMING : undefined), failureOf)
   if (fromRail.failure === undefined) {
     // An answer from our own cache doesn't show that the rail API works.
