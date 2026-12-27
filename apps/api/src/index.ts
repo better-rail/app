@@ -9,7 +9,7 @@
 import * as Sentry from "@sentry/cloudflare"
 
 import { app } from "./app"
-import { bindRuntime, type Env } from "./runtime"
+import { bindDataCentre, bindRuntime, type Env } from "./runtime"
 import { sentryOptions } from "./sentry"
 import { runScheduled } from "./scheduled"
 import { AlertsDO as AlertsDOClass } from "./alerts/alerts-do"
@@ -23,6 +23,7 @@ import { IngestContainer as IngestContainerClass } from "./ingest/container"
 const handler = {
   fetch(request: Request, env: Env): Promise<Response> | Response {
     bindRuntime(env)
+    bindDataCentre((request as { cf?: { colo?: unknown } }).cf?.colo)
     return app.fetch(request)
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {

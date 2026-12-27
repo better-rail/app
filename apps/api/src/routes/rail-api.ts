@@ -5,6 +5,7 @@ import { config } from "../config"
 import { ProxyRequest, proxySearchTrainRequest, proxyTimetableSearch, proxyViaSearch, railProxy, toViaSearch } from "./proxy"
 import { searchTrain, ScheduleType } from "../requests/gtfs-route-api"
 import { withAlternativeTravels } from "../requests/alternative-stations"
+import { withGtfsFallback } from "../requests/rail-fallback"
 import { createRateLimiter } from "../utils/rate-limiter"
 import { json, jsonBody, mountedPath, rateLimited } from "./helpers"
 
@@ -52,6 +53,21 @@ const runTimetableSearch = async (params: {
   }
 }
 
+/** A 400 is the search's own fault, which GTFS wouldn't fix; anything else without travels is a failure. */
+const failureOf = ({ status, body }: Reply): string | undefined => {
+  const { result, message } = (body ?? {}) as { result?: { travels?: unknown } | null; message?: unknown }
+  if (status === 400 || (status === 200 && Array.isArray(result?.travels))) return undefined
+  return typeof message === "string" ? message : `HTTP ${status} without travels`
+}
+
+/** Marks a GTFS answer given in the rail API's place, so the apps can say so. Not when GTFS is the configured source. */
+const markFallback = ({ status, body }: Reply): Reply => {
+  const { result } = (body ?? {}) as { result?: object | null }
+  return status === 200 && result
+    ? { status, body: { ...(body as object), result: { ...result, source: "gtfs" } } }
+    : { status, body }
+}
+
 const isTimetableSearchPath = (path: string) =>
   path.endsWith("/timetable/searchTrainForMobile") || path.endsWith("/timetable/searchTrain")
 
@@ -91,21 +107,27 @@ export const railApiRoutes = new Elysia()
   .get(
     "/rail-api/rjpa/api/v1/timetable/searchTrainLuzForDateTime",
     async (ctx) => {
-      if (config.railDataSource === "rail") {
-        const reply = await proxySearchTrainRequest(toProxyRequest(ctx.request, undefined, ctx.query))
-        return json(ctx, reply.status, reply.body)
-      }
-
       const { fromStation, toStation, date, hour, scheduleType, hideSlowTrains, viaStation } = ctx.query
-      const reply = await runTimetableSearch({
-        fromStation,
-        toStation,
-        date,
-        hour,
-        scheduleType: scheduleType === "1" ? "ByDeparture" : "ByArrival",
-        hideSlowTrains,
-        viaStation,
-      })
+      const gtfs = () =>
+        runTimetableSearch({
+          fromStation,
+          toStation,
+          date,
+          hour,
+          scheduleType: scheduleType === "1" ? "ByDeparture" : "ByArrival",
+          hideSlowTrains,
+          viaStation,
+        })
+      const proxyRequest = toProxyRequest(ctx.request, undefined, ctx.query)
+      const reply =
+        config.railDataSource === "rail"
+          ? await withGtfsFallback({
+              date: String(date),
+              rail: (timing) => proxySearchTrainRequest(proxyRequest, timing),
+              gtfs: async () => markFallback(await gtfs()),
+              failureOf,
+            })
+          : await gtfs()
       return json(ctx, reply.status, reply.body)
     },
     { beforeHandle: rateLimited(searchTrainLimiter) },
@@ -117,7 +139,8 @@ export const railApiRoutes = new Elysia()
    * search endpoints run on GTFS/D1, and everything else (railupdates,
    * PopUpMessages, station info) is retired and answers with an empty legacy
    * envelope. Under `RAIL_DATA_SOURCE=rail` every path proxies upstream instead,
-   * except change-station searches, which the rail API can't answer on its own.
+   * except change-station searches, which the rail API can't answer on its own. A timetable
+   * search the upstream fails is answered from GTFS (requests/rail-fallback.ts).
    */
   .all(
     "/rail-api/*",
@@ -126,30 +149,36 @@ export const railApiRoutes = new Elysia()
       const method = ctx.request.method
       const body = jsonBody(ctx.body)
 
-      if (config.railDataSource === "rail") {
-        const timetableSearch = method === "POST" && isTimetableSearchPath(path)
-        const viaSearch = timetableSearch ? toViaSearch(body) : undefined
-        const proxyRequest = toProxyRequest(ctx.request, body, ctx.query)
-        const reply = viaSearch
-          ? await proxyViaSearch(viaSearch)
-          : timetableSearch
-            ? await proxyTimetableSearch(proxyRequest)
-            : await railProxy(proxyRequest)
-        return json(ctx, reply.status, reply.body)
-      }
+      const fromRail = config.railDataSource === "rail"
+      const proxyRequest = toProxyRequest(ctx.request, body, ctx.query)
 
       if (method === "POST" && isTimetableSearchPath(path)) {
         const { fromStation, toStation, date, hour, scheduleType, hideSlowTrains, viaStation } = body
-        const reply = await runTimetableSearch({
-          fromStation,
-          toStation,
-          date,
-          hour,
-          scheduleType,
-          hideSlowTrains,
-          viaStation,
-          withAlternative: true,
-        })
+        const gtfs = () =>
+          runTimetableSearch({
+            fromStation,
+            toStation,
+            date,
+            hour,
+            scheduleType,
+            hideSlowTrains,
+            viaStation,
+            withAlternative: true,
+          })
+        const viaSearch = toViaSearch(body)
+        const reply = fromRail
+          ? await withGtfsFallback({
+              date: String(date),
+              rail: (timing) => (viaSearch ? proxyViaSearch(viaSearch, timing) : proxyTimetableSearch(proxyRequest, timing)),
+              gtfs: async () => markFallback(await gtfs()),
+              failureOf,
+            })
+          : await gtfs()
+        return json(ctx, reply.status, reply.body)
+      }
+
+      if (fromRail) {
+        const reply = await railProxy(proxyRequest)
         return json(ctx, reply.status, reply.body)
       }
 

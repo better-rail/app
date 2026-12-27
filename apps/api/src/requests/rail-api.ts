@@ -68,6 +68,11 @@ export const timingLeft = (timing: RailRequestTiming, startedAt: number): RailRe
   return { timeoutMs: leftMs, attemptTimeoutMs: Math.min(timing.attemptTimeoutMs ?? leftMs, leftMs) }
 }
 
+let answeredAt = 0
+
+/** When the rail API last answered this isolate successfully, for telling its answers from our cache's (requests/rail-fallback.ts). */
+export const lastRailAnswerAt = () => answeredAt
+
 /** `path` is appended to RAIL_URL as-is, query string included. */
 export const railApiFetch = async (path: string, options: RailFetchOptions = {}): Promise<Response> => {
   if (!isRailApiConfigured()) {
@@ -123,7 +128,9 @@ export const railApiFetch = async (path: string, options: RailFetchOptions = {})
         const response = await egressFetch(`${config.railUrl}${path}`, { ...init, signal: attemptController.signal })
         // Only server-side failures are worth another attempt; a 4xx would repeat.
         if (response.status >= 500 && attempt < retries) continue
-        return await buffered(response)
+        const answer = await buffered(response)
+        if (answer.ok) answeredAt = Date.now()
+        return answer
       } catch (error) {
         lastError = error
         if (signal.aborted) break

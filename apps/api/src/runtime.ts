@@ -48,6 +48,16 @@ export const runtime = (): Env => {
   return current
 }
 
+let currentDataCentre: string | undefined
+
+/** Notes the Cloudflare data centre a request came in at: an isolate never leaves its own. */
+export const bindDataCentre = (colo: unknown) => {
+  if (typeof colo === "string") currentDataCentre = colo
+}
+
+/** The data centre's airport code, like `TLV`. Unknown in an isolate that has only run a Durable Object or a cron. */
+export const dataCentre = () => currentDataCentre ?? "unknown data centre"
+
 export const isRuntimeBound = () => current !== undefined
 
 const processEnv = (): Record<string, string | undefined> =>
