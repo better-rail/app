@@ -114,6 +114,20 @@ class AlternativeRoutesTest {
     }
 
     @Test
+    fun `a GTFS answer in Israel Railways' place marks all its routes until a live refresh brings theirs`() {
+        fun result(source: String?) = RouteApi.mapResult(response(withAlternative = true).result!!.copy(source = source), day, withAlternative = true) { true }
+        fun shown(routes: List<RouteItem>) = showsFallbackRoutes(listOf(RouteSearchResult(routes, at(0, 0), at(0, 0), ResultType.Normal)))
+
+        val live = result(null)
+        assertFalse(shown(live))
+        val fallback = result("gtfs")
+        assertTrue(fallback.all { it.isFallback })
+        // The same trains otherwise, so only the source differs
+        assertFalse(shown(patchRoutes(fallback, live)))
+        assertTrue(shown(patchRoutes(live, fallback)))
+    }
+
+    @Test
     fun `merging puts the open station's train first on a tie and keeps the same list when there's nothing to add`() {
         val askedRoutes = listOf(trip(at(0, 5), 35, 101), trip(at(4, 1), 35, 105))
         assertTrue(mergeAlternativeRoutes(askedRoutes, emptyList()) === askedRoutes)
