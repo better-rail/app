@@ -157,7 +157,16 @@ describe("rail map model", () => {
     const atlit = mark("2500")
     expect(atlit?.irregular.length).toBe(1)
     expect(atlit?.terminals.length).toBe(1)
-    // Every station with a mark has a name, and a station only the Hadera East line serves is on the weekday map alone.
+    // Hof HaCarmel: the Rosh Ha'Ayin line starts between line 1 and the valley line, its dot on its own lane, and
+    // runs through Binyamina on the lane it starts on.
+    const hofHaCarmel = mark("2300")
+    expect(hofHaCarmel?.lanes.map((l) => l.lineId)).toEqual(["4", "3X", "3", "1", "12", "11"])
+    expect(hofHaCarmel?.lanes.find((l) => l.lineId === "12")?.kind).toBe("terminal")
+    const eastern = model.lines.find((l) => l.lineId === "12") as (typeof model.lines)[number]
+    const easternX = (id: string) => eastern.vertices[eastern.stationIndex.get(id) as number].x
+    expect(easternX("2820")).toBeCloseTo(easternX("2300"), 5)
+    expect(mark("2800")?.lanes.find((l) => l.lineId === "12")?.calls).toBe(false)
+    // Every station with a mark has a name, and a station only the Rosh Ha'Ayin line serves is on the weekday map alone.
     expect(model.labels.map((l) => l.stationId).sort()).toEqual(model.marks.map((m) => m.stationId).sort())
     expect(mark("3900")).toBeDefined()
     expect(buildRailMapModel("weekend").marks.find((m) => m.stationId === "3900")).toBeUndefined()

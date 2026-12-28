@@ -235,12 +235,12 @@ export const RAIL_LINES: RailLine[] = [
     textColor: "#1F3D3A",
     badgeStyle: "solid",
     name: {
-      he: "חדרה מזרח – ראש העין",
-      en: "Hadera East – Rosh Ha'Ayin",
-      ru: "Хадера-Восток – Рош-ха-Аин",
-      ar: "حديرا شرق – روش هعاين",
+      he: "חיפה – ראש העין",
+      en: "Haifa – Rosh Ha'Ayin",
+      ru: "Хайфа – Рош-ха-Аин",
+      ar: "حيفا – روش هعاين",
     },
-    stationIds: ["3900", "4300", "4310", "8800"],
+    stationIds: ["2300", "3900", "4300", "4310", "8800"],
   },
   {
     id: "9",

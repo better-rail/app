@@ -53,7 +53,11 @@ export const THROUGH_STATIONS: Record<RailLineId, ThroughStation[]> = {
   ],
   "6": [],
   "7": [{ stationId: "3310", after: "3300" }],
-  "12": [],
+  "12": [
+    { stationId: "2500", after: "2300" },
+    { stationId: "2800", after: "2300" },
+    { stationId: "2820", after: "2300" },
+  ],
   "9": [],
   "10": [],
   "11": [],

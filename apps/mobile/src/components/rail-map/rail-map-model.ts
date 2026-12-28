@@ -530,13 +530,24 @@ const nodeLanes = (id: string, served: Set<RailLineId>, g: Graph, lanes: Lanes):
   const hops = (g.nodeHops.get(id) ?? []).filter((h) => h.lines.some((l) => served.has(l)))
   if (hops.length === 0) return undefined
   const count = (h: Hop) => h.lines.filter((l) => served.has(l)).length
-  // The busiest hop; of equals, one running straight (a marker across a diagonal looks tilted), then the one arriving.
+  // The busiest hop; of equals, one running straight (a marker across a diagonal looks tilted), then one with no place
+  // among its lanes for a line only on the others (it would cross them under the marker), then the one arriving.
   const straight = (h: Hop) => {
     const d = hopDirectionAt(h, id)
     return Math.abs(d.x) < 1e-6 || Math.abs(d.y) < 1e-6 ? 0 : 1
   }
+  const through = [...new Set(hops.flatMap((h) => h.lines))].filter((l) => served.has(l))
+  const crossings = (h: Hop) => {
+    const ranks = h.lines.filter((l) => served.has(l)).map((l) => laneRank(l, [id]))
+    const inside = (rank: number) => rank > Math.min(...ranks) && rank < Math.max(...ranks)
+    return through.filter((l) => !h.lines.includes(l) && inside(laneRank(l, [id]))).length
+  }
   const primary = [...hops].sort(
-    (a, b) => count(b) - count(a) || straight(a) - straight(b) || (a.to === id ? -1 : 1) - (b.to === id ? -1 : 1),
+    (a, b) =>
+      count(b) - count(a) ||
+      straight(a) - straight(b) ||
+      crossings(a) - crossings(b) ||
+      (a.to === id ? -1 : 1) - (b.to === id ? -1 : 1),
   )[0]
   const axis = hopDirectionAt(primary, id)
   const centre = nodePoint(id)
@@ -662,6 +673,11 @@ const buildLane = (
       push(sub(n.point, mul(travel, half)), n.offset, n.axis)
       stationIndex.set(node, vertices.length - 1)
       push(add(add(n.point, mul(travel, half)), mul(leftNormal(n.axis), shift)), seg.offset, seg.frame)
+      return
+    }
+    if (side === "in" && fullCapsules.has(node) && Math.abs(shift) <= LANE_GAP + EPS) {
+      // The same on the way in: the station's own point, pushed next, ends the traverse.
+      push(foot(seg, sub(n.point, mul(travel, Math.abs(shift) / 2))), seg.offset, seg.frame)
       return
     }
     const along = jogLength(shift, room - 2 * JOG_CLEARANCE)
