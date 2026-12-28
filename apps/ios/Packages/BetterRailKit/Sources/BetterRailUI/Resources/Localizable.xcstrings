@@ -11114,25 +11114,25 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "إلغاء جزئي"
+            "value" : "تغيير المسار"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partially cancelled"
+            "value" : "Route change"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ביטול חלקי"
+            "value" : "שינוי מסלול"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Частичная отмена"
+            "value" : "Изменение маршрута"
           }
         }
       }
@@ -12837,7 +12837,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מ%1$@ עד %2$@"
+            "value" : "%1$@ עד %2$@"
           }
         },
         "ru" : {
@@ -12902,35 +12902,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поезда не останавливаются на %1$@ ст.: %2$@ – %3$@"
-          }
-        }
-      }
-    },
-    "serviceStatus.trainList.number" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قطار رقم %1$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Train no. %1$@"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "רכבת מס׳ %1$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поезд № %1$@"
           }
         }
       }
@@ -13022,31 +12993,31 @@
         }
       }
     },
-    "serviceStatus.trainList.stretch" : {
+    "serviceStatus.trainList.title" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بعض القطارات لا تسير بين %1$@ و%2$@"
+            "value" : "القطارات المتأثرة"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some trains are not running between %1$@ and %2$@"
+            "value" : "Affected trains"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "חלק מהרכבות לא נוסעות בין %1$@ ל%2$@"
+            "value" : "רכבות מושפעות"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Часть поездов не идёт на участке %1$@ – %2$@"
+            "value" : "Затронутые поезда"
           }
         }
       }
@@ -13076,35 +13047,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "До %1$@"
-          }
-        }
-      }
-    },
-    "serviceStatus.trainList.towards" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "باتجاه %1$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Towards %1$@"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "לכיוון %1$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Направление: %1$@"
           }
         }
       }

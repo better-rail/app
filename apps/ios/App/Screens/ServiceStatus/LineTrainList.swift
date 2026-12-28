@@ -2,113 +2,69 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// The line page's trains that aren't running as scheduled, as one list: by the way they head and then in the order
-/// they leave, under a heading that says how many they are, with a filter by what became of them when the list is
-/// long. On a day of many changes a card per kind made the rider read the page four times over to find one train. A
-/// row is a line of a departure board: the time, right beside it what became of the train after a dot in the colour of
-/// how bad that is, and under that the train's number, quieter.
+/// The line page's trains that aren't running as scheduled, as one list in the order they leave, with a filter by what
+/// became of them when it is long. Every row has the same two lines, whatever became of the train, so the list can be
+/// run down: rows that each said as much as there was to say were a headache to read.
 struct LineTrainList: View {
     let trains: LineTrains
     var line: RailLine?
 
     @State private var filter: LineTrains.Kind?
-    /// The ways whose list was opened in full, by the station they head towards
-    @State private var opened: Set<String> = []
+    @State private var showsAll = false
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.displayScale) private var displayScale
 
-    /// A list this short is read faster than a filter over it
-    private static let maxTrainsUnfiltered = 8
-    /// The rows a way opens with when its list is long: more when it is the only way, as the other isn't waiting
-    /// under it
-    private static let maxTrainsOneWay = 8
-    private static let maxTrainsEachWay = 4
-    /// A way that is only this many rows longer is shown whole: a button isn't worth the two rows it hides
+    /// The rows a long list opens with. One this short is also read faster than a filter over it.
+    private static let maxTrains = 8
+    /// A list only this many rows longer is shown whole: a button isn't worth the two rows it hides
     private static let maxTrainsSlack = 2
 
     var body: some View {
         let palette = StatusPalette(theme: theme, density: .full)
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let kinds = trains.kinds
-        let isFiltered = kinds.count > 1 && trains.entries.count > Self.maxTrainsUnfiltered
+        let isFiltered = kinds.count > 1 && trains.entries.count > Self.maxTrains
         // A kind the last refresh emptied is no filter
         let filter = filter.flatMap { isFiltered && kinds.contains($0) ? $0 : nil }
-        let directions = LineTrains.directions(of: trains.entries(of: filter), on: line, among: trains.entries)
-        let limit = directions.count == 1 ? Self.maxTrainsOneWay : Self.maxTrainsEachWay
+        let entries = trains.entries(of: filter)
+        let shown =
+            showsAll || entries.count <= Self.maxTrains + Self.maxTrainsSlack
+            ? entries : Array(entries.prefix(Self.maxTrains))
         VStack(alignment: .leading, spacing: Spacing[3]) {
             StatusSectionTitle(text: text.trainListTitle(trains), size: 20)
             if isFiltered {
                 chips(kinds, selected: filter, text: text, palette: palette)
             }
             VStack(alignment: .leading, spacing: 0) {
-                if let stretch = trains.stretch, filter == nil || filter == .partlyCancelled {
-                    Text(text.stretchSummary(stretch))
-                        .font(.heebo(15, weight: .medium))
-                        .foregroundStyle(palette.text)
-                        .padding(.horizontal, Spacing[3])
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(palette.inset, in: .rect(cornerRadius: 12, style: .continuous))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, Spacing[1])
-                }
-                ForEach(directions) { direction in
-                    if direction.id != directions.first?.id {
-                        Rectangle().fill(palette.separator).frame(height: 1).padding(.top, 6)
+                ForEach(shown) { entry in
+                    TrainListRow(entry: entry, line: line, text: text, palette: palette)
+                        .padding(.horizontal, Spacing[4])
+                    if entry.id != shown.last?.id || shown.count < entries.count {
+                        Rectangle().fill(palette.separator).frame(height: 1 / displayScale)
+                            .padding(.leading, Spacing[4])
                     }
-                    self.direction(
-                        direction, limit: opened.contains(direction.id) ? nil : limit, text: text, palette: palette)
+                }
+                if shown.count < entries.count {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { showsAll = true }
+                    } label: {
+                        Text(Localized.string("serviceStatus.trainList.showMore", entries.count - shown.count))
+                            .font(.heebo(15, weight: .semibold))
+                            .foregroundStyle(theme.colors.link)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                    .accessibilityIdentifier("line-trains-show-more")
                 }
             }
-            .padding(.vertical, 6)
             .statusCard(palette, padding: 0)
         }
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("line-trains")
-    }
-
-    /// The trains heading one way, under where that is; a long list opens with its first rows and a button for the rest
-    @ViewBuilder
-    private func direction(
-        _ direction: LineTrains.Direction, limit: Int?, text: ServiceStatusText, palette: StatusPalette
-    ) -> some View {
-        let entries = direction.entries
-        let shown = limit.map { entries.count <= $0 + Self.maxTrainsSlack ? entries : Array(entries.prefix($0)) } ?? entries
-        Text(text.trainDirection(direction.towardsStationId))
-            .font(.heebo(15, weight: .bold))
-            .foregroundStyle(palette.text)
-            .padding(.horizontal, Spacing[4])
-            .padding(.top, 10)
-            .padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
-        ForEach(shown) { entry in
-            TrainListRow(
-                entry: entry, line: line, text: text, palette: palette,
-                // Only a train that ends short of where the others head says where
-                showsHeading: entry.train.destinationStationId != direction.towardsStationId
-            )
-            .padding(.vertical, 10)
-            .padding(.horizontal, Spacing[4])
-            if entry.id != shown.last?.id || shown.count < entries.count {
-                Rectangle().fill(palette.separator).frame(height: 1 / displayScale).padding(.horizontal, Spacing[4])
-            }
-        }
-        if shown.count < entries.count {
-            Button {
-                withAnimation(.snappy(duration: 0.2)) { _ = opened.insert(direction.id) }
-            } label: {
-                Text(Localized.string("serviceStatus.trainList.showMore", entries.count - shown.count))
-                    .font(.heebo(15, weight: .semibold))
-                    .foregroundStyle(theme.colors.link)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-            .accessibilityIdentifier("line-trains-show-more")
-        }
     }
 
     private func chips(
@@ -132,7 +88,7 @@ struct LineTrainList: View {
     }
 
     /// The chosen one is the strong one: everything in the page's ink, a kind as a wash of its colour with a border.
-    /// The others are plain, the card's surface with a hairline around it. A kind carries the dot its rows carry.
+    /// The others are plain, the card's surface with a hairline around it.
     private func chip(_ label: String, count: Int, kind: LineTrains.Kind?, isSelected: Bool, palette: StatusPalette)
         -> some View
     {
@@ -149,13 +105,10 @@ struct LineTrainList: View {
         return Button {
             withAnimation(.snappy(duration: 0.2)) {
                 filter = kind
-                opened = []
+                showsAll = false
             }
         } label: {
             HStack(spacing: 6) {
-                if let level {
-                    Circle().fill(level.fill.color).frame(width: TrainListRow.dotSize, height: TrainListRow.dotSize)
-                }
                 Text(label).font(.heebo(14, weight: isSelected ? .semibold : .medium))
                 Text(verbatim: String(count)).font(.heebo(14)).monospacedDigit().opacity(0.75)
             }
@@ -191,82 +144,91 @@ extension LineTrains.Kind {
     }
 }
 
-/// A train on a list of them: when it leaves, beside the time what became of it (what a train that runs part of its
-/// route does instead, how late it is, or that it is cancelled), and under that its number. The news is in the page's
-/// ink after a dot in the colour of how bad it is: as coloured text, three colours down a long list were hard on the
-/// eye. On a list that isn't under the way its trains head, where it is heading comes first.
+/// A train on a list of them: its number on a tag, where it is heading, and under that one quiet line on what became of
+/// it. Tapping a train with a change to its route opens the rest: when it leaves, the stations and a map of them.
 struct TrainListRow: View {
     let entry: LineTrains.Entry
     var line: RailLine?
     let text: ServiceStatusText
     let palette: StatusPalette
-    var showsHeading = true
 
-    /// The dot that says how bad a piece of news is
-    static let dotSize: CGFloat = 7
+    @State private var isOpen = false
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
-        let note = text.trainNote(entry, on: line)
-        let isCancelled = entry.kind == .cancelled
-        HStack(alignment: .firstTextBaseline, spacing: Spacing[3]) {
-            Text(text.trainTime(entry))
-                .font(.heebo(17, weight: .semibold))
-                .monospacedDigit()
-                .strikethrough(isCancelled)
-                .foregroundStyle(isCancelled ? palette.secondary : palette.text)
-                .frame(minWidth: 50, alignment: .leading)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-
-            VStack(alignment: .leading, spacing: 2) {
-                if showsHeading {
-                    Text(text.trainHeading(entry))
-                        .font(.heebo(15, weight: .semibold))
-                        .foregroundStyle(isCancelled ? palette.secondary : palette.text)
+        let details = text.trainNote(entry, on: line).details
+        let section = line.flatMap(entry.missedSection)
+        let opens = !details.isEmpty || section != nil
+        VStack(alignment: .leading, spacing: 0) {
+            if opens {
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { isOpen.toggle() }
+                } label: {
+                    summary(opens: true)
                 }
-                ForEach(note.news, id: \.self) { news in
-                    self.news(news, level: entry.kind.level, size: 15)
-                }
-                if let detail = note.detail {
-                    Text(detail).font(.heebo(13)).foregroundStyle(palette.secondary)
-                }
-                if isCancelled {
-                    news(Localized.string("serviceStatus.cancelled"), level: .severeDelays, size: 15)
-                } else if let late = text.trainLateness(entry) {
-                    let isSevere = entry.train.delayMinutes >= ServiceStatusLevel.severeDelayMinutes
-                    // Under a change to the train's route it is the lesser news, and smaller
-                    news(late, level: isSevere ? .severeDelays : .minorDelays, size: note.news.isEmpty ? 15 : 13)
-                }
-                Text(text.trainNumber(entry)).font(.heebo(13)).monospacedDigit().foregroundStyle(palette.secondary)
-                if let replacement = note.replacement {
-                    Text(replacement).font(.heebo(13)).foregroundStyle(palette.secondary)
-                }
+                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                .accessibilityValue(NativeStrings.string(isOpen ? "buses.expanded" : "buses.collapsed"))
+            } else {
+                summary(opens: false)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if isOpen, opens {
+                VStack(alignment: .leading, spacing: Spacing[1]) {
+                    ForEach(details, id: \.self) { detail in
+                        Text(detail).font(.heebo(14)).foregroundStyle(palette.text)
+                    }
+                    if let line, let section {
+                        DisruptionMap(lineId: line.id, section: section, kind: .skippedStops)
+                            .padding(.top, Spacing[1])
+                    }
+                }
+                .padding(.bottom, Spacing[4])
+                .transition(.opacity)
+            }
         }
         .multilineTextAlignment(.leading)
+    }
+
+    private func summary(opens: Bool) -> some View {
+        HStack(spacing: Spacing[3]) {
+            Text(verbatim: String(entry.train.trainNumber))
+                .font(.heebo(14, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(palette.text)
+                .frame(minWidth: 44)
+                .padding(.vertical, 3)
+                .padding(.horizontal, 4)
+                .background(palette.chip, in: .rect(cornerRadius: 6, style: .continuous))
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text.trainHeading(entry))
+                    .font(.heebo(16, weight: .medium))
+                    .foregroundStyle(palette.text)
+                Text(text.trainSummary(entry, on: line))
+                    .font(.heebo(14))
+                    .monospacedDigit()
+                    .foregroundStyle(entry.kind == .cancelled ? theme.colors.error.color : palette.secondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if opens {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.secondary)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+            }
+        }
+        .padding(.vertical, 11)
+        .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text.trainDescription(entry, on: line))
         .accessibilityIdentifier("line-train-\(entry.train.trainNumber)")
-    }
-
-    /// A piece of news about the train: a dot in the colour of how bad it is, level with the first line, and the news
-    /// in the page's ink
-    private func news(_ news: String, level: ServiceStatusLevel, size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Circle()
-                .fill(level.fill.color)
-                .frame(width: Self.dotSize, height: Self.dotSize)
-                // Its middle at the middle of the letters, which stand some 0.7 of the type's size over the baseline
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + (size * 0.7 - Self.dotSize) / 2 }
-            Text(news).font(.heebo(size, weight: .semibold)).monospacedDigit().foregroundStyle(palette.text)
-        }
     }
 }
 
 #if DEBUG
 #Preview("Line trains") {
     ScrollView {
-        LineTrainList(trains: StatusFixtures.busyLine.trainList(on: RailLines.line("1")), line: RailLines.line("1"))
+        LineTrainList(trains: StatusFixtures.busyLine.trainList, line: RailLines.line("6"))
             .padding(Spacing[4])
     }
     .appLanguage(.hebrew)

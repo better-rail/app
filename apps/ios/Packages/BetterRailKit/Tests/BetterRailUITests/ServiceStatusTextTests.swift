@@ -43,7 +43,7 @@ struct ServiceStatusTextTests {
                             "departureTime": "2026-09-10T15:36:00"}
             """#)
         let english = try text()
-        #expect(english.disruptionTitle(partly) == "Partially cancelled")
+        #expect(english.disruptionTitle(partly) == "Route change")
         #expect(english.disruptionSummary(partly) == nil)
         let (center, carmel) = (english.stationName("2100"), english.stationName("2300"))
         #expect(
@@ -80,36 +80,35 @@ struct ServiceStatusTextTests {
         let (nahariya, center, carmel) = (english.stationName("1600"), english.stationName("2100"), english.stationName("2300"))
 
         let delayed = Entry(train: try train(#""status": "delayed", "delayMinutes": 9"#), kind: .delayed)
-        #expect(english.trainTime(delayed) == "08:30")
         #expect(english.trainHeading(delayed) == "To \(english.stationName("5900"))")
         #expect(hebrew.trainHeading(delayed) == "ל\u{2068}\(hebrew.stationName("5900"))\u{2069}")
         // The catalog isolates what it is given in a right-to-left sentence
         #expect(english.trainLateness(delayed) == "9 min late")
         #expect(hebrew.trainLateness(delayed) == "איחור \u{2068}9\u{2069} דק׳")
-        #expect(english.trainNumber(delayed) == "Train no. 221")
-        #expect(hebrew.trainNumber(delayed) == "רכבת מס׳ \u{2068}221\u{2069}")
         // How late it is says it all
         #expect(english.trainNote(delayed) == Note())
-        #expect(english.trainDirection("1600") == "Towards \(nahariya)")
+        #expect(english.trainSummary(delayed) == "9 min late")
 
         let cancelled = Entry(train: try train(#""status": "cancelled", "delayMinutes": 0"#), kind: .cancelled)
         #expect(english.trainNote(cancelled) == Note())
         #expect(english.trainLateness(cancelled) == nil)
-        #expect(english.trainDescription(cancelled).hasPrefix("Train 221, 08:30, To "))
-        #expect(english.trainDescription(cancelled).hasSuffix(", Cancelled"))
+        #expect(english.trainDescription(cancelled) == "Train 221, To \(english.stationName("5900")), Cancelled")
 
-        // A train that starts late goes by where and when it really sets out
+        // Where a train starts instead is the news, when it leaves and where it doesn't run are for who asks
         let lateStart = Entry(
             train: try train(
                 #"""
                 "status": "skippingStops", "delayMinutes": 8, "actualOriginStationId": "2300",
                 "actualDepartureTime": "2026-09-10T09:05:00", "notRunning": {"fromStationId": "1600", "toStationId": "2300"}
                 """#), kind: .partlyCancelled)
-        #expect(english.trainTime(lateStart) == "09:05")
-        #expect(english.trainNote(lateStart) == Note(news: ["Starts at \(carmel)"]))
-        #expect(hebrew.trainNote(lateStart).news == ["מתחילה ב\u{2068}\(hebrew.stationName("2300"))\u{2069}"])
+        #expect(
+            english.trainNote(lateStart)
+                == Note(
+                    news: ["Starts at \(carmel)", "8 min late"],
+                    details: ["Departs \(carmel) 09:05", "Not running from \(nahariya) to \(carmel)"]))
+        #expect(hebrew.trainNote(lateStart).news.first == "מתחילה ב\u{2068}\(hebrew.stationName("2300"))\u{2069}")
         #expect(english.trainLateness(lateStart) == "8 min late")
-        #expect(english.trainDescription(lateStart).hasSuffix(", Starts at \(carmel), 8 min late"))
+        #expect(english.trainDescription(lateStart).hasSuffix(", Starts at \(carmel) · 8 min late"))
 
         let endsEarly = Entry(
             train: try train(
@@ -122,7 +121,11 @@ struct ServiceStatusTextTests {
         #expect(
             english.trainNote(endsEarly)
                 == Note(
-                    news: ["Terminates at \(center)"], replacement: "Replacement train 8121 leaves \(carmel) at 15:36"))
+                    news: ["Terminates at \(center)"],
+                    details: [
+                        "Not running from \(center) to \(english.stationName("5900"))",
+                        "Replacement train 8121 leaves \(carmel) at 15:36",
+                    ]))
         // A few minutes aren't worth a line on a train whose news is its route
         #expect(english.trainLateness(endsEarly) == nil)
 
@@ -133,25 +136,20 @@ struct ServiceStatusTextTests {
                 "actualDestinationStationId": "2100"
                 """#), kind: .partlyCancelled)
         // Either end of its route is news of its own
-        #expect(english.trainNote(both) == Note(news: ["Starts at \(carmel)", "Terminates at \(center)"]))
+        #expect(english.trainSummary(both) == "Starts at \(carmel) · Terminates at \(center)")
 
         let added = Entry(train: try train(#""status": "added", "delayMinutes": 0"#), kind: .added)
-        #expect(english.trainNote(added) == Note(news: ["Extra train"]))
+        #expect(english.trainSummary(added) == "Extra train")
 
-        #expect(LineTrains.Kind.allCases.map(english.trainKindLabel) == ["Partially cancelled", "Cancelled", "Delayed", "Extra"])
+        #expect(LineTrains.Kind.allCases.map(english.trainKindLabel) == ["Route change", "Cancelled", "Delayed", "Extra"])
         #expect(english.trainKindTitle(.delayed) == english.disruptionTitle(try disruption(#""kind": "delays", "level": "minorDelays""#)))
-        let stretch = LineTrains.Stretch(fromStationId: "3500", toStationId: "4100")
-        #expect(
-            english.stretchSummary(stretch)
-                == "Some trains are not running between \(english.stationName("3500")) and \(english.stationName("4100"))")
-
-        // The list's heading counts its trains, and with one kind of them says which
+        // With one kind of trains, the list's heading says which
         let several = LineTrains(entries: [delayed, cancelled])
-        #expect(english.trainListTitle(several) == "2 affected trains")
+        #expect(english.trainListTitle(several) == "Affected trains")
         #expect(english.trainListTitle(LineTrains(entries: [cancelled])) == english.trainKindTitle(.cancelled))
         var late = delayed
         late.train.trainNumber = 223
-        #expect(english.trainListTitle(LineTrains(entries: [delayed, late])) == "\(english.trainKindTitle(.delayed)) · 2")
+        #expect(english.trainListTitle(LineTrains(entries: [delayed, late])) == english.trainKindTitle(.delayed))
     }
 
     @Test func aLongRowOfSkippedStationsGoesByItsTwoEnds() throws {
@@ -161,13 +159,13 @@ struct ServiceStatusTextTests {
         let row = #"["3500", "2940", "2960", "9200", "8700"]"#
         let skipping = try train(#""status": "skippingStops", "delayMinutes": 0, "skippedStationIds": \#(row)"#)
         let entry = LineTrains.Entry(train: skipping, kind: .partlyCancelled)
-        // How many they are is the news, and where they are comes quieter under it
+        // How many they are is the news, and where they are is for who asks
         #expect(
             english.trainNote(entry, on: line)
-                == ServiceStatusText.TrainNote(news: ["Skips 5 stations"], detail: "\(herzliya) to \(kfarSava)"))
+                == ServiceStatusText.TrainNote(news: ["Skips 5 stations"], details: ["Skips \(herzliya) to \(kfarSava)"]))
         // Without the line there is no telling they are in a row
         #expect(english.trainNote(entry).news.first?.hasPrefix("Skips \(herzliya), ") == true)
-        #expect(english.trainNote(entry).detail == nil)
+        #expect(english.trainNote(entry).details.isEmpty)
         let section = #"{"fromStationId": "3500", "toStationId": "8700", "stationIds": \#(row)}"#
         let skipped = try disruption(#""kind": "skippedStops", "level": "minorDelays", "section": \#(section)"#)
         #expect(
@@ -199,10 +197,14 @@ struct ServiceStatusTextTests {
         #expect(
             english.trainNote(many, on: line)
                 == ServiceStatusText.TrainNote(
-                    news: ["Starts at \(name("5800"))", "Skips 8 stations"],
-                    detail: "\(name("5150")), \(name("4800")), \(name("3500")) to \(name("2820"))"))
+                    news: ["Starts at Ashdod", "Skips 8 stations"],
+                    details: [
+                        "Departs \(name("5800")) 08:31",
+                        "Skips \(name("5150")), \(name("4800")), \(name("3500")) to \(name("2820"))",
+                        "7 min late",
+                    ]))
         let one = try entry(#"\#(starts), "skippedStationIds": ["5900", "3500"]"#)
-        #expect(english.trainNote(one, on: line).news == ["Starts at \(name("5800"))", "Skips \(name("3500"))"])
+        #expect(english.trainNote(one, on: line).news == ["Starts at Ashdod", "Skips \(name("3500"))"])
         let early = try entry(
             #""status": "curtailed", "actualDestinationStationId": "3500", "skippedStationIds": ["4800", "3400", "3310", "3300", "3100", "2820", "2800"]"#)
         #expect(

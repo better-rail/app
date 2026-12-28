@@ -87,7 +87,7 @@ struct LineContent: View {
                         summary(status, text: text, palette: palette)
                     } else if density == .full {
                         // What a disruption has to say beyond its trains, then the trains of all of them as one list
-                        let trains = status.trainList(on: line)
+                        let trains = status.trainList
                         ForEach(status.disruptions.filter { $0.hasNotice || $0.trains.isEmpty }) { disruption in
                             DisruptionCard(disruption: disruption, lineId: lineId, showsTrains: false)
                         }

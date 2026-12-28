@@ -9,26 +9,24 @@
   },
   "serviceStatus": {
     "partlyCancelled": {
-      "title": "Partially cancelled",
+      "title": "Route change",
       "departs": "Departs %{station} %{time}",
       "notRunning": "Not running from %{from} to %{to}",
       "replacement": "Replacement train %{train} leaves %{station} at %{time}",
       "notStoppingHere": "Not stopping here: %{trains}"
     },
     "trainList": {
+      "title": "Affected trains",
       "all": "All",
       "cancelled": "Cancelled",
       "delayed": "Delayed",
       "extra": "Extra",
       "to": "To %{station}",
-      "towards": "Towards %{station}",
       "startsAt": "Starts at %{station}",
-      "number": "Train no. %{number}",
       "late": "%{minutes} min late",
       "skipsCount": "Skips %{count} stations",
       "fromTo": "%{from} to %{to}",
       "showMore": "Show %{count} more trains",
-      "stretch": "Some trains are not running between %{from} and %{to}",
       "extraTrain": "Extra train",
       "notStoppingBetween": "Trains are not calling at %{count} stations, %{from} to %{to}"
     }

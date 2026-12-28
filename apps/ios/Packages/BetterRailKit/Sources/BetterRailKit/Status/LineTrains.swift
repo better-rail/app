@@ -61,36 +61,31 @@ public struct LineTrains: Sendable, Hashable {
                 ids.firstIndex(of: id).map { (min(start, end)...max(start, end)).contains($0) } ?? true
             }
         }
-    }
 
-    /// The end of the line several trains don't run to or from: between two stations, one of them a terminus
-    public struct Stretch: Sendable, Hashable {
-        public var fromStationId: String
-        public var toStationId: String
-
-        public init(fromStationId: String, toStationId: String) {
-            self.fromStationId = fromStationId
-            self.toStationId = toStationId
+        /// The line's stations left without the train by the change to its route, in the line's order: what a map of
+        /// the change shows. Nil for a train that is only late, or doesn't run at all.
+        public func missedSection(on line: RailLine) -> DisruptionSection? {
+            let missed = missedStations(on: line)
+            guard let first = missed.first, let last = missed.last else { return nil }
+            return DisruptionSection(fromStationId: first, toStationId: last, stationIds: missed)
         }
-    }
 
-    /// The trains of the list that head one way along the line
-    public struct Direction: Sendable, Hashable, Identifiable {
-        /// The line's terminus they head towards; a train's own destination when the line can't say
-        public var towardsStationId: String
-        public var entries: [Entry]
-
-        public var id: String { towardsStationId }
+        private func missedStations(on line: RailLine) -> [String] {
+            guard kind == .partlyCancelled else { return [] }
+            let ids = line.stationIds
+            if let skipped = train.skippedStationIds { return ids.filter(skipped.contains) }
+            // A train said only to end early misses the stations after that
+            guard let last = earlyDestination.flatMap(ids.firstIndex), let end = ids.firstIndex(of: train.destinationStationId)
+            else { return [] }
+            return Array(end > last ? ids[(last + 1)...end] : ids[end..<last])
+        }
     }
 
     /// In the order they leave
     public var entries: [Entry]
-    /// Nil unless at least two trains leave out one unbroken end of the line
-    public var stretch: Stretch?
 
-    public init(entries: [Entry], stretch: Stretch? = nil) {
+    public init(entries: [Entry]) {
         self.entries = entries
-        self.stretch = stretch
     }
 
     /// The kinds on the list, in the order the filter offers them
@@ -102,37 +97,6 @@ public struct LineTrains: Sendable, Hashable {
     public func entries(of kind: Kind?) -> [Entry] {
         guard let kind else { return entries }
         return entries.filter { $0.kind == kind }
-    }
-
-    /// `entries` by the way they head along the line, the direction the line's name reads first. A rider looks for a
-    /// train among those going their way, and a list sorted only by time made them skip every other row.
-    /// - Parameter all: the whole list `entries` is a part of, for the ways it knows
-    public static func directions(of entries: [Entry], on line: RailLine?, among all: [Entry]? = nil) -> [Direction] {
-        let ids = line?.stationIds ?? []
-        let along = { (train: AffectedTrain) -> String? in
-            guard let from = ids.firstIndex(of: train.originStationId),
-                let to = ids.firstIndex(of: train.destinationStationId), from != to
-            else { return nil }
-            return to > from ? ids.last : ids.first
-        }
-        // A train that leaves the line's stations goes the way of the trains whose numbers are odd or even like its own
-        var byParity: [Bool: String] = [:]
-        for entry in all ?? entries {
-            if let way = along(entry.train) { byParity[entry.train.trainNumber.isMultiple(of: 2)] = way }
-        }
-        var found: [Direction] = []
-        for entry in entries {
-            let train = entry.train
-            let way = along(train) ?? byParity[train.trainNumber.isMultiple(of: 2)] ?? train.destinationStationId
-            if let index = found.firstIndex(where: { $0.towardsStationId == way }) {
-                found[index].entries.append(entry)
-            } else {
-                found.append(Direction(towardsStationId: way, entries: [entry]))
-            }
-        }
-        // Stable for ways the line can't place, which stay in the order their first trains leave
-        let rank = { (direction: Direction) in ids.firstIndex(of: direction.towardsStationId) ?? -1 }
-        return found.enumerated().sorted { (rank($0.element), -$0.offset) > (rank($1.element), -$1.offset) }.map(\.element)
     }
 
     static func kind(of train: AffectedTrain, in disruption: Disruption) -> Kind {
@@ -148,8 +112,7 @@ public struct LineTrains: Sendable, Hashable {
 
 extension LineStatus {
     /// Every train the line's disruptions name, once each, in the order they leave
-    /// - Parameter line: the line's catalogue entry, for the stretch several trains leave out
-    public func trainList(on line: RailLine?) -> LineTrains {
+    public var trainList: LineTrains {
         var found: [Int: LineTrains.Entry] = [:]
         let rank = { (kind: LineTrains.Kind) in LineTrains.Kind.allCases.firstIndex(of: kind) ?? 0 }
         for disruption in disruptions {
@@ -163,37 +126,17 @@ extension LineStatus {
         let entries = found.values.sorted {
             ($0.departureTime, $0.train.trainNumber) < ($1.departureTime, $1.train.trainNumber)
         }
-        return LineTrains(entries: entries, stretch: line.flatMap { Self.stretch(of: entries, on: $0) })
-    }
-
-    private static func stretch(of entries: [LineTrains.Entry], on line: RailLine) -> LineTrains.Stretch? {
-        let ids = line.stationIds
-        let ranges: [ClosedRange<Int>] = entries.compactMap { entry in
-            guard entry.kind == .partlyCancelled, let gap = entry.train.notRunning,
-                let from = ids.firstIndex(of: gap.fromStationId), let to = ids.firstIndex(of: gap.toStationId), from != to
-            else { return nil }
-            return min(from, to)...max(from, to)
-        }
-        .sorted { $0.lowerBound < $1.lowerBound }
-        guard ranges.count >= 2, var whole = ranges.first, let last = ids.indices.last else { return nil }
-        for range in ranges.dropFirst() {
-            // Two separate stretches aren't one end of the line
-            guard range.lowerBound <= whole.upperBound else { return nil }
-            whole = whole.lowerBound...max(whole.upperBound, range.upperBound)
-        }
-        let atStart = whole.lowerBound == 0
-        guard atStart != (whole.upperBound == last) else { return nil }
-        return LineTrains.Stretch(
-            fromStationId: ids[atStart ? whole.lowerBound : whole.upperBound],
-            toStationId: ids[atStart ? whole.upperBound : whole.lowerBound])
+        return LineTrains(entries: entries)
     }
 }
 
 extension Disruption {
     /// It has more to tell than its trains: a stretch of the line, a reason, an end, ways around it or a page to read.
-    /// A partly cancelled train's stretch is told on the train itself.
+    /// Where a train changes its route or skips stations is told on the train itself.
     public var hasNotice: Bool {
-        (section != nil && !isPartlyCancelled) || reason != nil || validity?.to != nil || !(alternatives ?? []).isEmpty
+        let isToldOnTrains =
+            isPartlyCancelled || (kind == .skippedStops && source != .announcement && !trains.isEmpty)
+        return (section != nil && !isToldOnTrains) || reason != nil || validity?.to != nil || !(alternatives ?? []).isEmpty
             || link != nil
     }
 }

@@ -81,7 +81,7 @@ struct DisruptionCard: View {
         }
         // A partly cancelled train's stretch is in words on its row, and other trains run it
         if let lineId, let section = disruption.section, !disruption.isPartlyCancelled {
-            DisruptionMap(lineId: lineId, section: section, isClosure: disruption.kind.closesTheLine)
+            DisruptionMap(lineId: lineId, section: section, kind: disruption.kind)
                 .padding(.top, Spacing[2])
         }
         if !alternatives.isEmpty {

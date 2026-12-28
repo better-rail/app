@@ -155,7 +155,7 @@ fun DisruptionCard(
                 val heading = if (disruption.trains.size == 1) stringResource(R.string.serviceStatus_affectedTrain)
                 else stringResource(R.string.serviceStatus_affectedTrains, disruption.trains.size.toString())
                 InsetBlock(heading) {
-                    trains.forEach { TrainListRow(LineTrainEntry(it, trainKind(it, disruption)), line, texts) }
+                    trains.forEach { TrainListRow(LineTrainEntry(it, trainKind(it, disruption)), line, rail, stations, texts) }
                     if (disruption.trains.size > trains.size) {
                         Text(
                             "+${disruption.trains.size - trains.size}",

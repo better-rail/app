@@ -119,11 +119,11 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
                 state.data == null -> StatusError(onRetry = viewModel::refresh)
                 status != null && status.disruptions.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // What a disruption has to say beyond its trains, then the trains of all of them as one list
-                    val trains = remember(status, line) { status.trainList(line) }
+                    val trains = remember(status) { status.trainList() }
                     status.disruptions.filter { it.hasNotice || it.trains.isEmpty() }.forEach {
                         DisruptionCard(it, lineId, rail, viewModel.stations, texts, showTrains = false)
                     }
-                    if (trains.entries.isNotEmpty()) LineTrainList(trains, line, texts, bleed = PagePadding)
+                    if (trains.entries.isNotEmpty()) LineTrainList(trains, line, rail, viewModel.stations, texts, bleed = PagePadding)
                 }
                 status != null -> StatusSummary(status, texts)
             }
