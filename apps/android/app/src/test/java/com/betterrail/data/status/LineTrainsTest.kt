@@ -139,4 +139,29 @@ class LineTrainsTest {
         assertNull(line6.stationRun(listOf("3500", "2960", "8700")))
         assertNull(line6.stationRun(listOf("3500", "2940", "1600")))
     }
+
+    @Test
+    fun `stations apart on the line are separate rows`() {
+        assertEquals(
+            listOf(listOf("3500", "2940", "2960"), listOf("8700", "8800")),
+            line6.stationRows(listOf("3500", "2940", "2960", "8700", "8800")),
+        )
+        assertEquals(listOf(listOf("8800", "8700"), listOf("3500")), line6.stationRows(listOf("8800", "8700", "3500")))
+        assertEquals(listOf(listOf("3500"), listOf("no-such-station")), line6.stationRows(listOf("3500", "no-such-station")))
+        assertTrue(line6.stationRows(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `a train that starts late still skips stations on its way`() {
+        fun skipped(train: AffectedTrain) = LineTrainEntry(train, TrainKind.PartlyCancelled).skippedOnTheWay(line6)
+        val lateStart = train(665, AffectedTrainStatus.SkippingStops, "18:05")
+            .copy(actualOriginStationId = "2940", skippedStationIds = listOf("3500", "8700", "8800"))
+        // Herzliya, before where it starts, goes without saying
+        assertEquals(listOf("8700", "8800"), skipped(lateStart))
+        assertEquals(emptyList<String>(), skipped(lateStart.copy(notRunning = TrainStretch("3500", "2940"))))
+        val endsEarly = train(662, AffectedTrainStatus.Curtailed, "16:12", from = "7320", to = "3500")
+            .copy(actualDestinationStationId = "8700", skippedStationIds = listOf("4100", "9200", "2960", "2940", "3500"))
+        assertEquals(listOf("4100"), skipped(endsEarly))
+        assertEquals(listOf("3500"), skipped(train(1, AffectedTrainStatus.SkippingStops, "18:05").copy(skippedStationIds = listOf("3500"))))
+    }
 }

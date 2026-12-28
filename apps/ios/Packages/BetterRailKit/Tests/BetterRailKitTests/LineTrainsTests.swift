@@ -120,6 +120,16 @@ struct LineTrainsTests {
                 == [last, first, ids[3], "no-such-station"])
     }
 
+    @Test func stationsApartOnTheLineAreSeparateRows() throws {
+        let line = try #require(RailLines.line("2"))
+        let north = ["2820", "3100", "3300", "3310", "3400", "3500"]
+        #expect(line.rows(of: north + ["5150", "5800", "5900"]) == [north, ["5150"], ["5800", "5900"]])
+        #expect(line.rows(of: ["5900", "5800", "3500", "3400"]) == [["5900", "5800"], ["3500", "3400"]])
+        #expect(line.rows(of: line.stationIds) == [line.stationIds])
+        #expect(line.rows(of: ["5900", "no-such-station"]) == [["5900"], ["no-such-station"]])
+        #expect(line.rows(of: []).isEmpty)
+    }
+
     @Test func aDisruptionWithMoreToTellThanItsTrainsHasANotice() {
         #expect(!disruption("delays", .delays, [train(1, .delayed, at: "10:00", delay: 9)]).hasNotice)
         #expect(StatusFixture.disruption("works", .partSuspended, ["3700", "4600"]).hasNotice)

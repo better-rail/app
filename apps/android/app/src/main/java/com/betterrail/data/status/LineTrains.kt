@@ -20,6 +20,22 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
 
     /** Where a train that ends early ends instead */
     val earlyDestination: String? get() = train.actualDestinationStationId?.takeIf { it != train.destinationStationId }
+
+    /**
+     * The stations it passes without calling between where it really starts and ends; the ones beyond those go without
+     * saying. A station [line] can't place counts as on the way.
+     */
+    fun skippedOnTheWay(line: RailLine?): List<String> {
+        val skipped = train.skippedStationIds.orEmpty()
+        if (lateOrigin == null && earlyDestination == null) return skipped
+        // One unbroken stretch at an end of the route is all it leaves out
+        if (train.notRunning != null) return emptyList()
+        val ids = line?.stationIds.orEmpty()
+        val start = ids.indexOf(lateOrigin ?: train.originStationId)
+        val end = ids.indexOf(earlyDestination ?: train.destinationStationId)
+        if (start < 0 || end < 0) return skipped
+        return skipped.filter { id -> ids.indexOf(id).let { it < 0 || it in minOf(start, end)..maxOf(start, end) } }
+    }
 }
 
 /** The end of the line several trains don't run to or from: between two stations, one of them a terminus. */
@@ -133,4 +149,19 @@ fun RailLine.stationRun(stationIds: List<String>): Pair<String, String>? {
     val indices = stationIds.map(this.stationIds::indexOf).sorted()
     if (indices.first() < 0 || indices.last() - indices.first() != indices.size - 1) return null
     return stationIds.first() to stationIds.last()
+}
+
+/**
+ * [stationIds], in the order given, broken up where they aren't neighbours on the line: trains call as usual at the
+ * stations between two rows.
+ */
+fun RailLine.stationRows(stationIds: List<String>): List<List<String>> {
+    val rows = mutableListOf<MutableList<String>>()
+    var previous = -1
+    for (id in stationIds) {
+        val index = this.stationIds.indexOf(id)
+        if (index >= 0 && previous >= 0 && kotlin.math.abs(index - previous) == 1) rows.last() += id else rows += mutableListOf(id)
+        previous = index
+    }
+    return rows
 }

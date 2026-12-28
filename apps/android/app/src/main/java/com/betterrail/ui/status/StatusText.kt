@@ -29,6 +29,7 @@ import com.betterrail.data.status.TrainKind
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
 import com.betterrail.data.status.parseNaiveTime
+import com.betterrail.data.status.stationRows
 import com.betterrail.data.status.stationRun
 import com.betterrail.ui.currentLanguage
 import java.time.DayOfWeek
@@ -209,18 +210,29 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
                 val starts = entry.lateOrigin?.let { string(R.string.serviceStatus_trainList_startsAt, stationName(it)) }
                 val ends = entry.earlyDestination?.let { string(R.string.serviceStatus_terminatesAt, stationName(it)) }
                 val stretch = train.notRunning
-                val skipped = train.skippedStationIds.orEmpty()
-                val run = if (train.status == AffectedTrainStatus.SkippingStops) line?.stationRun(skipped) else null
                 var detail: String? = null
                 val news = when {
                     starts != null || ends != null -> listOfNotNull(starts, ends)
                     stretch != null ->
                         listOf(string(R.string.serviceStatus_partlyCancelled_notRunning, stationName(stretch.fromStationId), stationName(stretch.toStationId)))
-                    run != null -> {
-                        detail = string(R.string.serviceStatus_trainList_fromTo, stationName(run.first), stationName(run.second))
-                        listOf(string(R.string.serviceStatus_trainList_skipsCount, skipped.size.toString()))
+                    train.status != AffectedTrainStatus.SkippingStops -> listOf(trainConsequence(train))
+                    else -> emptyList()
+                }.toMutableList()
+                // A train that starts late or ends early may pass stations on its way too
+                val skipped = entry.skippedOnTheWay(line)
+                if (train.status != AffectedTrainStatus.Cancelled && skipped.isNotEmpty() &&
+                    (news.isEmpty() || starts != null || ends != null)
+                ) {
+                    val rows = line?.stationRows(skipped).orEmpty()
+                    if (rows.any { it.size >= 3 }) {
+                        news += string(R.string.serviceStatus_trainList_skipsCount, skipped.size.toString())
+                        detail = rows.flatMap { row ->
+                            if (row.size >= 3) listOf(string(R.string.serviceStatus_trainList_fromTo, stationName(row.first()), stationName(row.last())))
+                            else row.map(::stationName)
+                        }.joinToString(", ")
+                    } else {
+                        news += string(R.string.serviceStatus_skipsStations, skipped.joinToString(", ", transform = ::stationName))
                     }
-                    else -> listOf(trainConsequence(train))
                 }
                 TrainNote(
                     news = news,

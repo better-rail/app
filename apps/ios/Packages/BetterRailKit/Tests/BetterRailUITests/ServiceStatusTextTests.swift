@@ -178,6 +178,37 @@ struct ServiceStatusTextTests {
         #expect(line.run(of: ["8700", "9200", "2960"]).map { [$0.from, $0.to] } == ["8700", "2960"])
     }
 
+    @Test func aTrainThatStartsLateTellsOfTheStationsItSkipsOnTheWay() throws {
+        let english = try text()
+        let line = try #require(RailLines.line("2"))
+        let name = english.stationName
+        let entry = { (fields: String) in
+            LineTrains.Entry(
+                train: try self.decode(
+                    #"""
+                    {"trainNumber": 236, "originStationId": "5900", "destinationStationId": "2800", "delayMinutes": 7,
+                     "departureTime": "2026-12-28T08:31:00", "arrivalTime": "2026-12-28T10:20:00", \#(fields)}
+                    """#), kind: .partlyCancelled)
+        }
+        let starts = #""status": "skippingStops", "actualOriginStationId": "5800""#
+        // Ashkelon, before where it starts, goes without saying; a long row goes by its two ends
+        let many = try entry(
+            #"""
+            \#(starts), "skippedStationIds": ["5900", "5150", "4800", "3500", "3400", "3310", "3300", "3100", "2820"]
+            """#)
+        #expect(
+            english.trainNote(many, on: line)
+                == ServiceStatusText.TrainNote(
+                    news: ["Starts at \(name("5800"))", "Skips 8 stations"],
+                    detail: "\(name("5150")), \(name("4800")), \(name("3500")) to \(name("2820"))"))
+        let one = try entry(#"\#(starts), "skippedStationIds": ["5900", "3500"]"#)
+        #expect(english.trainNote(one, on: line).news == ["Starts at \(name("5800"))", "Skips \(name("3500"))"])
+        let early = try entry(
+            #""status": "curtailed", "actualDestinationStationId": "3500", "skippedStationIds": ["4800", "3400", "3310", "3300", "3100", "2820", "2800"]"#)
+        #expect(
+            english.trainNote(early, on: line).news == ["Terminates at \(name("3500"))", "Skips \(name("4800"))"])
+    }
+
     @Test func aLineGoesByItsNameAndAnUnknownOneByWhatTheServerSent() throws {
         let known = try line(
             #"{"lineId": "1", "level": "goodService", "disruptions": [], "trains": {"active": 1, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0}}"#

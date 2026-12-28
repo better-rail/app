@@ -44,6 +44,23 @@ public struct LineTrains: Sendable, Hashable {
             guard let actual = train.actualDestinationStationId, actual != train.destinationStationId else { return nil }
             return actual
         }
+
+        /// The stations it passes without calling between where it really starts and ends. The ones beyond those go
+        /// without saying.
+        /// - Parameter line: the line it runs on: a station it can't place counts as on the way
+        public func skippedOnTheWay(on line: RailLine?) -> [String] {
+            let skipped = train.skippedStationIds ?? []
+            guard lateOrigin != nil || earlyDestination != nil else { return skipped }
+            // One unbroken stretch at an end of the route is all it leaves out
+            if train.notRunning != nil { return [] }
+            guard let ids = line?.stationIds,
+                let start = ids.firstIndex(of: lateOrigin ?? train.originStationId),
+                let end = ids.firstIndex(of: earlyDestination ?? train.destinationStationId)
+            else { return skipped }
+            return skipped.filter { id in
+                ids.firstIndex(of: id).map { (min(start, end)...max(start, end)).contains($0) } ?? true
+            }
+        }
     }
 
     /// The end of the line several trains don't run to or from: between two stations, one of them a terminus
@@ -191,5 +208,22 @@ extension RailLine {
             high - low == indices.count - 1
         else { return nil }
         return (first, last)
+    }
+
+    /// `stationIds`, in the order given, broken up where they aren't neighbours on the line: trains call as usual at
+    /// the stations between two rows
+    public func rows(of stationIds: [String]) -> [[String]] {
+        var rows: [[String]] = []
+        var previous: Int?
+        for id in stationIds {
+            let index = self.stationIds.firstIndex(of: id)
+            if let index, let previous, abs(index - previous) == 1 {
+                rows[rows.count - 1].append(id)
+            } else {
+                rows.append([id])
+            }
+            previous = index
+        }
+        return rows
     }
 }

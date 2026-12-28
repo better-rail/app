@@ -269,7 +269,6 @@ public struct ServiceStatusText {
             var note = TrainNote()
             let starts = entry.lateOrigin.map { string("serviceStatus.trainList.startsAt", stationName($0)) }
             let ends = entry.earlyDestination.map { string("serviceStatus.terminatesAt", stationName($0)) }
-            let skipped = train.skippedStationIds ?? []
             if starts != nil || ends != nil {
                 note.news = [starts, ends].compactMap(\.self)
             } else if let stretch = train.notRunning {
@@ -278,11 +277,24 @@ public struct ServiceStatusText {
                         "serviceStatus.partlyCancelled.notRunning", stationName(stretch.fromStationId),
                         stationName(stretch.toStationId))
                 ]
-            } else if train.status == .skippingStops, let run = line?.run(of: skipped) {
-                note.news = [string("serviceStatus.trainList.skipsCount", skipped.count)]
-                note.detail = string("serviceStatus.trainList.fromTo", stationName(run.from), stationName(run.to))
-            } else {
+            } else if train.status != .skippingStops {
                 note.news = [trainConsequence(train)]
+            }
+            // A train that starts late or ends early may pass stations on its way too
+            let skipped = entry.skippedOnTheWay(on: line)
+            if train.status != .cancelled, !skipped.isEmpty, note.news.isEmpty || starts != nil || ends != nil {
+                let rows = line?.rows(of: skipped) ?? []
+                if rows.contains(where: { $0.count >= 3 }) {
+                    note.news.append(string("serviceStatus.trainList.skipsCount", skipped.count))
+                    note.detail = rows.flatMap { row in
+                        row.count >= 3
+                            ? [string("serviceStatus.trainList.fromTo", stationName(row[0]), stationName(row[row.count - 1]))]
+                            : row.map(stationName)
+                    }.joined(separator: ", ")
+                } else {
+                    note.news.append(
+                        string("serviceStatus.skipsStations", skipped.map(stationName).joined(separator: ", ")))
+                }
             }
             note.replacement = train.replacement.map {
                 string(

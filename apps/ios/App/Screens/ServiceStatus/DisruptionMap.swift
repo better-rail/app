@@ -25,7 +25,8 @@ struct DisruptionMap: View {
 
     private struct Picture {
         var line: [CLLocationCoordinate2D] = []
-        var stretch: [CLLocationCoordinate2D] = []
+        /// The parts of the line the disruption names: more than one when trains skip stations apart from each other
+        var parts: [[CLLocationCoordinate2D]] = []
         var stops: [Stop] = []
         var region: MKMapRect = .world
     }
@@ -33,16 +34,16 @@ struct DisruptionMap: View {
     var body: some View {
         let picture = picture
         let color = RailLines.line(lineId)?.fill.color ?? .gray
-        if picture.stretch.count > 1 || !picture.stops.isEmpty {
+        if !picture.stops.isEmpty {
             Map(initialPosition: .rect(picture.region), interactionModes: []) {
                 if picture.line.count > 1 {
                     MapPolyline(coordinates: picture.line)
                         .stroke(color.opacity(0.35), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
-                if picture.stretch.count > 1 {
-                    MapPolyline(coordinates: picture.stretch)
+                ForEach(Array(picture.parts.enumerated()), id: \.offset) { _, part in
+                    MapPolyline(coordinates: part)
                         .stroke(.white, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
-                    MapPolyline(coordinates: picture.stretch)
+                    MapPolyline(coordinates: part)
                         .stroke(
                             color,
                             style: isClosure
@@ -83,8 +84,10 @@ struct DisruptionMap: View {
         }
 
         var picture = Picture()
-        picture.line = track(RailLines.line(lineId)?.stationIds ?? [])
-        picture.stretch = track(section.stationIds)
+        let line = RailLines.line(lineId)
+        picture.line = track(line?.stationIds ?? [])
+        // Between two parts trains call as usual, so the line stays faded there
+        picture.parts = (line?.rows(of: section.stationIds) ?? []).filter { $0.count > 1 }.map(track)
         let ends = [section.fromStationId, section.toStationId]
         picture.stops = section.stationIds.compactMap { id in
             guard let place = stop(id) else { return nil }
@@ -93,13 +96,14 @@ struct DisruptionMap: View {
                 id: id, name: stations[id]?.shortName(in: language) ?? "", coordinate: coordinate.location,
                 isEnd: ends.contains(id))
         }
-        // The stretch with room around it for the stations' names
-        let points = (picture.stretch + picture.stops.map(\.coordinate)).map(MKMapPoint.init)
+        // Just what the disruption names, with room around it for the stations' names
+        let points = (picture.parts.joined() + picture.stops.map(\.coordinate)).map(MKMapPoint.init)
         guard let first = points.first else { return picture }
         let rect = points.dropFirst().reduce(MKMapRect(origin: first, size: MKMapSize(width: 0, height: 0))) {
             $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0)))
         }
-        let margin = max(rect.width, rect.height, 6000 * MKMapPointsPerMeterAtLatitude(first.coordinate.latitude)) * 0.35
+        let metre = MKMapPointsPerMeterAtLatitude(first.coordinate.latitude)
+        let margin = max(max(rect.width, rect.height) * 0.18, 2000 * metre)
         picture.region = rect.insetBy(dx: -margin, dy: -margin)
         return picture
     }
