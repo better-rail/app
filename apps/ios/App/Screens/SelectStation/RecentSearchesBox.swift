@@ -11,6 +11,7 @@ struct RecentSearchesBox: View {
     var onHide: (Station) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.stationPickerMargin) private var margin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,7 +28,7 @@ struct RecentSearchesBox: View {
                     .scrollTargetLayout()
                     .padding(.top, Spacing[3])
                 }
-                .contentMargins(.leading, Spacing[3], for: .scrollContent)
+                .contentMargins(.leading, margin, for: .scrollContent)
                 .contentMargins(.trailing, Spacing[4], for: .scrollContent)
                 .scrollTargetBehavior(.viewAligned)
             }
@@ -102,6 +103,7 @@ struct SectionHeader<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.stationPickerMargin) private var margin
 
     var body: some View {
         HStack {
@@ -118,7 +120,7 @@ struct SectionHeader<Trailing: View>: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.colors.inputPlaceholderBackground).frame(height: 0.5)
         }
-        .padding(.horizontal, Spacing[3])
+        .padding(.horizontal, margin)
     }
 }
 

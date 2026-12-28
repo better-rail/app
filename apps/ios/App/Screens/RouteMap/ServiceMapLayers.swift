@@ -3,8 +3,8 @@ import BetterRailUI
 import MapKit
 import SwiftUI
 
-/// The service lines in their colours, side by side with a sliver of map between them where they share a track,
-/// each with a darker edge, and the stretches no train serves washed out
+/// The service lines the map shows in their colours, side by side with a sliver of map between them where they share a
+/// track, each with a darker edge, and the stretches no train serves washed out
 struct ServiceLinesLayer: MapContent {
     let model: ServiceMapModel
     /// A route is drawn over the lines, which step back for it
@@ -104,7 +104,8 @@ struct StationPinsLayer: MapContent {
 
     var body: some MapContent {
         let named = model.pins.filter {
-            !hidden.contains($0.id) && (highlighted.contains($0.id) || (model.detail == .city && !highlightedOnly))
+            !hidden.contains($0.id)
+                && (highlighted.contains($0.id) || (model.detail == .city && !highlightedOnly && $0.mark != nil))
         }
         ForEach(named) { pin in
             let isHighlighted = highlighted.contains(pin.id)

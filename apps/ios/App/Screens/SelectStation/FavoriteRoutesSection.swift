@@ -13,6 +13,7 @@ struct FavoriteRoutesSection: View {
     var onReorder: ([String]) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.stationPickerMargin) private var margin
     @State private var isEditing = false
     // The drag: the order while it runs, the dragged route, and how far it is from its current slot
     @State private var dragOrder: [FavoriteRoute]?
@@ -51,7 +52,7 @@ struct FavoriteRoutesSection: View {
             }
             .padding(.top, Spacing[3])
             .padding(.bottom, Spacing[4])
-            .padding(.horizontal, Spacing[3])
+            .padding(.horizontal, margin)
         }
         .padding(.top, Spacing[4] + 2)
         .haptic(.selection, trigger: dragSteps)

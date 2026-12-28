@@ -6,6 +6,7 @@ import SwiftUI
 
 /// The unfolded iPhone Duo's backdrop: Israel on Apple Maps with the railway's lines along their tracks, and over them
 /// the route whose details are open, the train the open list of trains starts on, or otherwise the ride under way.
+/// With both of the planner's stations picked, only the lines between them are drawn.
 /// The lines are live: a tap opens a station or a line, a station dragged onto another plans the trip between them,
 /// and disruptions show where they are. With a list of trains or a route's details open, the route stands alone, with
 /// only the trouble on its own lines.
@@ -239,6 +240,8 @@ struct RouteMapPane: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: serviceMap.drag?.originId) { _, picked in picked != nil }
         .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
         .task { await serviceMap.followStatus(environment) }
+        .onChange(of: tripLines, initial: true) { serviceMap.tripLines = tripLines }
+        .onChange(of: serviceMap.wantedLines, initial: true) { serviceMap.draw(only: serviceMap.wantedLines) }
         .onChange(of: environment.catalogueRevision) { serviceMap.catalogueChanged() }
         .task(id: listKey) { await loadListedRoute(listKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
@@ -366,6 +369,22 @@ struct RouteMapPane: View {
                 }
             }
         }
+    }
+
+    /// The lines between the planner's two stations, on the timetable of the day it plans for, and the ones a ride
+    /// under way is on: its stations and the trouble in its way are on the map too
+    private var tripLines: Set<String>? {
+        // A newer catalogue may have other lines between them
+        _ = environment.catalogueRevision
+        let plan = environment.settings.routePlan
+        guard let origin = plan.originId, let destination = plan.destinationId, origin != destination else { return nil }
+        let lines = UserLines.linesConnecting(
+            UserRoute(originId: origin, destinationId: destination), on: .current(at: environment.planner.date))
+        guard !lines.isEmpty else { return nil }
+        let ridden = environment.ride.route?.trains.flatMap {
+            UserLines.linesRunning(calls: $0.callStationIds.map(String.init))
+        }
+        return Set((lines + (ridden ?? [])).map(\.id))
     }
 
     /// What the map has for a finger and marks trouble on: the route alone, nothing while it loads, or all the network
@@ -658,7 +677,8 @@ struct RouteMapPane: View {
     /// Where those lines are; the whole network when they are none in particular
     private var statusArea: MKMapRect? {
         guard let statusLines else { return nil }
-        return Self.rect(around: statusLines.compactMap(serviceMap.line).flatMap(\.coordinates)) ?? Self.israelRect
+        let places = statusLines.flatMap { serviceMap.line($0)?.coordinates ?? serviceMap.places(ofLine: $0) }
+        return Self.rect(around: places) ?? Self.israelRect
     }
 
     /// The card's station and the two ends of a drag

@@ -11,11 +11,15 @@ struct PresentedModal: Identifiable, Hashable {
     /// Shown full screen though its route is a sheet: settings opened on the unfolded Duo, whose sheets stay
     /// phone-narrow, and the service status with its own map (on the unfolded Duo it is in the card instead). Kept after folding, so the modal isn't presented again.
     var coversScreen = false
+    /// Drawn over the screen that opened it, in the same sheet: the station picker in the map layout, where a cover
+    /// would take the whole screen, map and all. Kept after folding, like `coversScreen`.
+    var isInPlace = false
 
-    init(root: Route, path: [Route] = [], isSplit: Bool) {
+    init(root: Route, path: [Route] = [], isSplit: Bool, isInPlace: Bool = false) {
         self.root = root
         self.path = path
         coversScreen = isSplit ? root == .settings(nil) : root == .serviceStatus
+        self.isInPlace = isInPlace
     }
 }
 
@@ -50,8 +54,14 @@ final class Router {
         } else if let list = route.initialRoute {
             open(route, over: list)
         } else {
-            present(PresentedModal(root: route, isSplit: isSplit))
+            present(PresentedModal(root: route, isSplit: isSplit, isInPlace: opensInPlace(route)))
         }
+    }
+
+    /// A sheet sized to its content has no room for the picker, which still covers the screen there
+    private func opensInPlace(_ route: Route) -> Bool {
+        guard isSplit, case .selectStation = route else { return false }
+        return modals.last.map { $0.root.presentation == .sheet } ?? true
     }
 
     /// The service status takes the card's place beside the map, on top of what the card has, rather than a modal over
@@ -176,6 +186,11 @@ final class Router {
     func dismiss(_ id: PresentedModal.ID) {
         guard let index = modals.firstIndex(where: { $0.id == id }) else { return }
         modals.removeSubrange(index...)
+    }
+
+    /// Closes the modal showing `route`. A modal in place has no presentation of its own for `\.dismiss` to end.
+    func close(_ route: Route) {
+        if let modal = modals.last(where: { $0.root == route }) { dismiss(modal.id) }
     }
 
     func modalPath(_ id: PresentedModal.ID) -> [Route] {

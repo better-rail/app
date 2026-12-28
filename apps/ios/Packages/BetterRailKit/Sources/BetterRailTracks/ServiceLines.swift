@@ -23,6 +23,8 @@ public struct ServiceLines: Sendable {
         let reversed: Bool
         /// The line's place across the track, in half lanes to the left of its travel direction
         var halfLanes: Double
+        /// The same place told by the edge's stored direction, which every line on the edge shares
+        var place: Double { reversed ? -halfLanes : halfLanes }
         /// Where the edge starts and ends along the line's track, in meters
         var start = 0.0
         var end = 0.0
@@ -238,8 +240,7 @@ public struct ServiceLines: Sendable {
         }
         let file = try JSONDecoder().decode(File.self, from: data)
         guard file.network == network.timestamp else { throw Failure.networkMismatch }
-        self.network = network
-        lines = try file.lines.map { line in
+        let lines = try file.lines.map { line in
             guard line.path.count.isMultiple(of: 3) else { throw Failure.malformed }
             let steps = try stride(from: 0, to: line.path.count, by: 3).map { index in
                 let edge = line.path[index]
@@ -265,39 +266,33 @@ public struct ServiceLines: Sendable {
             return Line(
                 id: line.id, color: line.color, stations: line.stations.compactMap(Int.init), steps: measured, track: track)
         }
-        users = Self.users(of: lines)
+        self.init(lines: lines, network: network)
     }
 
     private init(lines: [Line], network: RailwayNetwork) {
         self.lines = lines
         self.network = network
-        users = Self.users(of: lines)
-    }
-
-    private static func users(of lines: [Line]) -> [Int: [User]] {
         var users: [Int: [User]] = [:]
         for (index, line) in lines.enumerated() {
             for (step, taken) in line.steps.enumerated() { users[taken.edge, default: []].append(User(line: index, step: step)) }
         }
-        return users
+        self.users = users
     }
 
-    /// These lines without the others: they keep their order across a track they share and close up over the lanes
-    /// left empty, centered on it again
+    /// These lines without the others, moved together into the lanes the others leave: still in the same order
+    /// across each track, and centered on it
     public func only(_ ids: Set<String>) -> ServiceLines {
         var kept = lines.filter { ids.contains($0.id) }
-        for users in Self.users(of: kept).values {
-            // Lines run the edge either way: their lanes are compared from one side of it
-            func place(_ user: User) -> Double {
-                let step = kept[user.line].steps[user.step]
-                return step.reversed ? -step.halfLanes : step.halfLanes
+        var places: [Int: Set<Double>] = [:]
+        for step in kept.lazy.flatMap(\.steps) { places[step.edge, default: []].insert(step.place) }
+        let lanes = places.mapValues { $0.sorted() }
+        for line in kept.indices {
+            for index in kept[line].steps.indices {
+                let step = kept[line].steps[index]
+                guard let across = lanes[step.edge], let lane = across.firstIndex(of: step.place) else { continue }
+                let place = Double(2 * lane - (across.count - 1))
+                kept[line].steps[index].halfLanes = step.reversed ? -place : place
             }
-            let places = Set(users.map(place)).sorted()
-            let moved = users.map { user -> Double in
-                let place = Double(2 * (places.firstIndex(of: place(user)) ?? 0) - (places.count - 1))
-                return kept[user.line].steps[user.step].reversed ? -place : place
-            }
-            for (user, halfLanes) in zip(users, moved) { kept[user.line].steps[user.step].halfLanes = halfLanes }
         }
         return ServiceLines(lines: kept, network: network)
     }

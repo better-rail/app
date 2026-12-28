@@ -81,6 +81,24 @@ struct UserLinesTests {
         #expect(UserLines.linesServing(route("1600", "7500")).isEmpty)
     }
 
+    @Test func theLinesConnectingTwoStations() {
+        func ids(_ originId: String, _ destinationId: String, _ dayType: DayType = .weekday) -> [String] {
+            UserLines.linesConnecting(route(originId, destinationId), on: dayType).map(\.id).sorted()
+        }
+        // Tel Aviv University to Hadera West: not the Nahariya – Modi'in line, which runs through Hadera by day
+        #expect(ids("3600", "3100") == ["2", "7"])
+        // No line calls at both Karmiel and Jerusalem: the two that share stations, and not the one from Karmiel that
+        // ends in Haifa
+        #expect(ids("1840", "680") == ["3X", "7"])
+        #expect(ids("680", "1840") == ["3X", "7"])
+        // No trains to Dimona at night: by another timetable, then
+        #expect(ids("7300", "7500", .night) == ["8"])
+        // Nor to Caesarea, which the Nahariya – Modi'in line runs through on every timetable: a change to line 2
+        #expect(ids("1600", "2820", .night) == ids("1600", "2820", .weekday))
+        #expect(ids("1600", "2820", .night).contains("2"))
+        #expect(ids("3600", "0").isEmpty)
+    }
+
     @Test func theRidersLinesInTheOrderOfTheRoutesEachLineOnce() {
         let ids = UserLines.lineIds(for: [route("1600", "2100"), route("3600", "3700")])
         #expect(ids.first == "1")

@@ -108,6 +108,27 @@ struct ServiceLinesTests {
         #expect(nearest > 30, "\(nearest) m from its neighbour")
     }
 
+    @Test func linesDrawnWithoutTheOthersCloseUpAroundTheTrack() throws {
+        let network = try #require(RailwayNetwork.bundled)
+        // Lines 2 and 7 have others between them at Tel Aviv University
+        let pair = lines.only(["2", "7"])
+        #expect(pair.lines.map(\.id) == ["2", "7"])
+        let paths = pair.paths(metersPerPoint: 10, laneWidth: 4)
+        let mark = try #require(pair.marks(on: paths, reach: 60).first { $0.id == 3600 })
+        let all = try #require(
+            lines.marks(on: lines.paths(metersPerPoint: 10, laneWidth: 4), reach: 60).first { $0.id == 3600 })
+        #expect(mark.lanes.count == 2)
+        #expect(abs(mark.lanes[1].offset - mark.lanes[0].offset - 40) < 4, "a lane apart")
+        #expect(meters(mark.coordinate, try #require(network.trackCoordinate(ofStation: 3600))) < 25)
+        // In the order they had among the others, told from the same side of the track
+        let west = { (mark: ServiceLines.StationMark) in
+            mark.lanes.filter { ["2", "7"].contains($0.line) }
+                .min { mark.coordinate(across: $0.offset).longitude < mark.coordinate(across: $1.offset).longitude }?.line
+        }
+        #expect(west(mark) == west(all))
+        #expect(lines.only([]).lines.isEmpty)
+    }
+
     @Test func aStationIsMarkedSquareToTheTrackOnItsLinesLanes() throws {
         // Tel Aviv Savidor Center, where most lines call side by side
         let paths = lines.paths(metersPerPoint: 10, laneWidth: 4)

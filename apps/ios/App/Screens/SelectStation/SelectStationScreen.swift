@@ -9,7 +9,6 @@ struct SelectStationScreen: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
-    @Environment(\.dismiss) private var dismiss
     @State private var searchTerm = ""
     /// Recents ranked by recency once, when the picker opens: a pick's new order shows next time (RN)
     @State private var recentRank: [String: Int]?
@@ -38,7 +37,7 @@ struct SelectStationScreen: View {
             replacingStationId: replacingStationId,
             badges: changeBadges,
             isSelected: { selection == .via && $0.id == params.currentStationId },
-            onCancel: { dismiss() },
+            onCancel: { close() },
             onTrainStartInfo: { showsTrainStartInfo = true },
             onPickStation: pick,
             onPickRecent: pickRecent,
@@ -106,28 +105,30 @@ struct SelectStationScreen: View {
 
     // MARK: Picks
 
+    private func close() { router.close(.selectStation(params)) }
+
     private func pick(_ station: Station) {
         switch selection {
         case .origin, .destination:
             setStation(station.id)
-            dismiss()
+            close()
         case .via:
             Task { await pickChangeStation(station.id) }
         case nil:
-            dismiss()
+            close()
         }
     }
 
     private func pickRecent(_ station: Station) {
         environment.telemetry.track("recent_station_selected")
         setStation(station.id)
-        dismiss()
+        close()
     }
 
     private func pickFavorite(_ route: FavoriteRoute) {
         environment.telemetry.track("favorite_route_selected")
         try? environment.settings.setRoutePlan(RoutePlan(originId: route.originId, destinationId: route.destinationId))
-        dismiss()
+        close()
     }
 
     /// Saves the recent search and sets the planner's origin, or its destination for any other type (RN's recents)
@@ -144,7 +145,7 @@ struct SelectStationScreen: View {
     private func pickChangeStation(_ stationId: String) async {
         guard replacingStationId == nil else { return }
         guard stationId != params.currentStationId else {
-            dismiss()
+            close()
             return
         }
         replacingStationId = stationId
@@ -153,7 +154,7 @@ struct SelectStationScreen: View {
         // Closed or covered by another screen mid-search
         guard router.top == .selectStation(params) else { return }
         switch result {
-        case .replaced: dismiss()
+        case .replaced: close()
         case .noRoute: toasts.show(Localized.string("routeDetails.noRouteViaStation"), preset: .error)
         // A failed search isn't the same as no route: the station is worth trying again
         case .failed: toasts.show(Localized.string("routeDetails.changeStationSearchFailed"), preset: .error)
