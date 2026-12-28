@@ -75,6 +75,9 @@ struct LineContent: View {
         let palette = StatusPalette(theme: theme, density: density)
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let line = RailLines.line(lineId)
+        if let line, let status, density == .full, UserDefaults.standard.integer(forKey: "lineProto") > 0 {
+            LinePrototype(line: line, status: status)
+        } else {
         VStack(alignment: .leading, spacing: density == .full ? Spacing[5] : Spacing[3]) {
             band(line: line, text: text)
 
@@ -115,6 +118,7 @@ struct LineContent: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("line-status-details")
+        }
     }
 
     /// The line's name on its colour. The summary or disruption cards under it say how it is running, so the band
