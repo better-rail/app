@@ -701,6 +701,7 @@
     <string name="serviceStatus_trainList_fromTo">%1$s עד %2$s</string>
     <string name="serviceStatus_trainList_showMore">הצג עוד %1$s רכבות</string>
     <string name="serviceStatus_trainList_extraTrain" formatted="false">רכבת נוספת</string>
+    <string name="serviceStatus_trainList_notStopping" formatted="false">ללא עצירה</string>
     <string name="serviceStatus_trainList_notStoppingBetween">הרכבות אינן עוצרות ב־%1$s תחנות, מ%2$s עד %3$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>

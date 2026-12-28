@@ -49,6 +49,23 @@ struct ServiceLinesTests {
         #expect(path.coordinates(from: from, to: 999_999) == nil)
     }
 
+    @Test func someOfTheLinesCloseUpOverTheLanesOfTheOthers() throws {
+        let network = try #require(RailwayNetwork.bundled)
+        // Haifa's line to Modi'in and the one to Be'er Sheva share the coast's track with several others
+        let few = lines.only(["1", "3"])
+        #expect(few.lines.map(\.id) == ["1", "3"])
+        let telAviv = try #require(network.trackCoordinate(ofStation: 3700))
+        func distances(_ lines: ServiceLines) -> [Double] {
+            lines.paths(metersPerPoint: 20, laneWidth: 5).filter { ["1", "3"].contains($0.id) }.map { $0.distance(to: telAviv) }
+        }
+        // Two lanes of 100 m centered on the track: each about 50 m off it, not out where it was in the full ribbon
+        #expect(distances(few).allSatisfy { $0 < 90 })
+        #expect(try #require(distances(lines).max()) > 90)
+        // A line alone is on the track itself
+        let alone = try #require(lines.only(["1"]).paths(metersPerPoint: 20, laneWidth: 5).first)
+        #expect(alone.distance(to: telAviv) < 30)
+    }
+
     @Test func aStationIsOnItsLinesAndFarFromTheOthers() throws {
         let network = try #require(RailwayNetwork.bundled)
         let paths = lines.paths(metersPerPoint: 20, laneWidth: 3)

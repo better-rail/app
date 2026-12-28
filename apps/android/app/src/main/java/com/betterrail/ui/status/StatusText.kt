@@ -237,6 +237,14 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         return TrainNote(news, details)
     }
 
+    /** Short trailing status on a single-line train row: "Cancelled", "Route change", "24 min late", "Extra train". */
+    fun trainRowStatus(entry: LineTrainEntry): String = when (entry.kind) {
+        TrainKind.Cancelled -> string(R.string.serviceStatus_cancelled)
+        TrainKind.PartlyCancelled -> string(R.string.serviceStatus_partlyCancelled_title)
+        TrainKind.Delayed -> trainLateness(entry) ?: trainConsequence(entry.train)
+        TrainKind.Added -> string(R.string.serviceStatus_trainList_extraTrain)
+    }
+
     /** A row's one line on what became of the train: "Cancelled", "24 min late", "Starts at Ashdod · 7 min late". */
     fun trainSummary(entry: LineTrainEntry, line: RailLine? = null): String = when (entry.kind) {
         TrainKind.Cancelled -> string(R.string.serviceStatus_cancelled)

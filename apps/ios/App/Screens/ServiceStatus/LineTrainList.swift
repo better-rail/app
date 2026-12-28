@@ -2,12 +2,15 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// The line page's trains that aren't running as scheduled, as one list in the order they leave, with a filter by what
-/// became of them when it is long. Every row has the same two lines, whatever became of the train, so the list can be
-/// run down: rows that each said as much as there was to say were a headache to read.
+/// The line page's trains that aren't running as scheduled: one crisp row per train (number badge, destination, and
+/// trailing status), with a filter by kind and a "Show more" fold when the list is long. A train whose route changed
+/// opens its own detail page on tap; cancelled, delayed and extra trains stay on one line.
 struct LineTrainList: View {
     let trains: LineTrains
     var line: RailLine?
+    /// Shown when notice cards sit above the list so the trains have a clear section heading
+    var showsHeading = false
+    var onSelectTrain: ((Int) -> Void)?
 
     @State private var filter: LineTrains.Kind?
     @State private var showsAll = false
@@ -27,25 +30,32 @@ struct LineTrainList: View {
         let isFiltered = kinds.count > 1 && trains.entries.count > Self.maxTrains
         // A kind the last refresh emptied is no filter
         let filter = filter.flatMap { isFiltered && kinds.contains($0) ? $0 : nil }
-        let entries = trains.entries(of: filter)
+        let entries = filter == nil ? trains.displayEntries : trains.entries(of: filter)
         let shown =
             showsAll || entries.count <= Self.maxTrains + Self.maxTrainsSlack
             ? entries : Array(entries.prefix(Self.maxTrains))
         VStack(alignment: .leading, spacing: Spacing[3]) {
-            StatusSectionTitle(text: text.trainListTitle(trains), size: 20)
+            if showsHeading {
+                StatusSectionTitle(text: text.trainListTitle(trains), size: 20)
+            }
             if isFiltered {
                 chips(kinds, selected: filter, text: text, palette: palette)
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { entry in
-                    TrainListRow(entry: entry, line: line, text: text, palette: palette)
-                        .padding(.horizontal, Spacing[4])
-                    if entry.id != shown.last?.id || shown.count < entries.count {
-                        Rectangle().fill(palette.separator).frame(height: 1 / displayScale)
-                            .padding(.leading, Spacing[4])
+                    if entry.id != shown.first?.id {
+                        Rectangle()
+                            .fill(theme.colors.text.color.opacity(0.12))
+                            .frame(height: 1 / displayScale)
                     }
+                    TrainListRow(
+                        entry: entry, line: line, text: text, palette: palette,
+                        onSelect: entry.kind == .partlyCancelled ? onSelectTrain : nil)
                 }
                 if shown.count < entries.count {
+                    Rectangle()
+                        .fill(theme.colors.text.color.opacity(0.12))
+                        .frame(height: 1 / displayScale)
                     Button {
                         withAnimation(.snappy(duration: 0.2)) { showsAll = true }
                     } label: {
@@ -60,7 +70,6 @@ struct LineTrainList: View {
                     .accessibilityIdentifier("line-trains-show-more")
                 }
             }
-            .statusCard(palette, padding: 0)
         }
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
@@ -144,91 +153,100 @@ extension LineTrains.Kind {
     }
 }
 
-/// A train on a list of them: its number on a tag, where it is heading, and under that one quiet line on what became of
-/// it. Tapping a train with a change to its route opens the rest: when it leaves, the stations and a map of them.
+/// One affected train row: its number badge, its destination, and its short status on the trailing edge. Tapping a
+/// route-change train on the line page navigates to its dedicated detail page.
 struct TrainListRow: View {
     let entry: LineTrains.Entry
     var line: RailLine?
     let text: ServiceStatusText
     let palette: StatusPalette
+    var onSelect: ((Int) -> Void)?
 
-    @State private var isOpen = false
     @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let details = text.trainNote(entry, on: line).details
-        let section = line.flatMap(entry.missedSection)
-        let opens = !details.isEmpty || section != nil
-        VStack(alignment: .leading, spacing: 0) {
-            if opens {
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { isOpen.toggle() }
-                } label: {
-                    summary(opens: true)
-                }
-                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-                .accessibilityValue(NativeStrings.string(isOpen ? "buses.expanded" : "buses.collapsed"))
-            } else {
-                summary(opens: false)
+        if let onSelect {
+            Button {
+                onSelect(entry.train.trainNumber)
+            } label: {
+                rowContent(opens: true)
             }
-            if isOpen, opens {
-                VStack(alignment: .leading, spacing: Spacing[1]) {
-                    ForEach(details, id: \.self) { detail in
-                        Text(detail).font(.heebo(14)).foregroundStyle(palette.text)
-                    }
-                    if let line, let section {
-                        DisruptionMap(lineId: line.id, section: section, kind: .skippedStops)
-                            .padding(.top, Spacing[1])
-                    }
-                }
-                .padding(.bottom, Spacing[4])
-                .transition(.opacity)
-            }
+            .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text.trainDescription(entry, on: line))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("line-train-\(entry.train.trainNumber)")
+        } else {
+            rowContent(opens: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(text.trainDescription(entry, on: line))
+                .accessibilityIdentifier("line-train-\(entry.train.trainNumber)")
         }
-        .multilineTextAlignment(.leading)
     }
 
-    private func summary(opens: Bool) -> some View {
+    private func rowContent(opens: Bool) -> some View {
         HStack(spacing: Spacing[3]) {
             Text(verbatim: String(entry.train.trainNumber))
-                .font(.heebo(14, weight: .bold))
+                .font(.heebo(15, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(palette.text)
                 .frame(minWidth: 44)
-                .padding(.vertical, 3)
-                .padding(.horizontal, 4)
-                .background(palette.chip, in: .rect(cornerRadius: 6, style: .continuous))
+                .padding(.vertical, 4)
+                .padding(.horizontal, 6)
+                .background(palette.chip, in: .rect(cornerRadius: 7, style: .continuous))
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
+
             VStack(alignment: .leading, spacing: 1) {
                 Text(text.trainHeading(entry))
-                    .font(.heebo(16, weight: .medium))
+                    .font(.heebo(17, weight: .medium))
                     .foregroundStyle(palette.text)
-                Text(text.trainSummary(entry, on: line))
-                    .font(.heebo(14))
-                    .monospacedDigit()
-                    .foregroundStyle(entry.kind == .cancelled ? theme.colors.error.color : palette.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                if !opens, entry.kind == .partlyCancelled {
+                    // Inside a station's disruption card there is no train page to open, so keep the short summary
+                    Text(text.trainSummary(entry, on: line))
+                        .font(.heebo(14))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(2)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+
+            Spacer(minLength: Spacing[2])
+
+            if opens || entry.kind != .partlyCancelled {
+                Text(text.trainRowStatus(entry))
+                    .font(.heebo(16))
+                    .monospacedDigit()
+                    .foregroundStyle(statusColor)
+                    .lineLimit(1)
+            }
+
             if opens {
-                Image(systemName: "chevron.down")
+                Image(systemName: "chevron.forward")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.secondary)
-                    .rotationEffect(.degrees(isOpen ? 180 : 0))
             }
         }
-        .padding(.vertical, 11)
+        .frame(minHeight: 54)
         .contentShape(.rect)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text.trainDescription(entry, on: line))
-        .accessibilityIdentifier("line-train-\(entry.train.trainNumber)")
+        .multilineTextAlignment(.leading)
+    }
+
+    private var statusColor: Color {
+        switch entry.kind {
+        case .cancelled: theme.colors.error.color
+        case .added: ServiceStatusLevel.goodService.ink.color(for: colorScheme)
+        case .partlyCancelled, .delayed: palette.secondary
+        }
     }
 }
 
 #if DEBUG
 #Preview("Line trains") {
     ScrollView {
-        LineTrainList(trains: StatusFixtures.busyLine.trainList, line: RailLines.line("6"))
+        LineTrainList(trains: StatusFixtures.busyLine.trainList, line: RailLines.line("6"), onSelectTrain: { _ in })
             .padding(Spacing[4])
     }
     .appLanguage(.hebrew)

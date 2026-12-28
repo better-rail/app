@@ -110,4 +110,109 @@ struct LineTrainsTests {
         announced.link = "https://www.rail.co.il/updates"
         #expect(announced.hasNotice)
     }
+
+    @Test func displayEntriesGroupBySeverityKeepingDepartureOrder() {
+        let status = StatusFixture.lineStatus(
+            "1", .severeDelays,
+            [
+                disruption("delays", .delays, [train(233, .delayed, at: "08:37", delay: 24), train(235, .delayed, at: "09:07", delay: 11)]),
+                disruption("partly", .skippedStops, [train(236, .skippingStops, at: "08:39"), train(238, .skippingStops, at: "09:24")], partly: true),
+                disruption("cancelled", .cancellations, [train(240, .cancelled, at: "09:57")]),
+                disruption("extra", .extraTrains, [train(8001, .added, at: "08:50")]),
+            ])
+        #expect(status.trainList.displayEntries.map(\.train.trainNumber) == [240, 236, 238, 233, 235, 8001])
+    }
+
+    @Test func aTrainsStopsReflectLateStartEarlyEndSkippedAndReplacement() throws {
+        let line = try #require(RailLines.line("2"))
+        // Late starter northbound from Ashkelon (5900) to Binyamina (2800), starting at Ashdod (5800) and skipping Lod Ganei Aviv (5150)
+        var lateStart = train(236, .skippingStops, at: "08:31", delay: 7, from: "5900", to: "2800")
+        lateStart.actualOriginStationId = "5800"
+        lateStart.actualDepartureTime = "2026-09-13T08:39:00"
+        lateStart.skippedStationIds = ["5900", "5150"]
+        let lateStops = LineTrains.Entry(train: lateStart, kind: .partlyCancelled).stops(on: line)
+        #expect(lateStops.first?.stationId == "5900")
+        #expect(lateStops.first?.calls == false)
+        #expect(lateStops.first?.railBelowRuns == false)
+        #expect(lateStops.first?.time == "2026-09-13T08:31:00")
+        let ashdod = try #require(lateStops.first { $0.stationId == "5800" })
+        #expect(ashdod.calls)
+        #expect(ashdod.isEndpoint)
+        #expect(!ashdod.railAboveRuns)
+        #expect(ashdod.railBelowRuns)
+        #expect(ashdod.time == "2026-09-13T08:39:00")
+        let skippedMid = try #require(lateStops.first { $0.stationId == "5150" })
+        #expect(!skippedMid.calls)
+        #expect(skippedMid.railAboveRuns)
+        #expect(skippedMid.railBelowRuns)
+        #expect(lateStops.last?.stationId == "2800")
+        #expect(lateStops.last?.calls == true)
+        #expect(lateStops.last?.isEndpoint == true)
+        #expect(lateStops.last?.time == "2026-09-13T23:00:00")
+
+        // Early terminator with a replacement train on line 1 (Nahariya -> Modi'in)
+        let line1 = try #require(RailLines.line("1"))
+        var replaced = train(121, .curtailed, at: "14:46", from: "1600", to: "400")
+        replaced.actualDestinationStationId = "2200"
+        replaced.replacement = AffectedTrain.Replacement(
+            trainNumber: 8121, originStationId: "2300", destinationStationId: "400",
+            departureTime: "2026-09-13T15:36:00")
+        let entry = LineTrains.Entry(train: replaced, kind: .partlyCancelled)
+        let segments = entry.runningSegments(on: line1)
+        #expect(segments.count == 2)
+        #expect(segments[0].first == "1600")
+        #expect(segments[0].last == "2200")
+        #expect(segments[1].first == "2300")
+        #expect(segments[1].last == "400")
+        let stops = entry.stops(on: line1)
+        let haifaCenter = try #require(stops.first { $0.stationId == "2200" })
+        let hofHaCarmel = try #require(stops.first { $0.stationId == "2300" })
+        #expect(haifaCenter.calls && haifaCenter.isEndpoint && haifaCenter.railAboveRuns && !haifaCenter.railBelowRuns)
+        #expect(hofHaCarmel.calls && hofHaCarmel.isEndpoint && !hofHaCarmel.railAboveRuns && hofHaCarmel.railBelowRuns)
+        #expect(hofHaCarmel.isReplacementStart)
+        #expect(hofHaCarmel.time == "2026-09-13T15:36:00")
+    }
+
+    @Test func aTrainsStopsLeaveOutTheStationsItsLineRunsThrough() throws {
+        // By day line 1 runs through Hadera West (3100) and Herzliya (3500)
+        let line = try #require(RailLines.line("1"))
+        var curtailed = train(121, .curtailed, at: "14:46", from: "1600", to: "400")
+        curtailed.actualDestinationStationId = "2300"
+        curtailed.skippedStationIds = ["3500", "3700"]
+        let ids = LineTrains.Entry(train: curtailed, kind: .partlyCancelled).stops(on: line).map(\.stationId)
+        #expect(!ids.contains("3100"))
+        // This one was due in Herzliya
+        #expect(ids.contains("3500") && ids.contains("3700"))
+    }
+
+    @Test func aTrainReplacedFromItsFirstStationShowsTheReplacementsTime() throws {
+        let line = try #require(RailLines.line("1"))
+        var replaced = train(121, .cancelled, at: "14:46", from: "1600", to: "400")
+        replaced.replacement = AffectedTrain.Replacement(
+            trainNumber: 8121, originStationId: "1600", destinationStationId: "400",
+            departureTime: "2026-09-13T15:02:00")
+        let stops = LineTrains.Entry(train: replaced, kind: .partlyCancelled).stops(on: line)
+        #expect(stops.first?.time == "2026-09-13T15:02:00")
+        #expect(stops.last?.calls == true)
+        #expect(stops.last?.time == nil)
+    }
+
+    @Test func aLineSplitsRunningSegmentsAroundClosedStretches() throws {
+        let line6 = try #require(RailLines.line("6"))
+        let healthy = StatusFixture.lineStatus("6", .goodService)
+        #expect(healthy.runningSegments(on: line6) == [line6.stationIds])
+
+        let suspended = StatusFixture.lineStatus("6", .suspended)
+        #expect(suspended.runningSegments(on: line6).isEmpty)
+
+        let closure = StatusFixture.disruption(
+            "works", .partSuspended, ["9800", "9000", "5800", "5900"], kind: .suspension, source: .announcement)
+        let partial = StatusFixture.lineStatus("6", .partSuspended, [closure])
+        let segments = partial.runningSegments(on: line6)
+        #expect(segments.count == 2)
+        #expect(segments[0].first == line6.stationIds.first)
+        #expect(segments[0].last == "4690")
+        #expect(segments[1].first == "9600")
+        #expect(segments[1].last == line6.stationIds.last)
+    }
 }

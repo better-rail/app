@@ -672,6 +672,7 @@
     <string name="serviceStatus_trainList_fromTo">%1$s – %2$s</string>
     <string name="serviceStatus_trainList_showMore">Показать ещё %1$s</string>
     <string name="serviceStatus_trainList_extraTrain" formatted="false">Дополнительный поезд</string>
+    <string name="serviceStatus_trainList_notStopping" formatted="false">Без остановки</string>
     <string name="serviceStatus_trainList_notStoppingBetween">Поезда не останавливаются на %1$s ст.: %2$s – %3$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
     <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>

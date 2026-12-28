@@ -2,23 +2,26 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `line-screen.tsx` and `components/line-details.tsx`: a line's status: a band in its colour with its name, how it
-/// is running or what is wrong on it (and where, on the map), and its stations. Plain vertical content: the caller
-/// scrolls it and gives it its margins.
+/// A line’s live status and stations. Plain vertical content: the caller scrolls it and gives it its margins.
 struct LinePanel: View {
     let lineId: String
     let density: StatusDensity
     let openStation: (String) -> Void
+    let openTrain: (Int) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var taps = 0
 
-    init(lineId: String, density: StatusDensity, openStation: @escaping (String) -> Void) {
+    init(
+        lineId: String, density: StatusDensity, openStation: @escaping (String) -> Void,
+        openTrain: @escaping (Int) -> Void = { _ in }
+    ) {
         // A line the railway has since replaced opens the line that took over
         self.lineId = RailLines.lineInForce(lineId)?.id ?? lineId
         self.density = density
         self.openStation = openStation
+        self.openTrain = openTrain
     }
 
     var body: some View {
@@ -27,6 +30,7 @@ struct LinePanel: View {
             // The timetable the line's stations are listed from: today's, unless the line doesn't run today
             dayType: DayType.forLine(lineId), density: density,
             onSelectStation: select,
+            onSelectTrain: selectTrain,
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
         // A newer catalogue of lines and stations is a new picture
@@ -47,6 +51,11 @@ struct LinePanel: View {
         environment.telemetry.track("service_status_station_pressed", ["stationId": stationId, "source": "line"])
         openStation(stationId)
     }
+
+    private func selectTrain(_ trainNumber: Int) {
+        taps += 1
+        openTrain(trainNumber)
+    }
 }
 
 /// The line's page, from what the status says about it
@@ -62,21 +71,28 @@ struct LineContent: View {
     var dayType = DayType.weekday
     var density = StatusDensity.full
     var onSelectStation: (String) -> Void = { _ in }
+    var onSelectTrain: (Int) -> Void = { _ in }
     var onRetry: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
+    @Environment(\.isOverStatusMap) private var isOverStatusMap
+    @Environment(\.isBesideStatusMap) private var isBesideStatusMap
 
     private var status: LineStatus? {
         if case .loaded(let status) = state { status } else { nil }
     }
 
     var body: some View {
+        details(line: RailLines.line(lineId))
+    }
+
+    private func details(line: RailLine?) -> some View {
         let palette = StatusPalette(theme: theme, density: density)
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
-        let line = RailLines.line(lineId)
-        VStack(alignment: .leading, spacing: density == .full ? Spacing[5] : Spacing[3]) {
-            band(line: line, text: text)
+        return VStack(alignment: .leading, spacing: density == .full ? Spacing[5] : Spacing[3]) {
+            // On its own page the line's name is the title
+            if density == .compact || line == nil { band(line: line, text: text) }
 
             switch state {
             case .loading: StatusLoadingView(density: density)
@@ -84,15 +100,22 @@ struct LineContent: View {
             case .loaded(let status):
                 if let status {
                     if status.disruptions.isEmpty {
-                        summary(status, text: text, palette: palette)
+                        if density == .compact || line == nil || status.level != .goodService {
+                            summary(status, text: text, palette: palette)
+                        }
                     } else if density == .full {
                         // What a disruption has to say beyond its trains, then the trains of all of them as one list
+                        let notices = status.disruptions.filter { $0.hasNotice || $0.trains.isEmpty }
                         let trains = status.trainList
-                        ForEach(status.disruptions.filter { $0.hasNotice || $0.trains.isEmpty }) { disruption in
-                            DisruptionCard(disruption: disruption, lineId: lineId, showsTrains: false)
+                        if !notices.isEmpty {
+                            DisruptionCards(
+                                disruptions: notices, lineId: { _ in lineId }, showsTrains: false,
+                                showsMap: !isOverStatusMap && !isBesideStatusMap)
                         }
                         if !trains.entries.isEmpty {
-                            LineTrainList(trains: trains, line: line)
+                            LineTrainList(
+                                trains: trains, line: line, showsHeading: !notices.isEmpty,
+                                onSelectTrain: onSelectTrain)
                         }
                     } else {
                         ForEach(status.disruptions) { disruption in
@@ -104,7 +127,9 @@ struct LineContent: View {
 
             if density == .full, let line {
                 VStack(alignment: .leading, spacing: Spacing[3]) {
-                    StatusSectionTitle(text: Localized.string("serviceStatus.lineStations"), size: 20)
+                    StatusHeadingRow(detail: activeTrains) {
+                        StatusSectionTitle(text: Localized.string("serviceStatus.lineStations"), size: 20)
+                    }
                     LineStationsStrip(
                         stops: line.stops(status: status, on: dayType), color: line.fill.color,
                         onSelect: onSelectStation)
@@ -115,6 +140,17 @@ struct LineContent: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("line-status-details")
+        .preference(
+            key: StatusSubtitleKey.self,
+            value: status.map {
+                StatusSubtitle(level: $0.level, text: text.lineLevels($0), short: text.levelLabel($0.level))
+            })
+    }
+
+    /// How many trains are out, while all is well; otherwise the page has the trouble to tell of
+    private var activeTrains: String? {
+        guard let status, status.level == .goodService, status.trains.active > 0 else { return nil }
+        return Localized.plural("serviceStatus.trainsActive", count: status.trains.active)
     }
 
     /// The line's name on its colour. The summary or disruption cards under it say how it is running, so the band
@@ -172,30 +208,21 @@ struct LineContent: View {
 
 #if DEBUG
 #Preview("Line, part suspended") {
-    ScrollView {
-        LineContent(lineId: "6", state: .loaded(StatusFixtures.snapshot.line("6")))
-            .padding(Spacing[4])
-    }
-    .background(AppTheme.default.colors.background)
-    .appLanguage(.english)
+    LineContent(lineId: "6", state: .loaded(StatusFixtures.snapshot.line("6")))
+        .background(AppTheme.default.colors.background)
+        .appLanguage(.english)
 }
 
 #Preview("Line, a day of changes") {
-    ScrollView {
-        LineContent(lineId: "6", state: .loaded(StatusFixtures.busyLine))
-            .padding(Spacing[4])
-    }
-    .background(AppTheme.default.colors.background)
-    .appLanguage(.hebrew)
+    LineContent(lineId: "6", state: .loaded(StatusFixtures.busyLine))
+        .background(AppTheme.default.colors.background)
+        .appLanguage(.hebrew)
 }
 
 #Preview("Line, good, Hebrew") {
-    ScrollView {
-        LineContent(lineId: "2", state: .loaded(StatusFixtures.snapshot.line("2")))
-            .padding(Spacing[4])
-    }
-    .background(AppTheme.default.colors.background)
-    .appLanguage(.hebrew)
+    LineContent(lineId: "2", state: .loaded(StatusFixtures.snapshot.line("2")))
+        .background(AppTheme.default.colors.background)
+        .appLanguage(.hebrew)
 }
 
 #Preview("Line, compact") {

@@ -1,5 +1,7 @@
 package com.betterrail.data.status
 
+import com.betterrail.data.time.IsraelTime
+
 /** What became of a train, as the line's list filters them, in the order the filter offers them. */
 enum class TrainKind {
     /** Runs only part of its route, or passes stations it should call at */
@@ -10,6 +12,23 @@ enum class TrainKind {
     /** An extra train */
     Added,
 }
+
+/** One stop along a train's scheduled route, in the order the train reaches it. */
+data class TrainStop(
+    val stationId: String,
+    /** Whether the train (or its replacement) calls here */
+    val calls: Boolean,
+    /** First or last calling stop of a running stretch */
+    val isEndpoint: Boolean,
+    /** Whether a train runs the segment entering this station */
+    val railAboveRuns: Boolean,
+    /** Whether a train runs the segment leaving this station */
+    val railBelowRuns: Boolean,
+    /** Wall-clock time ("2026-09-10T08:30:00") to show beside the station, if any */
+    val time: String? = null,
+    /** The replacement train sets out from this station */
+    val isReplacementStart: Boolean = false,
+)
 
 data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
     /** When it leaves, on Israel's wall clock: from where it really sets out, for a train that starts late */
@@ -35,6 +54,79 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
         val end = ids.indexOf(earlyDestination ?: train.destinationStationId)
         if (start < 0 || end < 0) return skipped
         return skipped.filter { id -> ids.indexOf(id).let { it < 0 || it in minOf(start, end)..maxOf(start, end) } }
+    }
+
+    /** The line's stations between the train's scheduled ends, in the order it reaches them. */
+    fun route(line: RailLine): List<String> {
+        val ids = line.stationIds
+        val start = ids.indexOf(train.originStationId)
+        val end = ids.indexOf(train.destinationStationId)
+        if (start < 0 || end < 0) return ids
+        return if (start <= end) ids.subList(start, end + 1) else ids.subList(end, start + 1).reversed()
+    }
+
+    /** The part of [route] the original train runs, whether or not it calls at every station there. Null if it doesn't run. */
+    fun runRange(route: List<String>): IntRange? {
+        if (route.isEmpty()) return null
+        if (train.status == AffectedTrainStatus.Cancelled && lateOrigin == null && earlyDestination == null) return null
+        val start = lateOrigin?.let(route::indexOf)?.takeIf { it >= 0 } ?: 0
+        val end = earlyDestination?.let(route::indexOf)?.takeIf { it >= 0 } ?: route.lastIndex
+        return minOf(start, end)..maxOf(start, end)
+    }
+
+    /** The part of [route] the replacement train runs, when there is one. */
+    fun replacementRange(route: List<String>): IntRange? {
+        val replacement = train.replacement ?: return null
+        val start = route.indexOf(replacement.originStationId)
+        val end = route.indexOf(replacement.destinationStationId)
+        if (start < 0 || end < 0) return null
+        return minOf(start, end)..maxOf(start, end)
+    }
+
+    /** The stretches of [route] that a train actually runs (the original train and, when present, its replacement). */
+    fun runningSegments(line: RailLine): List<List<String>> {
+        val ids = route(line)
+        return listOfNotNull(runRange(ids), replacementRange(ids)).map { ids.subList(it.first, it.last + 1) }
+    }
+
+    /**
+     * The stops of this train along [line], in travel order, ready for the train's station strip. Stations the line
+     * runs through on the train's timetable are left out, unless the train itself was due there.
+     */
+    fun stops(line: RailLine, rail: RailLines): List<TrainStop> {
+        val ids = route(line)
+        val run = runRange(ids)
+        val replacement = replacementRange(ids)
+        val skipped = train.skippedStationIds.orEmpty().toSet()
+        val dayType = rail.dayTypeForLine(line.id, parseNaiveTime(train.departureTime) ?: IsraelTime.now())
+        val passed = rail.pattern(dayType).skipped.filter { it.lineId == line.id }.map { it.stationId }.toSet() - skipped
+        fun runsSegment(first: Int, second: Int): Boolean =
+            (run != null && first in run && second in run) || (replacement != null && first in replacement && second in replacement)
+        return ids.mapIndexedNotNull { index, id ->
+            val inRun = run != null && index in run
+            val inReplacement = replacement != null && index in replacement
+            val isRangeEnd = index == run?.first || index == run?.last || index == replacement?.first || index == replacement?.last
+            if (id in passed && !isRangeEnd && index != 0 && index != ids.lastIndex) return@mapIndexedNotNull null
+            val calls = (inRun || inReplacement) && (id !in skipped || isRangeEnd)
+            val time = when {
+                index == run?.first -> departureTime
+                index == replacement?.first -> train.replacement?.departureTime
+                index == 0 -> train.departureTime
+                // Nothing tells when the replacement gets there
+                inReplacement && !inRun -> null
+                index == ids.lastIndex -> train.arrivalTime.takeIf { it.isNotEmpty() }
+                else -> null
+            }
+            TrainStop(
+                stationId = id,
+                calls = calls,
+                isEndpoint = calls && isRangeEnd,
+                railAboveRuns = index > 0 && runsSegment(index - 1, index),
+                railBelowRuns = index < ids.lastIndex && runsSegment(index, index + 1),
+                time = time,
+                isReplacementStart = index == replacement?.first,
+            )
+        }
     }
 
     /**
@@ -71,6 +163,10 @@ data class LineTrains(val entries: List<LineTrainEntry>) {
 
     /** The trains of one kind, or all of them */
     fun entries(kind: TrainKind?): List<LineTrainEntry> = if (kind == null) entries else entries.filter { it.kind == kind }
+
+    /** All affected trains grouped by severity (cancelled, route change, delayed, extra), keeping departure order within each group. */
+    val displayEntries: List<LineTrainEntry>
+        get() = entries(TrainKind.Cancelled) + entries(TrainKind.PartlyCancelled) + entries(TrainKind.Delayed) + entries(TrainKind.Added)
 }
 
 /** A train's kind as the disruption it is filed under has it. */
@@ -94,6 +190,43 @@ fun LineStatus.trainList(): LineTrains {
         }
     }
     return LineTrains(found.values.sortedWith(compareBy({ it.departureTime }, { it.train.trainNumber })))
+}
+
+/**
+ * The stretches of [line] where trains still run, split around closed stretches (suspensions, curtailments, or
+ * cancelled stretches). Empty when the whole line is suspended.
+ */
+fun LineStatus.runningSegments(line: RailLine): List<List<String>> {
+    val ids = line.stationIds
+    if (ids.isEmpty() || level == ServiceStatusLevel.Suspended) return emptyList()
+    val closed = HashSet<String>()
+    for (disruption in disruptions) {
+        if (disruption.partlyCancelled) continue
+        if (!disruption.kind.stopsService && disruption.kind != DisruptionKind.Cancellations) continue
+        val section = disruption.section ?: continue
+        if (section.stationIds.isNotEmpty()) {
+            closed += section.stationIds
+        } else {
+            val from = ids.indexOf(section.fromStationId)
+            val to = ids.indexOf(section.toStationId)
+            if (from >= 0 && to >= 0) closed += ids.subList(minOf(from, to), maxOf(from, to) + 1)
+        }
+    }
+    if (closed.isEmpty()) return listOf(ids)
+    val segments = mutableListOf<List<String>>()
+    var current = mutableListOf<String>()
+    for (id in ids) {
+        if (id in closed) {
+            if (current.isNotEmpty()) {
+                segments += current
+                current = mutableListOf()
+            }
+        } else {
+            current += id
+        }
+    }
+    if (current.isNotEmpty()) segments += current
+    return segments
 }
 
 /**

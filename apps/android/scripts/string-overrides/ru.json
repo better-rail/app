@@ -92,6 +92,7 @@
       "fromTo": "%{from} – %{to}",
       "showMore": "Показать ещё %{count}",
       "extraTrain": "Дополнительный поезд",
+      "notStopping": "Без остановки",
       "notStoppingBetween": "Поезда не останавливаются на %{count} ст.: %{from} – %{to}"
     }
   },

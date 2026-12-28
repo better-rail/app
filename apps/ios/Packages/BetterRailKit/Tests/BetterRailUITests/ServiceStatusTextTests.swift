@@ -140,6 +140,10 @@ struct ServiceStatusTextTests {
 
         let added = Entry(train: try train(#""status": "added", "delayMinutes": 0"#), kind: .added)
         #expect(english.trainSummary(added) == "Extra train")
+        #expect(english.trainRowStatus(cancelled) == "Cancelled")
+        #expect(english.trainRowStatus(lateStart) == "Route change")
+        #expect(english.trainRowStatus(delayed) == "9 min late")
+        #expect(english.trainRowStatus(added) == "Extra train")
 
         #expect(LineTrains.Kind.allCases.map(english.trainKindLabel) == ["Route change", "Cancelled", "Delayed", "Extra"])
         #expect(english.trainKindTitle(.delayed) == english.disruptionTitle(try disruption(#""kind": "delays", "level": "minorDelays""#)))

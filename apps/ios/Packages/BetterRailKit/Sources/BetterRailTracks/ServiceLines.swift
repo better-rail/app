@@ -11,7 +11,7 @@ public struct ServiceLines: Sendable {
         public let color: String
         /// The stations the line calls at that are on the network, in order
         public let stations: [Int]
-        fileprivate let steps: [Step]
+        fileprivate var steps: [Step]
         /// The track it runs, end to end
         fileprivate let track: Track
     }
@@ -22,7 +22,7 @@ public struct ServiceLines: Sendable {
         /// Against the edge's stored direction
         let reversed: Bool
         /// The line's place across the track, in half lanes to the left of its travel direction
-        let halfLanes: Double
+        var halfLanes: Double
         /// Where the edge starts and ends along the line's track, in meters
         var start = 0.0
         var end = 0.0
@@ -265,11 +265,41 @@ public struct ServiceLines: Sendable {
             return Line(
                 id: line.id, color: line.color, stations: line.stations.compactMap(Int.init), steps: measured, track: track)
         }
+        users = Self.users(of: lines)
+    }
+
+    private init(lines: [Line], network: RailwayNetwork) {
+        self.lines = lines
+        self.network = network
+        users = Self.users(of: lines)
+    }
+
+    private static func users(of lines: [Line]) -> [Int: [User]] {
         var users: [Int: [User]] = [:]
         for (index, line) in lines.enumerated() {
             for (step, taken) in line.steps.enumerated() { users[taken.edge, default: []].append(User(line: index, step: step)) }
         }
-        self.users = users
+        return users
+    }
+
+    /// These lines without the others: they keep their order across a track they share and close up over the lanes
+    /// left empty, centered on it again
+    public func only(_ ids: Set<String>) -> ServiceLines {
+        var kept = lines.filter { ids.contains($0.id) }
+        for users in Self.users(of: kept).values {
+            // Lines run the edge either way: their lanes are compared from one side of it
+            func place(_ user: User) -> Double {
+                let step = kept[user.line].steps[user.step]
+                return step.reversed ? -step.halfLanes : step.halfLanes
+            }
+            let places = Set(users.map(place)).sorted()
+            let moved = users.map { user -> Double in
+                let place = Double(2 * (places.firstIndex(of: place(user)) ?? 0) - (places.count - 1))
+                return kept[user.line].steps[user.step].reversed ? -place : place
+            }
+            for (user, halfLanes) in zip(users, moved) { kept[user.line].steps[user.step].halfLanes = halfLanes }
+        }
+        return ServiceLines(lines: kept, network: network)
     }
 
     /// Every station a line calls at, once, where it sits on the track

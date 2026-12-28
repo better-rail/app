@@ -48,6 +48,7 @@ struct RootView: View {
                 .toolbar(removing: .sidebarToggle)
                 .navigationDestination(for: Route.self) {
                     RouteDestination(route: $0).toolbar(removing: .sidebarToggle)
+                        .environment(\.isBesideStatusMap, router.isSplit)
                 }
         }
     }
@@ -169,9 +170,17 @@ private struct ModalHost: View {
 
     var body: some View {
         // A presented controller takes its layout direction from UIKit, not the presenter's environment
-        content
+        if modal.root == .serviceStatus, modal.coversScreen {
+            // What opens over the list is presented by the sheet that holds it
+            ServiceStatusOverMap(path: modal.path, openLine: { router.setModalPath(modal.id, [.serviceLine(lineId: $0)]) }) {
+                stack.modifier(ModalPresenter(level: level + 1))
+            }
             .appLanguage(environment.language)
-            .modifier(ModalPresenter(level: level + 1))
+        } else {
+            content
+                .appLanguage(environment.language)
+                .modifier(ModalPresenter(level: level + 1))
+        }
     }
 
     @ViewBuilder private var content: some View {

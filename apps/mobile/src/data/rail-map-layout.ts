@@ -33,6 +33,8 @@ export type Route = (string | Waypoint)[]
 export const JUNCTION_MODIIN = "j-modiin"
 /** Where the Karmiel pair crosses onto the west of the trunk, north of Kiryat Motzkin. */
 export const JUNCTION_KARMIEL = "j-karmiel"
+/** Remez junction, south of Caesarea - Pardes Hana, where the eastern line leaves the coast. */
+export const JUNCTION_REMEZ = "j-remez"
 
 /**
  * Where everything sits. The coast runs down the left; the trunk is the column
@@ -62,15 +64,16 @@ export const NODES: Record<string, MapNode> = {
   "2500": { x: 10, y: 20, label: "left" }, // Atlit
   "2800": { x: 10, y: 23, label: "left" }, // Binyamina
   "2820": { x: 10, y: 25, label: "left" }, // Caesarea - Pardes Hana
-  "3100": { x: 10, y: 27, label: "left" }, // Hadera - West
+  [JUNCTION_REMEZ]: { x: 10, y: 26.5 },
+  "3100": { x: 10, y: 28, label: "left" }, // Hadera - West
   "3300": { x: 10, y: 30, label: "left" }, // Netanya
   "3310": { x: 10, y: 32, label: "left" }, // Netanya - Sapir
   "3400": { x: 10, y: 34, label: "left" }, // Bet Yehoshu'a
   "3500": { x: 10, y: 37, label: "left" }, // Herzliya
   // The eastern line
-  "3900": { x: 22, y: 27, label: "right" }, // Hadera - East
-  "4300": { x: 22, y: 31, label: "right" }, // Shomron - Tayibe
-  "4310": { x: 22, y: 34, label: "right" }, // Tira - Kokhav Ya'ir
+  "3900": { x: 22, y: 29.5, label: "right" }, // Hadera - East
+  "4300": { x: 22, y: 32, label: "right" }, // Shomron - Tayibe
+  "4310": { x: 22, y: 34.5, label: "right" }, // Tira - Kokhav Ya'ir
   "8800": { x: 21, y: 38, label: "right" }, // Rosh Ha'Ayin - North
   // The Sharon loop
   "2940": { x: 13, y: 35, label: "below" }, // Ra'anana West
@@ -124,7 +127,8 @@ export const NODES: Record<string, MapNode> = {
 }
 
 // Stretches several lines share, so their bends are written once.
-const HAIFA_TO_HERZLIYA: Route = ["1220", "2100", "2200", "2300", "2500", "2800", "2820", "3100", "3300", "3310", "3400", "3500"]
+const HAIFA_TO_REMEZ: Route = ["2300", "2500", "2800", "2820", JUNCTION_REMEZ]
+const HAIFA_TO_HERZLIYA: Route = ["1220", "2100", "2200", ...HAIFA_TO_REMEZ, "3100", "3300", "3310", "3400", "3500"]
 const TEL_AVIV: Route = ["3600", "3700", "4600", "4900"]
 const TO_LOD: Route = ["4800", "5150", "5000"]
 const TO_BEER_SHEVA: Route = ["5010", "6900", "6150", "7000", "8550", "7300", "7320"]
@@ -140,7 +144,7 @@ const TO_ASHKELON_FROM_LOD: Route = ["5300", "5200", "5410", "5800", "5900"]
  */
 export const ROUTES: Record<RailLineId, Route> = {
   "1": [...NAHARIYA, ...HAIFA_TO_HERZLIYA, ...TEL_AVIV, "8600", JUNCTION_MODIIN, [16, 50], "300", "400"],
-  "2": ["2800", "2820", "3100", "3300", "3310", "3400", "3500", ...TEL_AVIV, ...TO_LOD, ...TO_ASHKELON_FROM_LOD],
+  "2": ["2800", "2820", JUNCTION_REMEZ, "3100", "3300", "3310", "3400", "3500", ...TEL_AVIV, ...TO_LOD, ...TO_ASHKELON_FROM_LOD],
   "3": [...NAHARIYA, ...HAIFA_TO_HERZLIYA, ...TEL_AVIV, ...TO_LOD, ...TO_BEER_SHEVA],
   "3X": [...KARMIEL, "700", "1300", ...HAIFA_TO_HERZLIYA, ...TEL_AVIV, ...TO_LOD, ...TO_BEER_SHEVA],
   "4": [...KARMIEL, "700", "1300", "1220", "2100", "2200", "2300"],
@@ -176,7 +180,7 @@ export const ROUTES: Record<RailLineId, Route> = {
     "7320",
   ],
   "7": ["3100", "3300", "3310", "3400", "3500", ...TEL_AVIV, "8600", JUNCTION_MODIIN, [17, 53], "680"],
-  "12": ["3900", "4300", "4310", [22, 37], "8800"],
+  "12": [...HAIFA_TO_REMEZ, [20, 26.5], [22, 28.5], "3900", "4300", "4310", [22, 37], "8800"],
   "9": ["5000", "9100"],
   "10": ["400", "300", [16, 50], JUNCTION_MODIIN, [17, 53], "680"],
   "11": ["1280", "1260", "1250", "1240", [12, 11], "1220", "2100", "2200", "2300", "2500"],
@@ -203,7 +207,7 @@ export const LANE_RANK: Record<RailLineId, number> = {
   "7": 4,
   "10": 7,
   "11": 8,
-  "12": 8,
+  "12": 7.5,
   "8": 9,
 }
 

@@ -191,18 +191,31 @@ final class ServiceMapModel {
         case opened(CLLocationCoordinate2D)
     }
 
-    /// The line the card is about, drawn over the dimmed others
+    /// The line the card is about
+    var cardLine: String? { if case .line(let id) = card { id } else { nil } }
+
+    /// The service status is open beside the map: a tap is about lines, and about stations once the map marks them. From
+    /// far off there is a station within a finger's reach of any place on a line.
+    var isAboutLines = false
+    /// The lines the last tap could have meant, the nearest first
+    @ObservationIgnored private(set) var tappedLines: [String] = []
+
+    /// The lines of the service status page open beside the map
+    var pageLines: Set<String>?
+
+    /// The line the card is about, or the page beside the map, drawn over the dimmed others
     var focusedLines: Set<String>? {
         switch card {
         case .line(let id): [id]
         case .lineStatus: status.map { Set($0.disruptedLines.map(\.lineId)) }.flatMap { $0.isEmpty ? nil : $0 }
-        case .station, nil: nil
+        case .station, nil: pageLines
         }
     }
 
-    /// The marks the map draws: every line's, and beside a route shown alone, the ones of the lines a card is about
+    /// The marks the map draws: every line's, and beside a route shown alone or a page about some lines, the ones of the
+    /// lines a card or that page is about
     var badgesOnMap: [Badge] {
-        guard routeOnly != nil else { return badges }
+        guard routeOnly != nil || pageLines != nil else { return badges }
         return focusedLines.map { focus in badges.filter { focus.contains($0.id) } } ?? []
     }
 
@@ -689,8 +702,14 @@ final class ServiceMapModel {
         if let badge = badges.min(by: { distance($0.coordinate, place) < distance($1.coordinate, place) }),
             distance(badge.coordinate, place) < 20 * metersPerPoint
         {
+            tappedLines = [badge.id]
             card = .line(badge.id)
             return badge.coordinate
+        }
+        tappedLines = isAboutLines ? linesHit(at: coordinate) : []
+        if isAboutLines, detail == .country, let line = tappedLines.first {
+            card = .line(line)
+            return coordinate
         }
         if let station = station(near: coordinate, within: 24) {
             card = .station(station)
@@ -712,6 +731,15 @@ final class ServiceMapModel {
             distance(nearest.coordinate, place) < points * metersPerPoint
         else { return nil }
         return nearest.id
+    }
+
+    /// The nearest line, with the ones a finger can't tell it from
+    private func linesHit(at coordinate: CLLocationCoordinate2D) -> [String] {
+        let place = TrackCoordinate(coordinate)
+        let near = lines.map { (id: $0.id, distance: $0.path.distance(to: place)) }
+            .filter { $0.distance < 22 * metersPerPoint }.sorted { $0.distance < $1.distance }
+        guard let nearest = near.first?.distance else { return [] }
+        return near.filter { $0.distance <= nearest + 10 * metersPerPoint }.map(\.id)
     }
 
     private func lineHit(at coordinate: CLLocationCoordinate2D) -> String? {

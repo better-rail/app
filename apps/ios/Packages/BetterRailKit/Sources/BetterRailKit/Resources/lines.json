@@ -9,7 +9,7 @@
     {"id":"25","color":"#37C3FF","textColor":"#FFFFFF","name":{"he":"הרצליה – רחובות","en":"Herzliya – Rehovot","ru":"Герцлия – Реховот","ar":"هرتسليا – رحوڤوت"},"stationIds":["3500","3600","3700","4600","4900","5000","5200"]},
     {"id":"6","color":"#EC0000","textColor":"#FFFFFF","name":{"he":"הרצליה – באר שבע","en":"Herzliya – Be'er Sheva","ru":"Герцлия – Беэр-Шева","ar":"هرتسليا – بئر السبع"},"stationIds":["3500","2940","2960","9200","8700","8800","4250","4170","4100","3600","3700","4600","4900","4640","4660","4680","4690","9800","9000","5800","5900","9600","9650","9700","7300","7320"]},
     {"id":"7","color":"#FF5FBF","textColor":"#FFFFFF","name":{"he":"חדרה מערב – ירושלים","en":"Hadera West – Jerusalem","ru":"Хадера-Запад – Иерусалим","ar":"حديرا غرب – أورشليم"},"stationIds":["3100","3300","3400","3500","3600","3700","4600","4900","8600","680"]},
-    {"id":"12","color":"#8FD0CA","textColor":"#1F3D3A","name":{"he":"חדרה מזרח – ראש העין","en":"Hadera East – Rosh Ha'Ayin","ru":"Хадера-Восток – Рош-ха-Аин","ar":"حديرا شرق – روش هعاين"},"stationIds":["3900","4300","4310","8800"]},
+    {"id":"12","color":"#8FD0CA","textColor":"#1F3D3A","name":{"he":"חיפה – ראש העין","en":"Haifa – Rosh Ha'Ayin","ru":"Хайфа – Рош-ха-Аин","ar":"حيفا – روش هعاين"},"stationIds":["2300","3900","4300","4310","8800"]},
     {"id":"9","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"לוד – ראשון לציון","en":"Lod – Rishon LeTsiyon","ru":"Лод – Ришон-ле-Цион","ar":"اللد – ريشون لتسيون"},"stationIds":["5000","9100"]},
     {"id":"10","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"מודיעין – ירושלים","en":"Modi'in – Jerusalem","ru":"Модиин – Иерусалим","ar":"موديعين – أورشليم"},"stationIds":["400","300","680"]},
     {"id":"11","color":"#D176FF","textColor":"#FFFFFF","name":{"he":"בית שאן – עתלית","en":"Beit She'an – Atlit","ru":"Бейт-Шеан – Атлит","ar":"بيت شآن – عتليت"},"stationIds":["1280","1260","1250","1240","1220","2100","2200","2300","2500"]},
@@ -27,7 +27,9 @@
         {"lineId":"6","stationId":"4690"}
       ],
       "terminals": [
+        {"lineId":"12","stationId":"3900"},
         {"lineId":"2","stationId":"5200"},
+        {"lineId":"3","stationId":"3500"},
         {"lineId":"3","stationId":"3700"},
         {"lineId":"3X","stationId":"3700"},
         {"lineId":"4","stationId":"1220"},
@@ -60,7 +62,6 @@
       "terminals": [
         {"lineId":"1","stationId":"3700"},
         {"lineId":"3","stationId":"3700"},
-        {"lineId":"3","stationId":"7000"},
         {"lineId":"6","stationId":"3700"},
         {"lineId":"7","stationId":"3500"}
       ],
@@ -75,9 +76,7 @@
     },
     "night": {
       "lines": ["1","7"],
-      "irregular": [
-        {"lineId":"7","stationId":"4600"}
-      ],
+      "irregular": [],
       "terminals": [
         {"lineId":"7","stationId":"3500"},
         {"lineId":"7","stationId":"8600"}
@@ -95,6 +94,7 @@
         {"lineId":"1","stationId":"4900"},
         {"lineId":"1","stationId":"700"},
         {"lineId":"7","stationId":"3600"},
+        {"lineId":"7","stationId":"4600"},
         {"lineId":"7","stationId":"4900"}
       ]
     }

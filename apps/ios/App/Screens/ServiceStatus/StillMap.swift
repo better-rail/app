@@ -1,0 +1,173 @@
+import BetterRailUI
+import MapKit
+import SwiftUI
+
+// What the still maps of the status pages share: the camera that fits lines in the room a sheet leaves, and the ends of
+// the lines with their names.
+
+/// The part of the world a still map shows to fit some places, clear of its margins, the bar over it and MapKit's credit
+struct StillMapFrame: Sendable {
+    let region: MKMapRect
+    /// What the places span
+    let bounds: MKMapRect
+    let size: CGSize
+    /// Map points to a point on screen
+    private let scale: Double
+
+    static let margin = CGSize(width: 48, height: 32)
+    private static let attributionHeight: CGFloat = 26
+    private static let minSpanMetres: Double = 6000
+
+    /// - Parameter topInset: what covers the top of the map; the places stay at least 12 pt below it
+    init?(fitting coordinates: some Sequence<CLLocationCoordinate2D>, in size: CGSize, topInset: CGFloat) {
+        let points = coordinates.map(MKMapPoint.init)
+        guard let first = points.first else { return nil }
+        self.init(
+            fitting: points.dropFirst().reduce(MKMapRect(origin: first, size: MKMapSize(width: 0, height: 0))) {
+                $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0)))
+            }, in: size, topInset: topInset)
+    }
+
+    init?(fitting rect: MKMapRect, in size: CGSize, topInset: CGFloat) {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let middle = MKMapPoint(x: rect.midX, y: rect.midY).coordinate
+        let minSpan = Self.minSpanMetres * MKMapPointsPerMeterAtLatitude(middle.latitude)
+        let extraHeight = max(0, topInset + 12 - Self.margin.height)
+        let usableWidth = max(size.width - Self.margin.width * 2, 1)
+        let usableHeight = max(size.height - extraHeight - Self.margin.height * 2 - Self.attributionHeight, 1)
+        let scale = max(rect.width / usableWidth, rect.height / usableHeight, minSpan / size.height)
+        let centerY = rect.midY + ((Self.attributionHeight - extraHeight) / 2) * scale
+        bounds = rect
+        self.size = size
+        self.scale = scale
+        region = MKMapRect(
+            x: rect.midX - size.width * scale / 2, y: centerY - size.height * scale / 2,
+            width: size.width * scale, height: size.height * scale)
+    }
+
+    var metersPerPoint: Double {
+        scale / MKMapPointsPerMeterAtLatitude(MKMapPoint(x: region.midX, y: region.midY).coordinate.latitude)
+    }
+
+    /// The ends with the places of their names, clear of the lines, of each other and of the `top` of the map
+    func labelled(
+        _ endpoints: [MapEndpoint], clearOf paths: [[CLLocationCoordinate2D]], top: CGFloat
+    ) -> [MapEndpoint] {
+        let marks = endpoints.map { onScreen($0.coordinate) }
+        let labelTop = max(6, top)
+        let bounds = CGRect(x: 6, y: labelTop, width: size.width - 12, height: size.height - labelTop - Self.attributionHeight)
+        let centers = MapLabelLayout.centers(
+            of: zip(marks, endpoints).map { ($0, $1.labelSize) },
+            marks: marks, line: paths.flatMap { Self.filled($0.map(onScreen)) }, in: bounds, markSize: 18)
+        var placed = endpoints
+        for index in placed.indices {
+            guard let center = centers[index] else { continue }
+            placed[index].labelOffset = CGSize(width: center.x - marks[index].x, height: center.y - marks[index].y)
+        }
+        return placed
+    }
+
+    private func onScreen(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
+        let point = MKMapPoint(coordinate)
+        return CGPoint(x: (point.x - region.minX) / scale, y: (point.y - region.minY) / scale)
+    }
+
+    /// Points along the path spaced closely enough that a placed label can't slip over a segment
+    private static func filled(_ path: [CGPoint], step: CGFloat = 5) -> [CGPoint] {
+        zip(path, path.dropFirst()).flatMap { from, to in
+            let count = max(1, Int(hypot(to.x - from.x, to.y - from.y) / step))
+            return (0..<count).map { index in
+                let part = CGFloat(index) / CGFloat(count)
+                return CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part)
+            }
+        }
+    }
+}
+
+/// Where a line, or a stretch of one, ends: a ring on the track and the station's name beside it
+struct MapEndpoint: Identifiable {
+    enum Ring {
+        case line(Color)
+        /// The end of several lines
+        case shared
+        /// No train runs there
+        case closed
+    }
+
+    static let fontSize: CGFloat = 15
+
+    let id: String
+    let text: String
+    let coordinate: CLLocationCoordinate2D
+    var ring: Ring
+    let labelSize: CGSize
+    /// From the ring to the middle of the name; nil when there is no clear place for it
+    var labelOffset: CGSize?
+
+    init(id: String, text: String, coordinate: CLLocationCoordinate2D, ring: Ring) {
+        self.id = id
+        self.text = text
+        self.coordinate = coordinate
+        self.ring = ring
+        let font = UIFont(name: FontName.heebo(.bold), size: Self.fontSize) ?? .boldSystemFont(ofSize: Self.fontSize)
+        let measured = (text as NSString).size(withAttributes: [.font: font])
+        labelSize = CGSize(width: ceil(measured.width) + 8, height: ceil(measured.height) + 4)
+    }
+}
+
+struct MapEndpointsLayer: MapContent {
+    let endpoints: [MapEndpoint]
+    let isDark: Bool
+    var diameter: CGFloat = 15
+
+    var body: some MapContent {
+        let ink: Color = isDark ? .white : Color(white: 0.1)
+        let halo: Color = isDark ? .black : .white
+        // Clear collision zones keep Apple's own labels out from under our endpoint names
+        ForEach(endpoints) { endpoint in
+            if let offset = endpoint.labelOffset {
+                Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
+                    Color.clear
+                        .frame(width: endpoint.labelSize.width + 20, height: endpoint.labelSize.height + 16)
+                        .offset(offset)
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        ForEach(endpoints) { endpoint in
+            Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
+                Circle()
+                    .fill(isDark ? Color(white: 0.14) : .white)
+                    .frame(width: diameter, height: diameter)
+                    .overlay { Circle().strokeBorder(color(of: endpoint.ring, ink: ink), lineWidth: diameter * 0.27) }
+                    .overlay {
+                        if let offset = endpoint.labelOffset {
+                            Text(endpoint.text)
+                                .font(.heebo(MapEndpoint.fontSize, weight: .bold))
+                                .foregroundStyle(ink)
+                                .shadow(color: halo, radius: 1.5)
+                                .shadow(color: halo, radius: 1.5)
+                                .fixedSize()
+                                .dynamicTypeSize(.large)
+                                .offset(offset)
+                        }
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            .annotationTitles(.hidden)
+        }
+    }
+
+    private func color(of ring: MapEndpoint.Ring, ink: Color) -> Color {
+        switch ring {
+        case .line(let color): color
+        case .shared: ink
+        case .closed: .closedTrack(isDark: isDark)
+        }
+    }
+}
+
+extension Color {
+    /// Track no train runs on, on the still maps
+    static func closedTrack(isDark: Bool) -> Color { Color(white: isDark ? 0.45 : 0.72) }
+}
