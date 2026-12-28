@@ -128,30 +128,39 @@ public struct LineTrains: Sendable, Hashable {
             return [runRange(in: ids), replacementRange(in: ids)].compactMap(\.self).map { Array(ids[$0]) }
         }
 
-        /// The stops of this train along `line`, in travel order, ready for the train's station strip
+        /// The stops of this train along `line`, in travel order, ready for the train's station strip. Stations the line
+        /// runs through on the train's timetable are left out, unless the train itself was due there.
         public func stops(on line: RailLine) -> [Stop] {
             let ids = route(on: line)
             let run = runRange(in: ids)
             let replacement = replacementRange(in: ids)
             let skipped = Set(train.skippedStationIds ?? [])
+            let dayType = DayType.forLine(line.id, at: IsraelTime.date(fromAPI: train.departureTime) ?? Date())
+            let passed = Set(
+                ServicePatterns.pattern(for: dayType).skipped.filter { $0.lineId == line.id }.map(\.stationId)
+            ).subtracting(skipped)
             func runsSegment(_ first: Int, _ second: Int) -> Bool {
                 (run.map { $0.contains(first) && $0.contains(second) } ?? false)
                     || (replacement.map { $0.contains(first) && $0.contains(second) } ?? false)
             }
-            return ids.enumerated().map { index, id in
+            return ids.enumerated().compactMap { index, id in
                 let inRun = run?.contains(index) ?? false
                 let inReplacement = replacement?.contains(index) ?? false
                 let isRangeEnd =
                     index == run?.lowerBound || index == run?.upperBound || index == replacement?.lowerBound
                     || index == replacement?.upperBound
+                if passed.contains(id), !isRangeEnd, index != 0, index != ids.count - 1 { return nil }
                 let calls = (inRun || inReplacement) && (!skipped.contains(id) || isRangeEnd)
                 let time: String? =
                     if index == run?.lowerBound {
                         departureTime
-                    } else if index == 0 {
-                        train.departureTime
                     } else if index == replacement?.lowerBound {
                         train.replacement?.departureTime
+                    } else if index == 0 {
+                        train.departureTime
+                    } else if inReplacement, !inRun {
+                        // Nothing tells when the replacement gets there
+                        nil
                     } else if index == ids.count - 1 {
                         train.arrivalTime.isEmpty ? nil : train.arrivalTime
                     } else {

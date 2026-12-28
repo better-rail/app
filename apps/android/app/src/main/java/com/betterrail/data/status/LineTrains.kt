@@ -1,5 +1,7 @@
 package com.betterrail.data.status
 
+import com.betterrail.data.time.IsraelTime
+
 /** What became of a train, as the line's list filters them, in the order the filter offers them. */
 enum class TrainKind {
     /** Runs only part of its route, or passes stations it should call at */
@@ -87,23 +89,31 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
         return listOfNotNull(runRange(ids), replacementRange(ids)).map { ids.subList(it.first, it.last + 1) }
     }
 
-    /** The stops of this train along [line], in travel order, ready for the train's station strip. */
-    fun stops(line: RailLine): List<TrainStop> {
+    /**
+     * The stops of this train along [line], in travel order, ready for the train's station strip. Stations the line
+     * runs through on the train's timetable are left out, unless the train itself was due there.
+     */
+    fun stops(line: RailLine, rail: RailLines): List<TrainStop> {
         val ids = route(line)
         val run = runRange(ids)
         val replacement = replacementRange(ids)
         val skipped = train.skippedStationIds.orEmpty().toSet()
+        val dayType = rail.dayTypeForLine(line.id, parseNaiveTime(train.departureTime) ?: IsraelTime.now())
+        val passed = rail.pattern(dayType).skipped.filter { it.lineId == line.id }.map { it.stationId }.toSet() - skipped
         fun runsSegment(first: Int, second: Int): Boolean =
             (run != null && first in run && second in run) || (replacement != null && first in replacement && second in replacement)
-        return ids.mapIndexed { index, id ->
+        return ids.mapIndexedNotNull { index, id ->
             val inRun = run != null && index in run
             val inReplacement = replacement != null && index in replacement
             val isRangeEnd = index == run?.first || index == run?.last || index == replacement?.first || index == replacement?.last
+            if (id in passed && !isRangeEnd && index != 0 && index != ids.lastIndex) return@mapIndexedNotNull null
             val calls = (inRun || inReplacement) && (id !in skipped || isRangeEnd)
             val time = when {
                 index == run?.first -> departureTime
-                index == 0 -> train.departureTime
                 index == replacement?.first -> train.replacement?.departureTime
+                index == 0 -> train.departureTime
+                // Nothing tells when the replacement gets there
+                inReplacement && !inRun -> null
                 index == ids.lastIndex -> train.arrivalTime.takeIf { it.isNotEmpty() }
                 else -> null
             }

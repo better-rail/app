@@ -164,7 +164,7 @@ fun LineTrainScreen(
 
                     entry.train.replacement?.let { ReplacementTrainCard(it, texts) }
 
-                    val stops = remember(entry, line) { entry.stops(line) }
+                    val stops = remember(entry, line, rail) { entry.stops(line, rail) }
                     TrainStopsStrip(
                         stops = stops,
                         lineColor = parseHex(line.color),

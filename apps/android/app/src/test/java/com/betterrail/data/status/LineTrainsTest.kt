@@ -158,7 +158,7 @@ class LineTrainsTest {
             actualDepartureTime = "2026-09-13T18:15:00",
             skippedStationIds = listOf("3500", "2940", "8700"),
         )
-        val stops = LineTrainEntry(late, TrainKind.PartlyCancelled).stops(line6)
+        val stops = LineTrainEntry(late, TrainKind.PartlyCancelled).stops(line6, TestRailLines.catalog)
         assertEquals("3500", stops.first().stationId)
         assertFalse(stops.first().calls)
         assertFalse(stops.first().railBelowRuns)
@@ -180,12 +180,34 @@ class LineTrainsTest {
         assertEquals(2, segments.size)
         assertEquals("3500" to "2960", segments[0].first() to segments[0].last())
         assertEquals("9200" to "7320", segments[1].first() to segments[1].last())
-        val replacedStops = entry.stops(line6)
+        val replacedStops = entry.stops(line6, TestRailLines.catalog)
         val cut = replacedStops.first { it.stationId == "2960" }
         val resume = replacedStops.first { it.stationId == "9200" }
         assertTrue(cut.calls && cut.isEndpoint && cut.railAboveRuns && !cut.railBelowRuns)
         assertTrue(resume.calls && resume.isEndpoint && !resume.railAboveRuns && resume.railBelowRuns && resume.isReplacementStart)
         assertEquals("2026-09-13T16:25:00", resume.time)
+    }
+
+    @Test
+    fun `a trains stops leave out the stations its line runs through`() {
+        // By day line 1 runs through Hadera West (3100) and Herzliya (3500)
+        val line1 = TestRailLines.line("1")
+        val curtailed = train(121, AffectedTrainStatus.Curtailed, "14:46", from = "1600", to = "400")
+            .copy(actualDestinationStationId = "2300", skippedStationIds = listOf("3500", "3700"))
+        val ids = LineTrainEntry(curtailed, TrainKind.PartlyCancelled).stops(line1, TestRailLines.catalog).map { it.stationId }
+        assertFalse("3100" in ids)
+        // This one was due in Herzliya
+        assertTrue("3500" in ids && "3700" in ids)
+    }
+
+    @Test
+    fun `a train replaced from its first station shows the replacements time`() {
+        val replaced = train(121, AffectedTrainStatus.Cancelled, "14:46")
+            .copy(replacement = ReplacementTrain(8121, "3500", "7320", "2026-09-13T15:02:00"))
+        val stops = LineTrainEntry(replaced, TrainKind.PartlyCancelled).stops(line6, TestRailLines.catalog)
+        assertEquals("2026-09-13T15:02:00", stops.first().time)
+        assertTrue(stops.last().calls)
+        assertNull(stops.last().time)
     }
 
     @Test

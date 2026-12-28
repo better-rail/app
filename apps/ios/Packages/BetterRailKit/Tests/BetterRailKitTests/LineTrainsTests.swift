@@ -173,6 +173,30 @@ struct LineTrainsTests {
         #expect(hofHaCarmel.time == "2026-09-13T15:36:00")
     }
 
+    @Test func aTrainsStopsLeaveOutTheStationsItsLineRunsThrough() throws {
+        // By day line 1 runs through Hadera West (3100) and Herzliya (3500)
+        let line = try #require(RailLines.line("1"))
+        var curtailed = train(121, .curtailed, at: "14:46", from: "1600", to: "400")
+        curtailed.actualDestinationStationId = "2300"
+        curtailed.skippedStationIds = ["3500", "3700"]
+        let ids = LineTrains.Entry(train: curtailed, kind: .partlyCancelled).stops(on: line).map(\.stationId)
+        #expect(!ids.contains("3100"))
+        // This one was due in Herzliya
+        #expect(ids.contains("3500") && ids.contains("3700"))
+    }
+
+    @Test func aTrainReplacedFromItsFirstStationShowsTheReplacementsTime() throws {
+        let line = try #require(RailLines.line("1"))
+        var replaced = train(121, .cancelled, at: "14:46", from: "1600", to: "400")
+        replaced.replacement = AffectedTrain.Replacement(
+            trainNumber: 8121, originStationId: "1600", destinationStationId: "400",
+            departureTime: "2026-09-13T15:02:00")
+        let stops = LineTrains.Entry(train: replaced, kind: .partlyCancelled).stops(on: line)
+        #expect(stops.first?.time == "2026-09-13T15:02:00")
+        #expect(stops.last?.calls == true)
+        #expect(stops.last?.time == nil)
+    }
+
     @Test func aLineSplitsRunningSegmentsAroundClosedStretches() throws {
         let line6 = try #require(RailLines.line("6"))
         let healthy = StatusFixture.lineStatus("6", .goodService)
