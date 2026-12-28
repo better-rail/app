@@ -67,9 +67,9 @@ export const recordFailure = async (failure: string, isAnswering: () => Promise<
   if (isDown(before) || !isDown(outage)) return save(outage)
 
   if (await isAnswering()) return clear()
-  // Another failed search may have reported it during the check.
+  // During the check, another search may have reported the outage, or succeeded and ended this run of failures.
   await readOutage()
-  if (isDown(known)) return
+  if (known?.since !== outage.since || isDown(known)) return
   await save({ ...outage, retryAt: Date.now() + RETRY_AFTER_MS })
   // An error would also set off the high-priority alert, a second Discord message.
   report(outage, "warning", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)

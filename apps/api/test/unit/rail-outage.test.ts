@@ -17,3 +17,12 @@ test("an outage reaches Sentry's alert when it starts and when it ends, as one i
   // The text Sentry's alert is set to.
   expect(start[1].tags.log).toBe("Israel Railways API failed a timetable search, answered it from GTFS")
 })
+
+test("a search that succeeds during the check keeps the API up", async () => {
+  for (let i = 1; i < FAILURES_TO_BE_DOWN; i++) await recordFailure("Timed out", async () => false)
+  await recordFailure("Timed out", async () => {
+    await recordSuccess((await readOutage())!)
+    return false
+  })
+  expect(await readOutage()).toBeUndefined()
+})
