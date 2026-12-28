@@ -125,6 +125,15 @@ describe("a failing rail API", () => {
     expect(asked).toBeGreaterThan(0)
   })
 
+  it("isn't down when only some searches fail and it still answers the check", async () => {
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      const { toStation } = JSON.parse(String(init.body))
+      return toStation === 2300 ? railAnswer() : refused()
+    }) as typeof fetch
+    for (let i = 0; i < FAILURES_TO_BE_DOWN; i++) expect((await search()).source).toBe("gtfs")
+    expect(await readOutage()).toBeUndefined()
+  })
+
   it("counts as failing when it answers a change-station lookup without travels", async () => {
     upstream = () => Response.json({ result: null })
     await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", { viaStation: 2300 })
