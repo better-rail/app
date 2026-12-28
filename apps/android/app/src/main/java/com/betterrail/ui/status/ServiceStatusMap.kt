@@ -186,6 +186,8 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
                     PropertyFactory.circleRadius(ifPassed(2.8f, 3.5f)),
                     PropertyFactory.circleStrokeWidth(ifPassed(2.5f, 3f)),
                     PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
+                    // Under the ends they are close to
+                    PropertyFactory.circleSortKey(ifPassed(0f, 1f)),
                 ).apply {
                     circleOpacityTransition = AT_ONCE
                     circleStrokeOpacityTransition = AT_ONCE
@@ -200,8 +202,6 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
                     PropertyFactory.textField(Expression.get("name")),
                     PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                     PropertyFactory.textSize(ifPassed(12f, 14f)),
-                    // The ends' names go first where there is no room for all
-                    PropertyFactory.symbolSortKey(ifPassed(1f, 0f)),
                     PropertyFactory.textVariableAnchor(
                         arrayOf(Property.TEXT_ANCHOR_LEFT, Property.TEXT_ANCHOR_RIGHT, Property.TEXT_ANCHOR_TOP, Property.TEXT_ANCHOR_BOTTOM),
                     ),
@@ -288,9 +288,11 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             }
             mark(id, at, color, lane, passed = false)
         }
-        // The stations a train runs through without calling: smaller, in grey, and under the ends they are close to
+        // The stations a train runs through without calling: smaller, and in grey
         val passed = picture.lines.flatMap { line -> line.passed.filter { it.stationId in stations }.map { mark(it.stationId, it.coordinate, hex(closed), line.lane, passed = true) } }
-        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(passed + ends))
+        // The ends' names go first where there is no room for all. Not by a sort key: MapLibre would fade in every name after
+        // the first key's, so in a fade the passed stations' would be gone at once.
+        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(ends + passed))
     }
 
     private val closed get() = grey(0.45f, 0.68f)
