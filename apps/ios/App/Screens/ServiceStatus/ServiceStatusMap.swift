@@ -167,6 +167,16 @@ struct ServiceStatusMap: View {
     private struct Picture {
         let drawing: Drawing
         let endpoints: [MapEndpoint]
+        /// The picture before the lines in front last changed: the ones no longer there fade out
+        let before: Before?
+        /// One up each time they change
+        let fadeStep: Double
+    }
+
+    private struct Before {
+        let tracks: [Track]
+        let endpoints: [MapEndpoint]
+        let lineWidth: CGFloat
     }
 
     /// What there is to draw of a line, by its stations
@@ -197,7 +207,8 @@ struct ServiceStatusMap: View {
             ZStack {
                 if let picture {
                     MapReader { proxy in
-                        map(picture).onTapGesture { point in onTap(lines(at: point, of: picture.drawing, on: proxy)) }
+                        CrossFade(step: picture.fadeStep) { map(picture, fade: $0) }
+                            .onTapGesture { point in onTap(lines(at: point, of: picture.drawing, on: proxy)) }
                     }
                     .transition(.opacity)
                 }
@@ -208,32 +219,48 @@ struct ServiceStatusMap: View {
         .accessibilityHidden(true)
     }
 
-    private func map(_ picture: Picture) -> some View {
+    /// - Parameter fade: how far the lines that came in front have faded in, and the ones that left it out
+    private func map(_ picture: Picture, fade: Double) -> some View {
         let isDark = colorScheme == .dark
         let grey = Color.closedTrack(isDark: isDark)
         let drawing = picture.drawing
+        let before = fade < 1 ? picture.before : nil
+        let current = Set(drawing.tracks.map(\.id))
+        let previous = before.map { Set($0.tracks.map(\.id)) }
+        let leaving = before?.tracks.filter { !current.contains($0.id) } ?? []
+        // In one list with the ones that stay, for the map to keep what it has of them and only change its colour
+        let tracks = leaving + drawing.tracks
+        func opacity(_ id: String) -> Double {
+            guard let previous else { return 1 }
+            return current.contains(id) ? (previous.contains(id) ? 1 : fade) : 1 - fade
+        }
+        func width(_ id: String) -> CGFloat { current.contains(id) ? drawing.lineWidth : before?.lineWidth ?? 0 }
         func stroke(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
         return Map(position: $position, interactionModes: [.pan, .zoom]) {
             ForEach(drawing.network) { line in
                 MapPolyline(coordinates: line.whole)
-                    .stroke(Color(white: isDark ? 0.38 : 0.78), style: stroke(1))
+                    .stroke(
+                        Color(white: isDark ? 0.38 : 0.78).opacity(previous?.contains(line.id) == true ? fade : 1),
+                        style: stroke(1))
                     .mapOverlayLevel(level: .aboveRoads)
             }
             // Under every line, though it only shows where a part of it is closed: the map puts what's added later on
             // top, where the grey of a closure that comes with the status would cover the lines
-            ForEach(drawing.tracks) { track in
+            ForEach(tracks) { track in
                 MapPolyline(coordinates: track.whole)
-                    .stroke(grey, style: stroke(drawing.lineWidth - 0.4))
+                    .stroke(grey.opacity(opacity(track.id)), style: stroke(width(track.id) - 0.4))
                     .mapOverlayLevel(level: .aboveRoads)
             }
-            ForEach(drawing.tracks) { track in
+            ForEach(tracks) { track in
                 ForEach(Array(track.running.enumerated()), id: \.offset) { _, run in
                     MapPolyline(coordinates: run)
-                        .stroke(RailLines.line(track.id)?.fill.color ?? grey, style: stroke(drawing.lineWidth))
+                        .stroke(
+                            (RailLines.line(track.id)?.fill.color ?? grey).opacity(opacity(track.id)),
+                            style: stroke(width(track.id)))
                         .mapOverlayLevel(level: .aboveRoads)
                 }
             }
-            MapEndpointsLayer(endpoints: picture.endpoints, isDark: isDark, diameter: 11)
+            MapEndpointsLayer(endpoints: endpoints(of: picture, before: before, fade: fade), isDark: isDark, diameter: 11)
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}
@@ -245,6 +272,23 @@ struct ServiceStatusMap: View {
             let perMeter = MKMapPointsPerMeterAtLatitude(context.region.center.latitude)
             zoomStep = Int((log2(context.rect.width / width / perMeter) * 3).rounded())
         }
+    }
+
+    /// The ends of the lines in front, and those of the ones on their way out
+    private func endpoints(of picture: Picture, before: Before?, fade: Double) -> [MapEndpoint] {
+        guard let before else { return picture.endpoints }
+        func faded(_ endpoints: [MapEndpoint], without others: [MapEndpoint], to opacity: Double) -> [MapEndpoint] {
+            let ids = Set(others.map(\.id))
+            return endpoints.filter { !ids.contains($0.id) }.map { endpoint in
+                var endpoint = endpoint
+                endpoint.opacity = opacity
+                return endpoint
+            }
+        }
+        let staying = Set(before.endpoints.map(\.id))
+        return faded(before.endpoints, without: picture.endpoints, to: 1 - fade)
+            + picture.endpoints.filter { staying.contains($0.id) }
+            + faded(picture.endpoints, without: before.endpoints, to: fade)
     }
 
     // MARK: Taps
@@ -327,9 +371,17 @@ struct ServiceStatusMap: View {
         // Every line's ends would crowd the map, which has the cities' names on it already
         let endpoints = lineIds.isEmpty ? [] : endpoints(of: drawing.tracks)
         let isFirst = picture == nil
-        picture = Picture(
+        let changesLines = picture.map { Set($0.drawing.tracks.map(\.id)) != Set(drawing.tracks.map(\.id)) } ?? false
+        let next = Picture(
             drawing: drawing,
-            endpoints: frame.labelled(endpoints, clearOf: drawing.tracks.map(\.whole), top: topInset))
+            endpoints: frame.labelled(endpoints, clearOf: drawing.tracks.map(\.whole), top: topInset),
+            before: changesLines
+                ? picture.map {
+                    Before(tracks: $0.drawing.tracks, endpoints: $0.endpoints, lineWidth: $0.drawing.lineWidth)
+                } : picture?.before,
+            fadeStep: (picture?.fadeStep ?? 0) + (changesLines ? 1 : 0))
+        // The picture and its fade at once: between the two, the ones on their way out would be gone for a frame
+        if changesLines { withAnimation(.easeOut(duration: 0.35)) { picture = next } } else { picture = next }
         guard moves else { return }
         framed = framing
         zoomStep = nil
@@ -410,6 +462,21 @@ struct ServiceStatusMap: View {
         let network = showsNetwork ? centred.filter { shown[$0.id] == nil }.map { Backdrop(id: $0.id, whole: $0.coordinates.map(\.location)) } : []
         return (Drawing(network: network, tracks: tracks, bounds: frame.bounds, lineWidth: lineWidth), frame)
     }
+}
+
+/// Draws its content anew along an animation each time the step goes up, from 0 to 1
+private struct CrossFade<Content: View>: View, @MainActor Animatable {
+    let step: Double
+    var animatableData: Double
+    let content: (Double) -> Content
+
+    init(step: Double, @ViewBuilder content: @escaping (Double) -> Content) {
+        self.step = step
+        animatableData = step
+        self.content = content
+    }
+
+    var body: some View { content(min(1, max(0, 1 - (step - animatableData)))) }
 }
 
 /// The room the sheet takes at the foot of the map. A view of its own, for the sheet's every move to be news to it and

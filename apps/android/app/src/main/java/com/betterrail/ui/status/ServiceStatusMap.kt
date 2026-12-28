@@ -1,5 +1,6 @@
 package com.betterrail.ui.status
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,6 +38,8 @@ import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.TransitionOptions
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 
 /** The lines in front, and the rest of the network behind them. */
@@ -73,6 +76,13 @@ internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, viewMode
 
 private class ServiceStatusMapController(context: Context) : MapLibreController(context, overlaid = true) {
     private var picture: StatusMapPicture? = null
+    /** The picture before the lines in front last changed, while the ones no longer there fade out */
+    private var before: StatusMapPicture? = null
+    /** The lines and the ends that weren't in it, which fade in */
+    private var entering = emptySet<String>()
+    private var enteringEnds = emptySet<String>()
+    private var fade = 1f
+    private var fading: ValueAnimator? = null
     private var isDark = false
     private var stationName: (String) -> String = { it }
 
@@ -89,12 +99,51 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
 
     fun setPicture(picture: StatusMapPicture) {
         val changed = picture.lineIds != this.picture?.lineIds || picture.trainNumber != this.picture?.trainNumber
+        val last = this.picture
         this.picture = picture
+        val changesLines = last != null && last.lineSet != picture.lineSet
+        if (last != null && changesLines) {
+            before = last
+            entering = picture.lineSet - last.lineSet
+            enteringEnds = picture.endSet - last.endSet
+            fade = 0f
+        }
         redraw()
+        if (changesLines) startFade()
         if (changed) {
             // Other lines are gone to whatever the map was moved to before
             movedByUser = false
             frame(animated = true)
+        }
+    }
+
+    private val StatusMapPicture.lineSet get() = lines.mapTo(HashSet()) { it.lineId }
+
+    /** The stations ringed and named; every line's would crowd the map */
+    private val StatusMapPicture.endSet get() = if (lineIds.isEmpty()) emptySet() else lines.flatMapTo(HashSet()) { line -> line.ends.map { it.stationId } }
+
+    private fun startFade() {
+        fading?.cancel()
+        // Without animations on the device it ends at once
+        fading = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FADE_MS
+            addUpdateListener {
+                fade = it.animatedValue as Float
+                if (fade == 1f) before = null
+                val style = style ?: return@addUpdateListener
+                paintFade(style)
+                // Unseen names would still keep others from their places
+                if (fade == 1f) for (source in SOURCES) style.getSourceAs<GeoJsonSource>(source + LEAVING)?.setGeoJson(EMPTY)
+            }
+            start()
+        }
+    }
+
+    private fun paintFade(style: Style) {
+        for ((group, opacity) in listOf(LEAVING to 1 - fade, ENTERING to fade)) {
+            for (line in listOf(CLOSED, RUNNING)) style.getLayer(line + group)?.setProperties(PropertyFactory.lineOpacity(opacity))
+            style.getLayer(ENDS + group)?.setProperties(PropertyFactory.circleOpacity(opacity), PropertyFactory.circleStrokeOpacity(opacity))
+            style.getLayer(NAMES + group)?.setProperties(PropertyFactory.textOpacity(opacity))
         }
     }
 
@@ -117,76 +166,105 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     }
 
     override fun addLayers(style: Style) {
-        for (source in listOf(NETWORK, CLOSED, RUNNING, ENDS)) style.addSource(GeoJsonSource(source, EMPTY))
+        // All in one frame: loaded each in its own time, a line would be gone on its way from one group to another
+        for (source in listOf(NETWORK) + GROUPS.flatMap { group -> SOURCES.map { it + group } }) {
+            style.addSource(GeoJsonSource(source, EMPTY, GeoJsonOptions().withSynchronousUpdate(true)))
+        }
         fun line(id: String) = LineLayer(id, id).withProperties(
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-        )
+        ).apply { lineOpacityTransition = AT_ONCE }
         style.addLayer(line(NETWORK).withProperties(PropertyFactory.lineWidth(1f)))
-        style.addLayer(line(CLOSED))
-        style.addLayer(line(RUNNING).withProperties(PropertyFactory.lineColor(Expression.toColor(Expression.get("color")))))
-        style.addLayer(
-            CircleLayer(ENDS, ENDS).withProperties(
-                PropertyFactory.circleRadius(3.5f),
-                PropertyFactory.circleStrokeWidth(3f),
-                PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
-            ),
-        )
+        for (group in GROUPS) {
+            style.addLayer(line(CLOSED + group))
+            style.addLayer(line(RUNNING + group).withProperties(PropertyFactory.lineColor(Expression.toColor(Expression.get("color")))))
+        }
+        for (group in GROUPS) {
+            style.addLayer(
+                CircleLayer(ENDS + group, ENDS + group).withProperties(
+                    PropertyFactory.circleRadius(3.5f),
+                    PropertyFactory.circleStrokeWidth(3f),
+                    PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
+                ).apply {
+                    circleOpacityTransition = AT_ONCE
+                    circleStrokeOpacityTransition = AT_ONCE
+                },
+            )
+        }
         // Without the style's fonts there are no names
         if (usesFallbackStyle) return
-        style.addLayer(
-            SymbolLayer(NAMES, ENDS).withProperties(
-                PropertyFactory.textField(Expression.get("name")),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                PropertyFactory.textSize(14f),
-                PropertyFactory.textVariableAnchor(
-                    arrayOf(Property.TEXT_ANCHOR_LEFT, Property.TEXT_ANCHOR_RIGHT, Property.TEXT_ANCHOR_TOP, Property.TEXT_ANCHOR_BOTTOM),
-                ),
-                PropertyFactory.textRadialOffset(0.9f),
-                PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
-                PropertyFactory.textHaloWidth(1.6f),
-            ),
-        )
+        for (group in GROUPS) {
+            style.addLayer(
+                SymbolLayer(NAMES + group, ENDS + group).withProperties(
+                    PropertyFactory.textField(Expression.get("name")),
+                    PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                    PropertyFactory.textSize(14f),
+                    PropertyFactory.textVariableAnchor(
+                        arrayOf(Property.TEXT_ANCHOR_LEFT, Property.TEXT_ANCHOR_RIGHT, Property.TEXT_ANCHOR_TOP, Property.TEXT_ANCHOR_BOTTOM),
+                    ),
+                    PropertyFactory.textRadialOffset(0.9f),
+                    PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
+                    PropertyFactory.textHaloWidth(1.6f),
+                ).apply { textOpacityTransition = AT_ONCE },
+            )
+        }
     }
 
     override fun paint(style: Style) {
         style.getLayer(NETWORK)?.setProperties(PropertyFactory.lineColor(grey(0.38f, 0.74f)))
-        style.getLayer(CLOSED)?.setProperties(PropertyFactory.lineColor(closed))
-        style.getLayer(ENDS)?.setProperties(PropertyFactory.circleColor(grey(0.14f, 1f)))
-        style.getLayer(NAMES)?.setProperties(
-            PropertyFactory.textColor(if (isDark) AndroidColor.WHITE else AndroidColor.rgb(26, 26, 26)),
-            PropertyFactory.textHaloColor(if (isDark) AndroidColor.argb(200, 0, 0, 0) else AndroidColor.argb(235, 255, 255, 255)),
-        )
+        for (group in GROUPS) {
+            style.getLayer(CLOSED + group)?.setProperties(PropertyFactory.lineColor(closed))
+            style.getLayer(ENDS + group)?.setProperties(PropertyFactory.circleColor(grey(0.14f, 1f)))
+            style.getLayer(NAMES + group)?.setProperties(
+                PropertyFactory.textColor(if (isDark) AndroidColor.WHITE else AndroidColor.rgb(26, 26, 26)),
+                PropertyFactory.textHaloColor(if (isDark) AndroidColor.argb(200, 0, 0, 0) else AndroidColor.argb(235, 255, 255, 255)),
+            )
+        }
     }
 
     override fun draw(style: Style) {
         val picture = picture ?: return
-        val count = picture.lines.size
+        paintFade(style)
+        style.getSourceAs<GeoJsonSource>(NETWORK)?.setGeoJson(
+            collection(picture.network.map { """{"type":"Feature","properties":{},"geometry":${geometry(it.whole)}}""" }),
+        )
+        // On their old lanes, before the picture they were in is gone
+        before?.let { before -> drawLines(style, LEAVING, before.lines.filter { it.lineId !in picture.lineSet }, before.lines.size) }
+        val (new, staying) = picture.lines.partition { it.lineId in entering }
+        drawLines(style, ENTERING, new, picture.lines.size)
+        drawLines(style, STAYING, staying, picture.lines.size)
+        drawEnds(style)
+    }
+
+    /** Some of the [count] lines of a picture */
+    private fun drawLines(style: Style, group: String, lines: List<StatusMapLine>, count: Int) {
         // East of the track is to the left of a line on its way south
         val offset = byZoom { Expression.product(Expression.toNumber(Expression.get("lane")), Expression.literal(-pitch(it, count))) }
         for ((layer, thinner) in listOf(CLOSED to 0.4f, RUNNING to 0f)) {
-            style.getLayer(layer)?.setProperties(
+            style.getLayer(layer + group)?.setProperties(
                 PropertyFactory.lineOffset(offset),
                 PropertyFactory.lineWidth(byZoom { Expression.literal(width(it, count) - thinner) }),
             )
         }
         fun feature(line: StatusMapLine, points: List<TrackCoordinate>) =
             """{"type":"Feature","properties":{"color":"${line.color}","lane":${line.lane}},"geometry":${geometry(points)}}"""
-        style.getSourceAs<GeoJsonSource>(NETWORK)?.setGeoJson(
-            collection(picture.network.map { """{"type":"Feature","properties":{},"geometry":${geometry(it.whole)}}""" }),
+        style.getSourceAs<GeoJsonSource>(CLOSED + group)?.setGeoJson(collection(lines.map { feature(it, it.whole) }))
+        style.getSourceAs<GeoJsonSource>(RUNNING + group)?.setGeoJson(
+            collection(lines.flatMap { line -> line.running.map { feature(line, it) } }),
         )
-        style.getSourceAs<GeoJsonSource>(CLOSED)?.setGeoJson(collection(picture.lines.map { feature(it, it.whole) }))
-        style.getSourceAs<GeoJsonSource>(RUNNING)?.setGeoJson(
-            collection(picture.lines.flatMap { line -> line.running.map { feature(line, it) } }),
-        )
-        drawEnds(style)
     }
 
-    /** The lines' ends on their lanes, one for a station where several end; every line's would crowd the map */
     private fun drawEnds(style: Style) {
         val picture = picture ?: return
+        before?.let { drawEnds(style, LEAVING, it, it.endSet - picture.endSet) }
+        drawEnds(style, ENTERING, picture, picture.endSet intersect enteringEnds)
+        drawEnds(style, STAYING, picture, picture.endSet - enteringEnds)
+    }
+
+    /** The ends at [stations] on their lanes, one for a station where several lines end */
+    private fun drawEnds(style: Style, group: String, picture: StatusMapPicture, stations: Set<String>) {
         val zoom = map?.cameraPosition?.zoom ?: return
-        val ends = if (picture.lineIds.isEmpty()) emptyList() else picture.lines.flatMap { line -> line.ends.map { line to it } }.groupBy { it.second.stationId }.map { (id, here) ->
+        val ends = picture.lines.flatMap { line -> line.ends.map { line to it } }.groupBy { it.second.stationId }.filterKeys { it in stations }.map { (id, here) ->
             val lane = here.map { it.first.lane }.average()
             val at = here.first().second.coordinate
             val running = here.filter { it.second.isRunning }
@@ -199,7 +277,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             val longitude = at.longitude + lane * pitch(zoom.toFloat(), picture.lines.size) * 360 / (512 * 2.0.pow(zoom))
             """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(id))},"color":"$color"},"geometry":{"type":"Point","coordinates":[$longitude,${at.latitude}]}}"""
         }
-        style.getSourceAs<GeoJsonSource>(ENDS)?.setGeoJson(collection(ends))
+        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(ends))
     }
 
     private val closed get() = grey(0.45f, 0.68f)
@@ -214,6 +292,17 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         const val RUNNING = "status-running"
         const val ENDS = "status-ends"
         const val NAMES = "status-names"
+        val SOURCES = listOf(CLOSED, RUNNING, ENDS)
+
+        /** Each layer but the network is there three times, for a change of lines to fade: from the bottom up */
+        const val LEAVING = "-leaving"
+        const val ENTERING = "-entering"
+        const val STAYING = ""
+        val GROUPS = listOf(LEAVING, ENTERING, STAYING)
+        const val FADE_MS = 350L
+
+        /** The fade is stepped here, not by MapLibre's own transitions */
+        val AT_ONCE = TransitionOptions(0, 0)
 
         /**
          * A line's width in dp by the map's zoom, as iOS draws them: fine with the country on screen, broader up close.
