@@ -130,6 +130,28 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
     }
 
     /**
+     * The stations a train runs through without calling, though it was due there: the ones struck through amid running
+     * track on its station strip, in the order it passes them. A map marks them, as they are easy to miss otherwise.
+     */
+    fun passedStops(line: RailLine, rail: RailLines): List<String> =
+        stops(line, rail).filter { !it.calls && it.railAboveRuns && it.railBelowRuns }.map { it.stationId }
+
+    /**
+     * [runningSegments] without the stretches around [passedStops], from the last station the train calls at before them
+     * to the next one after: where a map draws it running as usual. A station it calls at between two such stretches is a
+     * segment of its own.
+     */
+    fun callingSegments(line: RailLine, rail: RailLines): List<List<String>> {
+        val passed = passedStops(line, rail).toSet()
+        val calling = stops(line, rail).filter { it.calls }.map { it.stationId }.toSet()
+        return runningSegments(line).flatMap { segment ->
+            val pieces = mutableListOf(mutableListOf<String>())
+            for (id in segment) if (id in passed) pieces += mutableListOf<String>() else pieces.last() += id
+            pieces.map { piece -> piece.dropWhile { it !in calling }.dropLastWhile { it !in calling } }.filter { it.isNotEmpty() }
+        }
+    }
+
+    /**
      * The line's stations left without the train by the change to its route, in the line's order: what a map of the
      * change shows. Null for a train that is only late, or doesn't run at all.
      */

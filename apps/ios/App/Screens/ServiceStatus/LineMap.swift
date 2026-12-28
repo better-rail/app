@@ -11,6 +11,10 @@ struct LineMap: View {
     let line: RailLine
     let baseRoute: [String]
     let runningSegments: [[String]]
+    /// The parts of those it runs without passing stations it was due at
+    let callingSegments: [[String]]
+    /// Where the train runs through without calling
+    let passedStops: [String]
 
     @Environment(\.appLanguage) private var language
     @Environment(\.colorScheme) private var colorScheme
@@ -18,11 +22,14 @@ struct LineMap: View {
     static let height: CGFloat = 300
     private static let telAviv: Set<String> = ["3600", "3700", "4600", "4900"]
 
-    /// One train on its page: its scheduled route in grey, and where it (and any replacement) runs in the line's colour.
+    /// One train on its page: its scheduled route in grey, and where it (and any replacement) runs in the line's colour,
+    /// but for the stretches where it passes stations it was due at.
     init(line: RailLine, entry: LineTrains.Entry) {
         self.line = line
         self.baseRoute = entry.route(on: line)
         self.runningSegments = entry.runningSegments(on: line)
+        self.callingSegments = entry.callingSegments(on: line)
+        self.passedStops = entry.passedStops(on: line)
     }
 
     private struct Picture {
@@ -36,6 +43,7 @@ struct LineMap: View {
         let lineId: String
         let baseRoute: [String]
         let runningSegments: [[String]]
+        let passedStops: [String]
         let language: AppLanguage
         let size: CGSize
     }
@@ -45,7 +53,7 @@ struct LineMap: View {
             if geometry.size.width >= 150 {
                 let key = MapKey(
                     lineId: line.id, baseRoute: baseRoute, runningSegments: runningSegments,
-                    language: language, size: geometry.size)
+                    passedStops: passedStops, language: language, size: geometry.size)
                 map(picture(in: geometry.size)).id(key)
             }
         }
@@ -90,7 +98,7 @@ struct LineMap: View {
 
         var picture = Picture()
         picture.base = track(baseRoute)
-        picture.runs = runningSegments.map(track).filter { $0.count > 1 }
+        picture.runs = callingSegments.map(track).filter { $0.count > 1 }
         picture.endpoints = endpoints(stations: stations, stop: stop)
 
         let coordinates = picture.base + picture.runs.joined() + picture.endpoints.map(\.coordinate)
@@ -109,6 +117,8 @@ struct LineMap: View {
                 [baseRoute.first, baseRoute.last].compactMap(\.self).map { ($0, false) }
             } else {
                 runningSegments.flatMap { [$0.first, $0.last].compactMap(\.self) }.map { ($0, true) }
+                    // A lone stop amid stations it passes has no track in the line's colour to show it
+                    + callingSegments.filter { $0.count == 1 }.flatMap(\.self).map { ($0, true) }
             }
         let telAvivName = Localized.string("serviceStatus.cities.telAviv")
         var found: [MapEndpoint] = []
@@ -125,6 +135,11 @@ struct LineMap: View {
                 MapEndpoint(
                     id: endpointId, text: name, coordinate: located.coordinate.location,
                     ring: candidate.isRunning ? .line(line.fill.color) : .closed))
+        }
+        // After the ends, which choose the places of their names first
+        for id in passedStops {
+            guard let located = stop(id), let name = stations[id]?.shortName(in: language) else { continue }
+            found.append(MapEndpoint(id: id, text: name, coordinate: located.coordinate.location, ring: .passed))
         }
         return found
     }

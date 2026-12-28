@@ -247,6 +247,8 @@ private fun TrainStopsStrip(
             stops.forEachIndexed { index, stop ->
                 val first = index == 0
                 val last = index == stops.lastIndex
+                // Grey where no train runs, and past stations it was due at, as on the map (callingSegments)
+                fun rail(from: Int) = if (stops[from].railBelowRuns && stops[from].calls && stops[from + 1].calls) lineColor else greyColor
                 val stationName = texts.stationName(stop.stationId)
                 val clock = stop.time?.let(::clockTime)
                 val description = buildList {
@@ -271,20 +273,12 @@ private fun TrainStopsStrip(
                         Column(Modifier.fillMaxHeight().width(6.dp)) {
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(
-                                    when {
-                                        first -> Color.Transparent
-                                        stop.railAboveRuns -> lineColor
-                                        else -> greyColor
-                                    },
+                                    if (first) Color.Transparent else rail(index - 1),
                                 ),
                             )
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(
-                                    when {
-                                        last -> Color.Transparent
-                                        stop.railBelowRuns -> lineColor
-                                        else -> greyColor
-                                    },
+                                    if (last) Color.Transparent else rail(index),
                                 ),
                             )
                         }

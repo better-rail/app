@@ -169,6 +169,8 @@ class LineTrainsTest {
         val skippedMid = stops.first { it.stationId == "8700" }
         assertFalse(skippedMid.calls)
         assertTrue(skippedMid.railAboveRuns && skippedMid.railBelowRuns)
+        // The map marks the one it runs through, not the ones before it sets out
+        assertEquals(listOf("8700"), LineTrainEntry(late, TrainKind.PartlyCancelled).passedStops(line6, TestRailLines.catalog))
 
         // Early terminator with a replacement train
         val replaced = train(660, AffectedTrainStatus.Curtailed, "16:02", from = "3500", to = "7320").copy(
@@ -198,6 +200,21 @@ class LineTrainsTest {
         assertFalse("3100" in ids)
         // This one was due in Herzliya
         assertTrue("3500" in ids && "3700" in ids)
+    }
+
+    @Test
+    fun `a trains stretches around passed stations are not its calling segments`() {
+        val line2 = TestRailLines.line("2")
+        fun entry(skipped: List<String>) = LineTrainEntry(
+            train(268, AffectedTrainStatus.SkippingStops, "16:57", delay = 7, from = "5200", to = "2800").copy(skippedStationIds = skipped),
+            TrainKind.PartlyCancelled,
+        )
+        val found = entry(listOf("5150", "4800", "3500", "3400", "2820")).callingSegments(line2, TestRailLines.catalog)
+        assertEquals(listOf("5200" to "5000", "4900" to "3600", "3310" to "3100", "2800" to "2800"), found.map { it.first() to it.last() })
+        // A stop between two passed stations stands alone
+        assertTrue(listOf("3310") in entry(listOf("3400", "3300")).callingSegments(line2, TestRailLines.catalog))
+        val whole = entry(emptyList())
+        assertEquals(listOf(whole.route(line2)), whole.callingSegments(line2, TestRailLines.catalog))
     }
 
     @Test

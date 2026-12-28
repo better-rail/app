@@ -146,7 +146,8 @@ struct LineTrainContent: View {
 }
 
 /// The train's stations in travel order on a strip matching `LineStationsStrip`: running track in the line's colour
-/// with hollow rings where it calls, grey track where it doesn't run, and left-out stations struck through in place.
+/// with hollow rings where it calls, grey track where it doesn't run or passes stations it was due at, and left-out
+/// stations struck through in place.
 struct TrainStopsStrip: View {
     let stops: [LineTrains.Entry.Stop]
     let color: Color
@@ -161,7 +162,7 @@ struct TrainStopsStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.stationId) { index, stop in
-                row(stop, isFirst: index == 0, isLast: index == stops.count - 1)
+                row(stop, index: index, isFirst: index == 0, isLast: index == stops.count - 1)
             }
         }
         .padding(.vertical, Spacing[2])
@@ -170,7 +171,12 @@ struct TrainStopsStrip: View {
         .accessibilityIdentifier("train-stops")
     }
 
-    private func row(_ stop: LineTrains.Entry.Stop, isFirst: Bool, isLast: Bool) -> some View {
+    /// The rail from one stop to the next, in the colour the map draws it in (`callingSegments`)
+    private func rail(from index: Int) -> Color {
+        stops[index].railBelowRuns && stops[index].calls && stops[index + 1].calls ? color : grey
+    }
+
+    private func row(_ stop: LineTrains.Entry.Stop, index: Int, isFirst: Bool, isLast: Bool) -> some View {
         let stationName = text.stationName(stop.stationId)
         let clock = stop.time.map(ServiceStatusText.clockTime)
         return Button {
@@ -178,8 +184,8 @@ struct TrainStopsStrip: View {
         } label: {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    Rectangle().fill(isFirst ? Color.clear : (stop.railAboveRuns ? color : grey)).frame(width: 6)
-                    Rectangle().fill(isLast ? Color.clear : (stop.railBelowRuns ? color : grey)).frame(width: 6)
+                    Rectangle().fill(isFirst ? Color.clear : rail(from: index - 1)).frame(width: 6)
+                    Rectangle().fill(isLast ? Color.clear : rail(from: index)).frame(width: 6)
                 }
                 .frame(width: 48)
                 .overlay { mark(calls: stop.calls, isEndpoint: stop.isEndpoint) }

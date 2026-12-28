@@ -92,9 +92,9 @@ struct MapEndpoint: Identifiable {
         case shared
         /// No train runs there
         case closed
+        /// The train runs through without calling: a smaller mark than an end's, on running track
+        case passed
     }
-
-    static let fontSize: CGFloat = 15
 
     let id: String
     let text: String
@@ -109,10 +109,15 @@ struct MapEndpoint: Identifiable {
         self.text = text
         self.coordinate = coordinate
         self.ring = ring
-        let font = UIFont(name: FontName.heebo(.bold), size: Self.fontSize) ?? .boldSystemFont(ofSize: Self.fontSize)
+        let font = UIFont(name: FontName.heebo(.bold), size: ring.fontSize) ?? .boldSystemFont(ofSize: ring.fontSize)
         let measured = (text as NSString).size(withAttributes: [.font: font])
         labelSize = CGSize(width: ceil(measured.width) + 8, height: ceil(measured.height) + 4)
     }
+}
+
+extension MapEndpoint.Ring {
+    var isPassed: Bool { if case .passed = self { true } else { false } }
+    var fontSize: CGFloat { isPassed ? 12 : 15 }
 }
 
 struct MapEndpointsLayer: MapContent {
@@ -135,6 +140,7 @@ struct MapEndpointsLayer: MapContent {
             }
         }
         ForEach(endpoints) { endpoint in
+            let diameter = endpoint.ring.isPassed ? diameter * 0.85 : diameter
             Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
                 Circle()
                     .fill(isDark ? Color(white: 0.14) : .white)
@@ -143,8 +149,9 @@ struct MapEndpointsLayer: MapContent {
                     .overlay {
                         if let offset = endpoint.labelOffset {
                             Text(endpoint.text)
-                                .font(.heebo(MapEndpoint.fontSize, weight: .bold))
-                                .foregroundStyle(ink)
+                                .font(.heebo(endpoint.ring.fontSize, weight: .bold))
+                                .strikethrough(endpoint.ring.isPassed)
+                                .foregroundStyle(ink.opacity(endpoint.ring.isPassed ? 0.75 : 1))
                                 .shadow(color: halo, radius: 1.5)
                                 .shadow(color: halo, radius: 1.5)
                                 .fixedSize()
@@ -162,7 +169,7 @@ struct MapEndpointsLayer: MapContent {
         switch ring {
         case .line(let color): color
         case .shared: ink
-        case .closed: .closedTrack(isDark: isDark)
+        case .closed, .passed: .closedTrack(isDark: isDark)
         }
     }
 }
