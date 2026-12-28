@@ -1,0 +1,41 @@
+name: Better Rail iOS Simulator
+on:
+  push:
+    branches: [codex/ios-simulator-0673823]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Prepare native resources
+        run: |
+          bun install --frozen-lockfile
+          bun apps/ios/scripts/generate.ts
+          brew install xcodegen
+      - name: Build Better Rail for iOS Simulator
+        working-directory: apps/ios
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          xcodegen generate
+          scripts/slot.sh build -- xcodebuild -project BetterRail.xcodeproj -scheme BetterRail \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build/DerivedData -quiet build
+          app=.build/DerivedData/Build/Products/Debug-iphonesimulator/BetterRail.app
+          test -x "$app/BetterRail"
+          ditto -c -k --keepParent "$app" BetterRail-Simulator.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BetterRail-iOS-Simulator
+          path: apps/ios/BetterRail-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
