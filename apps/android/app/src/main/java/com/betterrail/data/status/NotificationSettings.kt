@@ -48,6 +48,9 @@ fun List<StationAlert>.withRestoredStationAlert(alert: StationAlert, atIndex: In
     return toMutableList().also { it.add(pos, cleaned) }
 }
 
+/** The list with each station's lines as today's catalogue has them ([RailLines.linesInForce]). */
+fun List<StationAlert>.inForce(rail: RailLines): List<StationAlert> = map { it.copy(lineIds = rail.linesInForce(it.lineIds, it.stationId)) }
+
 /** A station's alert from the list, when it's on it. */
 fun List<StationAlert>.alertFor(stationId: String): StationAlert? = firstOrNull { it.stationId == stationId }
 

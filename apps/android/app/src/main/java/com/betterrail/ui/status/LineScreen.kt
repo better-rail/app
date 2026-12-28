@@ -219,7 +219,7 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
     val skin = BetterRailTheme.skin
     val cardBg = statusCardContainer()
     val lineColor = parseHex(line.color)
-    val stops = remember(line, status, dayType) { rail.lineStops(line, status, dayType) }
+    val stops = remember(rail, line, status, dayType) { rail.lineStops(line, status, dayType) }
     val dark = BetterRailTheme.colors.isDark
     Surface(
         shape = StatusCardShape,

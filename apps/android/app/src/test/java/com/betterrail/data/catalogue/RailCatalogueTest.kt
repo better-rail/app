@@ -8,6 +8,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -73,24 +74,24 @@ class RailCatalogueTest {
     @Test
     fun `a download counts until the app ships another version`() {
         assertEquals("s1", stations.version())
-        assertNull(stations.read())
+        assertNull(stations.read { it })
 
         stations.store("s2", "stations 2")
         assertEquals("s2", stations.version())
-        assertEquals("stations 2", stations.read())
+        assertEquals("stations 2", stations.read { it })
         // Each part has a version of its own
         assertEquals("m1", statusMap.version())
-        assertNull(statusMap.read())
+        assertNull(statusMap.read { it })
 
         // An app update ships its own list
-        assertNull(cache(CataloguePart.Stations, "s3").read())
+        assertNull(cache(CataloguePart.Stations, "s3").read { it })
         assertEquals("s3", cache(CataloguePart.Stations, "s3").version())
         // A build without a manifest never prefers a download
-        assertNull(cache(CataloguePart.Stations, null).read())
+        assertNull(cache(CataloguePart.Stations, null).read { it })
 
         stations.drop()
         assertEquals("s1", stations.version())
-        assertNull(stations.read())
+        assertNull(stations.read { it })
     }
 
     @Test
@@ -103,8 +104,8 @@ class RailCatalogueTest {
         serve(manifest(statusMap = "m2"), "map 2")
         assertEquals(setOf(CataloguePart.StatusMap), refresh())
         assertEquals(listOf("catalogue", "catalogue/statusMap?v=m2"), asked)
-        assertEquals("map 2", statusMap.read())
-        assertNull(stations.read())
+        assertEquals("map 2", statusMap.read { it })
+        assertNull(stations.read { it })
 
         // Up to date
         serve(manifest(statusMap = "m2"))
@@ -113,8 +114,8 @@ class RailCatalogueTest {
         // The server is back on the map the app ships, whose download goes, and has other stations
         serve(manifest(stations = "s2"), "stations 2")
         assertEquals(setOf(CataloguePart.Stations, CataloguePart.StatusMap), refresh())
-        assertEquals("stations 2", stations.read())
-        assertNull(statusMap.read())
+        assertEquals("stations 2", stations.read { it })
+        assertNull(statusMap.read { it })
     }
 
     @Test
@@ -131,6 +132,42 @@ class RailCatalogueTest {
         // A server from before the part
         serve("""{"schemaVersion":1,"parts":{"stations":{"version":"s2"}}}""")
         assertEquals(emptySet<CataloguePart>(), refresh())
+    }
+
+    @Test
+    fun `the map isn't taken without the stations it names`() {
+        serve(manifest("s2", "m2"), UNREADABLE)
+        assertEquals(emptySet<CataloguePart>(), refresh())
+        assertEquals(listOf("catalogue", "catalogue/stations?v=s2"), asked)
+        assertEquals("s1", stations.version())
+        assertEquals("m1", statusMap.version())
+    }
+
+    @Test
+    fun `a download that no longer reads is asked for again`() {
+        serve(manifest(statusMap = "m2"), "map 2")
+        refresh()
+        assertNull(statusMap.read { null as String? })
+        assertEquals("m1", statusMap.version())
+
+        serve(manifest(statusMap = "m2"), "map 2")
+        assertEquals(setOf(CataloguePart.StatusMap), refresh())
+        assertEquals("map 2", statusMap.read { it })
+    }
+
+    @Test
+    fun `a part that couldn't be written doesn't hide the one that was`() {
+        // In the way of the map's file
+        val obstacle = File(directory, "catalogue/statusMap.json/obstacle").apply { mkdirs() }
+        serve(manifest("s2", "m2"), "stations 2", "map 2")
+        assertTrue(CataloguePart.Stations in refresh())
+        assertEquals("stations 2", stations.read { it })
+        assertEquals("m1", statusMap.version())
+
+        obstacle.parentFile!!.deleteRecursively()
+        serve(manifest("s2", "m2"), "map 2")
+        assertEquals(setOf(CataloguePart.StatusMap), refresh())
+        assertEquals("map 2", statusMap.read { it })
     }
 
     @Test

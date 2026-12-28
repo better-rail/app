@@ -12,7 +12,8 @@ import java.io.IOException
 /**
  * A part of the railway catalogue (`packages/catalogue`) this app keeps up to date: it ships each one and downloads a
  * newer one when the server has it, so a change to the railway's stations or lines needs no release of the app. [key]
- * is the part's name on the server and of its file here.
+ * is the part's name on the server and of its file here. In order: a part leans on the ones before it (the lines name
+ * stations).
  *
  * The catalogue also has the tracks, which this app doesn't download yet: the route map draws the ones it ships
  * (assets/railway-network.json).
@@ -62,7 +63,13 @@ class CataloguePartCache(private val directory: File, val part: CataloguePart, p
 
     fun shippedVersion(): String? = shippedVersion
 
-    fun read(): String? = heldVersion()?.let { runCatching { file.readText() }.getOrNull() }
+    /** The downloaded part as [parse] reads it; one that no longer reads goes, so the next refresh asks for it again */
+    fun <T : Any> read(parse: (String) -> T?): T? {
+        heldVersion() ?: return null
+        val part = runCatching { file.readText() }.getOrNull()?.let(parse)
+        if (part == null) drop()
+        return part
+    }
 
     fun store(version: String, text: String) {
         directory.mkdirs()
@@ -83,32 +90,32 @@ class CataloguePartCache(private val directory: File, val part: CataloguePart, p
         pending.writeText(text)
         if (!pending.renameTo(file)) {
             file.delete()
-            check(pending.renameTo(file)) { "Couldn't write ${file.name}" }
+            if (!pending.renameTo(file)) throw IOException("Couldn't write ${file.name}")
         }
     }
 }
 
 /**
  * Brings the downloaded parts up to the server's. The ones that changed are all downloaded before any is put in use:
- * the lines name stations, so a download that fails halfway must not leave one part without the other.
+ * a download that fails halfway must not leave the lines without the stations they name.
  */
 class CatalogueRefresher(
     private val client: OkHttpClient,
     private val baseUrl: String,
     private val caches: List<CataloguePartCache>,
-    /** Whether a downloaded part reads. One that doesn't is left as it is. */
+    /** Whether a downloaded part reads. One that doesn't is left as it is, with the parts that lean on it. */
     private val reads: (CataloguePart, String) -> Boolean,
 ) {
     private class Download(val cache: CataloguePartCache, val version: String, val text: String)
 
-    /** The parts in use that changed. Throws when the server can't be reached. */
+    /** The parts whose files changed, to be read again. Throws when the server can't be reached. */
     suspend fun refresh(): Set<CataloguePart> = withContext(Dispatchers.IO) {
         val manifest = CatalogueManifest.parse(get("catalogue")) ?: return@withContext emptySet()
         if (manifest.schemaVersion > CatalogueManifest.SUPPORTED_SCHEMA) return@withContext emptySet()
 
         val downloads = mutableListOf<Download>()
         val dropped = mutableListOf<CataloguePartCache>()
-        for (cache in caches) {
+        for (cache in caches.sortedBy { it.part }) {
             // A server from before the part leaves it alone
             val version = manifest.version(cache.part) ?: continue
             if (version == cache.version()) continue
@@ -117,11 +124,24 @@ class CatalogueRefresher(
                 continue
             }
             val text = get("catalogue/${cache.part.key}?v=$version")
-            if (reads(cache.part, text)) downloads += Download(cache, version, text)
+            if (!reads(cache.part, text)) break
+            downloads += Download(cache, version, text)
         }
-        for (download in downloads) download.cache.store(download.version, download.text)
-        for (cache in dropped) cache.drop()
-        (downloads.map { it.cache.part } + dropped.map { it.part }).toSet()
+        val changed = mutableSetOf<CataloguePart>()
+        try {
+            for (download in downloads) {
+                changed += download.cache.part
+                download.cache.store(download.version, download.text)
+            }
+            for (cache in dropped) {
+                changed += cache.part
+                cache.drop()
+            }
+        } catch (e: IOException) {
+            // A full disk, say. What was written so far is still told, so the app reads what its files now hold; the
+            // rest is asked for again by the next refresh
+        }
+        changed
     }
 
     private fun get(path: String): String =

@@ -34,7 +34,7 @@ class StationsRepository @Inject constructor(
     private fun current(): Loaded = loaded ?: synchronized(this) { loaded ?: Loaded(load()).also { loaded = it } }
 
     private fun load(): List<Station> =
-        catalogue.cache(CataloguePart.Stations).read()?.let { StationsCatalogue.stations(it, photos) }
+        catalogue.cache(CataloguePart.Stations).read { StationsCatalogue.stations(it, photos) }
             ?: context.assets.open("stations.json").use { stream -> json.decodeFromString<List<Station>>(stream.readBytes().decodeToString()) }
 
     // Parsed once, off the main thread by the app's startup (BetterRailApplication.ready)

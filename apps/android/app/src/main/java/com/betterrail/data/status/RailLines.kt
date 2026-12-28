@@ -110,6 +110,28 @@ class RailLines(
         return follow(id)
     }
 
+    /**
+     * The lines a station's alerts are limited to, in today's catalogue (iOS `LineCatalogue.linesInForce`; the server
+     * reads a subscription the same way): a retired line gives way to the lines that took over and call at the station,
+     * and a line the catalogue never had is dropped. Null, every line calling there, when that was the choice or when
+     * none of the chosen lines is left: the station is still followed, so it must not go quiet.
+     */
+    fun linesInForce(lineIds: List<String>?, stationId: String): List<String>? {
+        if (lineIds == null) return null
+        val inForce = LinkedHashSet<String>()
+        fun follow(id: String, seen: MutableSet<String>) {
+            if (!seen.add(id)) return
+            val line = byId[id]
+            if (line != null) {
+                if (stationId in line.stationIds) inForce += id
+                return
+            }
+            for (successor in retired[id].orEmpty()) follow(successor, seen)
+        }
+        for (id in lineIds) if (id in byId) inForce += id else follow(id, HashSet())
+        return inForce.toList().ifEmpty { null }
+    }
+
     fun pattern(dayType: DayType): ServicePattern = patterns[dayType.key] ?: ServicePattern()
 
     /** The map's model per day type; null without the asset or when it has no map. */
@@ -164,7 +186,7 @@ class RailLinesRepository @Inject constructor(
     private fun read(text: String): RailLines? = runCatching { RailLines.parse(text) }.getOrNull()?.takeIf { it.lines.isNotEmpty() }
 
     private fun load(): RailLines =
-        catalogue.cache(CataloguePart.StatusMap).read()?.let(::read)
+        catalogue.cache(CataloguePart.StatusMap).read(::read)
             ?: context.assets.open(ASSET).use { RailLines.parse(it.readBytes().decodeToString()) }
 
     private companion object {

@@ -13,6 +13,8 @@ import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.ArrivalAlarms
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.status.RailLinesRepository
+import com.betterrail.data.status.inForce
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.DataReset
 import com.betterrail.data.prefs.ResetMarkers
@@ -59,6 +61,7 @@ class BetterRailApplication : Application() {
 
     // Lazy: built on the startup's IO thread (or where first needed), not in Hilt's injection on the main thread
     @Inject lateinit var stations: Lazy<StationsRepository>
+    @Inject lateinit var railLines: Lazy<RailLinesRepository>
     @Inject lateinit var catalogue: Lazy<CatalogueRepository>
     @Inject lateinit var rides: Lazy<RideRepository>
     @Inject lateinit var alarms: Lazy<ArrivalAlarms>
@@ -169,6 +172,8 @@ class BetterRailApplication : Application() {
                     for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
                 }
             }
+            // The planner's status icon reads the lines as it is composed
+            val lines = async { PerfTrace.section("BR:ready.railLines") { runCatching { railLines.get().catalog } } }
             // The splash never waits forever: past this the first frame draws with what's there
             withTimeoutOrNull(READY_TIMEOUT_MS) { runCatching { ready.await() } }
             // Read after the import and the reset, so the first frame never shows a value they were about to replace
@@ -179,6 +184,7 @@ class BetterRailApplication : Application() {
                     userData.get().awaitSnapshots()
                     vouchers.get().awaitSnapshot()
                     fonts.await()
+                    lines.await()
                 }
             }
             Unit
@@ -270,7 +276,11 @@ class BetterRailApplication : Application() {
      * opened or renamed follow; the status screens read the lines themselves.
      */
     private suspend fun refreshCatalogue() {
-        if (CataloguePart.Stations !in catalogue.get().refresh()) return
+        val changed = catalogue.get().refresh()
+        // Every time, not only after a download: an app update may be what retired a line. A followed station limited to
+        // it follows the lines that took over; the change reaches the server as any other change to the list does
+        runCatching { userData.get().updateSettings { it.copy(stationAlerts = it.stationAlerts.inForce(railLines.get().catalog)) } }
+        if (CataloguePart.Stations !in changed) return
         WidgetUpdates.redraw(this)
         runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
