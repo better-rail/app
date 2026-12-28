@@ -248,6 +248,7 @@ export const logNames = {
     unmappedStation: "GTFS rail stop has no station mapping",
     search: {
       failed: "Failed to run GTFS timetable search",
+      invalidParams: "Rejected a GTFS timetable search with a missing or invalid date or station",
     },
     ingest: {
       start: "Started GTFS ingest",
