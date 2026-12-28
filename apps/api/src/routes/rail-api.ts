@@ -16,6 +16,11 @@ const toFlag = (value: unknown): boolean => value === true || value === "true" |
 
 type Reply = { status: number; body: unknown }
 
+const isServiceDate = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+
+const isStationId = (value: number) => Number.isInteger(value) && value > 0
+
 // Run a GTFS-backed timetable search and reply with the emulated
 // `{ result: { travels } }` shape the Israel Railways API used to return.
 // `hideSlowTrains` is the app's "hide slow trains" toggle; absent (widgets, old
@@ -35,8 +40,17 @@ const runTimetableSearch = async (params: {
     const viaStation = Number(params.viaStation)
     const fromStation = Number(params.fromStation)
     const toStation = Number(params.toStation)
+    const { date } = params
+    if (!isServiceDate(date) || !isStationId(fromStation) || !isStationId(toStation)) {
+      logger.warn(logNames.gtfs.search.invalidParams, {
+        fromStation: params.fromStation,
+        toStation: params.toStation,
+        date,
+      })
+      return { status: 400, body: { error: "Invalid search parameters" } }
+    }
     const search = (from: number, to: number, via?: number) =>
-      searchTrain(from, to, String(params.date), String(params.hour), toScheduleType(params.scheduleType), {
+      searchTrain(from, to, date, String(params.hour), toScheduleType(params.scheduleType), {
         hideSlowTrains: toFlag(params.hideSlowTrains),
         viaStation: via,
       })
@@ -44,9 +58,7 @@ const runTimetableSearch = async (params: {
     if (viaStation > 0) return { status: 200, body: await search(fromStation, toStation, viaStation) }
     const asked = async () => ({ status: 200, body: await search(fromStation, toStation) })
     if (!params.withAlternative) return await asked()
-    return await withAlternativeTravels({ fromStation, toStation, date: String(params.date) }, asked, (from, to) =>
-      search(from, to),
-    )
+    return await withAlternativeTravels({ fromStation, toStation, date }, asked, (from, to) => search(from, to))
   } catch (error: any) {
     logger.error(logNames.gtfs.search.failed, { error })
     return { status: 500, body: { error: "Failed to fetch rail data", message: error.message } }

@@ -6,19 +6,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,30 +34,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.betterrail.R
 import com.betterrail.data.stations.StationsRepository
-import com.betterrail.data.status.AffectedTrain
-import com.betterrail.data.status.AffectedTrainStatus
 import com.betterrail.data.status.Disruption
+import com.betterrail.data.status.DisruptionKind
 import com.betterrail.data.status.DisruptionSource
+import com.betterrail.data.status.LineTrainEntry
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
+import com.betterrail.data.status.trainKind
 import com.betterrail.ui.ExternalActions
-import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.theme.BetterRailTheme
 
 private const val MAX_TRAINS_SHOWN = 12
@@ -64,33 +72,44 @@ private const val MAX_TRAINS_SHOWN = 12
 internal val CardShape = StatusCardShape
 
 /**
- * One thing wrong on a line, laid out to be scanned (RN disruption-card.tsx): what and where, why and until when on one
- * quiet line, a picture of where on the map, then the ways around it and the trains it concerns as two inset blocks.
- * With [lineId], the picture of where on the map, when the disruption names a stretch.
+ * One thing wrong on a line, as a notice in its level's colour laid out to be scanned (iOS DisruptionCard.swift): what in
+ * a few words, where in large type, why and until when on one quiet line, a picture of where on the map, then the ways
+ * around it and the trains it concerns as two inset blocks.
+ * With [lineId], the picture of where on the map, when the disruption names a stretch. The line's page lists the trains
+ * of all its disruptions together under the cards, and leaves them out of each ([showTrains]). [inGroup] makes it a row
+ * of the one card several disruptions share ([DisruptionCards]): plain, with colour in its title alone, and without its
+ * source, which the card gives for all of them.
  */
 @Composable
-fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, stations: StationsRepository, texts: StatusTexts) {
+private fun DisruptionCard(
+    disruption: Disruption,
+    lineId: String?,
+    rail: RailLines,
+    stations: StationsRepository,
+    texts: StatusTexts,
+    showTrains: Boolean = true,
+    showMap: Boolean = true,
+    inGroup: Boolean = false,
+) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
-    val severityColor = levelColor(disruption.level)
-    val summary = texts.disruptionSummary(disruption)
+    val ink = levelInk(disruption.level)
+    val tint = levelColor(disruption.level).tinted(if (BetterRailTheme.colors.isDark) 0.2f else 0.09f)
+    val line = rail.line(lineId)
+    val summary = texts.disruptionSummary(disruption, line)
     val reason = disruption.reason?.let(texts::localizedText)?.takeIf { it.isNotEmpty() }
     val meta = listOfNotNull(
         texts.disruptionUntil(disruption),
-        when (disruption.source) {
-            DisruptionSource.Announcement -> stringResource(R.string.serviceStatus_announced)
-            DisruptionSource.Timetable -> stringResource(R.string.serviceStatus_fromTimetable)
-            DisruptionSource.Realtime, null -> null
-        },
+        if (inGroup) null else sourceText(disruption),
     ).joinToString(" · ")
     val alternatives = disruption.alternatives.orEmpty()
-    val trains = disruption.trains.take(MAX_TRAINS_SHOWN)
+    val trains = if (showTrains) disruption.trains.take(MAX_TRAINS_SHOWN) else emptyList()
 
     Card(
-        shape = StatusCardShape,
-        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
+        shape = if (inGroup) RectangleShape else StatusCardShape,
+        colors = CardDefaults.cardColors(containerColor = if (inGroup) Color.Transparent else tint.compositeOver(statusCardContainer())),
         modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -104,50 +123,55 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
                         heading()
                     },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(severityColor))
+                KindIcon(disruption.kind, ink, Modifier.size(17.dp))
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).withSkin(skin.headingFont),
-                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp).withSkin(skin.labelFont),
+                    color = ink,
                     modifier = Modifier.weight(1f),
                 )
             }
-            summary?.let {
+            val section = disruption.section
+            if (summary != null && section != null && disruption.kind != DisruptionKind.SkippedStops) {
+                Stretch(
+                    from = texts.stationName(section.fromStationId),
+                    to = texts.stationName(section.toStationId),
+                    arrow = ink,
+                    inGroup = inGroup,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = summary },
+                )
+            } else if (summary != null) {
                 Text(
-                    it,
-                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                    summary,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = if (inGroup) 16.sp else 17.sp).withSkin(skin.labelFont),
                     color = scheme.onSurface,
                 )
             }
-            reason?.let {
+            val why = listOfNotNull(reason, meta.takeIf { it.isNotEmpty() }).joinToString(" · ")
+            if (why.isNotEmpty()) {
                 Text(
-                    it,
+                    why,
                     style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-            if (meta.isNotEmpty()) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
+                    // The grey of quiet text is too faint on the notice's colour
+                    color = scheme.onSurface.copy(alpha = 0.65f),
                 )
             }
 
-            if (lineId != null) DisruptionMap(lineId, disruption, rail, stations, texts)
+            // A partly cancelled train's stretch is in words on its row, and other trains run it
+            if (showMap && lineId != null && !disruption.partlyCancelled) DisruptionMap(lineId, disruption, rail, stations, texts)
 
             if (alternatives.isNotEmpty()) {
-                InsetBlock(stringResource(R.string.serviceStatus_alternatives)) {
+                InsetBlock(stringResource(R.string.serviceStatus_alternatives), onNotice = !inGroup) {
                     alternatives.forEach { AlternativeRow(it, texts) }
                 }
             }
             if (trains.isNotEmpty()) {
                 val heading = if (disruption.trains.size == 1) stringResource(R.string.serviceStatus_affectedTrain)
                 else stringResource(R.string.serviceStatus_affectedTrains, disruption.trains.size.toString())
-                InsetBlock(heading) {
-                    trains.forEach { TrainRow(it, texts) }
+                InsetBlock(heading, onNotice = !inGroup) {
+                    trains.forEach { TrainListRow(LineTrainEntry(it, trainKind(it, disruption)), line, rail, stations, texts) }
                     if (disruption.trains.size > trains.size) {
                         Text(
                             "+${disruption.trains.size - trains.size}",
@@ -173,8 +197,129 @@ fun DisruptionCard(disruption: Disruption, lineId: String?, rail: RailLines, sta
     }
 }
 
+/**
+ * The two ends of a stretch, with an arrow either way between them: on one line, a little smaller if that is what it
+ * takes, else one over the other beside the arrow, never with the arrow left at the end of a line.
+ */
 @Composable
-private fun InsetBlock(title: String, content: @Composable () -> Unit) {
+private fun Stretch(from: String, to: String, arrow: Color, inGroup: Boolean, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    val base = MaterialTheme.typography.titleLarge.copy(fontWeight = if (inGroup) FontWeight.SemiBold else FontWeight.Bold)
+    val skinFont = BetterRailTheme.skin.headingFont
+    fun style(size: Int) = base.copy(fontSize = size.sp, lineHeight = (size * 1.36f).sp).withSkin(skinFont)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth - with(LocalDensity.current) { (ArrowWidth + StretchGap * 2).roundToPx() }
+        val fitting = remember(from, to, room, base) {
+            (if (inGroup) listOf(16) else listOf(19, 17)).firstOrNull { size ->
+                listOf(from, to).sumOf { measurer.measure(it, style(size), maxLines = 1).size.width } <= room
+            }
+        }
+        if (fitting != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StretchGap)) {
+                Text(from, style = style(fitting), color = color, maxLines = 1)
+                BothWays(arrow, Modifier.size(ArrowWidth, 12.dp))
+                Text(to, style = style(fitting), color = color, maxLines = 1)
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BothWays(arrow, Modifier.size(12.dp, ArrowWidth))
+                Column {
+                    Text(from, style = style(if (inGroup) 16 else 17), color = color)
+                    Text(to, style = style(if (inGroup) 16 else 17), color = color)
+                }
+            }
+        }
+    }
+}
+
+private val ArrowWidth = 17.dp
+private val StretchGap = 10.dp
+
+/** An arrow with a head at each end, along the longer side. */
+@Composable
+private fun BothWays(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val upright = size.height > size.width
+        val (length, breadth) = if (upright) size.height to size.width else size.width to size.height
+        fun at(along: Float, across: Float) = if (upright) Offset(across, along) else Offset(along, across)
+        val stroke = breadth * 0.17f
+        val head = breadth * 0.36f
+        fun line(from: Offset, to: Offset) = drawLine(color, from, to, stroke, StrokeCap.Round)
+        val (start, end) = stroke to length - stroke
+        line(at(start, breadth / 2), at(end, breadth / 2))
+        for (side in listOf(-head, head)) {
+            line(at(start, breadth / 2), at(start + head, breadth / 2 + side))
+            line(at(end, breadth / 2), at(end - head, breadth / 2 + side))
+        }
+    }
+}
+
+@Composable
+private fun sourceText(disruption: Disruption): String? = when (disruption.source) {
+    DisruptionSource.Announcement -> stringResource(R.string.serviceStatus_announced)
+    DisruptionSource.Timetable -> stringResource(R.string.serviceStatus_fromTimetable)
+    DisruptionSource.Realtime, null -> null
+}
+
+/**
+ * Everything wrong on a line or at a station: a lone disruption as a notice in its colour, several as the rows of one
+ * plain card, where a notice each would be a stack of colours shouting over one another.
+ */
+@Composable
+fun DisruptionCards(
+    disruptions: List<Disruption>,
+    lineId: (Disruption) -> String?,
+    rail: RailLines,
+    stations: StationsRepository,
+    texts: StatusTexts,
+    showTrains: Boolean = true,
+    showMap: Boolean = true,
+) {
+    if (disruptions.size == 1) {
+        DisruptionCard(disruptions.single(), lineId(disruptions.single()), rail, stations, texts, showTrains, showMap)
+        return
+    }
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().clip(StatusCardShape).background(statusCardContainer())) {
+            disruptions.forEachIndexed { index, disruption ->
+                if (index > 0) RowSeparator()
+                DisruptionCard(disruption, lineId(disruption), rail, stations, texts, showTrains, showMap, inGroup = true)
+            }
+        }
+        // Where they came from, each source once
+        val sources = disruptions.mapNotNull { sourceText(it) }.distinct()
+        if (sources.isNotEmpty()) {
+            Text(
+                sources.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall.withSkin(BetterRailTheme.skin.labelFont),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KindIcon(kind: DisruptionKind, color: Color, modifier: Modifier) {
+    when (kind) {
+        DisruptionKind.Suspension, DisruptionKind.Curtailment ->
+            Icon(painterResource(R.drawable.symbol_block), contentDescription = null, tint = color, modifier = modifier)
+        DisruptionKind.Delays -> Canvas(modifier) {
+            val hand = Color.White
+            drawCircle(color, radius = size.width * 0.44f)
+            drawLine(hand, center, Offset(center.x, center.y - size.width * 0.24f), size.width * 0.1f, StrokeCap.Round)
+            drawLine(hand, center, Offset(center.x + size.width * 0.18f, center.y), size.width * 0.1f, StrokeCap.Round)
+        }
+        DisruptionKind.ExtraTrains -> Icon(Icons.Filled.AddCircle, contentDescription = null, tint = color, modifier = modifier)
+        DisruptionKind.Cancellations, DisruptionKind.SkippedStops ->
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = color, modifier = modifier)
+    }
+}
+
+@Composable
+private fun InsetBlock(title: String, onNotice: Boolean, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     Column(
@@ -182,7 +327,8 @@ private fun InsetBlock(title: String, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .padding(top = 6.dp)
             .clip(StatusInsetShape)
-            .background(statusInsetContainer())
+            // A notice is in its level's colour, where the page's grey would be mud
+            .background(if (onNotice) statusCardContainer() else statusInsetContainer())
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -256,56 +402,6 @@ private fun ModeIcon(mode: TransportMode) {
     val fill = MaterialTheme.colorScheme.primary
     Canvas(Modifier.size(18.dp)) {
         scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) { drawPath(path, fill) }
-    }
-}
-
-/** A train by its number on a tag, where it is heading, and under that what has become of it. */
-@Composable
-private fun TrainRow(train: AffectedTrain, texts: StatusTexts) {
-    val colors = BetterRailTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    ) {
-        Box(
-            Modifier
-                .widthIn(min = 54.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(statusPillContainer())
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                train.trainNumber.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                texts.stationName(train.destinationStationId),
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val cancelled = train.status == AffectedTrainStatus.Cancelled
-            Text(
-                texts.trainConsequence(train),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontWeight = if (cancelled) FontWeight.Medium else FontWeight.Normal,
-                ).withSkin(skin.labelFont),
-                color = if (cancelled) colors.destroy else scheme.onSurfaceVariant,
-            )
-        }
     }
 }
 

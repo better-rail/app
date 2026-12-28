@@ -55,6 +55,31 @@ enum StatusFixtures {
          "validity": {"from": "2026-09-14T04:00:00", "to": "2026-09-20T04:00:00"}}
         """
 
+    /// A day of protests on the Herzliya – Be'er Sheva line: trains that leave out its northern end, a cancelled one
+    /// and late ones
+    static let busyLine: LineStatus = decode(line("6", "partSuspended", busyDay))
+
+    private static func train(_ number: Int, _ status: String, _ from: String, _ to: String, _ time: String, _ more: String = "")
+        -> String
+    {
+        """
+        {"trainNumber": \(number), "status": "\(status)", "originStationId": "\(from)", "destinationStationId": "\(to)",
+         "departureTime": "2026-09-14T\(time):00", "arrivalTime": "2026-09-14T23:00:00"\(more.isEmpty ? #", "delayMinutes": 0"# : ", " + more)}
+        """
+    }
+
+    private static let busyDay = """
+        {"id": "6-partly", "kind": "skippedStops", "level": "partSuspended", "section": null, "source": "realtime",
+         "partlyCancelled": true, "trains": [
+           \(train(660, "curtailed", "7320", "3500", "16:02", #""delayMinutes": 0, "actualDestinationStationId": "2940", "notRunning": {"fromStationId": "2940", "toStationId": "3500"}"#)),
+           \(train(663, "skippingStops", "3500", "7320", "17:05", #""delayMinutes": 8, "actualOriginStationId": "8800", "actualDepartureTime": "2026-09-14T17:31:00", "notRunning": {"fromStationId": "3500", "toStationId": "8800"}"#))]},
+        {"id": "6-cancelled", "kind": "cancellations", "level": "severeDelays", "section": null, "source": "realtime",
+         "trains": [\(train(665, "cancelled", "3500", "7320", "18:05"))]},
+        {"id": "6-delays", "kind": "delays", "level": "severeDelays", "section": null, "source": "realtime",
+         "trains": [\(train(667, "delayed", "3500", "7320", "19:05", #""delayMinutes": 19"#)),
+                    \(train(662, "delayed", "7320", "3500", "16:32", #""delayMinutes": 9"#))]}
+        """
+
     private static let lines = [
         line("1", "minorDelays", lateTrains), line("2", "goodService"), line("3", "goodService"),
         line("4", "goodService"), line("5", "severeDelays", lateStretch), line("6", "partSuspended", works),

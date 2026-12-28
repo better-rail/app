@@ -273,7 +273,7 @@ private fun StationDetails(
 
     if (ui.status.disruptions.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_disruptions), track(StationSection.Disruptions)) {
-            ui.status.disruptions.forEach { DisruptionCard(it, lineOf(it), rail, viewModel.stations, texts) }
+            DisruptionCards(ui.status.disruptions, { lineOf(it) }, rail, viewModel.stations, texts)
         }
     }
 

@@ -40,8 +40,12 @@ export type TripCheck = {
   skipped?: number[]
   /** The train now ends here (rail id) instead of its scheduled destination. */
   curtailedTo?: number
+  /** When the train leaves the first station it still calls at, when that isn't its origin (naive epoch ms). */
+  startTs?: number
   /** Israel Railways' own delay estimate (minutes), for the record; delays come from SIRI. */
   delayMin?: number
+  /** The extra train that takes over the stops this one no longer makes, or some of them. */
+  replacement?: ExtraTrain
 }
 
 /** A train Israel Railways runs that the schedule does not know. */
@@ -231,6 +235,7 @@ const MATCH_TOLERANCE_MS = 15 * 60_000
 /** A search missing more than this share of its expected trains is a schedule mismatch, not cancellations. */
 const DISTRUST_MISSING_SHARE = 0.3
 const DISTRUST_MIN_EXPECTED = 5
+const DAY_MS = 24 * 60 * 60_000
 
 const naiveMs = (iso: string): number => Date.parse(`${iso}Z`)
 
@@ -275,8 +280,46 @@ export const compareLeg = (trip: TripData, leg: Train): TripCheck | undefined =>
   const end = check.curtailedTo !== undefined ? lastAt : scheduled.length - 1
   const skipped = scheduled.slice(0, end + 1).filter((id) => !served.has(id))
   if (skipped.length > 0) check.skipped = skipped
+  // Such a train is often given new times too, and riders must not come by the old ones
+  if (skipped[0] === scheduled[0]) {
+    const start = legStops(leg, trip.tripKey.slice(0, 10)).find((s) => s.railId === route[0])
+    const planned = trip.stops.find((s) => s.railId === route[0])
+    // The route has clock times only: on the day closest to the schedule's
+    if (start && planned) check.startTs = start.depTs - Math.round((start.depTs - planned.depTs) / DAY_MS) * DAY_MS
+  }
 
   return Object.keys(check).length > 0 ? check : undefined
+}
+
+/** The scheduled stops (rail ids) a train no longer makes, by what the check found, in trip order. */
+export const lostStops = (trip: TripData, check: { cancelled?: boolean; skipped?: number[]; curtailedTo?: number }): number[] => {
+  const ids = trip.stops.map((s) => s.railId)
+  if (check.cancelled) return ids
+  const end = check.curtailedTo === undefined ? -1 : ids.indexOf(check.curtailedTo)
+  return ids.filter((id, at) => check.skipped?.includes(id) || (end >= 0 && at > end))
+}
+
+/** A replacement keeps to the times of the train it stands in for within this. */
+const REPLACEMENT_TOLERANCE_MS = 10 * 60_000
+
+/**
+ * The extra train run in place of the stops a train no longer makes: it carries the same number under another
+ * thousands digit (8121 for 121), and calls at two or more of those stops at about the same times. The number alone
+ * is no evidence, for some four-digit trains only share it.
+ */
+export const replacementFor = (trip: TripData, check: TripCheck, extras: ExtraTrain[]): ExtraTrain | undefined => {
+  const lost = new Set(lostStops(trip, check))
+  if (lost.size === 0) return undefined
+  const scheduledAt = new Map(trip.stops.map((s) => [s.railId, s.depTs]))
+  return extras.find((extra) => {
+    if (extra.trainNumber < 1000 || extra.trainNumber === trip.trainNumber) return false
+    if (extra.trainNumber % 1000 !== trip.trainNumber % 1000) return false
+    const shared = extra.stops.filter((s) => scheduledAt.has(s.railId))
+    return (
+      shared.filter((s) => lost.has(s.railId)).length >= 2 &&
+      shared.every((s) => Math.abs(s.depTs - scheduledAt.get(s.railId)!) <= REPLACEMENT_TOLERANCE_MS)
+    )
+  })
 }
 
 export type ResponseCheck = {
@@ -399,6 +442,41 @@ const defaultDeps: Omit<CheckDeps, "write"> = {
   nowRealMs: Date.now,
 }
 
+/**
+ * A train missing from the search that covers it may still run part of its route, out of that search's sight: 121
+ * ending in Haifa is in no search from Tel Aviv. So it is looked up again at either end of its route, and is cancelled
+ * only when it is at neither. "unknown" when a search failed, or when the train runs a route the schedule doesn't know.
+ */
+const checkMissingTrain = async (
+  trip: TripData,
+  search: (pair: Pair, date: string, hour: string) => Promise<RailApiGetRoutesResult>,
+): Promise<TripCheck | "unknown"> => {
+  const { stops } = trip
+  const ends = [
+    [stops[0], stops[1]],
+    [stops[stops.length - 2], stops[stops.length - 1]],
+  ]
+  for (const [from, to] of ends) {
+    const departure = toIsoString(from.depTs)
+    let response: RailApiGetRoutesResult
+    try {
+      response = await search({ from: from.railId, to: to.railId }, departure.slice(0, 10), departure.slice(11, 16))
+    } catch {
+      return "unknown"
+    }
+    const leg = (response.result?.travels ?? [])
+      .flatMap((t) => t.trains ?? [])
+      .find(
+        (l) =>
+          Number(l.trainNumber) === trip.trainNumber &&
+          Number(l.orignStation) === from.railId &&
+          Math.abs(naiveMs(String(l.departureTime).slice(0, 19)) - from.depTs) <= MATCH_TOLERANCE_MS,
+      )
+    if (leg) return compareLeg(trip, leg) ?? "unknown"
+  }
+  return { cancelled: true }
+}
+
 /** Trains still running, or leaving within the window. */
 const WINDOW_BEHIND_MS = 30 * 60_000
 
@@ -463,6 +541,19 @@ export const runTimetableCheck = async (
   const seenRunningExtras = new Set<string>()
   const details: TimetableDetails = { updatedAt: check.updatedAt, trains: {}, extras: [] }
 
+  // Trains missing from one search often start or end at the same stations: each pair is asked about once.
+  const lookUps = new Map<string, Promise<RailApiGetRoutesResult>>()
+  const lookUp = (pair: Pair, date: string, hour: string) => {
+    const key = `${pairKey(pair)}|${date}`
+    const known = lookUps.get(key)
+    if (known) return known
+    check.requests += 1
+    const response = deps.search(pair, date, hour)
+    lookUps.set(key, response)
+    response.catch((error) => logger.warn(logNames.timetableCheck.requestFailed, { pair: pairKey(pair), date, error }))
+    return response
+  }
+
   for (const search of searches) {
     let response: RailApiGetRoutesResult
     try {
@@ -485,6 +576,17 @@ export const runTimetableCheck = async (
       continue
     }
     check.trusted += 1
+    for (const trip of search.trips) {
+      if (!result.trains[trip.tripKey]?.cancelled) continue
+      const found = await checkMissingTrain(trip, lookUp)
+      if (found === "unknown") {
+        delete result.trains[trip.tripKey]
+        check.unchecked.push(trip.tripKey)
+      } else {
+        result.trains[trip.tripKey] = found
+        if (!found.cancelled) check.confirmed += 1
+      }
+    }
     Object.assign(check.trains, result.trains)
     Object.assign(details.trains, result.details)
     for (const extra of result.runningExtras) {
@@ -512,6 +614,13 @@ export const runTimetableCheck = async (
         })
       }
     }
+  }
+
+  // By every extra train still on its way: the check's own list drops one half an hour after it leaves.
+  for (const trip of due) {
+    const found = check.trains[trip.tripKey]
+    const replacement = found && replacementFor(trip, found, details.extras)
+    if (replacement) found.replacement = replacement
   }
 
   await deps.write(check, details)

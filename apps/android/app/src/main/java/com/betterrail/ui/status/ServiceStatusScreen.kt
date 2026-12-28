@@ -1,24 +1,21 @@
 package com.betterrail.ui.status
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,8 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,30 +44,28 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import com.betterrail.notifications.Channels
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
@@ -84,28 +78,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.R
 import com.betterrail.data.status.LineStatus
 import com.betterrail.data.status.RailLines
-import com.betterrail.data.status.RealtimeState
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.isDisrupted
 import com.betterrail.data.status.overallLevel
 import com.betterrail.data.status.runningLines
 import com.betterrail.data.telemetry.Analytics
+import com.betterrail.notifications.Channels
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
-import kotlinx.coroutines.delay
 import java.io.IOException
+import kotlinx.coroutines.delay
 
 /**
  * A status screen's Material 3 frame: a pinned TopAppBar with a standard M3 back or close control, on the surface
- * canvas.
+ * canvas or on the sheet over the status map.
  */
 @Composable
 internal fun StatusScaffold(
@@ -113,12 +108,15 @@ internal fun StatusScaffold(
     onBack: () -> Unit,
     close: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    titleContent: (@Composable () -> Unit)? = null,
+    subtitle: StatusSubtitle? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    // On the sheet over the map, the bar is the sheet's own top
+    val overMap = LocalStatusOverMap.current
+    val barInsets = if (overMap) WindowInsets(0) else TopAppBarDefaults.windowInsets
     val navIcon: @Composable () -> Unit = {
         IconButton(onClick = onBack) {
             Icon(
@@ -130,7 +128,7 @@ internal fun StatusScaffold(
     }
     val topBarColors = TopAppBarDefaults.topAppBarColors(
         containerColor = scheme.surface,
-        scrolledContainerColor = scheme.surfaceContainer,
+        scrolledContainerColor = if (overMap) scheme.surface else scheme.surfaceContainer,
         navigationIconContentColor = scheme.onSurface,
         titleContentColor = scheme.onSurface,
         actionIconContentColor = scheme.onSurfaceVariant,
@@ -139,15 +137,21 @@ internal fun StatusScaffold(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.surface,
+        // The sheet runs under the navigation bar, and its pages end clear of it
+        contentWindowInsets = if (overMap) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            TopAppBar(
-                title = titleContent ?: {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            CenterAlignedTopAppBar(
+                windowInsets = barInsets,
+                title = {
+                    Column(Modifier.semantics(mergeDescendants = true) { heading() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp).withSkin(skin.headingFont),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (subtitle != null) SubtitleText(subtitle)
+                    }
                 },
                 navigationIcon = navIcon,
                 actions = actions,
@@ -158,20 +162,50 @@ internal fun StatusScaffold(
     ) { padding -> content(Modifier.fillMaxSize().padding(padding)) }
 }
 
-/** A Material 3 section heading over an expressive segmented group of rows. */
+/** How the network or a line is running, under the page's title; [short] in place of a [text] the bar has no room for. */
+internal data class StatusSubtitle(val level: ServiceStatusLevel, val text: String, val short: String? = null)
+
 @Composable
-internal fun StatusSection(title: String?, content: @Composable ColumnScope.() -> Unit) {
+private fun SubtitleText(subtitle: StatusSubtitle) {
+    var fits by remember(subtitle) { mutableStateOf(true) }
+    Text(
+        if (fits) subtitle.text else subtitle.short ?: subtitle.text,
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(BetterRailTheme.skin.labelFont),
+        color = levelInk(subtitle.level),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow) fits = false },
+        modifier = Modifier.semantics { contentDescription = subtitle.text },
+    )
+}
+
+/** A section's heading, with a quiet word on what's in it at the other edge, or under it where they don't both fit. */
+@Composable
+internal fun StatusHeading(title: String, detail: String? = null) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (title != null) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
-            )
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 12.dp).semantics { heading() },
+        )
+        if (detail != null) {
+            Text(detail, style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont), color = scheme.onSurfaceVariant)
         }
+    }
+}
+
+/** A Material 3 section heading over an expressive segmented group of rows. */
+@Composable
+internal fun StatusSection(title: String, detail: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusHeading(title, detail)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
@@ -226,6 +260,7 @@ fun ServiceStatusScreen(
         stringResource(R.string.serviceStatus_title),
         onClose,
         close = true,
+        subtitle = data?.let { networkSubtitle(it, texts) },
         // As on iOS, the bell opens the station alerts hub and reflects active or paused state
         actions = {
             IconButton(onClick = {
@@ -248,14 +283,14 @@ fun ServiceStatusScreen(
             }
         },
     ) { modifier ->
-        // A line's disruptions open on maps: their names are placed while the list is read
+        // A train opens on a map of its line: its names are placed while the list is read
         RailMapWarmup(rail, viewModel.stations)
         Column(
             modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 28.dp)
-                .then(if (data == null) Modifier.navigationBarsPadding() else Modifier),
+                .then(if (data == null || LocalStatusOverMap.current) Modifier.navigationBarsPadding() else Modifier),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when {
@@ -312,25 +347,34 @@ private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineI
     val mine = userLineIds.mapNotNull { id -> lines.firstOrNull { it.lineId == id } }
     val others = lines.filter { it.lineId !in userLineIds }
     val disrupted = others.filter { it.level.isDisrupted }.sortedByDescending { it.level.ordinal }
-    // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
-    val nothingRunning = lines.none { it.level.isDisrupted || it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.Unknown }
+    val freshness = freshness(snapshot, updatedAt)
 
-    NetworkHeadline(snapshot, updatedAt, nothingRunning, texts)
     if (mine.isNotEmpty()) {
-        StatusSection(stringResource(R.string.serviceStatus_yourLines)) {
+        StatusSection(stringResource(R.string.serviceStatus_yourLines), freshness) {
             // A line whose state isn't known has nothing to say here: the headline says why
             LineRows(mine, startIndex = 0, totalCount = mine.size, compactUnknown = true, rail = rail, texts = texts, onSelectLine = onSelectLine)
         }
-    }
-    if (mine.isNotEmpty()) {
         if (others.isNotEmpty()) OtherLines(disrupted + others.filterNot { it.level.isDisrupted }, rail, texts, onSelectLine)
     } else if (disrupted.isNotEmpty()) {
-        // With nothing disrupted, the headline already says how every line is running
         val showRestGood = others.any { it.level == ServiceStatusLevel.GoodService }
         val total = disrupted.size + if (showRestGood) 1 else 0
-        StatusSection(stringResource(R.string.serviceStatus_allLines)) {
+        StatusSection(stringResource(R.string.serviceStatus_allLines), freshness) {
             LineRows(disrupted, startIndex = 0, totalCount = total, rail = rail, texts = texts, onSelectLine = onSelectLine)
             if (showRestGood) RestGoodRow(shape = statusGroupedItemShape(total - 1, total))
+        }
+    } else if (lines.isEmpty()) {
+        // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
+        Text(
+            stringResource(R.string.serviceStatus_noServiceNow),
+            style = MaterialTheme.typography.bodyLarge.withSkin(BetterRailTheme.skin.labelFont),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+    } else {
+        // The bar says how every line is running; the page is for the lines themselves
+        StatusSection(stringResource(R.string.serviceStatus_allLines), freshness) {
+            LineRows(lines, startIndex = 0, totalCount = lines.size, compactUnknown = true, rail = rail, texts = texts, onSelectLine = onSelectLine)
         }
     }
 }
@@ -549,122 +593,38 @@ fun LineStatusRow(
     }
 }
 
-private data class HeadlineState(val level: ServiceStatusLevel, val title: String, val detail: String?, val realtime: RealtimeState)
-
-/** The whole network in a line: that all is well, how many lines are disrupted, or that nothing runs, and how live that is. */
-@Composable
-private fun NetworkHeadline(snapshot: ServiceStatusSnapshot, updatedAt: Long, nothingRunning: Boolean, texts: StatusTexts) {
-    val disruptedCount = snapshot.lines.count { it.level.isDisrupted }
-    val allGood = snapshot.lines.isNotEmpty() && snapshot.lines.all { it.level == ServiceStatusLevel.GoodService || it.level == ServiceStatusLevel.NoService }
-    val model = when {
-        nothingRunning -> HeadlineState(
-            ServiceStatusLevel.NoService,
-            texts.levelLabel(ServiceStatusLevel.NoService),
-            stringResource(R.string.serviceStatus_noServiceNow),
-            snapshot.realtime,
-        )
-        disruptedCount > 0 -> HeadlineState(
-            snapshot.network.level,
-            if (disruptedCount == 1) stringResource(R.string.serviceStatus_disruptedLine) else stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString()),
-            null,
-            snapshot.realtime,
-        )
-        else -> HeadlineState(
-            if (allGood) ServiceStatusLevel.GoodService else ServiceStatusLevel.Unknown,
-            if (allGood) stringResource(R.string.serviceStatus_allLinesGood) else texts.levelLabel(ServiceStatusLevel.Unknown),
-            null,
-            snapshot.realtime,
-        )
-    }
-    AnimatedContent(
-        targetState = model,
-        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-        label = "networkHeadline",
-    ) { current ->
-        NetworkSummary(current.level, current.title, current.detail, current.realtime, updatedAt)
-    }
+/** The whole network's level: nothing runs, the worst disruption, all is well, or not known. */
+private fun networkLevel(snapshot: ServiceStatusSnapshot): ServiceStatusLevel = when {
+    snapshot.runningLines.isEmpty() -> ServiceStatusLevel.NoService
+    snapshot.lines.any { it.level.isDisrupted } -> snapshot.network.level
+    snapshot.runningLines.all { it.level == ServiceStatusLevel.GoodService } -> ServiceStatusLevel.GoodService
+    else -> ServiceStatusLevel.Unknown
 }
 
-/** The headline card: a check, an exclamation mark, or a clock in the level's colour, a few words, and how live that is. */
+/** The whole network in a line: that all is well, how many lines are disrupted, or that nothing runs. */
 @Composable
-private fun NetworkSummary(level: ServiceStatusLevel, title: String, detail: String?, realtime: RealtimeState, updatedAt: Long) {
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val dark = BetterRailTheme.colors.isDark
-    val color = levelColor(level)
-    // With no live data the title already says so; the line under it says where the numbers come from
-    val source = stringResource(
+private fun networkSubtitle(snapshot: ServiceStatusSnapshot, texts: StatusTexts): StatusSubtitle {
+    val level = networkLevel(snapshot)
+    val disruptedCount = snapshot.lines.count { it.level.isDisrupted }
+    return StatusSubtitle(
+        level,
         when {
-            realtime.available -> R.string.serviceStatus_live
-            level == ServiceStatusLevel.Unknown -> R.string.serviceStatus_fromTimetable
-            else -> R.string.serviceStatus_liveUnavailable
+            level == ServiceStatusLevel.GoodService -> stringResource(R.string.serviceStatus_allLinesGood)
+            disruptedCount == 0 -> texts.levelLabel(level)
+            disruptedCount == 1 -> stringResource(R.string.serviceStatus_disruptedLine)
+            else -> stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString())
         },
     )
-    Card(
-        shape = StatusHeroShape,
-        colors = CardDefaults.cardColors(containerColor = statusCardContainer()),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(color.tinted(if (dark) 0.22f else 0.15f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (level) {
-                    ServiceStatusLevel.GoodService -> Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(26.dp),
-                    )
-                    ServiceStatusLevel.Unknown -> ClockGlyph(color, Modifier.size(24.dp))
-                    // Drawn, not typed: a glyph's font metrics put it off the badge's centre
-                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
-                        Box(Modifier.width(4.dp).height(15.dp).clip(CircleShape).background(color))
-                        Box(Modifier.size(4.5.dp).clip(CircleShape).background(color))
-                    }
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge.withSkin(skin.headingFont),
-                    color = scheme.onSurface,
-                )
-                detail?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    // When the live snapshot was fetched, in place of "Live"
-                    if (realtime.available && updatedAt > 0) updatedAgo(updatedAt) else source,
-                    style = MaterialTheme.typography.labelMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
 
-/** Crisp vector clock glyph for unknown / timetable-only status, avoiding platform emoji. */
+/** When the live snapshot was fetched; with no live data, where the numbers come from. */
 @Composable
-private fun ClockGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val stroke = size.minDimension * 0.1f
-        val radius = size.minDimension / 2f - stroke
-        val center = Offset(size.width / 2f, size.height / 2f)
-        drawCircle(color, radius = radius, center = center, style = Stroke(width = stroke))
-        drawLine(color, center, Offset(center.x, center.y - radius * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(color, center, Offset(center.x + radius * 0.38f, center.y + radius * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
+private fun freshness(snapshot: ServiceStatusSnapshot, updatedAt: Long): String {
+    val realtime = snapshot.realtime.available
+    return when {
+        realtime && updatedAt > 0 -> updatedAgo(updatedAt)
+        realtime -> stringResource(R.string.serviceStatus_live)
+        networkLevel(snapshot) == ServiceStatusLevel.Unknown -> stringResource(R.string.serviceStatus_fromTimetable)
+        else -> stringResource(R.string.serviceStatus_liveUnavailable)
     }
 }

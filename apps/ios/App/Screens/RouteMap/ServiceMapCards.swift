@@ -31,6 +31,8 @@ struct ServiceMapCardView: View {
                 barButton("arrow.up.left.and.arrow.down.right", label: NativeStrings.string("map.openFull")) {
                     environment.telemetry.track("map_card_enlarged")
                     router.open(screen)
+                    // Beside the map now, not over it
+                    if router.isStatusInCard { model.card = nil }
                 }
                 barButton("xmark", label: Localized.string("common.close")) { model.card = nil }
             }
@@ -92,8 +94,13 @@ struct ServiceMapCardView: View {
     }
 
     private func open(line id: String) {
+        // With the service status open beside the map, that is where a line goes
+        if router.isStatusInCard {
+            model.card = nil
+            return router.showLineInCard(id)
+        }
         model.step(to: .line(id))
-        if let line = model.line(id) { show(line.coordinates) }
+        show(model.places(ofLine: id))
     }
 
     private func barButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
@@ -231,7 +238,7 @@ private struct StationBoard: View {
                     ForEach(departures.lines) { line in
                         ForEach(line.directions) { direction in
                             DepartureRow(
-                                color: model.line(line.lineId)?.color ?? .gray,
+                                color: RailLines.line(line.lineId).map { Color(hex: $0.color) } ?? .gray,
                                 towards: environment.stations[direction.towardsStationId]?.shortName(in: language) ?? "",
                                 trains: Array(direction.trains.prefix(3)))
                         }

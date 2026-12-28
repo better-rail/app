@@ -22,6 +22,7 @@ struct RouteDestination: View {
         case .widgetOnboarding(let step): WidgetOnboardingScreen(step: step)
         case .serviceStatus: ServiceStatusScreen()
         case .serviceLine(let lineId): LineScreen(lineId: lineId)
+        case .serviceLineTrain(let lineId, let trainNumber): LineTrainScreen(lineId: lineId, trainNumber: trainNumber)
         case .serviceStation(let stationId), .station(let stationId): StationScreen(stationId: stationId)
         case .stationAlertSettings(let stationId): NotificationsSetupScreen(initialStationId: stationId)
         }

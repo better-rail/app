@@ -13,6 +13,7 @@ import com.betterrail.data.status.DayType
 import com.betterrail.data.status.DeparturesLookup
 import com.betterrail.data.status.DeparturesState
 import com.betterrail.data.status.OpenState
+import com.betterrail.data.status.LineTrainEntry
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.RailLinesRepository
 import com.betterrail.data.status.ServiceStatusRepository
@@ -31,6 +32,8 @@ import com.betterrail.data.status.dayTypeForStation
 import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
 import com.betterrail.data.status.stationStatusKind
+import com.betterrail.data.status.statusMapLines
+import com.betterrail.data.status.trainList
 import com.betterrail.data.status.userDisruptions
 import com.betterrail.data.status.userLineIds
 import com.betterrail.data.status.userRoutes
@@ -41,10 +44,12 @@ import com.betterrail.data.status.withRestoredStationAlert
 import com.betterrail.data.status.withStationAlert
 import com.betterrail.data.status.withoutStationAlert
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.data.tracks.RailwayTracks
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +61,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
@@ -83,6 +90,7 @@ class ServiceStatusViewModel @Inject constructor(
     railLines: RailLinesRepository,
     val stations: StationsRepository,
     userData: UserDataRepository,
+    private val tracks: RailwayTracks,
 ) : ViewModel() {
     val rail: StateFlow<RailLines> = railLines.current
 
@@ -95,6 +103,23 @@ class ServiceStatusViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun refresh() = repository.refreshServiceStatus()
+
+    /**
+     * These lines over the rest of the network, or all of it when there are none, drawn again as the status or the catalogue changes; with
+     * a [trainNumber], that train of the one line. A train that is over drops out of the status and stays as it was.
+     */
+    fun mapPicture(lineIds: List<String>, trainNumber: Int? = null): Flow<StatusMapPicture> {
+        var train: LineTrainEntry? = null
+        return combine(rail, status.map { it.data }.distinctUntilChanged(), ::Pair).mapNotNull { (rail, snapshot) ->
+            val network = tracks.network ?: return@mapNotNull null
+            if (trainNumber != null) {
+                snapshot?.lines?.firstOrNull { it.lineId in lineIds }?.trainList()?.entries?.firstOrNull { it.train.trainNumber == trainNumber }?.let { train = it }
+            }
+            val ranks = rail.map?.ranks.orEmpty()
+            val (front, back) = rail.lines.partition { lineIds.isEmpty() || it.id in lineIds }
+            StatusMapPicture(lineIds, trainNumber.takeIf { train != null }, statusMapLines(front, ranks, snapshot, network, train), statusMapLines(back, ranks, null, network))
+        }.flowOn(Dispatchers.Default)
+    }
 }
 
 /**

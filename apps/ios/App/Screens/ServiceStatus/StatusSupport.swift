@@ -6,6 +6,23 @@ import SwiftUI
 // colours, and the small marks RN draws in several of them.
 
 extension AppEnvironment {
+    /// The rider's lines on the timetable in force: the planned route's first, then the favourites'
+    var userLineIds: [String] {
+        UserLines.lineIds(plan: settings.routePlan, favorites: favorites.routes, on: .current())
+    }
+
+    /// The line a tap on a map opens, of the ones under the finger, the nearest first. Where several share the track no
+    /// finger can tell them apart: another tap there goes on from the open one to the next, the rider's own before the
+    /// others. Nil when there is nothing else to open.
+    func lineToOpen(of there: [String], open: String?) -> String? {
+        guard let open, there.contains(open) else { return there.first }
+        let mine = userLineIds
+        let turns = (mine + RailLines.all.map(\.id).filter { !mine.contains($0) }).filter(there.contains)
+        guard let index = turns.firstIndex(of: open) else { return there.first }
+        let next = turns[(index + 1) % turns.count]
+        return next == open ? nil : next
+    }
+
     /// `useServiceStatus`: the network's status, shared by every panel and the planner's glance at it
     func observeServiceStatus(_ options: QueryOptions = .serviceStatus) async -> QueryObservation<ServiceStatusSnapshot> {
         let api = ServiceStatusAPI(client: api)
@@ -59,11 +76,77 @@ struct StatusPalette {
 
 extension View {
     /// A card of the status pages: 14pt continuous corners on the card colour
-    func statusCard(_ palette: StatusPalette, padding: CGFloat = Spacing[4]) -> some View {
+    /// - Parameter tint: over the card's colour
+    func statusCard(_ palette: StatusPalette, padding: CGFloat = Spacing[4], tint: Color = .clear) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint, in: .rect(cornerRadius: 14, style: .continuous))
             .background(palette.card, in: .rect(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// How the network or a line is running, for the bar to say under the page's title: the page finds it out, the bar
+/// shows it
+struct StatusSubtitle: Equatable {
+    let level: ServiceStatusLevel
+    let text: String
+    /// In place of a text the bar has no room for
+    var short: String?
+}
+
+struct StatusSubtitleKey: PreferenceKey {
+    static let defaultValue: StatusSubtitle? = nil
+
+    static func reduce(value: inout StatusSubtitle?, nextValue: () -> StatusSubtitle?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// A section's heading, with a quiet word on what's in it at the other edge, or under it where they don't both fit
+struct StatusHeadingRow<Heading: View>: View {
+    let detail: String?
+    @ViewBuilder let heading: Heading
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        if let detail {
+            let detail = Text(detail).font(.heebo(13)).foregroundStyle(theme.colors.label)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing[3]) {
+                    heading
+                    Spacer(minLength: 0)
+                    detail
+                }
+                .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    heading
+                    detail
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            heading
+        }
+    }
+}
+
+extension View {
+    /// The page's grey, or nothing over the map, where the sheet's own glass shows
+    func statusPageBackground() -> some View { modifier(StatusPageBackground()) }
+}
+
+private struct StatusPageBackground: ViewModifier {
+    @Environment(\.isOverStatusMap) private var isOverStatusMap
+    @Environment(\.appTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if isOverStatusMap {
+            content.containerBackground(.clear, for: .navigation)
+        } else {
+            content.background(theme.colors.background)
+        }
     }
 }
 
@@ -106,6 +189,23 @@ struct ExclamationMark: View {
         }
         .frame(height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// A "!" on a disc over a station a disruption names, on the line's strip and on the disruption's map
+struct DisruptionBadge: View {
+    var size: CGFloat = 20
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        Circle()
+            .fill(dark ? Color(red: 0.95, green: 0.95, blue: 0.97) : Color(red: 0.11, green: 0.11, blue: 0.12))
+            .frame(width: size, height: size)
+            .overlay {
+                ExclamationMark(color: dark ? Color(red: 0.05, green: 0.07, blue: 0.13) : .white, size: size * 0.6)
+            }
     }
 }
 

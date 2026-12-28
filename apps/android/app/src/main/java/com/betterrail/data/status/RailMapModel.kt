@@ -256,6 +256,9 @@ class RailMapData(
     val dark: RailMapPalette,
     private val models: Map<DayType, RailMapModel>,
 ) {
+    /** Each line's lane west to east ([LinePath.rank]), whichever days it runs */
+    val ranks: Map<String, Double> = models.values.flatMap { it.lines }.associate { it.lineId to it.rank }
+
     /** The map for a day's timetable; the weekday map for a day type the file lacks. */
     fun model(dayType: DayType): RailMapModel = models[dayType] ?: models.getValue(DayType.Weekday)
 

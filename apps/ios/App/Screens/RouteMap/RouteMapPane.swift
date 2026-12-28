@@ -6,6 +6,7 @@ import SwiftUI
 
 /// The unfolded iPhone Duo's backdrop: Israel on Apple Maps with the railway's lines along their tracks, and over them
 /// the route whose details are open, the train the open list of trains starts on, or otherwise the ride under way.
+/// With both of the planner's stations picked, only the lines between them are drawn.
 /// The lines are live: a tap opens a station or a line, a station dragged onto another plans the trip between them,
 /// and disruptions show where they are. With a list of trains or a route's details open, the route stands alone, with
 /// only the trouble on its own lines.
@@ -62,6 +63,8 @@ struct RouteMapPane: View {
         /// Where a tap opened the card, moved out from under it when the card covers it
         case tapped(CLLocationCoordinate2D, at: CGPoint)
     }
+    /// The map is on the lines of the service status page in the card
+    @State private var showsStatus = false
     /// Why Start Ride is off, in a tooltip over it after a tap
     @State private var blockedRide: StartRideBlock?
     /// What the tooltip says, kept while it shrinks away
@@ -81,15 +84,19 @@ struct RouteMapPane: View {
     var body: some View {
         // The route being read, else the one the list of trains opens on, else the one being ridden. The planner
         // alone draws nothing.
+        let statusLines = statusLines
         let route =
-            router.path.contains(.routeDetails)
+            statusLines != nil
+            ? nil
+            : router.path.contains(.routeDetails)
             ? environment.navigationParams.routeDetails?.route : listKey != nil ? listedRoute : environment.ride.route
         let key = route.map { RouteMapJourney.Key($0, language: language) }
         let journey = cachedJourney?.key == key ? cachedJourney : nil
         let color = theme.colors.primary.color
         // With a list of trains or a route's details open, the map is about that route: the rest of the network goes
         // right away, not once the trains have loaded. A card about some lines brings those back for as long as it is up.
-        let isRouteOnly = listKey != nil || router.path.contains(.routeDetails)
+        // So does the service status open in the card, which is about lines.
+        let isRouteOnly = statusLines == nil && (listKey != nil || router.path.contains(.routeDetails))
         // The ride is on the route drawn: its own copy of the route has the latest delays. The same calls as the
         // line was cut at, or the position would count other stretches.
         let ridden = environment.ride.route.flatMap { ride in
@@ -181,6 +188,15 @@ struct RouteMapPane: View {
                     switch serviceMap.touchEnded(value, proxy: proxy) {
                     case .trip(let originId, let destinationId):
                         planTrip(from: originId, to: destinationId)
+                    case .opened where statusLines != nil && serviceMap.cardLine != nil:
+                        // The page in the card is where a line opens while the service status is there
+                        let there = serviceMap.tappedLines.isEmpty ? [serviceMap.cardLine].compactMap(\.self) : serviceMap.tappedLines
+                        serviceMap.card = nil
+                        let open: String? =
+                            if case .serviceLine(let id) = router.path.last { RailLines.lineInForce(id)?.id } else { nil }
+                        guard let line = environment.lineToOpen(of: there, open: open) else { break }
+                        environment.telemetry.track("service_status_line_pressed", ["lineId": line, "source": "map"])
+                        router.showLineInCard(line)
                     case .opened(let place):
                         subject = .tapped(place, at: value.location)
                         settle()
@@ -224,6 +240,8 @@ struct RouteMapPane: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: serviceMap.drag?.originId) { _, picked in picked != nil }
         .sensoryFeedback(.selection, trigger: serviceMap.drag?.targetId) { _, target in target != nil }
         .task { await serviceMap.followStatus(environment) }
+        .onChange(of: tripLines, initial: true) { serviceMap.tripLines = tripLines }
+        .onChange(of: serviceMap.wantedLines, initial: true) { serviceMap.draw(only: serviceMap.wantedLines) }
         .onChange(of: environment.catalogueRevision) { serviceMap.catalogueChanged() }
         .task(id: listKey) { await loadListedRoute(listKey) }
         // Only a visible map with a route needs the track network. Keep the previous camera until the line is ready.
@@ -236,7 +254,20 @@ struct RouteMapPane: View {
         }
         .onChange(of: route?.id, initial: true) {
             // Different departures can share the same line.
+            guard statusLines == nil else { return }
             if route == nil || journey != nil { frame(journey) }
+        }
+        // The lines of the service status page in the card, once they are laid out, and what was there before after it
+        .task(id: StatusFocus(lines: statusLines, hasLines: !serviceMap.lines.isEmpty)) {
+            let isOpen = statusLines != nil
+            guard isOpen || showsStatus else { return }
+            if isOpen, serviceMap.lines.isEmpty { return }
+            showsStatus = isOpen
+            serviceMap.isAboutLines = isOpen
+            serviceMap.pageLines = statusLines.flatMap { $0.isEmpty ? nil : Set($0) }
+            serviceMap.card = nil
+            subject = nil
+            if let statusArea { move(to: .rect(statusArea)) } else { frame(journey) }
         }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
@@ -261,7 +292,7 @@ struct RouteMapPane: View {
                         // Clear of Start Ride in the corner below
                         .padding(.bottom, sideStrip?.startRide == nil ? 0 : 96)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .top).combined(with: .opacity))
-                } else if !isRouteOnly, let status = serviceMap.status {
+                } else if !isRouteOnly, statusLines == nil, let status = serviceMap.status {
                     LineStatusChip(status: status) {
                         serviceMap.card = .lineStatus
                         // The whole network, for the lines in trouble to show on
@@ -340,6 +371,22 @@ struct RouteMapPane: View {
         }
     }
 
+    /// The lines between the planner's two stations, on the timetable of the day it plans for, and the ones a ride
+    /// under way is on: its stations and the trouble in its way are on the map too
+    private var tripLines: Set<String>? {
+        // A newer catalogue may have other lines between them
+        _ = environment.catalogueRevision
+        let plan = environment.settings.routePlan
+        guard let origin = plan.originId, let destination = plan.destinationId, origin != destination else { return nil }
+        let lines = UserLines.linesConnecting(
+            UserRoute(originId: origin, destinationId: destination), on: .current(at: environment.planner.date))
+        guard !lines.isEmpty else { return nil }
+        let ridden = environment.ride.route?.trains.flatMap {
+            UserLines.linesRunning(calls: $0.callStationIds.map(String.init))
+        }
+        return Set((lines + (ridden ?? [])).map(\.id))
+    }
+
     /// What the map has for a finger and marks trouble on: the route alone, nothing while it loads, or all the network
     private func scopeMap(to journey: RouteMapJourney?, routeOnly: Bool) {
         let legs = journey.map { zip($0.key.legs, $0.stretches).map { ServiceMapModel.RouteScope.Leg(stops: $0, stretches: $1) } }
@@ -395,7 +442,7 @@ struct RouteMapPane: View {
     /// Frames again what the map was put to show, in the room it has now. A position equal to the one it holds moves
     /// nothing, so the same rect goes in a hair wider every other time.
     private func reframe(_ journey: RouteMapJourney?) {
-        let rect = journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
+        let rect = statusArea ?? journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
         camera.isNudged.toggle()
         move(to: .rect(camera.isNudged ? rect.insetBy(dx: -1, dy: -1) : rect))
     }
@@ -606,6 +653,32 @@ struct RouteMapPane: View {
         // A trip between neighbouring stations still shows a few kilometers
         let room = max(bounds.width, bounds.height, 4000 * MKMapPointsPerMeterAtLatitude(first.latitude)) * 0.2
         return bounds.insetBy(dx: -room, dy: -room)
+    }
+
+    private struct StatusFocus: Hashable {
+        let lines: [String]?
+        let hasLines: Bool
+    }
+
+    /// The lines of the service status page in the card: the open line's, or a train's, or the rider's own on the list,
+    /// empty when there are none. Nil while the card has something else.
+    private var statusLines: [String]? {
+        guard let list = router.path.firstIndex(of: .serviceStatus) else { return nil }
+        for route in router.path[list...].reversed() {
+            switch route {
+            case .serviceLine(let lineId), .serviceLineTrain(let lineId, _):
+                return [RailLines.lineInForce(lineId)?.id ?? lineId]
+            default: continue
+            }
+        }
+        return environment.userLineIds
+    }
+
+    /// Where those lines are; the whole network when they are none in particular
+    private var statusArea: MKMapRect? {
+        guard let statusLines else { return nil }
+        let places = statusLines.flatMap { serviceMap.line($0)?.coordinates ?? serviceMap.places(ofLine: $0) }
+        return Self.rect(around: places) ?? Self.israelRect
     }
 
     /// The card's station and the two ends of a drag

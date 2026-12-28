@@ -112,6 +112,10 @@ data object ServiceStatusKey : NavKey
 @Serializable
 data class LineStatusKey(val lineId: String) : NavKey
 
+/** A train whose route changed on a line, pushed from the line's page. */
+@Serializable
+data class LineTrainKey(val lineId: String, val trainNumber: Int) : NavKey
+
 /** A station's card: how it is doing, its entrances and hours, its notifications (RN `/station`, service-status/station). */
 @Serializable
 data class StationKey(val stationId: String) : NavKey

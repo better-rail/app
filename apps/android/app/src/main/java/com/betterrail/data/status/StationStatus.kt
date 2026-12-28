@@ -89,9 +89,9 @@ private const val LATE_TRAINS_FOR_DELAYS = 2
 
 /**
  * Whether a disruption is about single live trains rather than a stretch of the line: the delays, and a lone
- * cancellation. Those can be anywhere on the line, so a station only goes by its own next trains.
+ * cancellation, whole or in part. Those can be anywhere on the line, so a station only goes by its own next trains.
  */
-private fun Disruption.isAboutTrains() = section == null && source != DisruptionSource.Announcement
+private fun Disruption.isAboutTrains() = partlyCancelled || (section == null && source != DisruptionSource.Announcement)
 
 /** A naive wall-clock ISO string ("2026-09-13T15:42:00"), or null when it doesn't read as one. */
 fun parseNaiveTime(time: String): LocalDateTime? = runCatching { LocalDateTime.parse(time.take(19)) }.getOrNull()
@@ -141,7 +141,7 @@ private fun headline(
     val known = (departures as? DeparturesState.Loaded)?.departures?.takeIf { it.realtime.available }
 
     val ownTrains = known?.let { nextTrainsLevel(it, now) }
-    val here = worst((disruptions.map { it.level } + listOfNotNull(ownTrains)).filter { it.isDisrupted })
+    val here = worst((disruptions.filterNot { it.isAboutTrains() }.map { it.level } + listOfNotNull(ownTrains)).filter { it.isDisrupted })
     if (here != null) return here
     if (departures == DeparturesState.Loading && aboutTrains.isNotEmpty()) return null
 
@@ -166,9 +166,9 @@ private fun hasCancelledTrains(
 ): Boolean {
     val known = (departures as? DeparturesState.Loaded)?.departures?.takeIf { it.realtime.available }
     if (known != null) return nextTrains(known, now).any { it.cancelled }
-    if (disruptions.any { it.level.isDisrupted }) return false
+    if (disruptions.any { !it.isAboutTrains() && it.level.isDisrupted }) return false
     return lines.any { line ->
-        line.status?.disruptions.orEmpty().any { it.kind == DisruptionKind.Cancellations && it.level == ServiceStatusLevel.SevereDelays }
+        line.status?.disruptions.orEmpty().any { (it.kind == DisruptionKind.Cancellations || it.partlyCancelled) && it.level == ServiceStatusLevel.SevereDelays }
     }
 }
 
@@ -235,6 +235,8 @@ data class LineStop(
     val irregular: Boolean,
     /** The worst disruption naming the station, if any */
     val level: ServiceStatusLevel?,
+    /** The partly cancelled trains that no longer call here, when nothing worse names the station */
+    val missedBy: List<Int> = emptyList(),
 )
 
 fun RailLines.lineStops(line: RailLine, status: LineStatus?, dayType: DayType): List<LineStop> {
@@ -242,14 +244,19 @@ fun RailLines.lineStops(line: RailLine, status: LineStatus?, dayType: DayType): 
     val skipped = pattern.skipped.filter { it.lineId == line.id }.map { it.stationId }.toSet()
     val irregular = pattern.irregular.filter { it.lineId == line.id }.map { it.stationId }.toSet()
     val levels = HashMap<String, ServiceStatusLevel>()
+    val missedBy = HashMap<String, List<Int>>()
     for (disruption in status?.disruptions.orEmpty()) {
         // Extra trains are good news, not something to flag on a station
         if (disruption.level == ServiceStatusLevel.GoodService) continue
         val section = disruption.section ?: continue
         for (stationId in section.stationIds) {
             val known = levels[stationId]
-            if (known == null || compareServiceStatusLevels(disruption.level, known) > 0) levels[stationId] = disruption.level
+            if (known != null && compareServiceStatusLevels(disruption.level, known) <= 0) continue
+            levels[stationId] = disruption.level
+            missedBy[stationId] =
+                if (disruption.partlyCancelled) disruption.trains.filter { stationId in it.skippedStationIds.orEmpty() }.map { it.trainNumber }
+                else emptyList()
         }
     }
-    return line.stationIds.filter { it !in skipped }.map { LineStop(it, it in irregular, levels[it]) }
+    return line.stationIds.filter { it !in skipped }.map { LineStop(it, it in irregular, levels[it], missedBy[it].orEmpty()) }
 }

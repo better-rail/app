@@ -81,6 +81,24 @@ struct UserLinesTests {
         #expect(UserLines.linesServing(route("1600", "7500")).isEmpty)
     }
 
+    @Test func theLinesConnectingTwoStations() {
+        func ids(_ originId: String, _ destinationId: String, _ dayType: DayType = .weekday) -> [String] {
+            UserLines.linesConnecting(route(originId, destinationId), on: dayType).map(\.id).sorted()
+        }
+        // Tel Aviv University to Hadera West: not the Nahariya – Modi'in line, which runs through Hadera by day
+        #expect(ids("3600", "3100") == ["2", "7"])
+        // No line calls at both Karmiel and Jerusalem: the two that share stations, and not the one from Karmiel that
+        // ends in Haifa
+        #expect(ids("1840", "680") == ["3X", "7"])
+        #expect(ids("680", "1840") == ["3X", "7"])
+        // No trains to Dimona at night: by another timetable, then
+        #expect(ids("7300", "7500", .night) == ["8"])
+        // Nor to Caesarea, which the Nahariya – Modi'in line runs through on every timetable: a change to line 2
+        #expect(ids("1600", "2820", .night) == ids("1600", "2820", .weekday))
+        #expect(ids("1600", "2820", .night).contains("2"))
+        #expect(ids("3600", "0").isEmpty)
+    }
+
     @Test func theRidersLinesInTheOrderOfTheRoutesEachLineOnce() {
         let ids = UserLines.lineIds(for: [route("1600", "2100"), route("3600", "3700")])
         #expect(ids.first == "1")
@@ -177,6 +195,24 @@ struct UserLinesTests {
         #expect(line1.isConcerned(by: late("3100", to: "3600", status: .cancelled), on: rider))
         // A train off the line's stations can't be placed, so it counts
         #expect(line1.isConcerned(by: late("9999", to: "3100"), on: rider))
+    }
+
+    @Test func aPartlyCancelledTrainConcernsOnlyTheRidersItLeavesBehind() throws {
+        let line1 = try #require(RailLines.line("1"))
+        let replaced = Fix.partlyCancelled()
+        // To or across Bat Galim, the train's way: in the way
+        #expect(line1.isConcerned(by: replaced, on: route("1600", "3700")))
+        #expect(line1.isConcerned(by: replaced, on: route("2100", "2200")))
+        // Where it or its replacement runs, or the other way: not
+        #expect(!line1.isConcerned(by: replaced, on: route("1600", "2100")))
+        #expect(!line1.isConcerned(by: replaced, on: route("2300", "3700")))
+        #expect(!line1.isConcerned(by: replaced, on: route("3700", "1600")))
+        #expect(line1.isConcerned(by: Fix.partlyCancelled(replaced: false), on: route("2300", "3700")))
+        // Badly late, it is also in the way of the riders it still takes, and of nobody going the other way
+        var late = replaced
+        late.trains[0].delayMinutes = 15
+        #expect(line1.isConcerned(by: late, on: route("1600", "2100")))
+        #expect(!line1.isConcerned(by: late, on: route("3700", "1600")))
     }
 
     @Test func theIconAlertsOnlyToTroubleInTheRidersWay() {

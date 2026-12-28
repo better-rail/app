@@ -20,14 +20,19 @@ struct RootView: View {
             }
         }
         .headerTint()
-        // Only the unfolded iPhone Duo is this wide, either way up
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: {
-            laidOut.isWide = $0
-            followLayout()
-        }
-        .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: {
-            laidOut.isUpright = $0
-            followLayout()
+        .background {
+            Color.clear
+                // Only the unfolded iPhone Duo is this wide, either way up
+                .onGeometryChange(for: Bool.self) { $0.size.width >= 600 } action: {
+                    laidOut.isWide = $0
+                    followLayout()
+                }
+                .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: {
+                    laidOut.isUpright = $0
+                    followLayout()
+                }
+                // Over the station picker's keyboard, what is left of an upright screen is wider than tall
+                .ignoresSafeArea(.keyboard)
         }
         .onChange(of: scenePhase) { followLayout() }
     }
@@ -48,6 +53,7 @@ struct RootView: View {
                 .toolbar(removing: .sidebarToggle)
                 .navigationDestination(for: Route.self) {
                     RouteDestination(route: $0).toolbar(removing: .sidebarToggle)
+                        .environment(\.isBesideStatusMap, router.isSplit)
                 }
         }
     }
@@ -72,6 +78,9 @@ private struct MapRoot<Content: View>: View {
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
     @State private var detent = PresentationDetent.large
+    /// The height a lowered card goes back to once the station picker closes
+    @State private var detentBeforePicker: PresentationDetent?
+    @Environment(Router.self) private var router
 
     /// The top of the screen the card holds: its title, or the stations of a list of trains
     private static var strip: PresentationDetent { .fraction(0.3) }
@@ -112,8 +121,23 @@ private struct MapRoot<Content: View>: View {
                     .interactiveDismissDisabled()
             }
             // Turned, the card opens at that way's own height
-            .onChange(of: isUpright, initial: true) { detent = isUpright ? Self.uprightHeight : .large }
+            .onChange(of: isUpright, initial: true) {
+                detent = restingDetent
+                detentBeforePicker = nil
+            }
+            // A lowered card has no room for the station picker over the keyboard
+            .onChange(of: router.modals.contains(where: \.isInPlace)) { _, isPicking in
+                if isPicking, detent == Self.strip || detent == Self.half {
+                    detentBeforePicker = detent
+                    detent = restingDetent
+                } else if !isPicking, let before = detentBeforePicker {
+                    detentBeforePicker = nil
+                    detent = before
+                }
+            }
     }
+
+    private var restingDetent: PresentationDetent { isUpright ? Self.uprightHeight : .large }
 }
 
 /// On its side, about a phone's width, so the planner and the route list keep their iPhone layout beside the map.
@@ -133,17 +157,37 @@ extension EnvironmentValues {
     @Entry var isSplitDetail = false
 }
 
-/// Presents the router's modal at `level` as a sheet or a full-screen cover; the modal presents the next level.
+/// Presents the router's modal at `level` as a sheet, a full-screen cover or in place, over the content; the modal
+/// presents the next level.
 private struct ModalPresenter: ViewModifier {
     let level: Int
     @Environment(Router.self) private var router
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let modal = router.modal(at: level)
+        let current = router.modal(at: level)
+        let inPlace = current?.isInPlace == true ? current : nil
+        let modal = inPlace == nil ? current : nil
         let isCover = modal?.root.presentation == .fullScreenCover || modal?.coversScreen == true
         // The presenter's resolved scheme: a modal handed nil keeps the dark or light it was last given
-        content
+        ZStack {
+            content
+                .accessibilityHidden(inPlace != nil)
+                // The keyboard is the modal's: what's under it stays where it was
+                .ignoresSafeArea(.keyboard, edges: inPlace == nil ? [] : .bottom)
+            if let inPlace {
+                ModalHost(level: level, modal: inPlace)
+                    .environment(\.isInCard, true)
+                    // Behind the glass keyboard too, where the screen underneath would show through
+                    .background { theme.colors.secondaryBackground.color.ignoresSafeArea() }
+                    .id(inPlace.id)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    .zIndex(1)
+            }
+        }
+            .animation(.smooth(duration: 0.4), value: inPlace?.id)
             .sheet(item: binding(isCover ? nil : modal)) {
                 ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
             }
@@ -169,9 +213,17 @@ private struct ModalHost: View {
 
     var body: some View {
         // A presented controller takes its layout direction from UIKit, not the presenter's environment
-        content
+        if modal.root == .serviceStatus, modal.coversScreen {
+            // What opens over the list is presented by the sheet that holds it
+            ServiceStatusOverMap(path: modal.path, openLine: { router.setModalPath(modal.id, [.serviceLine(lineId: $0)]) }) {
+                stack.modifier(ModalPresenter(level: level + 1))
+            }
             .appLanguage(environment.language)
-            .modifier(ModalPresenter(level: level + 1))
+        } else {
+            content
+                .appLanguage(environment.language)
+                .modifier(ModalPresenter(level: level + 1))
+        }
     }
 
     @ViewBuilder private var content: some View {

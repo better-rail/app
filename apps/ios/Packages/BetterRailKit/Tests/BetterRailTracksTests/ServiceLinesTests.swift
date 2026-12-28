@@ -49,6 +49,23 @@ struct ServiceLinesTests {
         #expect(path.coordinates(from: from, to: 999_999) == nil)
     }
 
+    @Test func someOfTheLinesCloseUpOverTheLanesOfTheOthers() throws {
+        let network = try #require(RailwayNetwork.bundled)
+        // Haifa's line to Modi'in and the one to Be'er Sheva share the coast's track with several others
+        let few = lines.only(["1", "3"])
+        #expect(few.lines.map(\.id) == ["1", "3"])
+        let telAviv = try #require(network.trackCoordinate(ofStation: 3700))
+        func distances(_ lines: ServiceLines) -> [Double] {
+            lines.paths(metersPerPoint: 20, laneWidth: 5).filter { ["1", "3"].contains($0.id) }.map { $0.distance(to: telAviv) }
+        }
+        // Two lanes of 100 m centered on the track: each about 50 m off it, not out where it was in the full ribbon
+        #expect(distances(few).allSatisfy { $0 < 90 })
+        #expect(try #require(distances(lines).max()) > 90)
+        // A line alone is on the track itself
+        let alone = try #require(lines.only(["1"]).paths(metersPerPoint: 20, laneWidth: 5).first)
+        #expect(alone.distance(to: telAviv) < 30)
+    }
+
     @Test func aStationIsOnItsLinesAndFarFromTheOthers() throws {
         let network = try #require(RailwayNetwork.bundled)
         let paths = lines.paths(metersPerPoint: 20, laneWidth: 3)
@@ -89,6 +106,27 @@ struct ServiceLinesTests {
         let nearest = stretch.map { neighbour.distance(to: $0) }.min()!
         // A lane is 40 m here; the lines are drawn most of one wide
         #expect(nearest > 30, "\(nearest) m from its neighbour")
+    }
+
+    @Test func linesDrawnWithoutTheOthersCloseUpAroundTheTrack() throws {
+        let network = try #require(RailwayNetwork.bundled)
+        // Lines 2 and 7 have others between them at Tel Aviv University
+        let pair = lines.only(["2", "7"])
+        #expect(pair.lines.map(\.id) == ["2", "7"])
+        let paths = pair.paths(metersPerPoint: 10, laneWidth: 4)
+        let mark = try #require(pair.marks(on: paths, reach: 60).first { $0.id == 3600 })
+        let all = try #require(
+            lines.marks(on: lines.paths(metersPerPoint: 10, laneWidth: 4), reach: 60).first { $0.id == 3600 })
+        #expect(mark.lanes.count == 2)
+        #expect(abs(mark.lanes[1].offset - mark.lanes[0].offset - 40) < 4, "a lane apart")
+        #expect(meters(mark.coordinate, try #require(network.trackCoordinate(ofStation: 3600))) < 25)
+        // In the order they had among the others, told from the same side of the track
+        let west = { (mark: ServiceLines.StationMark) in
+            mark.lanes.filter { ["2", "7"].contains($0.line) }
+                .min { mark.coordinate(across: $0.offset).longitude < mark.coordinate(across: $1.offset).longitude }?.line
+        }
+        #expect(west(mark) == west(all))
+        #expect(lines.only([]).lines.isEmpty)
     }
 
     @Test func aStationIsMarkedSquareToTheTrackOnItsLinesLanes() throws {

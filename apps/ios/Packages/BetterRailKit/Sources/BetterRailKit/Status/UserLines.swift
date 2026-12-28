@@ -51,6 +51,42 @@ public enum UserLines {
         }
     }
 
+    /// The lines that take a rider from the one station to the other: the ones calling at both, or else every line of
+    /// the ways there with the fewest changes. By the day's timetable, or by the first with a way where that has none.
+    /// Only iOS draws the lines on a map, so only it has this.
+    public static func linesConnecting(_ route: UserRoute, on dayType: DayType) -> [RailLine] {
+        for type in [dayType] + DayType.allCases {
+            let pattern = ServicePatterns.pattern(for: type)
+            let skipped = Dictionary(grouping: pattern.skipped, by: \.lineId).mapValues { Set($0.map(\.stationId)) }
+            let running = RailLines.all.filter { pattern.lines.contains($0.id) }
+                .map { (line: $0, calls: Set($0.stationIds).subtracting(skipped[$0.id] ?? [])) }
+            let lines = fewestChanges(route, over: running)
+            if !lines.isEmpty { return lines }
+        }
+        return []
+    }
+
+    private static func fewestChanges(_ route: UserRoute, over lines: [(line: RailLine, calls: Set<String>)]) -> [RailLine] {
+        /// How many changes each line is from a station; no entry for a line that can't be reached from it
+        func changes(from stationId: String) -> [Int: Int] {
+            var changes: [Int: Int] = [:]
+            var reached: Set = [stationId]
+            for count in lines.indices {
+                let next = lines.indices.filter { changes[$0] == nil && !lines[$0].calls.isDisjoint(with: reached) }
+                if next.isEmpty { break }
+                for index in next {
+                    changes[index] = count
+                    reached.formUnion(lines[index].calls)
+                }
+            }
+            return changes
+        }
+        let (there, back) = (changes(from: route.originId), changes(from: route.destinationId))
+        let totals = lines.indices.map { index in there[index].flatMap { out in back[index].map { out + $0 } } }
+        guard let fewest = totals.compactMap(\.self).min() else { return [] }
+        return lines.indices.filter { totals[$0] == fewest }.map { lines[$0].line }
+    }
+
     /// The lines a train calling at these stations runs on: the ones calling at all of them, or else the ones serving
     /// the first and the last. Only iOS draws a route on a map, so only it has this.
     public static func linesRunning(calls: [String]) -> [RailLine] {
@@ -130,6 +166,18 @@ extension RailLine {
     public func isConcerned(by disruption: Disruption, on route: UserRoute) -> Bool {
         guard disruption.level.isDisrupted else { return false }
         let stretch = stretch(of: route)
+        // A badly late train is listed once, with whatever else is wrong with it, so its delay counts here too
+        let isLate = disruption.trains.contains {
+            $0.status != .cancelled && $0.delayMinutes >= ServiceStatusLevel.severeDelayMinutes
+                && hasAhead(route, train: $0) ?? true
+        }
+        if isLate { return true }
+        // One train, so it counts for the riders it would have taken across the part it no longer runs
+        if disruption.isPartlyCancelled {
+            return disruption.trains.contains { train in
+                (train.skippedStationIds ?? []).contains(where: stretch.contains) && hasAhead(route, train: train) ?? true
+            }
+        }
         if let section = disruption.section { return section.stationIds.contains(where: stretch.contains) }
         guard disruption.level != .minorDelays else { return false }
         guard !disruption.trains.isEmpty else { return true }

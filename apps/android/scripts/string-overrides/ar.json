@@ -82,6 +82,29 @@
       "few": "تم التحديث قبل %{count} ساعات",
       "many": "تم التحديث قبل %{count} ساعة",
       "other": "تم التحديث قبل %{count} ساعة"
+    },
+    "partlyCancelled": {
+      "title": "تغيير المسار",
+      "departs": "ينطلق من %{station} في %{time}",
+      "notRunning": "لا يسير بين %{from} و%{to}",
+      "replacement": "القطار البديل %{train} ينطلق من %{station} في %{time}",
+      "notStoppingHere": "بدون توقف هنا: %{trains}"
+    },
+    "trainList": {
+      "title": "القطارات المتأثرة",
+      "all": "الكل",
+      "cancelled": "ملغاة",
+      "delayed": "متأخرة",
+      "extra": "إضافية",
+      "to": "إلى %{station}",
+      "startsAt": "ينطلق من %{station}",
+      "late": "تأخير %{minutes} د",
+      "skipsCount": "يتخطى %{count} محطات",
+      "fromTo": "من %{from} إلى %{to}",
+      "showMore": "عرض %{count} أخرى",
+      "extraTrain": "قطار إضافي",
+      "notStopping": "بدون توقف",
+      "notStoppingBetween": "القطارات لا تتوقف في %{count} محطات، من %{from} إلى %{to}"
     }
   },
   "stationAlerts": {

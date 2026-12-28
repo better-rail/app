@@ -22,8 +22,7 @@ struct ServiceStatusPanel: View {
         LineListContent(
             state: state,
             updatedAt: status.dataUpdatedAt,
-            userLineIds: UserLines.lineIds(
-                plan: environment.settings.routePlan, favorites: environment.favorites.routes, on: .current()),
+            userLineIds: environment.userLineIds,
             density: density,
             onSelectLine: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
@@ -88,6 +87,13 @@ struct LineListContent: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("service-status-list")
+        .preference(key: StatusSubtitleKey.self, value: subtitle)
+    }
+
+    /// The whole network in a line
+    private var subtitle: StatusSubtitle? {
+        guard case .loaded(let snapshot) = state else { return nil }
+        return StatusSubtitle(level: snapshot.headlineLevel, text: text.networkHeadline(snapshot))
     }
 
     @ViewBuilder private func list(_ snapshot: ServiceStatusSnapshot) -> some View {
@@ -97,37 +103,57 @@ struct LineListContent: View {
         let others = lines.filter { !userLineIds.contains($0.lineId) }
         let disrupted = others.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }
 
-        NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text, density: density)
+        if density == .compact { NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text) }
 
         if !mine.isEmpty {
-            section(Localized.string("serviceStatus.yourLines")) {
+            section(Localized.string("serviceStatus.yourLines"), of: snapshot) {
                 // A line whose state isn't known has nothing to say here: the headline says why
                 lineRows(mine, namesUnknown: true)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("service-status-user-lines")
-        }
-
-        if !mine.isEmpty {
             if !others.isEmpty { otherLines(disrupted + others.filter { !$0.level.isDisrupted }) }
         } else if !disrupted.isEmpty {
-            // With nothing disrupted, the headline already says how every line is running
             let showsRestGood = others.contains { $0.level == .goodService }
-            section(Localized.string("serviceStatus.allLines")) {
+            section(Localized.string("serviceStatus.allLines"), of: snapshot) {
                 lineRows(disrupted, endsCard: !showsRestGood)
                 if showsRestGood { restGoodRow }
+            }
+        } else if density == .full {
+            // The headline over the map card says how every line is running; here it is up in the bar, and the page is
+            // for the lines themselves
+            if lines.isEmpty {
+                // The small hours, the weekend
+                Text(Localized.string("serviceStatus.noServiceNow"))
+                    .font(.heebo(16))
+                    .foregroundStyle(theme.colors.label)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, Spacing[4])
+            } else {
+                section(Localized.string("serviceStatus.allLines"), of: snapshot) { lineRows(lines, namesUnknown: true) }
             }
         }
     }
 
-    /// A heading over a rounded card of rows, as iOS groups a settings list
-    private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+    /// A heading over a rounded card of rows, as iOS groups a settings list, with how fresh they are across from it
+    /// (over the map card the headline says so)
+    private func section(
+        _ title: String, of snapshot: ServiceStatusSnapshot, @ViewBuilder rows: () -> some View
+    ) -> some View {
         VStack(alignment: .leading, spacing: Spacing[2]) {
-            Text(title)
-                .font(.heebo(13, weight: .semibold))
-                .foregroundStyle(theme.colors.label)
-                .padding(.horizontal, Spacing[4])
-                .accessibilityAddTraits(.isHeader)
+            TimelineView(.periodic(from: updatedAt ?? .now, by: 30)) { context in
+                StatusHeadingRow(
+                    detail: density == .full
+                        ? NetworkHeadline.freshness(of: snapshot, updatedAt: updatedAt, now: context.date) : nil
+                ) {
+                    Text(title)
+                        .font(.heebo(13, weight: .semibold))
+                        .foregroundStyle(theme.colors.label)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .padding(.horizontal, Spacing[4])
             VStack(spacing: 0) { rows() }
                 .listCard(theme: theme, density: density)
         }
@@ -257,71 +283,66 @@ private struct StatusRowButton: View {
 }
 
 /// `NetworkHeadline`: the whole network in a line (that all is well, how many lines are disrupted, or that nothing
-/// runs right now) with how fresh the data is.
+/// runs right now) with how fresh the data is, as the first card over the network map.
 private struct NetworkHeadline: View {
     let snapshot: ServiceStatusSnapshot
     let updatedAt: Date?
     let text: ServiceStatusText
-    let density: StatusDensity
 
     @Environment(\.appTheme) private var theme
 
+    private static let badge: CGFloat = 40
+
     var body: some View {
         let level = snapshot.headlineLevel
-        // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
-        let detail = level == .noService ? Localized.string("serviceStatus.noServiceNow") : nil
-        let isLive = snapshot.realtime?.available == true
-        // With no live data the title already says so; the line under it says where the numbers come from
-        let source =
-            isLive
-            ? Localized.string("serviceStatus.live")
-            : Localized.string(level == .unknown ? "serviceStatus.fromTimetable" : "serviceStatus.liveUnavailable")
-        let badge: CGFloat = density == .full ? 48 : 40
         HStack(spacing: Spacing[3]) {
             Circle()
                 .fill(level.fill.color.opacity(ServiceStatusColors.washOpacity))
-                .frame(width: badge, height: badge)
+                .frame(width: Self.badge, height: Self.badge)
                 .overlay {
                     switch level {
                     case .goodService:
-                        Image(systemName: "checkmark").font(.system(size: badge * 0.42, weight: .bold))
+                        Image(systemName: "checkmark").font(.system(size: Self.badge * 0.42, weight: .bold))
                             .foregroundStyle(level.fill)
                     case .unknown:
-                        Image(systemName: "clock").font(.system(size: badge * 0.46, weight: .semibold))
+                        Image(systemName: "clock").font(.system(size: Self.badge * 0.46, weight: .semibold))
                             .foregroundStyle(level.fill)
                     default:
-                        ExclamationMark(color: level.fill.color, size: badge * 0.46)
+                        ExclamationMark(color: level.fill.color, size: Self.badge * 0.46)
                     }
                 }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.networkHeadline(snapshot))
-                    .font(.heebo(density == .full ? 20 : 17, weight: .bold))
+                    .font(.heebo(17, weight: .bold))
                     .foregroundStyle(theme.colors.text)
-                if let detail {
-                    Text(detail).font(.heebo(15)).foregroundStyle(theme.colors.label)
+                // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
+                if level == .noService {
+                    Text(Localized.string("serviceStatus.noServiceNow"))
+                        .font(.heebo(15)).foregroundStyle(theme.colors.label)
                 }
-                if isLive, let updatedAt {
-                    TimelineView(.periodic(from: updatedAt, by: 30)) { context in
-                        Text(Self.updated(updatedAt, now: context.date))
-                            .font(.heebo(13)).foregroundStyle(theme.colors.label)
-                    }
-                    .accessibilityIdentifier("service-status-updated")
-                } else {
-                    Text(source).font(.heebo(13)).foregroundStyle(theme.colors.label)
+                TimelineView(.periodic(from: updatedAt ?? .now, by: 30)) { context in
+                    Text(Self.freshness(of: snapshot, updatedAt: updatedAt, now: context.date))
+                        .font(.heebo(13)).foregroundStyle(theme.colors.label)
                 }
+                .accessibilityIdentifier("service-status-updated")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(density == .full ? Spacing[4] : Spacing[3])
-        .listCard(theme: theme, density: density)
+        .padding(Spacing[3])
+        .listCard(theme: theme, density: .compact)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("service-status-summary-\(level.rawValue)")
     }
 
-    /// "Updated just now", "Updated 2 min ago", "Updated 1 hr ago"
-    static func updated(_ date: Date, now: Date) -> String {
-        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+    /// "Updated just now", "Updated 2 min ago", "Updated 1 hr ago"; with no live data, where the numbers come from
+    static func freshness(of snapshot: ServiceStatusSnapshot, updatedAt: Date?, now: Date) -> String {
+        guard snapshot.realtime?.available == true else {
+            return Localized.string(
+                snapshot.headlineLevel == .unknown ? "serviceStatus.fromTimetable" : "serviceStatus.liveUnavailable")
+        }
+        guard let updatedAt else { return Localized.string("serviceStatus.live") }
+        let minutes = max(0, Int(now.timeIntervalSince(updatedAt) / 60))
         if minutes == 0 { return NativeStrings.string("serviceStatus.updatedJustNow") }
         if minutes < 60 { return NativeStrings.plural("serviceStatus.updatedMinutesAgo", minutes) }
         return NativeStrings.plural("serviceStatus.updatedHoursAgo", minutes / 60)
@@ -365,6 +386,9 @@ struct LineStatusRow: View {
                 .padding(.horizontal, Spacing[4])
                 .padding(.vertical, nameOnly ? Spacing[3] : 10)
                 .frame(minHeight: 50)
+                // As tall as its text: the colour bar takes any height it is offered, and two cards of such rows would
+                // split the list's height evenly between them
+                .fixedSize(horizontal: false, vertical: true)
                 if !isLast {
                     Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4] + 5 + Spacing[3])
                 }
