@@ -365,6 +365,9 @@ struct LineStatusRow: View {
                 .padding(.horizontal, Spacing[4])
                 .padding(.vertical, nameOnly ? Spacing[3] : 10)
                 .frame(minHeight: 50)
+                // As tall as its text: the colour bar takes any height it is offered, and two cards of such rows would
+                // split the list's height evenly between them
+                .fixedSize(horizontal: false, vertical: true)
                 if !isLast {
                     Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4] + 5 + Spacing[3])
                 }
