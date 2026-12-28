@@ -44,7 +44,9 @@ export const SERVICE_PATTERNS: Record<DayType, ServicePattern> = {
       { lineId: "6", stationId: "4690" },
     ],
     terminals: [
+      { lineId: "12", stationId: "3900" },
       { lineId: "2", stationId: "5200" },
+      { lineId: "3", stationId: "3500" },
       { lineId: "3", stationId: "3700" },
       { lineId: "3X", stationId: "3700" },
       { lineId: "4", stationId: "1220" },
@@ -77,7 +79,6 @@ export const SERVICE_PATTERNS: Record<DayType, ServicePattern> = {
     terminals: [
       { lineId: "1", stationId: "3700" },
       { lineId: "3", stationId: "3700" },
-      { lineId: "3", stationId: "7000" },
       { lineId: "6", stationId: "3700" },
       { lineId: "7", stationId: "3500" },
     ],
@@ -92,7 +93,7 @@ export const SERVICE_PATTERNS: Record<DayType, ServicePattern> = {
   },
   night: {
     lines: ["1", "7"],
-    irregular: [{ lineId: "7", stationId: "4600" }],
+    irregular: [],
     terminals: [
       { lineId: "7", stationId: "3500" },
       { lineId: "7", stationId: "8600" },
@@ -110,6 +111,7 @@ export const SERVICE_PATTERNS: Record<DayType, ServicePattern> = {
       { lineId: "1", stationId: "4900" },
       { lineId: "1", stationId: "700" },
       { lineId: "7", stationId: "3600" },
+      { lineId: "7", stationId: "4600" },
       { lineId: "7", stationId: "4900" },
     ],
   },

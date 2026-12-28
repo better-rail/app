@@ -47,7 +47,7 @@ are Better Rail's own grouping, after the community "Line Explorer" map.
    `n+1` are the same service in opposite directions.
 2. **The hundreds block is the corridor, not the line.** Line 6 owns 3xx and 6xx;
    4xx is shared, interleaved, by lines 4 and 34 (our `3X`); 5xx by lines 5 and
-   10; the 0xx block by lines 1 (1–12, night), 3 (19–56) and 11 (59–99). The
+   10; the 0xx block by lines 1 (2, night), 3 (4–56) and 11 (59–99). The
    catalogue lists every number explicitly for this reason.
 3. **+2 is the next departure** of the same service, one headway later (60 or
    30 min). Two paths an hour give two parallel series about 50 apart.
@@ -90,8 +90,8 @@ corridor.
 ## When the timetable changes
 
 The catalogue is a snapshot of one timetable and goes stale with the next. The
-reference is the September 2026 measurement; the catalogue was brought up to the
-feed of 17 December 2026, which had moved four lines:
+reference is the September 2026 measurement. The feed of 17 December 2026 had
+moved four lines:
 
 - The Jerusalem line now runs north of Herzliya to Netanya, and about a third of
   its trains on to Hadera West (new numbers 712 and 789–815): the catalogue calls
@@ -100,6 +100,18 @@ feed of 17 December 2026, which had moved four lines:
   Herzliya – Rehovot) and run through Lod Gane Aviv.
 - Karmiel – Be'er Sheva runs through Hadera West without calling.
 - 5xxx appeared as a Thursday variant (5289, 5296).
+
+The catalogue was last brought up to the feed of 27 December 2026 (the timetable
+in force since the night of 26 December):
+
+- The Eastern Line (id `12`) runs on from Hadera East to Hof HaCarmel, so it is
+  Haifa – Rosh Ha'Ayin. Its hourly train makes the whole run; at peak hours a
+  second one an hour turns at Hadera East. It runs through Atlit, Binyamina and
+  Caesarea - Pardes Hana without calling and leaves the coast at Remez junction,
+  south of the last. Sunday to Thursday only, numbers 822–883, odd southbound.
+- Numbers 4–7 and 12–15 are peak trains between Herzliya and Be'er Sheva, on
+  line 3. In the reference 1–12 are Nahariya – Modi'in night trains; that line's
+  night numbers are now 2, 198, 6100–6108 and 7198.
 
 To check a feed against the catalogue, list per line the corridor stations no
 train calls at, the stations its trains call at outside the corridor, and the

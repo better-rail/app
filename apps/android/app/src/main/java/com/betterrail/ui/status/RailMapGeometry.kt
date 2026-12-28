@@ -66,7 +66,7 @@ internal object SelectedStationHalo {
  */
 private val LANE_RANK = mapOf(
     "9" to -3.0, "6" to -2.0, "5" to -1.0, "25" to -1.0, "2" to 0.0, "4" to 0.5, "3X" to 1.0, "3" to 2.0, "1" to 3.0,
-    "7" to 4.0, "10" to 7.0, "11" to 8.0, "12" to 8.0, "8" to 9.0,
+    "7" to 4.0, "10" to 7.0, "11" to 8.0, "12" to 7.5, "8" to 9.0,
 )
 
 /** A view of the map: map units → dp, then moved. */
