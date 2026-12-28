@@ -1,6 +1,5 @@
 package com.betterrail.ui.map
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.ride.RideRepository
@@ -11,11 +10,10 @@ import com.betterrail.data.routes.RouteRepository
 import com.betterrail.data.routes.RouteSearchResult
 import com.betterrail.data.routes.initialScrollIndex
 import com.betterrail.data.stations.StationsRepository
-import com.betterrail.data.tracks.RailwayNetwork
+import com.betterrail.data.tracks.RailwayTracks
 import com.betterrail.data.tracks.RouteMapJourney
 import com.betterrail.ui.navigation.RouteDetailsKey
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +36,7 @@ class RouteMapViewModel @Inject constructor(
     private val routes: RouteRepository,
     private val stations: StationsRepository,
     rides: RideRepository,
-    @ApplicationContext private val context: Context,
+    private val tracks: RailwayTracks,
 ) : ViewModel() {
     val ride: StateFlow<RideState> = rides.rides
 
@@ -75,12 +73,7 @@ class RouteMapViewModel @Inject constructor(
         runCatching { LocalDateTime.parse(key.departureTime) }.getOrNull()
             ?.let { routes.cached(key.originId, key.destinationId, it, key.trainNumbers, key.viaStationId) }
 
-    // Half a megabyte of JSON, read once and only when a map has a route to draw
-    private val network by lazy {
-        runCatching { RailwayNetwork(context.assets.open("railway-network.json").use { it.readBytes().decodeToString() }) }.getOrNull()
-    }
-
     /** Routing along the tracks takes a moment, so it stays off the main thread */
     suspend fun journey(key: RouteMapJourney.Key): RouteMapJourney =
-        withContext(Dispatchers.Default) { RouteMapJourney(key, { stations[it.toString()] }, network) }
+        withContext(Dispatchers.Default) { RouteMapJourney(key, { stations[it.toString()] }, tracks.network) }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 // The phone's screens around the panels (`app/service-status/_layout.tsx`): the list in a modal with its close button
 // (the modal host's), a line pushed inside it, and a station's card on a sheet over it.
 
-/// `service-status-screen.tsx`: how every line is running. The bell in the bar opens the station alerts hub and
+/// `service-status-screen.tsx`: how every line is running, over the map of the rider's lines. The bell in the bar opens the station alerts hub and
 /// reflects whether alerts are active or paused.
 struct ServiceStatusScreen: View {
     @Environment(AppEnvironment.self) private var environment
@@ -25,7 +25,7 @@ struct ServiceStatusScreen: View {
                 .padding(.top, Spacing[3])
                 .padding(.bottom, Spacing[5])
         }
-        .background(theme.colors.background)
+        .statusPageBackground()
         .statusNavigationBar(title: Localized.string("serviceStatus.title"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -60,16 +60,22 @@ struct LineScreen: View {
     let lineId: String
 
     @Environment(Router.self) private var router
-    @Environment(\.appTheme) private var theme
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         ScrollView {
-            LinePanel(lineId: lineId, density: .full) { router.open(.serviceStation(stationId: $0)) }
-                .padding(Spacing[4])
-                .padding(.bottom, Spacing[2])
+            LinePanel(
+                lineId: lineId, density: .full,
+                openStation: { router.open(.serviceStation(stationId: $0)) },
+                openTrain: { router.open(.serviceLineTrain(lineId: lineId, trainNumber: $0)) }
+            )
+            .padding(.horizontal, Spacing[4])
+            .padding(.top, Spacing[3])
+            .padding(.bottom, Spacing[5])
         }
-        .background(theme.colors.background)
-        .statusNavigationBar(title: Localized.string("serviceStatus.lineDetails"))
+        .statusPageBackground()
+        // A line that isn't in the catalogue has its name on a band in the page
+        .statusNavigationBar(title: RailLines.lineInForce(lineId)?.name(in: language) ?? "")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("line-status-screen")
     }
@@ -191,7 +197,8 @@ struct StationScreen: View {
 }
 
 extension View {
-    /// The service status stack's bar: the title in the heading font and the text colour, over the page's grey
+    /// The service status stack's bar: the title in the heading font, and under it how the page's subject is running
+    /// (`StatusSubtitleKey`)
     func statusNavigationBar(title: String) -> some View {
         modifier(StatusNavigationBar(title: title))
     }
@@ -200,19 +207,37 @@ extension View {
 private struct StatusNavigationBar: ViewModifier {
     let title: String
     @Environment(\.appTheme) private var theme
+    @State private var subtitle: StatusSubtitle?
 
     func body(content: Content) -> some View {
         content
             // The system blue for the page's own controls; the stack's tint is the bar's
             .tint(Color.blue)
+            .onPreferenceChange(StatusSubtitleKey.self) { subtitle = $0 }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title)
-                        .font(theme.headingFont(size: 19, weight: .regular))
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(1)
+                    VStack(spacing: 0) {
+                        Text(title)
+                            .font(theme.headingFont(size: 18))
+                            .foregroundStyle(theme.colors.text)
+                        if let subtitle {
+                            ViewThatFits(in: .horizontal) {
+                                Text(subtitle.text)
+                                if let short = subtitle.short { Text(short) }
+                            }
+                            .font(.heebo(14, weight: .medium))
+                            .foregroundStyle(subtitle.level.ink)
+                        }
+                    }
+                    .lineLimit(1)
+                    // The bar doesn't grow with the text
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([title, subtitle?.text].compactMap(\.self).joined(separator: ", "))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("status-page-title")
                 }
             }
     }

@@ -1,6 +1,7 @@
 import BetterRailKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// A presented modal: its first screen and what was pushed inside it (a nested `_layout.tsx` stack).
 struct PresentedModal: Identifiable, Hashable {
@@ -8,11 +9,18 @@ struct PresentedModal: Identifiable, Hashable {
     var root: Route
     var path: [Route] = []
     /// Shown full screen though its route is a sheet: settings opened on the unfolded Duo, whose sheets stay
-    /// phone-narrow. Kept after folding, so the modal isn't presented again.
+    /// phone-narrow, and the service status with its own map (on the unfolded Duo it is in the card instead). Kept after folding, so the modal isn't presented again.
     var coversScreen = false
     /// Drawn over the screen that opened it, in the same sheet: the station picker in the map layout, where a cover
     /// would take the whole screen, map and all. Kept after folding, like `coversScreen`.
     var isInPlace = false
+
+    init(root: Route, path: [Route] = [], isSplit: Bool, isInPlace: Bool = false) {
+        self.root = root
+        self.path = path
+        coversScreen = isSplit ? root == .settings(nil) : root == .serviceStatus
+        self.isInPlace = isInPlace
+    }
 }
 
 /// The navigation state: the `(main)` stack under the planner, and the modals over it, each presented by the one
@@ -24,6 +32,7 @@ final class Router {
     private(set) var modals: [PresentedModal] = []
     /// The map layout (unfolded iPhone Duo): the stack floats in a sheet over the map
     private(set) var isSplit = false
+    @ObservationIgnored private var moving: Task<Void, Never>?
 
     /// The screen on top
     var top: Route? {
@@ -36,15 +45,16 @@ final class Router {
     func open(_ route: Route) {
         if route.presentation == .push {
             modals = []
+            path.removeAll { $0.flow == .serviceStatus }
             path.append(route)
         } else if let last = modals.indices.last, route.pushesIn(modals[last].root.flow) {
             modals[last].path.append(route)
+        } else if isSplit, route.flow == .serviceStatus {
+            openInCard(route)
         } else if let list = route.initialRoute {
             open(route, over: list)
         } else {
-            modals.append(
-                PresentedModal(
-                    root: route, coversScreen: isSplit && route == .settings(nil), isInPlace: opensInPlace(route)))
+            present(PresentedModal(root: route, isSplit: isSplit, isInPlace: opensInPlace(route)))
         }
     }
 
@@ -52,6 +62,28 @@ final class Router {
     private func opensInPlace(_ route: Route) -> Bool {
         guard isSplit, case .selectStation = route else { return false }
         return modals.last.map { $0.root.presentation == .sheet } ?? true
+    }
+
+    /// The service status takes the card's place beside the map, on top of what the card has, rather than a modal over
+    /// both: the map shows its lines. Always the list first, then the page it leads to.
+    private func openInCard(_ route: Route) {
+        modals = []
+        if let list = path.firstIndex(of: .serviceStatus) {
+            if route == .serviceStatus { path.removeSubrange((list + 1)...) }
+        } else {
+            path.append(.serviceStatus)
+        }
+        if path.last != route { path.append(route) }
+    }
+
+    /// The service status is open in the card beside the map
+    var isStatusInCard: Bool { path.contains(.serviceStatus) }
+
+    /// A line tapped on the map beside the card, in place of the line or train that is open there
+    func showLineInCard(_ lineId: String) {
+        guard let list = path.firstIndex(of: .serviceStatus) else { return open(.serviceLine(lineId: lineId)) }
+        modals = []
+        path.replaceSubrange((list + 1)..., with: [.serviceLine(lineId: lineId)])
     }
 
     /// A screen that keeps another beneath it however it was reached (`unstable_settings.initialRouteName`): a line's
@@ -67,13 +99,27 @@ final class Router {
                 modals.removeSubrange((listIndex + 1)...)
                 if modals[listIndex].path.last != route { modals[listIndex].path.append(route) }
             } else {
-                modals.append(PresentedModal(root: list, path: [route]))
+                present(PresentedModal(root: list, path: [route], isSplit: isSplit))
             }
         } else {
-            if listIndex == nil { modals.append(PresentedModal(root: list)) }
+            if isSplit, list == .serviceStatus {
+                if !isStatusInCard { path.append(list) }
+            } else if listIndex == nil {
+                present(PresentedModal(root: list, isSplit: isSplit))
+            }
             // One card at a time: another station replaces the one showing
             if let last = modals.last, last.root.presentation == route.presentation { modals.removeLast() }
-            modals.append(PresentedModal(root: route))
+            modals.append(PresentedModal(root: route, isSplit: isSplit))
+        }
+    }
+
+    /// The service status over its map goes up in place, unanimated: the system holds its sheet back until the screen
+    /// under it has arrived, so that screen is there at once and the map fades in as the sheet rises
+    private func present(_ modal: PresentedModal) {
+        if modal.root == .serviceStatus, modal.coversScreen {
+            unanimated { modals.append(modal) }
+        } else {
+            modals.append(modal)
         }
     }
 
@@ -82,8 +128,37 @@ final class Router {
         path = []
     }
 
+    /// The service status goes along as the Duo is folded and unfolded: a modal with its own map on one side, in the
+    /// card beside the map on the other. The two layouts are different views that are both there for a moment as they
+    /// change places, and a modal that comes or goes meanwhile is presented by both, or left behind: it goes before
+    /// they do, and comes after.
     func setSplit(_ split: Bool) {
+        moving?.cancel()
+        moving = nil
+        if split, !isSplit, let index = modals.firstIndex(where: { $0.root == .serviceStatus }) {
+            unanimated { path += [.serviceStatus] + modals.remove(at: index).path }
+            moving = Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                if !Task.isCancelled { isSplit = true }
+            }
+            return
+        }
         isSplit = split
+        guard !split, isStatusInCard else { return }
+        moving = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let index = path.firstIndex(of: .serviceStatus) else { return }
+            unanimated {
+                modals.insert(PresentedModal(root: .serviceStatus, path: Array(path[(index + 1)...]), isSplit: false), at: 0)
+                path.removeSubrange(index...)
+            }
+        }
+    }
+
+    private func unanimated(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 
     /// Closes the modals and the screens earlier links opened, then pushes the list (`dismissDeepLinkedScreens`)
@@ -99,7 +174,7 @@ final class Router {
             modals.removeSubrange((index + 1)...)
             modals[index].path = []
         } else {
-            modals.append(PresentedModal(root: .activeRide))
+            modals.append(PresentedModal(root: .activeRide, isSplit: isSplit))
         }
     }
 

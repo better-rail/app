@@ -38,7 +38,13 @@ import {
 import { toIsoString } from "../utils/gtfs-time"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
 import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
-import { type ExtraTrain, type TimetableCheck, type TripCheck, usableTimetableCheck } from "../service-status/timetable"
+import {
+  type ExtraTrain,
+  type TimetableCheck,
+  type TripCheck,
+  lostStops,
+  usableTimetableCheck,
+} from "../service-status/timetable"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
 // --- windows ----------------------------------------------------------------------
@@ -123,11 +129,15 @@ export type TripView = {
   skipped: number[]
   /** Where the run now ends when SIRI reports a different last stop. */
   curtailedTo?: number
+  /** When it leaves the first station it still calls at, by Israel Railways' timetable, when it starts late. */
+  lateStartTs?: number
+  /** The extra train run in place of what is cancelled of this one. */
+  replacement?: ExtraTrain
   /** First stop the train has not reached yet (schedule + delay). */
   nextStop?: StopNode
   /** Scheduled origin departure. */
   startTs: number
-  /** Expected destination arrival (schedule + delay). */
+  /** Expected destination arrival (schedule + delay), or its replacement's when that is later. */
   endTs: number
 }
 
@@ -169,9 +179,11 @@ export const viewTrip = (
     cancelled,
     skipped,
     curtailedTo,
+    lateStartTs: check?.startTs,
+    replacement: check?.replacement,
     nextStop: trip.stops.find((s) => s.arrTs + delayMs >= nowMs),
     startTs: first.depTs,
-    endTs: last.arrTs + delayMs,
+    endTs: Math.max(last.arrTs + delayMs, check?.replacement?.stops.at(-1)?.arrTs ?? 0),
   }
 }
 
@@ -234,6 +246,34 @@ const unservedStops = (view: TripView): number[] => {
   return at < 0 ? [] : view.trip.stops.slice(at + 1).map((s) => s.railId)
 }
 
+/** The stations a train is still to call at, its replacement's included. */
+const stopsAhead = (view: TripView): number[] => {
+  const lost = new Set(lostStops(view.trip, view))
+  const next = view.nextStop ? view.trip.stops.indexOf(view.nextStop) : view.trip.stops.length
+  const own = view.trip.stops.slice(next).map((s) => s.railId)
+  return [...own.filter((id) => !lost.has(id)), ...(view.replacement?.stops.map((s) => s.railId) ?? [])]
+}
+
+/** The first station a train still calls at, when its run starts later than scheduled. */
+const lateStart = (view: TripView): StopNode | undefined => {
+  if (view.cancelled || !view.skipped.includes(view.trip.stops[0].railId)) return undefined
+  const lost = new Set(lostStops(view.trip, view))
+  return view.trip.stops.find((s) => !lost.has(s.railId))
+}
+
+/**
+ * The stretch beyond where curtailed trains now end. A single station is named together with the last one before it,
+ * for "no service between" the two, and is still the only one flagged.
+ */
+const beyondCurtailment = (line: RailLineDefinition, view: TripView): DisruptionSection | null => {
+  const section = sectionOf(line, unservedStops(view))
+  const lastServed = view.curtailedTo === undefined ? -1 : line.stationIds.indexOf(stationId(view.curtailedTo))
+  if (!section || section.stationIds.length > 1 || lastServed < 0) return section
+  return lastServed < line.stationIds.indexOf(section.fromStationId)
+    ? { ...section, fromStationId: line.stationIds[lastServed] }
+    : { ...section, toStationId: line.stationIds[lastServed] }
+}
+
 const sectionKey = (section: DisruptionSection | null): string =>
   section ? `${section.fromStationId}-${section.toStationId}` : "line"
 
@@ -245,6 +285,77 @@ const lineEcho = (line: RailLineDefinition): LineStatus["line"] => ({
   name: line.name,
   stationIds: line.stationIds,
 })
+
+/** Cancelled with nothing in its place. */
+const isCancelled = (view: TripView): boolean => view.cancelled && !view.replacement
+
+/** The scheduled stops left without a train: the ones this one no longer makes, but for those its replacement does. */
+const uncoveredStops = (view: TripView): number[] => {
+  const replaced = new Set(view.replacement?.stops.map((s) => s.railId))
+  return lostStops(view.trip, view).filter((id) => !replaced.has(id))
+}
+
+const toPartlyCancelledTrain = (view: TripView): AffectedTrain => {
+  const { replacement } = view
+  const train = toAffectedTrain(
+    view,
+    view.cancelled ? "cancelled" : view.curtailedTo !== undefined ? "curtailed" : "skippingStops",
+  )
+  if (view.nextStop && lostStops(view.trip, view).includes(view.nextStop.railId)) delete train.nextStationId
+  const start = lateStart(view)
+  if (start) {
+    train.actualOriginStationId = stationId(start.railId)
+    train.actualDepartureTime = toIsoString(view.lateStartTs ?? start.depTs)
+  }
+
+  const ids = view.trip.stops.map((s) => s.railId)
+  const uncovered = uncoveredStops(view)
+  if (uncovered.length > 0) train.skippedStationIds = uncovered.map(stationId)
+  const from = ids.indexOf(uncovered[0])
+  const to = ids.indexOf(uncovered[uncovered.length - 1])
+  // One unbroken stretch; scattered stops are named one by one instead
+  if (uncovered.length > 0 && to - from === uncovered.length - 1) {
+    train.notRunning = {
+      fromStationId: stationId(ids[Math.max(0, from - 1)]),
+      toStationId: stationId(ids[Math.min(ids.length - 1, to + 1)]),
+    }
+  }
+  if (replacement) {
+    const { stops } = replacement
+    train.replacement = {
+      trainNumber: replacement.trainNumber,
+      originStationId: stationId(stops[0].railId),
+      destinationStationId: stationId(stops[stops.length - 1].railId),
+      departureTime: toIsoString(stops[0].depTs),
+    }
+  }
+  return train
+}
+
+/**
+ * Trains cancelled on part of their route. With another train in place of that part it is minor, or nothing at all
+ * when that train makes every stop; without one it weighs what a lone cancelled train does. `isSevere` tells of a train
+ * whose delay alone is severe.
+ */
+const partlyCancelledDisruption = (
+  line: RailLineDefinition,
+  views: TripView[],
+  isSevere: (view: TripView) => boolean,
+): Disruption => {
+  const levelOf = (view: TripView): ServiceStatusLevel => {
+    if (!view.replacement || isSevere(view)) return "severeDelays"
+    return view.cancelled && uncoveredStops(view).length === 0 ? "goodService" : "minorDelays"
+  }
+  return {
+    id: "skippedStops:partlyCancelled",
+    kind: "skippedStops",
+    partlyCancelled: true,
+    level: worstLevel(views.map(levelOf)) ?? "minorDelays",
+    section: stationsOf(line, views.flatMap(uncoveredStops)),
+    trains: views.map(toPartlyCancelledTrain),
+    source: "realtime",
+  }
+}
 
 /** What the live feed says is wrong on the line: every disruption the running trains show. */
 const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disruption[] => {
@@ -265,9 +376,13 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
 
   const active = views.filter((v) => !v.added)
   const running = active.filter((v) => !v.cancelled)
-  const delayed = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES)
-  const cancelled = active.filter((v) => v.cancelled)
-  const maxDelayMinutes = running.reduce((max, v) => Math.max(max, v.delayMin), 0)
+  const cancelled = active.filter(isCancelled)
+  // Delays are weighed over every running train, whichever disruption ends up listing it
+  const late = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES)
+  const widespread = late.length >= SEVERE_DELAYED_MIN_TRAINS && late.length / running.length >= SEVERE_DELAYED_SHARE
+  const isSevere = (v: TripView): boolean => late.includes(v) && (widespread || v.delayMin >= SEVERE_DELAY_MINUTES)
+  // A stretch has no service only when none of the line's trains is still to call there
+  const served = new Set(views.flatMap(stopsAhead))
 
   // Every train on the line is cancelled — nothing runs.
   if (cancelled.length >= 2 && cancelled.length === active.length) {
@@ -285,39 +400,58 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
     ]
   }
 
-  // Runs ending short of their scheduled destination: the stretch beyond is unserved.
-  const curtailed = running.filter((v) => v.curtailedTo !== undefined)
-  const bySection = new Map<string, { section: DisruptionSection | null; trains: AffectedTrain[] }>()
+  // Runs starting late or ending short. Two or more ending at the same place, with no other train going on, mean the
+  // stretch beyond is unserved; otherwise it is those trains' own trouble.
+  const partly = active.filter((v) => v.replacement || lateStart(v))
+  const curtailed = running.filter((v) => v.curtailedTo !== undefined && !partly.includes(v))
+  const bySection = new Map<string, { section: DisruptionSection | null; views: TripView[] }>()
   for (const view of curtailed) {
-    const section = sectionOf(line, unservedStops(view))
+    const section = beyondCurtailment(line, view)
     const key = sectionKey(section)
-    const group = bySection.get(key) ?? { section, trains: [] }
-    group.trains.push(toAffectedTrain(view, "curtailed"))
+    const group = bySection.get(key) ?? { section, views: [] }
+    group.views.push(view)
     bySection.set(key, group)
   }
   for (const [key, group] of bySection) {
+    if (group.views.length === 1 || group.views.flatMap(unservedStops).some((id) => served.has(id))) {
+      partly.push(...group.views)
+      continue
+    }
     disruptions.push({
       id: `curtailment:${key}`,
       kind: "curtailment",
       level: "partSuspended",
       section: group.section,
-      trains: group.trains,
+      trains: group.views.map((v) => toAffectedTrain(v, "curtailed")),
       source: "realtime",
     })
   }
+  if (partly.length > 0) {
+    disruptions.push(
+      partlyCancelledDisruption(
+        line,
+        partly.sort((a, b) => a.startTs - b.startTs),
+        isSevere,
+      ),
+    )
+  }
 
-  // Cancelled runs: one is a severe disruption, two or more with a common stretch mean that stretch is not served.
+  // Cancelled runs are a severe disruption; two or more with a common stretch no other train serves close that stretch.
   if (cancelled.length > 0) {
     let section: DisruptionSection | null = null
     if (cancelled.length >= 2) {
       const positions = cancelled.map((v) => new Set(v.trip.stops.map((s) => s.railId)))
       const shared = [...positions[0]].filter((railId) => positions.every((p) => p.has(railId)))
-      section = sectionOf(line, shared)
+      section = sectionOf(
+        line,
+        shared.filter((railId) => !served.has(railId)),
+      )
+      if (section && (section.stationIds.length < 2 || section.stationIds.some((id) => served.has(Number(id))))) section = null
     }
     disruptions.push({
       id: `cancellations:${sectionKey(section)}`,
       kind: "cancellations",
-      level: cancelled.length >= 2 ? "partSuspended" : "severeDelays",
+      level: section ? "partSuspended" : "severeDelays",
       section,
       trains: cancelled.map((v) => toAffectedTrain(v, "cancelled")),
       source: "realtime",
@@ -325,7 +459,7 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
   }
 
   // Trains skipping stops: the skipped stations are flagged, service otherwise runs.
-  const skipping = running.filter((v) => v.skipped.length > 0)
+  const skipping = running.filter((v) => v.skipped.length > 0 && !partly.includes(v))
   if (skipping.length > 0) {
     const section = stationsOf(
       line,
@@ -334,17 +468,19 @@ const realtimeDisruptions = (line: RailLineDefinition, views: TripView[]): Disru
     disruptions.push({
       id: `skippedStops:${sectionKey(section)}`,
       kind: "skippedStops",
-      level: "minorDelays",
+      level: skipping.some(isSevere) ? "severeDelays" : "minorDelays",
       section,
       trains: skipping.map((v) => toAffectedTrain(v, "skippingStops")),
       source: "realtime",
     })
   }
 
-  // A lone train a few minutes late is left alone; a badly late one, or a few late ones, are a disruption.
-  const widespread = delayed.length >= SEVERE_DELAYED_MIN_TRAINS && delayed.length / running.length >= SEVERE_DELAYED_SHARE
-  const severe = maxDelayMinutes >= SEVERE_DELAY_MINUTES || widespread
-  if (severe || delayed.length >= MINOR_DELAYED_MIN_TRAINS) {
+  // A lone train a few minutes late is left alone; a badly late one, or a few late ones, are a disruption. A train
+  // listed above is not listed again: its delay is given there.
+  const listed = new Set([...partly, ...curtailed, ...skipping])
+  const delayed = late.filter((v) => !listed.has(v))
+  const severe = delayed.some(isSevere)
+  if (severe || (delayed.length > 0 && late.length >= MINOR_DELAYED_MIN_TRAINS)) {
     disruptions.push({
       id: "delays",
       kind: "delays",
@@ -377,7 +513,7 @@ const mergeDisruptions = (announced: Disruption[], realtime: Disruption[]): Disr
             (a) =>
               a.section !== null &&
               (a.kind === "suspension"
-                ? d.kind !== "skippedStops" && isSubset(d.section!.stationIds, a.section.stationIds)
+                ? (d.kind !== "skippedStops" || d.partlyCancelled) && isSubset(d.section!.stationIds, a.section.stationIds)
                 : d.kind === "skippedStops" && isSubset(d.section!.stationIds, a.section.stationIds)),
           )
     if (explainedBy) explainedBy.trains.push(...d.trains)
@@ -401,7 +537,7 @@ const deriveLine = (
 
   const running = active.filter((v) => !v.cancelled)
   const delayed = running.filter((v) => v.delayMin >= MINOR_DELAY_MINUTES)
-  const cancelled = active.filter((v) => v.cancelled)
+  const cancelled = active.filter(isCancelled)
   const maxDelayMinutes = running.reduce((max, v) => Math.max(max, v.delayMin), 0)
 
   const base: Omit<LineStatus, "level" | "disruptions"> = {
@@ -458,6 +594,10 @@ export const extraTrips = (extras: ExtraTrain[]): TripData[] =>
       stops: extra.stops,
     }))
 
+/** The extra trains run in place of scheduled ones. */
+export const replacementTrips = (check: TimetableCheck | null): TripData[] =>
+  extraTrips(Object.values(check?.trains ?? {}).flatMap((train) => train.replacement ?? []))
+
 export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSnapshot => {
   const {
     trips,
@@ -486,8 +626,11 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     const view = viewTrip(trip, realtime, check?.trains[trip.tripKey], nowNaiveMs)
     viewsByLine.get(lineId)?.push(unchecked.has(trip.tripKey) ? { ...view, unchecked: true } : view)
   }
-  // Trains the timetable runs that the schedule does not know, on whichever line their stops fit.
+  // Trains the timetable runs that the schedule does not know, on whichever line their stops fit. One that replaces
+  // a train is shown with that train.
+  const replacements = new Set(replacementTrips(check).map((trip) => trip.tripKey))
   for (const trip of extraTrips(check?.extras ?? [])) {
+    if (replacements.has(trip.tripKey)) continue
     const lineId = assignLine(trip)
     if (!lineId) continue
     viewsByLine.get(lineId)?.push({ ...viewTrip(trip, undefined, undefined, nowNaiveMs), added: true })

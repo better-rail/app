@@ -35,6 +35,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.SceneStrategy
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import com.betterrail.data.stations.StationsRepository
@@ -58,17 +60,23 @@ import com.betterrail.ui.settings.LanguageScreen
 import com.betterrail.ui.settings.SettingsScreen
 import com.betterrail.ui.settings.AlarmSoundScreen
 import com.betterrail.ui.settings.LiveSettingsScreen
+import com.betterrail.ui.map.LocalMapLayout
 import com.betterrail.ui.navigation.ActiveRideKey
 import com.betterrail.ui.navigation.AlarmSoundKey
 import com.betterrail.ui.navigation.LiveSettingsKey
 import com.betterrail.ui.navigation.LineStatusKey
+import com.betterrail.ui.navigation.LineTrainKey
 import com.betterrail.ui.navigation.NotificationsKey
 import com.betterrail.ui.navigation.ServiceStatusKey
 import com.betterrail.ui.navigation.StationKey
 import com.betterrail.ui.status.LineScreen
+import com.betterrail.ui.status.LineTrainScreen
 import com.betterrail.ui.status.NotificationsScreen
 import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.StationScreen
+import com.betterrail.ui.status.StatusMapBesideCard
+import com.betterrail.ui.status.StatusOverMapStrategy
+import com.betterrail.ui.status.statusOverMap
 import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.map.MapLayout
 import com.betterrail.ui.map.MapLayoutState
@@ -115,6 +123,7 @@ private fun NavKey.screenName(): String = when (this) {
     is VoucherTicketKey -> "voucher/ticket"
     is ServiceStatusKey -> "service-status"
     is LineStatusKey -> "service-status/line"
+    is LineTrainKey -> "service-status/train"
     is StationKey -> "station"
     is NotificationsKey -> "settings/notifications"
     else -> "other"
@@ -126,7 +135,7 @@ private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || 
     this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey || isStatusKey()
 
 /** The Service Status screens and the notifications hub, a modal stack of their own in RN. */
-private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is StationKey || this is NotificationsKey
+private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is LineTrainKey || this is StationKey || this is NotificationsKey
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
 
@@ -209,6 +218,14 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     SystemBarIcons(backStack.lastOrNull(), isMapWindow(), stations)
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
     val mapLayout = remember { MapLayoutState() }
+    // or the lines of the service status, when that is what the card has
+    val mapStatus = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey || it is ServiceStatusKey || it is LineStatusKey || it is LineTrainKey }
+        ?.takeIf { it.isStatusKey() }
+    // A line tapped on the status map takes the place of the line or train that is open
+    val openLine: (String) -> Unit = { lineId ->
+        while (backStack.last() is LineStatusKey || backStack.last() is LineTrainKey) backStack.removeAt(backStack.lastIndex)
+        push(LineStatusKey(lineId))
+    }
     val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
     // Closes the whole voucher sheet (every voucher step on top)
     val closeVoucherFlow: () -> Unit = {
@@ -245,13 +262,17 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
             is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
             // A card already open on top is kept rather than stacked again
             is PendingNavigation.Station -> if (backStack.last() != target.key) {
-                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey) backStack.add(ServiceStatusKey)
+                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey && backStack.last() !is LineTrainKey) backStack.add(ServiceStatusKey)
                 backStack.add(target.key)
             }
         }
     }
 
-    MapLayout(mapLayout, mapTop) {
+    MapLayout(
+        mapLayout,
+        mapTop,
+        statusMap = mapStatus?.let { key -> { insets -> StatusMapBesideCard(key, insets, openLine) } },
+    ) {
         CompositionLocalProvider(LocalSnackbarHostState provides snackbar, LocalPinnedHeaderState provides pinned) {
             Box(Modifier.fillMaxSize()) {
                 val entries = rememberDecoratedNavEntries<NavKey>(
@@ -347,15 +368,28 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                             )
                         }
                         // The Service Status screens slide up like the RN modal sheet; a line and a station push within it
-                        entry<ServiceStatusKey>(metadata = slideUp) {
+                        entry<ServiceStatusKey>(metadata = slideUp + statusOverMap()) {
                             ServiceStatusScreen(
                                 onClose = { popFrom(ServiceStatusKey) },
                                 onSelectLine = { push(LineStatusKey(it)) },
                                 onOpenNotifications = { push(NotificationsKey) },
                             )
                         }
-                        entry<LineStatusKey> { key ->
-                            LineScreen(key.lineId, onBack = { popFrom(key) }, onSelectStation = { push(StationKey(it)) })
+                        entry<LineStatusKey>(metadata = { statusOverMap(it.lineId) }) { key ->
+                            LineScreen(
+                                key.lineId,
+                                onBack = { popFrom(key) },
+                                onSelectStation = { push(StationKey(it)) },
+                                onSelectTrain = { push(LineTrainKey(key.lineId, it)) },
+                            )
+                        }
+                        entry<LineTrainKey>(metadata = { statusOverMap(it.lineId, it.trainNumber) }) { key ->
+                            LineTrainScreen(
+                                key.lineId,
+                                key.trainNumber,
+                                onBack = { popFrom(key) },
+                                onSelectStation = { push(StationKey(it)) },
+                            )
                         }
                         entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
                         entry<NotificationsKey> {
@@ -416,8 +450,18 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 val visible = remember(entries, preload) {
                     placement.displayEntries(entries, destination, preloading = preload != null)
                 }
+                // The map layout has a map behind everything already
+                val overMap = LocalMapLayout.current == null
+                val strategies = remember(overMap) {
+                    val pages = StatusOverMapStrategy(
+                        onOpenLine = openLine,
+                        transition = { forward -> sharedAxis(if (forward) SlideDirection.Start else SlideDirection.End) },
+                    )
+                    listOfNotNull<SceneStrategy<NavKey>>(pages.takeIf { overMap }, SinglePaneSceneStrategy())
+                }
                 NavDisplay(
                     entries = visible,
+                    sceneStrategies = strategies,
                     onBack = goBack,
                     transitionSpec = { sharedAxis(SlideDirection.Start) },
                     popTransitionSpec = { sharedAxis(SlideDirection.End) },

@@ -58,18 +58,26 @@ import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.dayTypeForLine
+import com.betterrail.data.status.hasNotice
 import com.betterrail.data.status.lineStops
+import com.betterrail.data.status.trainList
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
 /**
- * A line's status (RN line-screen.tsx, line-details.tsx): a band in its colour with its name, then how it is running
- * or what is wrong on it (and where, on the map), then its stations. Tap a station for its card.
+ * A line's status (RN line-screen.tsx, line-details.tsx): how it is running or what is
+ * wrong on it, then its stations, with the line itself on the map behind the sheet. Tap a station for its card.
  */
 @Composable
-fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
+fun LineScreen(
+    lineId: String,
+    onBack: () -> Unit,
+    onSelectStation: (String) -> Unit,
+    onSelectTrain: (Int) -> Unit = {},
+    viewModel: ServiceStatusViewModel = hiltViewModel(),
+) {
     val state by viewModel.status.collectAsStateWithLifecycle()
     val rail = viewModel.rail
     // A line the railway has since replaced opens the line that took over (iOS LinePanel)
@@ -90,24 +98,36 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
         onSelectStation(stationId)
     }
 
+    val selectTrain = { trainNumber: Int ->
+        haptics.perform(HapticFeedbackType.ContextClick)
+        onSelectTrain(trainNumber)
+    }
+
     val title = line?.name?.forLanguage(texts.language) ?: status?.let(texts::lineName).orEmpty()
     val bandColor = parseHex(line?.color ?: status?.line?.color)
     val bandText = line?.textColor?.let(::parseHex) ?: contrastText(bandColor)
-
     val scroll = rememberScrollState()
 
-    // As on iOS, the bar keeps "Line details"; the band below names the line
-    StatusScaffold(title = stringResource(R.string.serviceStatus_lineDetails), onBack = onBack) { modifier ->
+    val overMap = isLineOnMap()
+    // While all is well, how many trains are out; otherwise the page has the trouble to tell of
+    val activeTrains = status?.trains?.active?.takeIf { it > 0 && status.level == ServiceStatusLevel.GoodService }
+        ?.let { pluralStringResource(R.plurals.serviceStatus_trainsActive, it, it.toString()) }
+    StatusScaffold(
+        title = title,
+        onBack = onBack,
+        subtitle = status?.let { StatusSubtitle(it.level, texts.lineLevels(it), short = texts.levelLabel(it.level)) },
+    ) { modifier ->
         Column(
             modifier
                 .verticalScroll(scroll)
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 28.dp)
-                .navigationBarsPadding()
-                .animateContentSize(),
+                .animateContentSize()
+                .padding(horizontal = PagePadding)
+                .padding(bottom = 28.dp)
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            LineHeroBanner(title = title, bandColor = bandColor, bandText = bandText)
+            // On its own page the line's name is the title
+            if (line == null) LineHeroBanner(title = title, bandColor = bandColor, bandText = bandText)
 
             when {
                 state.data == null && state.error == null -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
@@ -115,19 +135,31 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
                 }
                 state.data == null -> StatusError(onRetry = viewModel::refresh)
                 status != null && status.disruptions.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    status.disruptions.forEach { DisruptionCard(it, lineId, rail, viewModel.stations, texts) }
+                    // What a disruption has to say beyond its trains, then the trains of all of them as one list
+                    val notices = remember(status) { status.disruptions.filter { it.hasNotice || it.trains.isEmpty() } }
+                    val trains = remember(status) { status.trainList() }
+                    if (notices.isNotEmpty()) {
+                        DisruptionCards(notices, { lineId }, rail, viewModel.stations, texts, showTrains = false, showMap = !overMap)
+                    }
+                    if (trains.entries.isNotEmpty()) {
+                        LineTrainList(
+                            trains = trains,
+                            line = line,
+                            rail = rail,
+                            stations = viewModel.stations,
+                            texts = texts,
+                            bleed = PagePadding,
+                            showHeading = notices.isNotEmpty(),
+                            onSelectTrain = selectTrain,
+                        )
+                    }
                 }
-                status != null -> StatusSummary(status, texts)
+                status != null && (line == null || status.level != ServiceStatusLevel.GoodService) -> StatusSummary(status, texts)
             }
 
             if (line != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        stringResource(R.string.serviceStatus_lineStations),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.subheadingFont),
-                        color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
-                    )
+                    StatusHeading(stringResource(R.string.serviceStatus_lineStations), activeTrains)
                     LineStations(line, status, dayType, rail, texts, select)
                 }
             }
@@ -135,9 +167,11 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     }
 }
 
+/** The page's margin at either side */
+private val PagePadding = 16.dp
+
 /**
- * The line's header in its own colour: just its name. The summary or disruption cards under it say how it is running,
- * so the band doesn't repeat the level (as on iOS).
+ * The line's header in its own colour: just its name, used when the line isn't in the local catalogue.
  */
 @Composable
 private fun LineHeroBanner(title: String, bandColor: Color, bandText: Color) {
@@ -283,7 +317,7 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                             )
                             when {
                                 stop.level != null -> Text(
-                                    texts.levelLabel(stop.level),
+                                    texts.stopNote(stop).orEmpty(),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
                                     color = levelInk(stop.level),
                                 )
