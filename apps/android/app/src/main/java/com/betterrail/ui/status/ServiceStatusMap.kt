@@ -175,8 +175,9 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         ).apply { lineOpacityTransition = AT_ONCE }
         style.addLayer(line(NETWORK).withProperties(PropertyFactory.lineWidth(1f)))
+        // The grey is all along a line, also where it runs: under the colours of every other
+        for (group in GROUPS) style.addLayer(line(CLOSED + group))
         for (group in GROUPS) {
-            style.addLayer(line(CLOSED + group))
             style.addLayer(line(RUNNING + group).withProperties(PropertyFactory.lineColor(Expression.toColor(Expression.get("color")))))
         }
         for (group in GROUPS) {
