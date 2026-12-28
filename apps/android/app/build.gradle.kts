@@ -258,8 +258,11 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        // SplashThemesTest reads the colour and theme XML
-        unitTests.all { it.inputs.dir("src/main/res/values").withPathSensitivity(PathSensitivity.RELATIVE) }
+        // Tests read these from the source tree; undeclared, a change to one would leave the tests up to date
+        unitTests.all {
+            it.inputs.files("src/main/res/values", "src/main/res/values-night", fileTree("src/main/assets") { include("*.json") })
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        }
     }
 }
 

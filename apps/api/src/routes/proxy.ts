@@ -81,12 +81,13 @@ const withoutServerOnlyParams = (body: unknown) => {
 const atCacheFriendlyHour = async (
   search: RailTimetableSearch,
   ask: (hour: string, timing: RailRequestTiming) => Promise<Reply>,
+  timing: RailRequestTiming,
 ): Promise<Reply> => {
   const startedAt = Date.now()
-  let reply = await ask(cacheFriendlyHour(search.hour), INTERACTIVE_SEARCH_TIMING)
+  let reply = await ask(cacheFriendlyHour(search.hour), timing)
   const left =
     reply.status === 200 && asksAfterTheLastTrain(reply.body as RailApiGetRoutesResult, search)
-      ? timingLeft(INTERACTIVE_SEARCH_TIMING, startedAt)
+      ? timingLeft(timing, startedAt)
       : undefined
   if (left) {
     // The first answer still lists the asked day, so it beats failing the search when the second one fails.
@@ -102,7 +103,10 @@ const atCacheFriendlyHour = async (
 
 // Legacy GET `…/timetable/searchTrainLuzForDateTime` (old clients): the upstream
 // endpoint is a POST, so the query params are rewritten into its request body.
-export const proxySearchTrainRequest = async (req: ProxyRequest): Promise<Reply> => {
+export const proxySearchTrainRequest = async (
+  req: ProxyRequest,
+  timing: RailRequestTiming = INTERACTIVE_SEARCH_TIMING,
+): Promise<Reply> => {
   try {
     const { fromStation, toStation, date, hour, scheduleType, systemType, languageId } = req.query
     const search: RailTimetableSearch = {
@@ -142,7 +146,7 @@ export const proxySearchTrainRequest = async (req: ProxyRequest): Promise<Reply>
     const ask = (hour: string, timing: RailRequestTiming) =>
       cachedTimetable(search, hour, () => fetchAt(hour, timing), { systemType })
 
-    const reply = await atCacheFriendlyHour(search, ask).catch((error) => {
+    const reply = await atCacheFriendlyHour(search, ask, timing).catch((error) => {
       shortcuts.cancel()
       throw error
     })
@@ -197,7 +201,10 @@ const toTimetableSearch = (body: any): RailTimetableSearch => ({
 })
 
 /** A timetable search proxied upstream, with the changes the rail API misses added (requests/rail-shortcuts.ts). */
-export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> => {
+export const proxyTimetableSearch = async (
+  req: ProxyRequest,
+  timing: RailRequestTiming = INTERACTIVE_SEARCH_TIMING,
+): Promise<Reply> => {
   const search = toTimetableSearch(req.body)
   const shortcuts = shortcutChanges(search, { cached: true })
   const systemType = (req.body as { systemType?: unknown } | undefined)?.systemType
@@ -210,7 +217,7 @@ export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> =>
     )
   const asked = async (): Promise<Reply> => {
     // railProxy answers failures itself, so this never throws.
-    const reply = await atCacheFriendlyHour(search, ask)
+    const reply = await atCacheFriendlyHour(search, ask, timing)
     if (reply.status !== 200) {
       shortcuts.cancel()
       return reply
@@ -218,7 +225,7 @@ export const proxyTimetableSearch = async (req: ProxyRequest): Promise<Reply> =>
     return { status: 200, body: await shortcuts.addTo(reply.body as RailApiGetRoutesResult) }
   }
   return withAlternativeTravels(search, asked, (fromStation, toStation, signal) =>
-    searchTimetableOnRailApi({ ...search, fromStation, toStation }, { timing: INTERACTIVE_SEARCH_TIMING, signal, cached: true }),
+    searchTimetableOnRailApi({ ...search, fromStation, toStation }, { timing, signal, cached: true }),
   )
 }
 
@@ -232,11 +239,14 @@ export const toViaSearch = (body: any): ViaSearch | undefined => {
   return { viaStation, search: toTimetableSearch(body) }
 }
 
-export const proxyViaSearch = async ({ search, viaStation }: ViaSearch): Promise<Reply> => {
+export const proxyViaSearch = async (
+  { search, viaStation }: ViaSearch,
+  timing: RailRequestTiming = INTERACTIVE_SEARCH_TIMING,
+): Promise<Reply> => {
   try {
     return {
       status: 200,
-      body: await searchViaOnRailApi(search, viaStation, { timing: INTERACTIVE_SEARCH_TIMING, cached: true }),
+      body: await searchViaOnRailApi(search, viaStation, { timing, cached: true }),
     }
   } catch (error: any) {
     return failed(error, "via search")

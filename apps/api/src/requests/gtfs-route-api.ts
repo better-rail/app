@@ -27,6 +27,7 @@ import { logNames, logger } from "../logs"
 import { getRealtimeSnapshot, makeRealtimeLookup, zeroRealtimeLookup } from "../siri/snapshot"
 import type { RealtimeLookup } from "../siri/types"
 import { RailApiGetRoutesResult, Train, StopStation, RouteStation } from "../types/rail-response"
+import { readShared, writeShared } from "../utils/edge-cache"
 import { addDays, parseOffsetSec, railServiceDatesForQuery, toEpochMs, toIsoString } from "../utils/gtfs-time"
 
 // Transfer windows, in real platform-to-platform terms: from the time the rider
@@ -285,10 +286,23 @@ const loadDayTrips = (feedId: string, serviceDate: string): Promise<DayTrips> =>
   const cached = dayCache.get(cacheKey)
   if (cached) return cached
 
-  const promise = fetchDayTrips(feedId, serviceDate)
+  const promise = sharedDayTrips(feedId, serviceDate)
   promise.catch(() => dayCache.delete(cacheKey)) // don't cache failures
   dayCache.set(cacheKey, promise)
   return promise
+}
+
+// A day of a feed never changes. Sharing one read of it keeps D1 from being overloaded when every isolate turns to GTFS.
+const SHARED_DAY_SECONDS = 24 * 60 * 60
+
+const sharedDayTrips = async (feedId: string, serviceDate: string): Promise<DayTrips> => {
+  const key = `gtfs-day/${feedId}/${serviceDate}`
+  const shared = await readShared<[string, TripData][]>(key)
+  if (shared) return new Map(shared)
+  const trips = await fetchDayTrips(feedId, serviceDate)
+  // An empty day may be a feed still loading.
+  if (trips.size > 0) await writeShared(key, [...trips], SHARED_DAY_SECONDS)
+  return trips
 }
 
 const fetchDayTrips = async (feedId: string, serviceDate: string): Promise<DayTrips> => {
@@ -352,10 +366,8 @@ const loadTable = (feedId: string, serviceDates: string[]): Promise<DayTrips> =>
 
   const promise = (async () => {
     const allTrips: DayTrips = new Map()
-    for (const serviceDate of serviceDates) {
-      const dayTrips = await loadDayTrips(feedId, serviceDate)
-      for (const [key, trip] of dayTrips) allTrips.set(key, trip)
-    }
+    const days = await Promise.all(serviceDates.map((date) => loadDayTrips(feedId, date)))
+    for (const day of days) for (const [key, trip] of day) allTrips.set(key, trip)
     return allTrips
   })()
   promise.catch(() => tableCache.delete(cacheKey)) // don't cache failures

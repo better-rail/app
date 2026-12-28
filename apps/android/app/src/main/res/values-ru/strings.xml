@@ -38,4 +38,7 @@
     <string name="stationAlerts_syncError">Не синхронизировано</string>
     <string name="stationAlerts_travelDays">Дни ваших поездок</string>
     <string name="stationAlerts_undo">Отменить</string>
+    <!-- Native-only: the route list while Israel Railways' API is down -->
+    <string name="routes_fallbackTitle">Данные Израильских железных дорог сейчас недоступны</string>
+    <string name="routes_fallbackMessage">Расписание Министерства транспорта — возможны неточности</string>
 </resources>

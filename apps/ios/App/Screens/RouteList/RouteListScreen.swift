@@ -264,6 +264,11 @@ private struct RouteListResults: View {
                 if !disruptions.isEmpty {
                     RouteListDisruptionCard(disruptions: disruptions, action: openDisruption)
                 }
+                if RouteList.showsFallback(model.results) {
+                    RouteListWarningBar(
+                        title: NativeStrings.string("routes.fallbackTitle"),
+                        message: NativeStrings.string("routes.fallbackMessage"), identifier: "route-list-fallback")
+                }
                 if let warning {
                     let texts = warning.texts(language: language)
                     RouteListWarningBar(title: texts.title, message: texts.message)

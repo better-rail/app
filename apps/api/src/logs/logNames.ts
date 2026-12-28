@@ -118,12 +118,21 @@ export const logNames = {
       failed: "Failed to get route",
     },
   },
+  edgeCache: {
+    failed: "Failed to use the data centre's shared cache",
+  },
   railApi: {
     notConfigured: "RAIL_DATA_SOURCE is 'rail' but RAIL_URL / RAIL_API_KEY are unset",
     proxy: {
       failed: "Failed to proxy a request to the Israel Railways API",
       timedOut: "Israel Railways API request timed out",
       notJson: "Israel Railways API answered with a non-JSON body",
+    },
+    outage: {
+      started: "Israel Railways API is down, serving GTFS",
+      ended: "Israel Railways API is back",
+      // Sentry's alert "Timetable searches falling back to GTFS" (email and Discord) matches this text: update it there too.
+      alert: "Israel Railways API failed a timetable search, answered it from GTFS",
     },
     shortcutFailed: "Failed to add a change the rail API misses to a search",
     viaNextDayFailed: "Left the next day's connections out of a change-station search",

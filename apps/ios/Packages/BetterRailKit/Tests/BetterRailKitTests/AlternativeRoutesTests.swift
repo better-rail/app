@@ -114,6 +114,30 @@ struct AlternativeRoutesTests {
         #expect(partly.alternative?.travels.count == 3)
     }
 
+    @Test func aGTFSAnswerInIsraelRailwaysPlaceMarksAllItsRoutesUntilALiveRefreshBringsTheirs() throws {
+        let time = try at(0, 0)
+        let shown = { (routes: [RouteItem]) in
+            RouteList.showsFallback([
+                RouteSearchResult(routes: routes, requestedTime: time, resolvedTime: time, resultType: .normal)
+            ])
+        }
+        let night = #"{"fromStation":3100,"toStation":3700,"travels":[\#(alternativeTravels)]}"#
+        let json = #"{"result":{"travels":[\#(askedTravels)],"source":"gtfs","alternative":\#(night)}}"#
+        let result = try #require(try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Data(json.utf8)).result)
+        #expect(result.source == "gtfs")
+
+        let live = try mapped(result, withAlternative: true)
+        #expect(!shown(live))
+        let fallback = RouteNormalization.routes(
+            from: try #require(result.travels), alternative: result.alternative, withAlternative: true,
+            isFallback: true,
+            requestDay: try fixtureDay("2026-12-09"), stations: try Stations.current.get())
+        #expect(fallback.allSatisfy { $0.isFallback == true })
+        // The same trains otherwise, so only the source differs
+        #expect(!shown(RouteList.patch(fallback, with: live)))
+        #expect(shown(RouteList.patch(live, with: fallback)))
+    }
+
     @Test func mergingPutsTheOpenStationsTrainFirstOnATieAndKeepsTheSameListWhenTheresNothingToAdd() throws {
         let asked = [trip(try at(0, 5), minutes: 35, 101), trip(try at(4, 1), minutes: 35, 105)]
         #expect(RouteList.mergeAlternative(asked, []) == asked)

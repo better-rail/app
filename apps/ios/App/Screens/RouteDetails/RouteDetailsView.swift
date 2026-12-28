@@ -64,7 +64,7 @@ struct RouteDetailsView<BottomBar: View>: View {
                                 // At least a screen tall, so the timeline can rest at the boarding station
                                 Color.clear.containerRelativeFrame(.vertical)
                                 VStack(spacing: 0) {
-                                    EarlierStopsHint(detent: detent)
+                                    EarlierStopsDetentHint(detent: detent)
                                     timeline
                                 }
                             }
@@ -90,6 +90,9 @@ struct RouteDetailsView<BottomBar: View>: View {
                     position.scrollTo(y: max(detent.offset - detent.rest, 0))
                     detent.rests(at: 0)
                 }
+                .onChange(of: pullsConnectingStops, initial: true) { _, pulls in detent.pullsWithoutStops = pulls }
+                .onChange(of: reduceMotion, initial: true) { _, reduces in detent.reducesMotion = reduces }
+                .onChange(of: route.trainNumbers) { detent.routeChanged() }
                 .onChange(of: showsLaterStops) { keepLaterStopsInView(proxy) }
             }
             .scrollIndicators(.hidden)
@@ -137,7 +140,6 @@ struct RouteDetailsView<BottomBar: View>: View {
             }
             .padding(.top, Spacing[4])
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                detent.animation = reduceMotion ? nil : .snappy(duration: 0.3)
                 // From the top to the station at first; later, whatever the rider is reading stays put
                 position.scrollTo(y: detent.offset + height - detent.rest)
                 detent.rests(at: height)
@@ -148,6 +150,12 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// The earlier stops wait above the boarding station, and any banner over it, for a pull
     private var pullsEarlierStops: Bool {
         !isSplitDetail && route.trains.first?.stationsOutsideJourney.before.isEmpty == false
+    }
+
+    /// Only the trains after a change have earlier stops, so there's nothing above the boarding station
+    private var pullsConnectingStops: Bool {
+        !isSplitDetail && !pullsEarlierStops
+            && route.trains.dropFirst().contains { !$0.stationsOutsideJourney.before.isEmpty }
     }
 
     @ViewBuilder private var warning: some View {
@@ -164,6 +172,7 @@ struct RouteDetailsView<BottomBar: View>: View {
     @ViewBuilder private func trainSection(_ index: Int) -> some View {
         let train = route.trains[index]
         RouteChangeWarnings(train: train, language: language)
+        if index > 0 { connectingStops(train) }
         originCard(train)
         journeyStops(train)
         destinationCard(train)
@@ -192,6 +201,30 @@ struct RouteDetailsView<BottomBar: View>: View {
                         use12Hour: uses12HourClock),
                     topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
             }
+        }
+    }
+
+    /// The stops before the change of a train after it, folded above its station until the timeline is pulled
+    @ViewBuilder private func connectingStops(_ train: Train) -> some View {
+        let stations = train.stationsOutsideJourney.before
+        if !stations.isEmpty {
+            let isShown = detent.showsConnectingStops
+            // Unrolls from the station below, as the first train's
+            VStack(spacing: 0) {
+                ForEach(Array(stations.enumerated()), id: \.element.stationId) { offset, station in
+                    outsideStop(train, station, top: offset == 0 ? .hidden : .idle, bottom: .idle)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: isShown ? nil : 0, alignment: .bottom)
+            .clipped()
+            .accessibilityHidden(!isShown)
+            EarlierStopsHint(showsStops: isShown)
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(NativeStrings.plural("routeDetails.earlierStops", stations.count))
+                .accessibilityValue(NativeStrings.string(isShown ? "buses.expanded" : "buses.collapsed"))
+                .accessibilityAction { detent.showConnectingStops(!isShown) }
         }
     }
 

@@ -44,6 +44,10 @@ answers a request without one with an HTML challenge page, verified from the dep
   — the GTFS journey planner (`src/requests/gtfs-route-api.ts`, ported unchanged), `{ result: { travels } }`.
   Every other `/rail-api/*` path answers the empty legacy envelope (`RAIL_DATA_SOURCE=rail` proxies them upstream instead — which is what production has run since the GTFS
   migration was parked, so the deployed variable is `rail`).
+  Under `rail`, a timetable search or ride lookup the rail API fails is answered from GTFS. After three failures in a row
+  the API counts as down: searches skip it, and one a minute (per data centre) also checks on it
+  (`src/requests/rail-fallback.ts`). Sentry gets the start and the end of each outage. The other proxied paths have no
+  fallback. A search answered this way has `result.source: "gtfs"`, which the native apps show as a notice.
 - `POST|DELETE /api/v1/ride`, `PATCH /api/v1/ride/updateToken`, `PUT|DELETE /api/v1/ride/alarm` — ride tracking.
 - `GET /api/v1/fares?from=&to=`, `GET /api/v1/fares/profiles`.
 - `GET /api/v1/service-status` — the network's health per line for the app's Service Status screens: the GTFS

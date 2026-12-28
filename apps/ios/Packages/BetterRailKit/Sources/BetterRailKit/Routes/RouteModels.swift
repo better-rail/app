@@ -131,6 +131,9 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
     public var viaStationId: String?
     /// Set on another station's trains the search added for hours the picked stations have none
     public var alternative: AlternativeStations?
+    /// True when it comes from the Ministry of Transport's timetable, as Israel Railways' API didn't answer. Optional, so
+    /// routes stored without it still decode.
+    public var isFallback: Bool?
 
     public init(
         departureTime: Date, departureTimeString: String, arrivalTime: Date, arrivalTimeString: String, trains: [Train],

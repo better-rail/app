@@ -54,9 +54,9 @@ export type RailRequestTiming = Pick<RailFetchOptions, "timeoutMs" | "attemptTim
  * a second, but one it hasn't cached yet (a date or hour nobody asked for) takes it 7–13 seconds out of the Tel Aviv
  * stations (measured December 2026: Savidor ~7.5 s, HaHagana 10.5–11.5 s, HaShalom up to 13 s). The default deadline
  * cut every such search out of HaHagana. It still caches a search whose asker gave up, so a hung attempt is worth
- * trying again. All of it fits inside the 30 seconds the app waits.
+ * trying again. It leaves GTFS time to answer instead (requests/rail-fallback.ts) inside the 30 seconds the app waits.
  */
-export const INTERACTIVE_SEARCH_TIMING: RailRequestTiming = { timeoutMs: 25_000, attemptTimeoutMs: 15_000 }
+export const INTERACTIVE_SEARCH_TIMING: RailRequestTiming = { timeoutMs: 20_000, attemptTimeoutMs: 15_000 }
 
 /**
  * What is left of `timing` for a later request of the same call, `startedAt` being when the call began: one deadline
@@ -67,6 +67,11 @@ export const timingLeft = (timing: RailRequestTiming, startedAt: number): RailRe
   if (leftMs <= 0) return undefined
   return { timeoutMs: leftMs, attemptTimeoutMs: Math.min(timing.attemptTimeoutMs ?? leftMs, leftMs) }
 }
+
+let answeredAt = 0
+
+/** When the rail API itself, not our cache, last answered a timetable search in this isolate. */
+export const lastRailAnswerAt = () => answeredAt
 
 /** `path` is appended to RAIL_URL as-is, query string included. */
 export const railApiFetch = async (path: string, options: RailFetchOptions = {}): Promise<Response> => {
@@ -123,7 +128,9 @@ export const railApiFetch = async (path: string, options: RailFetchOptions = {})
         const response = await egressFetch(`${config.railUrl}${path}`, { ...init, signal: attemptController.signal })
         // Only server-side failures are worth another attempt; a 4xx would repeat.
         if (response.status >= 500 && attempt < retries) continue
-        return await buffered(response)
+        const answer = await buffered(response)
+        if (answer.ok && path.includes("/timetable/")) answeredAt = Date.now()
+        return answer
       } catch (error) {
         lastError = error
         if (signal.aborted) break

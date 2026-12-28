@@ -48,6 +48,16 @@ export const runtime = (): Env => {
   return current
 }
 
+let currentDataCentre: string | undefined
+
+/** An isolate never leaves the data centre of its first request. */
+export const bindDataCentre = (colo: unknown) => {
+  if (typeof colo === "string") currentDataCentre = colo
+}
+
+/** Its airport code, like `TLV`. Unknown in an isolate that has only run a Durable Object or a cron. */
+export const dataCentre = () => currentDataCentre ?? "unknown data centre"
+
 export const isRuntimeBound = () => current !== undefined
 
 const processEnv = (): Record<string, string | undefined> =>

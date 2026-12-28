@@ -33,4 +33,7 @@
     <string name="stationAlerts_syncError">Not synced</string>
     <string name="stationAlerts_travelDays">Your travel days</string>
     <string name="stationAlerts_undo">Undo</string>
+    <!-- Native-only: the route list while Israel Railways' API is down -->
+    <string name="routes_fallbackTitle">Israel Railways info is unavailable right now</string>
+    <string name="routes_fallbackMessage">Times are from the Ministry of Transport and may be inaccurate</string>
 </resources>

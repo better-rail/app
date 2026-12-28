@@ -114,11 +114,12 @@ private struct SearchGlyph: View {
     }
 }
 
-/// `route-list-warning.tsx` on Liquid Glass: the list shows another hour or day than asked for. A glass panel tinted
+/// `route-list-warning.tsx` on Liquid Glass: the list shows another hour or day than asked for, or routes that aren't from Israel Railways. A glass panel tinted
 /// orange floats over the bottom of the list, sliding up from the bottom edge when it first appears.
 struct RouteListWarningBar: View {
     let title: String
     let message: String
+    var identifier = "route-list-warning"
 
     @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -149,7 +150,7 @@ struct RouteListWarningBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(message)")
-        .accessibilityIdentifier("route-list-warning")
+        .accessibilityIdentifier(identifier)
     }
 }
 

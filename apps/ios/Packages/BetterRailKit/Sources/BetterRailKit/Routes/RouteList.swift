@@ -197,6 +197,11 @@ public enum RouteList {
         )
     }
 
+    /// Any day on screen came from the Ministry of Transport's timetable instead of Israel Railways.
+    public static func showsFallback(_ results: [RouteSearchResult]) -> Bool {
+        results.contains { $0.routes.contains { $0.isFallback == true } }
+    }
+
     /// Starts each run of consecutive trains from the same alternative stations with an `.alternativeHeader`, so the
     /// list draws the run in one container that names the station. A date header ends a run.
     public static func groupAlternatives(_ data: [RouteListItem]) -> [RouteListItem] {
@@ -313,6 +318,7 @@ public enum RouteList {
             patched.delay = live.delay
             patched.isCancelled = live.isCancelled
             patched.trains = live.trains
+            patched.isFallback = live.isFallback
             return patched
         }
     }

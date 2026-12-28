@@ -88,6 +88,8 @@ data class RouteItem(
     val viaStationId: String? = null,
     /** Set on another station's trains the search added for hours the picked stations have none */
     val alternative: AlternativeStations? = null,
+    /** From the Ministry of Transport's timetable, as Israel Railways' API didn't answer */
+    val isFallback: Boolean = false,
 ) {
     val isExchange: Boolean get() = trains.size > 1
     val durationMinutes: Long get() = IsraelTime.between(departureTime, arrivalTime).toMinutes()

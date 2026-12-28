@@ -337,3 +337,53 @@ test("leaves Eastern Line searches the change doesn't help alone", async () => {
   }
   expect(searched).toEqual([])
 })
+
+// The HaHagana change between Be'er Sheva and Modi'in, from the December 27, 2026 timetable. The rail API lists only
+// the last train that makes each connection.
+const MODIIN = 400
+
+const toModiin = [
+  travel(sunday(418, BEER_SHEVA, HAHAGANA, "14:28", "15:37"), sunday(179, HAHAGANA, MODIIN, "16:07", "16:40")),
+  travel(sunday(12, BEER_SHEVA, HAHAGANA, "15:06", "16:31"), sunday(131, HAHAGANA, MODIIN, "16:37", "17:10")),
+]
+const toHaHagana = [
+  travel(sunday(654, BEER_SHEVA, HAHAGANA, "14:12", "15:45")),
+  travel(sunday(418, BEER_SHEVA, HAHAGANA, "14:28", "15:37")),
+  travel(sunday(656, BEER_SHEVA, HAHAGANA, "14:34", "16:15")),
+  travel(sunday(40, BEER_SHEVA, HAHAGANA, "14:40", "16:03")),
+  travel(sunday(12, BEER_SHEVA, HAHAGANA, "15:06", "16:31")),
+  // Reaches HaHagana with no train on in the rail API's answer.
+  travel(sunday(658, BEER_SHEVA, HAHAGANA, "15:12", "16:45")),
+]
+const fromBeerSheva = { ...search, fromStation: BEER_SHEVA, toStation: MODIIN, date: SUNDAY, hour: "14:30" }
+
+test("adds the earlier trains that make the rail API's connections at HaHagana, one for each", async () => {
+  const searched = railApiByPair({ [`${BEER_SHEVA}>${HAHAGANA}`]: toHaHagana })
+
+  const result = await shortcutChanges(fromBeerSheva).addTo({
+    result: { travels: toModiin, startFromIndex: 0 },
+  } as RailApiGetRoutesResult)
+  // The 14:34 makes the same connection as the 14:40, which gets to HaHagana first. The 14:40 misses the 16:07 by a
+  // minute: a change takes five.
+  expect(trainNumbers(result.result.travels)).toEqual(["654-179", "418-179", "40-131", "12-131"])
+  expect(result.result.travels[2]).toMatchObject({ departureTime: `${SUNDAY}T14:40:00`, arrivalTime: `${SUNDAY}T17:10:00` })
+  // The travel before the first leaving at 14:30 or later.
+  expect(result.result.startFromIndex).toBe(1)
+  // Never out of HaHagana: uncached, that search outlasts the time the extra options get.
+  expect(searched).toEqual([`${BEER_SHEVA}>${HAHAGANA}`])
+})
+
+test("a ride lookup keeps the ride's own HaHagana change after a platform change", async () => {
+  const onPlatforms = (t: Train, originPlatform: number, destPlatform: number) => ({ ...t, originPlatform, destPlatform })
+  // The 14:40 now arrives on the 16:07's own platform, so four minutes are enough and the list joins it to that train.
+  const rail = toModiin.map(({ trains: [first, next] }) => travel(first, onPlatforms(next, 3, 1)))
+  const first = toHaHagana.map(({ trains: [t] }) => travel(onPlatforms(t, 1, 3)))
+  railApiByPair({ [`${BEER_SHEVA}>${MODIIN}`]: rail, [`${BEER_SHEVA}>${HAHAGANA}`]: first })
+
+  const listed = await shortcutChanges(fromBeerSheva).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
+  expect(trainNumbers(listed.result.travels)).toContain("40-179")
+  for (const trains of [[40, 131], [654, 179]]) {
+    const travels = await searchTravels(BEER_SHEVA, MODIIN, `${SUNDAY}T14:30:00`, "he", { trains })
+    expect(trainNumbers(travels)).toContain(trains.join("-"))
+  }
+})

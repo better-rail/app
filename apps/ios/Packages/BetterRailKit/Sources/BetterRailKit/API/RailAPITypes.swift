@@ -13,18 +13,22 @@ public enum RailAPI {
         /// An open station's trains for hours the asked stations have none (the night line, apps/api
         /// `alternative-stations.ts`); absent when there are none. Unreadable, it's left out rather than failing the day.
         public var alternative: AlternativeTravels?
+        /// "gtfs" when the Ministry of Transport's timetable stands in for a failing rail API; absent otherwise
+        public var source: String?
 
-        public init(travels: [Travel]?, alternative: AlternativeTravels? = nil) {
+        public init(travels: [Travel]?, alternative: AlternativeTravels? = nil, source: String? = nil) {
             self.travels = travels
             self.alternative = alternative
+            self.source = source
         }
 
-        enum CodingKeys: String, CodingKey { case travels, alternative }
+        enum CodingKeys: String, CodingKey { case travels, alternative, source }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             travels = try RailAPI.lenientTravels(in: container, forKey: .travels)
             alternative = try? container.decodeIfPresent(AlternativeTravels.self, forKey: .alternative)
+            source = try? container.decodeIfPresent(String.self, forKey: .source)
         }
     }
 

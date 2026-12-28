@@ -11,12 +11,15 @@ public enum RouteNormalization {
     /// The asked travels and, when wanted, the alternative ones, in one list by departure (`RouteApi.mapResult`).
     public static func routes(
         from travels: [RailAPI.Travel], alternative: RailAPI.AlternativeTravels?, withAlternative: Bool,
-        requestDay: Date, stations: Stations
+        isFallback: Bool = false, requestDay: Date, stations: Stations
     ) -> [RouteItem] {
-        let asked = routes(from: travels, requestDay: requestDay, stations: stations)
-        guard withAlternative, let alternative else { return asked }
-        return RouteList.mergeAlternative(
-            asked, alternativeRoutes(from: alternative, requestDay: requestDay, stations: stations))
+        var merged = routes(from: travels, requestDay: requestDay, stations: stations)
+        if withAlternative, let alternative {
+            merged = RouteList.mergeAlternative(
+                merged, alternativeRoutes(from: alternative, requestDay: requestDay, stations: stations))
+        }
+        if isFallback { for index in merged.indices { merged[index].isFallback = true } }
+        return merged
     }
 
     /// The open station's travels, marked with their stations. They get no duration flags: comparing them with the

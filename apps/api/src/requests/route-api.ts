@@ -3,6 +3,7 @@ import { stationsObject } from "../data/stations"
 import { config } from "../config"
 import { RouteItem, Station } from "../types/rail"
 import { RailRequestTiming, RailTimetableSearch, searchTimetableOnRailApi } from "./rail-api"
+import { withGtfsFallback } from "./rail-fallback"
 import { searchViaOnRailApi } from "./rail-via"
 import { RIDE_LOOKUP_SHORTCUT_BUDGET_MS, shortcutChanges } from "./rail-shortcuts"
 import { routeDurationInMs } from "../utils/date-utils"
@@ -45,7 +46,7 @@ const searchTimetableWithShortcuts = async (railSearch: RailTimetableSearch, bud
   // What the main search left of the whole lookup's budget.
   const shortcutBudgetMs = Math.min(RIDE_LOOKUP_SHORTCUT_BUDGET_MS, budget.totalMs - (Date.now() - startedAt))
   if (shortcutBudgetMs <= 0) return railResult
-  return shortcutChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing }).addTo(railResult)
+  return shortcutChanges(railSearch, { budgetMs: shortcutBudgetMs, timing: budget.timing, trains }).addTo(railResult)
 }
 
 /** How long a lookup may take, by who waits on it. */
@@ -100,12 +101,20 @@ export const searchTravels = async (
     scheduleType: "ByDeparture" as const,
     languageId: railApiLocales[locale],
   }
+  const gtfs = () => searchTrain(originId, destinationId, date, hour, "ByDeparture", { viaStation: options.viaStation })
+  const rail = (timing = budget.timing) =>
+    options.viaStation
+      ? searchViaOnRailApi(railSearch, options.viaStation, { timing })
+      : searchTimetableWithShortcuts(railSearch, { ...budget, timing }, options.trains)
   const response =
     config.railDataSource === "gtfs"
-      ? await searchTrain(originId, destinationId, date, hour, "ByDeparture", { viaStation: options.viaStation })
-      : options.viaStation
-        ? await searchViaOnRailApi(railSearch, options.viaStation, { timing: budget.timing })
-        : await searchTimetableWithShortcuts(railSearch, budget, options.trains)
+      ? await gtfs()
+      : await withGtfsFallback({
+          date,
+          rail,
+          gtfs,
+          failureOf: (answer) => (Array.isArray(answer?.result?.travels) ? undefined : "An answer without travels"),
+        })
 
   if (!response?.result) {
     throw new Error("Error fetching results")
