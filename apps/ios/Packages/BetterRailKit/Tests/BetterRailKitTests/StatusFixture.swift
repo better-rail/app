@@ -33,6 +33,22 @@ enum StatusFixture {
         return Disruption(id: id, kind: kind, level: level, section: section, trains: [], source: source)
     }
 
+    /// 121 to the airport ending in Haifa Center, and 8121 taking over from Hof HaCarmel: Bat Galim has neither.
+    /// Without the replacement, nothing runs beyond Haifa Center.
+    static func partlyCancelled(replaced: Bool = true) -> Disruption {
+        let missed = replaced ? ["2200"] : ["2200", "2300", "2800", "3600", "3700", "4600", "4900", "8600"]
+        var found = disruption(
+            "partly", replaced ? .minorDelays : .severeDelays, missed, kind: .skippedStops, source: .realtime)
+        found.partlyCancelled = true
+        found.trains = [
+            AffectedTrain(
+                trainNumber: 121, status: .curtailed, originStationId: "1600", destinationStationId: "8600",
+                departureTime: "2026-09-13T14:46:00", arrivalTime: "2026-09-13T16:48:00", delayMinutes: 0,
+                actualDestinationStationId: "2100", skippedStationIds: missed)
+        ]
+        return found
+    }
+
     static func departure(_ trainNumber: Int, _ minutes: Int, delay: Int = 0, cancelled: Bool = false)
         -> StationDepartures.Train
     {

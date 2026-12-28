@@ -33,8 +33,8 @@ struct LineStationsStrip: View {
     private func row(_ stop: LineStop, isFirst: Bool, isLast: Bool, text: ServiceStatusText) -> some View {
         let isTerminal = isFirst || isLast
         let note: (text: String, color: Color)? =
-            if let level = stop.level {
-                (text.levelLabel(level), level.ink.color(for: colorScheme))
+            if let level = stop.level, let label = text.stopNote(stop) {
+                (label, level.ink.color(for: colorScheme))
             } else if stop.irregular {
                 (Localized.string("serviceStatus.someTrainsSkip"), theme.colors.label.color)
             } else {
@@ -76,14 +76,7 @@ struct LineStationsStrip: View {
     /// A ring in the line's colour, larger at its ends; a "!" on a disc for a station a disruption names
     @ViewBuilder private func mark(_ stop: LineStop, isTerminal: Bool) -> some View {
         if stop.level != nil {
-            let dark = colorScheme == .dark
-            Circle()
-                .fill(dark ? Color(red: 0.95, green: 0.95, blue: 0.97) : Color(red: 0.11, green: 0.11, blue: 0.12))
-                .frame(width: 20, height: 20)
-                .overlay {
-                    ExclamationMark(
-                        color: dark ? Color(red: 0.05, green: 0.07, blue: 0.13) : .white, size: 12)
-                }
+            DisruptionBadge()
         } else {
             let size: CGFloat = isTerminal ? 18 : 14
             Circle()

@@ -109,6 +109,23 @@ struct ExclamationMark: View {
     }
 }
 
+/// A "!" on a disc over a station a disruption names, on the line's strip and on the disruption's map
+struct DisruptionBadge: View {
+    var size: CGFloat = 20
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        Circle()
+            .fill(dark ? Color(red: 0.95, green: 0.95, blue: 0.97) : Color(red: 0.11, green: 0.11, blue: 0.12))
+            .frame(width: size, height: size)
+            .overlay {
+                ExclamationMark(color: dark ? Color(red: 0.05, green: 0.07, blue: 0.13) : .white, size: size * 0.6)
+            }
+    }
+}
+
 /// `status-error.tsx`: the status couldn't be loaded, with a way to ask again.
 struct StatusErrorView: View {
     var density = StatusDensity.full

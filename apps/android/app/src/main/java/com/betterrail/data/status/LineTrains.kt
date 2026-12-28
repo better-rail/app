@@ -1,0 +1,134 @@
+package com.betterrail.data.status
+
+/** What became of a train, as the line's list filters them, in the order the filter offers them. */
+enum class TrainKind {
+    /** Runs only part of its route, or passes stations it should call at */
+    PartlyCancelled,
+    Cancelled,
+    Delayed,
+
+    /** An extra train */
+    Added,
+}
+
+data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
+    /** When it leaves, on Israel's wall clock: from where it really sets out, for a train that starts late */
+    val departureTime: String get() = train.actualDepartureTime ?: train.departureTime
+
+    /** Where a train that starts late sets out instead */
+    val lateOrigin: String? get() = train.actualOriginStationId?.takeIf { it != train.originStationId }
+
+    /** Where a train that ends early ends instead */
+    val earlyDestination: String? get() = train.actualDestinationStationId?.takeIf { it != train.destinationStationId }
+
+    /**
+     * The stations it passes without calling between where it really starts and ends; the ones beyond those go without
+     * saying. A station [line] can't place counts as on the way.
+     */
+    fun skippedOnTheWay(line: RailLine?): List<String> {
+        val skipped = train.skippedStationIds.orEmpty()
+        if (lateOrigin == null && earlyDestination == null) return skipped
+        // One unbroken stretch at an end of the route is all it leaves out
+        if (train.notRunning != null) return emptyList()
+        val ids = line?.stationIds.orEmpty()
+        val start = ids.indexOf(lateOrigin ?: train.originStationId)
+        val end = ids.indexOf(earlyDestination ?: train.destinationStationId)
+        if (start < 0 || end < 0) return skipped
+        return skipped.filter { id -> ids.indexOf(id).let { it < 0 || it in minOf(start, end)..maxOf(start, end) } }
+    }
+
+    /**
+     * The line's stations left without the train by the change to its route, in the line's order: what a map of the
+     * change shows. Null for a train that is only late, or doesn't run at all.
+     */
+    fun missedSection(line: RailLine): DisruptionSection? {
+        val missed = missedStations(line)
+        return if (missed.isEmpty()) null else DisruptionSection(missed.first(), missed.last(), missed)
+    }
+
+    private fun missedStations(line: RailLine): List<String> {
+        if (kind != TrainKind.PartlyCancelled) return emptyList()
+        val ids = line.stationIds
+        train.skippedStationIds?.let { skipped -> return ids.filter { it in skipped } }
+        // A train said only to end early misses the stations after that
+        val last = earlyDestination?.let(ids::indexOf) ?: -1
+        val end = ids.indexOf(train.destinationStationId)
+        if (last < 0 || end < 0) return emptyList()
+        return if (end > last) ids.subList(last + 1, end + 1) else ids.subList(end, last)
+    }
+}
+
+/**
+ * The trains of a line that aren't running as scheduled, as one list in the order they leave (iOS LineTrains.swift).
+ * A rider looks a train up by its time, whichever disruption it is filed under, so the line's page lists them together
+ * and tells them apart by what became of each.
+ */
+data class LineTrains(val entries: List<LineTrainEntry>) {
+    /** The kinds on the list, in the order the filter offers them */
+    val kinds: List<TrainKind> get() = TrainKind.entries.filter { count(it) > 0 }
+
+    fun count(kind: TrainKind): Int = entries.count { it.kind == kind }
+
+    /** The trains of one kind, or all of them */
+    fun entries(kind: TrainKind?): List<LineTrainEntry> = if (kind == null) entries else entries.filter { it.kind == kind }
+}
+
+/** A train's kind as the disruption it is filed under has it. */
+fun trainKind(train: AffectedTrain, disruption: Disruption): TrainKind =
+    if (disruption.partlyCancelled) TrainKind.PartlyCancelled else when (train.status) {
+        AffectedTrainStatus.Cancelled -> TrainKind.Cancelled
+        AffectedTrainStatus.Curtailed, AffectedTrainStatus.SkippingStops -> TrainKind.PartlyCancelled
+        AffectedTrainStatus.Added -> TrainKind.Added
+        AffectedTrainStatus.Delayed -> TrainKind.Delayed
+    }
+
+/** Every train the line's disruptions name, once each, in the order they leave. */
+fun LineStatus.trainList(): LineTrains {
+    val found = LinkedHashMap<Int, LineTrainEntry>()
+    for (disruption in disruptions) {
+        for (train in disruption.trains) {
+            val entry = LineTrainEntry(train, trainKind(train, disruption))
+            // A train two disruptions name goes by the one that changes its route
+            val known = found[train.trainNumber]
+            if (known == null || known.kind > entry.kind) found[train.trainNumber] = entry
+        }
+    }
+    return LineTrains(found.values.sortedWith(compareBy({ it.departureTime }, { it.train.trainNumber })))
+}
+
+/**
+ * It has more to tell than its trains: a stretch of the line, a reason, an end, ways around it or a page to read.
+ * Where a train changes its route or skips stations is told on the train itself.
+ */
+val Disruption.hasNotice: Boolean
+    get() {
+        val toldOnTrains = partlyCancelled ||
+            (kind == DisruptionKind.SkippedStops && source != DisruptionSource.Announcement && trains.isNotEmpty())
+        return (section != null && !toldOnTrains) || reason != null || validity?.to != null || !alternatives.isNullOrEmpty() || link != null
+    }
+
+/**
+ * The two ends of [stationIds], in the order given, when they are three or more stations in a row on the line: a long
+ * list of stations reads better as where it starts and ends.
+ */
+fun RailLine.stationRun(stationIds: List<String>): Pair<String, String>? {
+    if (stationIds.size < 3) return null
+    val indices = stationIds.map(this.stationIds::indexOf).sorted()
+    if (indices.first() < 0 || indices.last() - indices.first() != indices.size - 1) return null
+    return stationIds.first() to stationIds.last()
+}
+
+/**
+ * [stationIds], in the order given, broken up where they aren't neighbours on the line: trains call as usual at the
+ * stations between two rows.
+ */
+fun RailLine.stationRows(stationIds: List<String>): List<List<String>> {
+    val rows = mutableListOf<MutableList<String>>()
+    var previous = -1
+    for (id in stationIds) {
+        val index = this.stationIds.indexOf(id)
+        if (index >= 0 && previous >= 0 && kotlin.math.abs(index - previous) == 1) rows.last() += id else rows += mutableListOf(id)
+        previous = index
+    }
+    return rows
+}

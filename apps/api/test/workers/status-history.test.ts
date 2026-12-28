@@ -215,24 +215,37 @@ describe("the service status history", () => {
 
   it("keeps every disruption, with the worst level it reached", async () => {
     const recorder = createHistoryRecorder(nothing)
-    const late = (delayMin: number): Partial<TrainRealtime> => ({
+    const late = (delayMin: number, skipping = true): Partial<TrainRealtime> => ({
       latestDelayMin: delayMin,
-      stations: { 3700: { delayMin: null, status: "cancelled" }, 3500: { delayMin } },
+      stations: { 3700: { delayMin }, 3500: skipping ? { delayMin: null, status: "cancelled" } : { delayMin } },
     })
-    // A lone late train is a disruption from 15 minutes; it also skipped Savidor all along.
+    // It skips Herzliya, and its delay counts there; once it calls there again, the delay is a disruption of its own.
     await recorder.write(at(0, late(5)))
     await recorder.write(at(1, late(20)))
-    await recorder.write(at(2, late(5)))
+    await recorder.write(at(2, late(20, false)))
+    await recorder.write(at(3, late(5, false)))
     const time = (minutes: number) => new Date(input.nowRealMs + minutes * MINUTE).toISOString()
     expect(await disruptions()).toMatchObject([
-      { line_id: "1", kind: "skippedStops", source: "realtime", station_ids: '["3700"]', started_at: time(0), ended_at: null },
-      { line_id: "1", kind: "delays", level: "severeDelays", station_ids: null, started_at: time(1), ended_at: time(2) },
+      {
+        line_id: "1",
+        kind: "skippedStops",
+        level: "severeDelays",
+        source: "realtime",
+        station_ids: '["3500"]',
+        started_at: time(0),
+        ended_at: time(2),
+      },
+      { line_id: "1", kind: "delays", level: "severeDelays", station_ids: null, started_at: time(2), ended_at: time(3) },
     ])
 
     // One that worsens stays one row, and does not get better again in the record.
-    await env.DB.prepare(`UPDATE disruption_history SET level = 'goodService' WHERE kind = 'skippedStops'`).run()
-    await recorder.write(at(3, late(5)))
-    expect((await disruptions()).map((d) => d.level)).toEqual(["minorDelays", "severeDelays"])
+    await recorder.write(at(4, late(20)))
+    await recorder.write(at(5, late(5)))
+    expect((await disruptions()).map((d) => [d.level, d.ended_at === null])).toEqual([
+      ["severeDelays", false],
+      ["severeDelays", false],
+      ["severeDelays", true],
+    ])
   })
 
   it("keeps what a stop was when the train passed it", async () => {

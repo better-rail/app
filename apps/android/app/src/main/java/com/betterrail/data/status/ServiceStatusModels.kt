@@ -81,6 +81,19 @@ data class TravelAlternative(
     val description: LocalizedText = LocalizedText(),
 )
 
+/** A stretch by its two ends. */
+@Serializable
+data class TrainStretch(val fromStationId: String, val toStationId: String)
+
+/** The train run in place of the cancelled part of another. */
+@Serializable
+data class ReplacementTrain(
+    val trainNumber: Int,
+    val originStationId: String,
+    val destinationStationId: String,
+    val departureTime: String,
+)
+
 @Serializable
 data class AffectedTrain(
     val trainNumber: Int,
@@ -93,7 +106,15 @@ data class AffectedTrain(
     val delayMinutes: Int = 0,
     val nextStationId: String? = null,
     val actualDestinationStationId: String? = null,
+    /** Where and when a partly cancelled train that starts late sets out instead */
+    val actualOriginStationId: String? = null,
+    val actualDepartureTime: String? = null,
+    /** The stations it passes; for a partly cancelled train, the ones left without it and without its replacement */
     val skippedStationIds: List<String>? = null,
+    /** Partly cancelled trains only: the stretch neither it nor its replacement runs, when there is one such stretch */
+    val notRunning: TrainStretch? = null,
+    /** Partly cancelled trains only */
+    val replacement: ReplacementTrain? = null,
 )
 
 @Serializable
@@ -120,6 +141,11 @@ data class Disruption(
     val section: DisruptionSection? = null,
     /** Live trains it concerns; empty for an announcement no live train has confirmed yet */
     val trains: List<AffectedTrain> = emptyList(),
+    /**
+     * On skipped stops: the trains are cancelled on part of their route, and the section is the stations left without
+     * them
+     */
+    val partlyCancelled: Boolean = false,
     /** Missing from older servers, which only had the live feed */
     val source: DisruptionSource? = null,
     /** Why, as Israel Railways put it. Announcements only */

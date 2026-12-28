@@ -25,6 +25,9 @@ public struct ServiceStatusText {
     /// The station's name, or its id for one this build doesn't know (`stationName`)
     public func stationName(_ id: String) -> String { stations[id]?.name(in: language) ?? id }
 
+    /// The station's name for where there is little room: "Ashdod"
+    func shortStationName(_ id: String) -> String { stations[id]?.shortName(in: language) ?? id }
+
     // MARK: Lines and levels
 
     /// The line's name, falling back to what the server sent for a line this build doesn't know (`lineName`)
@@ -64,7 +67,8 @@ public struct ServiceStatusText {
     public func lineLevels(_ status: LineStatus) -> String {
         var labels: [String] = []
         for disruption in status.headlineDisruptions {
-            let label = disruption.kind == .cancellations ? disruptionTitle(disruption) : levelLabel(disruption.level)
+            let isCancellation = disruption.kind == .cancellations || disruption.isPartlyCancelled
+            let label = isCancellation ? disruptionTitle(disruption) : levelLabel(disruption.level)
             if !labels.contains(label) { labels.append(label) }
         }
         return labels.isEmpty ? levelLabel(status.level) : labels.joined(separator: ", ")
@@ -80,16 +84,24 @@ public struct ServiceStatusText {
 
     /// "Delayed trains", "No service"…; the level's own label for a kind this build doesn't know (`disruptionTitle`)
     public func disruptionTitle(_ disruption: Disruption) -> String {
-        disruption.kind == .other
+        if disruption.isPartlyCancelled { return string("serviceStatus.partlyCancelled.title") }
+        return disruption.kind == .other
             ? levelLabel(disruption.level) : string("serviceStatus.disruptions.\(disruption.kind.rawValue)")
     }
 
-    /// One sentence on what the disruption means for the line, when there is a stretch to name (`disruptionSummary`)
-    public func disruptionSummary(_ disruption: Disruption) -> String? {
-        guard let section = disruption.section else { return nil }
+    /// One sentence on what the disruption means for the line, when there is a stretch to name (`disruptionSummary`).
+    /// - Parameter line: the line it is on: with it, a long row of skipped stations goes by its two ends
+    public func disruptionSummary(_ disruption: Disruption, on line: RailLine? = nil) -> String? {
+        // A partly cancelled train tells of itself: other trains still call at the stations it leaves out
+        guard let section = disruption.section, !disruption.isPartlyCancelled else { return nil }
         let (from, to) = (stationName(section.fromStationId), stationName(section.toStationId))
         switch disruption.kind {
         case .skippedStops:
+            if let run = line?.run(of: section.stationIds) {
+                return string(
+                    "serviceStatus.trainList.notStoppingBetween", section.stationIds.count, stationName(run.from),
+                    stationName(run.to))
+            }
             return string("serviceStatus.notStoppingAt", section.stationIds.map(stationName).joined(separator: ", "))
         case .suspension, .curtailment, .cancellations:
             return string("serviceStatus.noServiceBetween", from, to)
@@ -148,6 +160,161 @@ public struct ServiceStatusText {
         case .delayed, .other:
             string("serviceStatus.minutesLate", train.delayMinutes)
         }
+    }
+
+    /// Everything there is to say of a train on its disruption's card, a line each. A partly cancelled train has when
+    /// it leaves, where it doesn't run, and the train that runs there instead; any other just its consequence. Either
+    /// says how late the train is, as it isn't listed again among the delays.
+    public func trainDetails(_ train: AffectedTrain, of disruption: Disruption) -> [String] {
+        let isLateToo =
+            [.curtailed, .skippingStops].contains(train.status) && train.delayMinutes >= ServiceStatusLevel.minorDelayMinutes
+        let late = isLateToo ? string("serviceStatus.minutesLate", train.delayMinutes) : nil
+        guard disruption.isPartlyCancelled else { return [trainConsequence(train), late].compactMap(\.self) }
+        let departs = string(
+            "serviceStatus.partlyCancelled.departs", stationName(train.actualOriginStationId ?? train.originStationId),
+            Self.clockTime(train.actualDepartureTime ?? train.departureTime))
+        var details = [[departs, late].compactMap(\.self).joined(separator: " · ")]
+        if let stretch = train.notRunning {
+            details.append(
+                string(
+                    "serviceStatus.partlyCancelled.notRunning", stationName(stretch.fromStationId),
+                    stationName(stretch.toStationId)))
+        } else {
+            details.append(trainConsequence(train))
+        }
+        if let replacement = train.replacement {
+            details.append(
+                string(
+                    "serviceStatus.partlyCancelled.replacement", replacement.trainNumber,
+                    stationName(replacement.originStationId), Self.clockTime(replacement.departureTime)))
+        }
+        return details
+    }
+
+    /// What a disruption means at a stop on the line's strip: the trains that miss it, or how the line runs there
+    public func stopNote(_ stop: LineStop) -> String? {
+        guard stop.missedBy.isEmpty else {
+            return string("serviceStatus.partlyCancelled.notStoppingHere", stop.missedBy.map(String.init).joined(separator: ", "))
+        }
+        return stop.level.map(levelLabel)
+    }
+
+    // MARK: The line's list of trains
+
+    /// What became of a train's route: the changes to it in few words, and what a rider who asks for more is told
+    public struct TrainNote: Sendable, Hashable {
+        public var news: [String] = []
+        public var details: [String] = []
+
+        public init(news: [String] = [], details: [String] = []) {
+            self.news = news
+            self.details = details
+        }
+    }
+
+    /// A kind of train on the list's filter: "Route change", "Cancelled", "Delayed", "Extra"
+    public func trainKindLabel(_ kind: LineTrains.Kind) -> String {
+        switch kind {
+        case .partlyCancelled: string("serviceStatus.partlyCancelled.title")
+        case .cancelled: string("serviceStatus.trainList.cancelled")
+        case .delayed: string("serviceStatus.trainList.delayed")
+        case .added: string("serviceStatus.trainList.extra")
+        }
+    }
+
+    /// The list's title when its trains are all of one kind: "Delayed trains"
+    public func trainKindTitle(_ kind: LineTrains.Kind) -> String {
+        switch kind {
+        case .partlyCancelled: string("serviceStatus.partlyCancelled.title")
+        case .cancelled: string("serviceStatus.disruptions.cancellations")
+        case .delayed: string("serviceStatus.disruptions.delays")
+        case .added: string("serviceStatus.disruptions.extraTrains")
+        }
+    }
+
+    /// Where the train is heading: "To Herzliya"
+    public func trainHeading(_ entry: LineTrains.Entry) -> String {
+        string("serviceStatus.trainList.to", stationName(entry.train.destinationStationId))
+    }
+
+    /// "19 min late" for a train that runs late; nothing for one on time, or one that doesn't run
+    public func trainLateness(_ entry: LineTrains.Entry) -> String? {
+        let minutes = entry.train.delayMinutes
+        let isLate = entry.kind == .delayed ? minutes > 0 : minutes >= ServiceStatusLevel.minorDelayMinutes
+        guard isLate, entry.kind != .cancelled else { return nil }
+        return string("serviceStatus.trainList.late", minutes)
+    }
+
+    /// What became of the train's route (`trainDetails` says the same at length): where it starts or ends instead and
+    /// how many stations it skips, and as details when it leaves, where it doesn't run and what runs there.
+    /// - Parameter line: the line it runs on: with it, many skipped stations are a number, and named in the details
+    public func trainNote(_ entry: LineTrains.Entry, on line: RailLine? = nil) -> TrainNote {
+        let train = entry.train
+        guard entry.kind == .partlyCancelled else { return TrainNote() }
+        var note = TrainNote()
+        if let origin = entry.lateOrigin {
+            note.news.append(string("serviceStatus.trainList.startsAt", shortStationName(origin)))
+            note.details.append(
+                string("serviceStatus.partlyCancelled.departs", stationName(origin), Self.clockTime(entry.departureTime)))
+        }
+        if let destination = entry.earlyDestination {
+            note.news.append(string("serviceStatus.terminatesAt", shortStationName(destination)))
+        }
+        if let stretch = train.notRunning {
+            let notRunning = string(
+                "serviceStatus.partlyCancelled.notRunning", stationName(stretch.fromStationId),
+                stationName(stretch.toStationId))
+            if note.news.isEmpty { note.news = [notRunning] } else { note.details.append(notRunning) }
+        } else if train.status != .cancelled {
+            // A train that starts late or ends early may pass stations on its way too
+            let skipped = entry.skippedOnTheWay(on: line)
+            if skipped.count >= 3, let line {
+                note.news.append(string("serviceStatus.trainList.skipsCount", skipped.count))
+                let rows = line.rows(of: skipped).flatMap { row in
+                    row.count >= 3
+                        ? [string("serviceStatus.trainList.fromTo", stationName(row[0]), stationName(row[row.count - 1]))]
+                        : row.map(stationName)
+                }
+                note.details.append(string("serviceStatus.skipsStations", rows.joined(separator: ", ")))
+            } else if !skipped.isEmpty {
+                note.news.append(
+                    string("serviceStatus.skipsStations", skipped.map(shortStationName).joined(separator: ", ")))
+            }
+        }
+        if note.news.isEmpty { note.news = [trainConsequence(train)] }
+        // Two changes are as much as a row has room for
+        if let late = trainLateness(entry) {
+            if note.news.count == 1 { note.news.append(late) } else { note.details.append(late) }
+        }
+        if let replacement = train.replacement {
+            note.details.append(
+                string(
+                    "serviceStatus.partlyCancelled.replacement", replacement.trainNumber,
+                    stationName(replacement.originStationId), Self.clockTime(replacement.departureTime)))
+        }
+        return note
+    }
+
+    /// A row's one line on what became of the train: "Cancelled", "24 min late", "Starts at Ashdod · 7 min late"
+    public func trainSummary(_ entry: LineTrains.Entry, on line: RailLine? = nil) -> String {
+        switch entry.kind {
+        case .cancelled: string("serviceStatus.cancelled")
+        case .added: string("serviceStatus.trainList.extraTrain")
+        case .delayed: trainLateness(entry) ?? trainConsequence(entry.train)
+        case .partlyCancelled: trainNote(entry, on: line).news.joined(separator: " · ")
+        }
+    }
+
+    /// What a row says, for VoiceOver: "Train 665, To Be'er Sheva, Starts at… · 8 min late"
+    public func trainDescription(_ entry: LineTrains.Entry, on line: RailLine? = nil) -> String {
+        [
+            string("serviceStatus.trainNumber", entry.train.trainNumber), trainHeading(entry), trainSummary(entry, on: line),
+        ].joined(separator: ", ")
+    }
+
+    /// The list's heading: "Affected trains", or with one kind of them which: "Delayed trains"
+    public func trainListTitle(_ trains: LineTrains) -> String {
+        trains.kinds.count == 1 ? trainKindTitle(trains.kinds[0]) : string("serviceStatus.trainList.title")
     }
 
     // MARK: Station hours

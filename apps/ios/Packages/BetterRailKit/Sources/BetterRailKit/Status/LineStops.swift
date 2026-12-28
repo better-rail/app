@@ -8,13 +8,16 @@ public struct LineStop: Sendable, Hashable, Identifiable {
     public var irregular: Bool
     /// The worst disruption naming the station, if any
     public var level: ServiceStatusLevel?
+    /// The partly cancelled trains that no longer call here, when nothing worse names the station
+    public var missedBy: [Int]
 
     public var id: String { stationId }
 
-    public init(stationId: String, irregular: Bool = false, level: ServiceStatusLevel? = nil) {
+    public init(stationId: String, irregular: Bool = false, level: ServiceStatusLevel? = nil, missedBy: [Int] = []) {
         self.stationId = stationId
         self.irregular = irregular
         self.level = level
+        self.missedBy = missedBy
     }
 }
 
@@ -27,17 +30,22 @@ extension RailLine {
         let irregular = Set(pattern.irregular.filter { $0.lineId == id }.map(\.stationId))
 
         var levels: [String: ServiceStatusLevel] = [:]
+        var missedBy: [String: [Int]] = [:]
         for disruption in status?.disruptions ?? [] {
             // Extra trains are good news, not something to flag on a station
             guard disruption.level != .goodService, let section = disruption.section else { continue }
             for stationId in section.stationIds {
                 if let known = levels[stationId], disruption.level.severity(over: known) <= 0 { continue }
                 levels[stationId] = disruption.level
+                missedBy[stationId] =
+                    disruption.isPartlyCancelled
+                    ? disruption.trains.filter { $0.skippedStationIds?.contains(stationId) == true }.map(\.trainNumber)
+                    : nil
             }
         }
 
         return stationIds.filter { !skipped.contains($0) }.map {
-            LineStop(stationId: $0, irregular: irregular.contains($0), level: levels[$0])
+            LineStop(stationId: $0, irregular: irregular.contains($0), level: levels[$0], missedBy: missedBy[$0] ?? [])
         }
     }
 }

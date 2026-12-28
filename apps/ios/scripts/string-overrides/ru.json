@@ -6,5 +6,29 @@
     "alternativeNoTrainsFrom": "В эти часы нет поездов от станции %{station}",
     "alternativeNoTrainsTo": "В эти часы нет поездов до станции %{station}",
     "alternativeToTitle": "Поезда до станции %{station}"
+  },
+  "serviceStatus": {
+    "partlyCancelled": {
+      "title": "Изменение маршрута",
+      "departs": "Отправление: %{station}, %{time}",
+      "notRunning": "Не идёт на участке %{from} – %{to}",
+      "replacement": "Замена: поезд %{train}, отправление %{station}, %{time}",
+      "notStoppingHere": "Без остановки здесь: %{trains}"
+    },
+    "trainList": {
+      "title": "Затронутые поезда",
+      "all": "Все",
+      "cancelled": "Отменены",
+      "delayed": "Опаздывают",
+      "extra": "Дополнительные",
+      "to": "До %{station}",
+      "startsAt": "Отправляется от %{station}",
+      "late": "Опоздание %{minutes} мин",
+      "skipsCount": "Пропускает %{count} ст.",
+      "fromTo": "%{from} – %{to}",
+      "showMore": "Показать ещё %{count}",
+      "extraTrain": "Дополнительный поезд",
+      "notStoppingBetween": "Поезда не останавливаются на %{count} ст.: %{from} – %{to}"
+    }
   }
 }

@@ -75,6 +75,9 @@ struct LineContent: View {
         let palette = StatusPalette(theme: theme, density: density)
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let line = RailLines.line(lineId)
+        if let line, let status, density == .full, UserDefaults.standard.integer(forKey: "lineProto") > 0 {
+            LinePrototype(line: line, status: status)
+        } else {
         VStack(alignment: .leading, spacing: density == .full ? Spacing[5] : Spacing[3]) {
             band(line: line, text: text)
 
@@ -85,6 +88,15 @@ struct LineContent: View {
                 if let status {
                     if status.disruptions.isEmpty {
                         summary(status, text: text, palette: palette)
+                    } else if density == .full {
+                        // What a disruption has to say beyond its trains, then the trains of all of them as one list
+                        let trains = status.trainList
+                        ForEach(status.disruptions.filter { $0.hasNotice || $0.trains.isEmpty }) { disruption in
+                            DisruptionCard(disruption: disruption, lineId: lineId, showsTrains: false)
+                        }
+                        if !trains.entries.isEmpty {
+                            LineTrainList(trains: trains, line: line)
+                        }
                     } else {
                         ForEach(status.disruptions) { disruption in
                             DisruptionCard(disruption: disruption, lineId: lineId, density: density)
@@ -106,6 +118,7 @@ struct LineContent: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("line-status-details")
+        }
     }
 
     /// The line's name on its colour. The summary or disruption cards under it say how it is running, so the band
@@ -169,6 +182,15 @@ struct LineContent: View {
     }
     .background(AppTheme.default.colors.background)
     .appLanguage(.english)
+}
+
+#Preview("Line, a day of changes") {
+    ScrollView {
+        LineContent(lineId: "6", state: .loaded(StatusFixtures.busyLine))
+            .padding(Spacing[4])
+    }
+    .background(AppTheme.default.colors.background)
+    .appLanguage(.hebrew)
 }
 
 #Preview("Line, good, Hebrew") {

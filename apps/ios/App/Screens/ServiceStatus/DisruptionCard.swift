@@ -12,6 +12,8 @@ struct DisruptionCard: View {
     var density = StatusDensity.full
     /// The compact cut's ways around the disruption (a line's card has them, a station's doesn't)
     var showsAlternatives = true
+    /// The trains it concerns. The line's page lists the trains of all its disruptions together, under the cards.
+    var showsTrains = true
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -22,6 +24,8 @@ struct DisruptionCard: View {
     private var text: ServiceStatusText {
         ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
     }
+
+    private var line: RailLine? { lineId.flatMap(RailLines.line) }
 
     var body: some View {
         let palette = StatusPalette(theme: theme, density: density)
@@ -42,7 +46,7 @@ struct DisruptionCard: View {
             if density == .full {
                 fullBody(text: text, palette: palette, alternatives: alternatives)
             } else {
-                if let summary = text.disruptionSummary(disruption) ?? trainsTitle {
+                if let summary = text.disruptionSummary(disruption, on: line) ?? trainsTitle {
                     Text(summary)
                         .font(.heebo(14))
                         .foregroundStyle(palette.text)
@@ -66,7 +70,7 @@ struct DisruptionCard: View {
     private func fullBody(text: ServiceStatusText, palette: StatusPalette, alternatives: [TravelAlternative])
         -> some View
     {
-        if let summary = text.disruptionSummary(disruption) {
+        if let summary = text.disruptionSummary(disruption, on: line) {
             Text(summary).font(.heebo(15)).foregroundStyle(palette.text)
         }
         if let reason = text.disruptionReason(disruption) {
@@ -75,18 +79,20 @@ struct DisruptionCard: View {
         if let meta {
             Text(meta).font(.heebo(14)).foregroundStyle(palette.secondary)
         }
-        if let lineId, let section = disruption.section {
-            DisruptionMap(lineId: lineId, section: section, isClosure: disruption.kind.closesTheLine)
+        // A partly cancelled train's stretch is in words on its row, and other trains run it
+        if let lineId, let section = disruption.section, !disruption.isPartlyCancelled {
+            DisruptionMap(lineId: lineId, section: section, kind: disruption.kind)
                 .padding(.top, Spacing[2])
         }
         if !alternatives.isEmpty {
             alternativesBlock(alternatives, text: text, palette: palette)
         }
-        if let trainsTitle {
-            VStack(alignment: .leading, spacing: Spacing[2]) {
+        if showsTrains, let trainsTitle {
+            VStack(alignment: .leading, spacing: Spacing[3]) {
                 blockTitle(trainsTitle, palette: palette)
                 ForEach(Array(disruption.trains.prefix(Self.maxTrainsShown).enumerated()), id: \.offset) { _, train in
-                    trainRow(train, text: text, palette: palette)
+                    TrainListRow(
+                        entry: LineTrains.Entry(train: train, in: disruption), line: line, text: text, palette: palette)
                 }
                 if disruption.trains.count > Self.maxTrainsShown {
                     Text(verbatim: "+\(disruption.trains.count - Self.maxTrainsShown)")
@@ -177,34 +183,6 @@ struct DisruptionCard: View {
             }
         }
         .block(palette)
-    }
-
-    /// A train by its number on a tag, where it is heading, and under that what has become of it
-    private func trainRow(_ train: AffectedTrain, text: ServiceStatusText, palette: StatusPalette) -> some View {
-        HStack(alignment: .top, spacing: Spacing[3]) {
-            Text(verbatim: String(train.trainNumber))
-                .font(.heebo(14, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(palette.text)
-                .frame(minWidth: 44)
-                .padding(.vertical, 2)
-                .padding(.horizontal, 4)
-                .background(palette.chip, in: .rect(cornerRadius: 6, style: .continuous))
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(text.stationName(train.destinationStationId))
-                    .font(.heebo(15, weight: .medium))
-                    .foregroundStyle(palette.text)
-                Text(text.trainConsequence(train))
-                    .font(.heebo(14))
-                    .foregroundStyle(train.status == .cancelled ? theme.colors.error.color : palette.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(Localized.string("serviceStatus.trainNumber", train.trainNumber)), "
-                + "\(text.stationName(train.destinationStationId)), \(text.trainConsequence(train))")
     }
 }
 

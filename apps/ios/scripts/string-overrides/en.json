@@ -6,5 +6,29 @@
     "alternativeNoTrainsFrom": "No trains from %{station} at these hours",
     "alternativeNoTrainsTo": "No trains to %{station} at these hours",
     "alternativeToTitle": "Trains to %{station}"
+  },
+  "serviceStatus": {
+    "partlyCancelled": {
+      "title": "Route change",
+      "departs": "Departs %{station} %{time}",
+      "notRunning": "Not running from %{from} to %{to}",
+      "replacement": "Replacement train %{train} leaves %{station} at %{time}",
+      "notStoppingHere": "Not stopping here: %{trains}"
+    },
+    "trainList": {
+      "title": "Affected trains",
+      "all": "All",
+      "cancelled": "Cancelled",
+      "delayed": "Delayed",
+      "extra": "Extra",
+      "to": "To %{station}",
+      "startsAt": "Starts at %{station}",
+      "late": "%{minutes} min late",
+      "skipsCount": "Skips %{count} stations",
+      "fromTo": "%{from} to %{to}",
+      "showMore": "Show %{count} more trains",
+      "extraTrain": "Extra train",
+      "notStoppingBetween": "Trains are not calling at %{count} stations, %{from} to %{to}"
+    }
   }
 }
