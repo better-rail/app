@@ -237,7 +237,7 @@ struct ServiceStatusMap: View {
                         .mapOverlayLevel(level: .aboveRoads)
                 }
             }
-            MapEndpointsLayer(endpoints: picture.endpoints, isDark: isDark, diameter: 11)
+            MapEndpointsLayer(endpoints: picture.endpoints, isDark: isDark)
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}

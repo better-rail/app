@@ -33,6 +33,17 @@ struct MapLabelLayoutTests {
         #expect(rects([CGPoint(x: 150, y: 150)], line: [])[0].maxX < 150)
     }
 
+    @Test func aNameStaysLevelWithItsMarkBetweenCloseOnes() {
+        // Tel Aviv from HaHagana to the university, with a name for HaShalom: set higher, it reads as the university's
+        let marks = [(145, 164), (150, 150), (153.5, 142.5), (157, 128)].map { CGPoint(x: $0.0, y: $0.1) }
+        func center(markWidth: CGFloat?) -> CGPoint? {
+            MapLabelLayout.centers(
+                of: [(marks[1], CGSize(width: 80, height: 26))], marks: marks, line: marks, in: bounds, markWidth: markWidth)[0]
+        }
+        #expect(center(markWidth: 11)?.y == 150)
+        #expect(center(markWidth: nil)?.y != 150)
+    }
+
     @Test func manyNamesLeaveOutTheOnesWithoutAPlace() {
         let marks = (0..<12).map { CGPoint(x: 150, y: 90 + CGFloat($0) * 9) }
         let names = rects(marks, line: marks)

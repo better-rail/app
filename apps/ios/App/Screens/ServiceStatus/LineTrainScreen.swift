@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// A train whose route changed, pushed from its line's page: where it (and any replacement) runs on Apple Maps, its
-/// heading and delay, any replacement train, and its stations in travel order with skipped or cancelled stops struck
-/// through in place. Tapping any station opens its card.
+/// A train whose route changed, pushed from its line's page: its heading and delay, any replacement train, and its
+/// stations in travel order with skipped or cancelled stops struck through in place. Tapping any station opens its card.
+/// The map the page is over, or beside on the unfolded Duo, shows where it (and any replacement) runs.
 struct LineTrainScreen: View {
     let lineId: String
     let trainNumber: Int
@@ -71,20 +71,11 @@ struct LineTrainContent: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isOverStatusMap) private var isOverStatusMap
 
     var body: some View {
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let palette = StatusPalette(theme: theme, density: .full)
         VStack(alignment: .leading, spacing: 0) {
-            // Over the status map, that map shows the train
-            if !isOverStatusMap {
-                LineMap(line: line, entry: entry)
-                    .frame(height: LineMap.height)
-                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    .padding(.bottom, Spacing[5])
-            }
-
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.trainHeading(entry))
                     .font(.heebo(26, weight: .bold))

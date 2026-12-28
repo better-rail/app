@@ -45,6 +45,19 @@ struct StillMapFrame: Sendable {
             width: size.width * scale, height: size.height * scale)
     }
 
+    /// Some places on a map at a zoom of its own, with room on every side for their names
+    init?(around coordinates: [CLLocationCoordinate2D], metersPerPoint: Double) {
+        let points = coordinates.map(MKMapPoint.init)
+        guard let west = points.map(\.x).min(), let east = points.map(\.x).max(), let north = points.map(\.y).min(),
+            let south = points.map(\.y).max(), metersPerPoint > 0
+        else { return nil }
+        bounds = MKMapRect(x: west, y: north, width: east - west, height: south - north)
+        let middle = MKMapPoint(x: bounds.midX, y: bounds.midY).coordinate
+        scale = metersPerPoint * MKMapPointsPerMeterAtLatitude(middle.latitude)
+        region = bounds.insetBy(dx: -300 * scale, dy: -100 * scale)
+        size = CGSize(width: region.width / scale, height: region.height / scale)
+    }
+
     var metersPerPoint: Double {
         scale / MKMapPointsPerMeterAtLatitude(MKMapPoint(x: region.midX, y: region.midY).coordinate.latitude)
     }
@@ -58,7 +71,8 @@ struct StillMapFrame: Sendable {
         let bounds = CGRect(x: 6, y: labelTop, width: size.width - 12, height: size.height - labelTop - Self.attributionHeight)
         let centers = MapLabelLayout.centers(
             of: zip(marks, endpoints).map { ($0, $1.labelSize) },
-            marks: marks, line: paths.flatMap { Self.filled($0.map(onScreen)) }, in: bounds, markSize: 18)
+            marks: marks, line: paths.flatMap { Self.filled($0.map(onScreen)) }, in: bounds, markSize: 18,
+            markWidth: MapEndpointsLayer.diameter)
         var placed = endpoints
         for index in placed.indices {
             guard let center = centers[index] else { continue }
@@ -123,7 +137,7 @@ extension MapEndpoint.Ring {
 struct MapEndpointsLayer: MapContent {
     let endpoints: [MapEndpoint]
     let isDark: Bool
-    var diameter: CGFloat = 15
+    static let diameter: CGFloat = 11
 
     var body: some MapContent {
         let ink: Color = isDark ? .white : Color(white: 0.1)
@@ -140,7 +154,7 @@ struct MapEndpointsLayer: MapContent {
             }
         }
         ForEach(endpoints) { endpoint in
-            let diameter = endpoint.ring.isPassed ? diameter * 0.85 : diameter
+            let diameter = endpoint.ring.isPassed ? Self.diameter * 0.85 : Self.diameter
             Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
                 Circle()
                     .fill(isDark ? Color(white: 0.14) : .white)
