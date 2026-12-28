@@ -209,9 +209,9 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             }
             mark(id, at, color, lane, passed = false)
         }
-        // The stations a train runs through without calling: smaller, in grey
+        // The stations a train runs through without calling: smaller, in grey, and under the ends they are close to
         val passed = picture.lines.flatMap { line -> line.passed.map { mark(it.stationId, it.coordinate, hex(closed), line.lane, passed = true) } }
-        style.getSourceAs<GeoJsonSource>(ENDS)?.setGeoJson(collection(ends + passed))
+        style.getSourceAs<GeoJsonSource>(ENDS)?.setGeoJson(collection(passed + ends))
     }
 
     private val closed get() = grey(0.45f, 0.68f)
