@@ -198,6 +198,7 @@ fun ServiceStatusScreen(
     viewModel: ServiceStatusViewModel = hiltViewModel(),
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
 ) {
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val state by viewModel.status.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
     val settings by notificationsViewModel.settings.collectAsStateWithLifecycle()
@@ -205,7 +206,7 @@ fun ServiceStatusScreen(
     val followedCount = settings?.stationAlerts.orEmpty().count { viewModel.stations[it.stationId] != null }
     val alertsPaused = followedCount > 0 && alertsPermission.granted == false
     val alertsActive = followedCount > 0 && !alertsPaused
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
+    val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val data = state.data
     val select = { lineId: String ->
@@ -248,7 +249,7 @@ fun ServiceStatusScreen(
         },
     ) { modifier ->
         // A line's disruptions open on maps: their names are placed while the list is read
-        RailMapWarmup(viewModel.rail, viewModel.stations)
+        RailMapWarmup(rail, viewModel.stations)
         Column(
             modifier
                 .verticalScroll(rememberScrollState())
@@ -258,7 +259,7 @@ fun ServiceStatusScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when {
-                data != null -> LineList(data, state.dataUpdatedAt, userLineIds, viewModel.rail, texts, select)
+                data != null -> LineList(data, state.dataUpdatedAt, userLineIds, rail, texts, select)
                 state.error != null && !state.isFetching && offline -> NoInternet()
                 state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
                 else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {

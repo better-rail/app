@@ -60,15 +60,6 @@ internal object SelectedStationHalo {
     const val GLOW = 1.4
 }
 
-/**
- * The lanes' west-to-east order (packages/rail-lines map-layout.ts `LANE_RANK`): lines are drawn in it, so a line
- * crossing its neighbours is drawn over the ones it leaves behind. Not in rail-lines.json.
- */
-private val LANE_RANK = mapOf(
-    "9" to -3.0, "6" to -2.0, "5" to -1.0, "25" to -1.0, "2" to 0.0, "4" to 0.5, "3X" to 1.0, "3" to 2.0, "1" to 3.0,
-    "7" to 4.0, "10" to 7.0, "11" to 8.0, "12" to 7.5, "8" to 9.0,
-)
-
 /** A view of the map: map units → dp, then moved. */
 data class MapViewport(val scale: Double, val translateX: Double, val translateY: Double) {
     fun toMap(x: Double, y: Double) = MapPoint((x - translateX) / scale, (y - translateY) / scale)
@@ -256,7 +247,7 @@ fun disruptionBadges(model: RailMapModel, disrupted: List<DisruptedSection>, sel
 
 /** West to east, so a line crossing its neighbours is drawn over the ones it leaves behind; the selected line on top. */
 fun orderedLines(model: RailMapModel, selectedLineId: String?): List<LinePath> =
-    model.lines.sortedWith(compareBy<LinePath> { it.lineId == selectedLineId }.thenBy { LANE_RANK[it.lineId] ?: 0.0 })
+    model.lines.sortedWith(compareBy<LinePath> { it.lineId == selectedLineId }.thenBy { it.rank })
 
 /** Whether the station is on the selected line (all are, with none selected). */
 fun isOnSelectedLine(mark: StationMark, selectedLineId: String?): Boolean =

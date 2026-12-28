@@ -84,13 +84,13 @@ class ServiceStatusViewModel @Inject constructor(
     val stations: StationsRepository,
     userData: UserDataRepository,
 ) : ViewModel() {
-    val rail: RailLines = railLines.catalog
+    val rail: StateFlow<RailLines> = railLines.current
 
     val status: StateFlow<QueryState<ServiceStatusSnapshot>> =
         repository.serviceStatus().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueryState(isFetching = true))
 
     /** The rider's lines (the route being planned, the favourites) on the timetable in force, in that order */
-    val userLineIds: StateFlow<List<String>> = combine(userData.routePlan, userData.favorites, dayTypes()) { plan, favorites, dayType ->
+    val userLineIds: StateFlow<List<String>> = combine(rail, userData.routePlan, userData.favorites, dayTypes()) { rail, plan, favorites, dayType ->
         rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -108,20 +108,20 @@ class ServiceStatusBannerViewModel @Inject constructor(
     val stations: StationsRepository,
     userData: UserDataRepository,
 ) : ViewModel() {
-    val rail: RailLines = railLines.catalog
+    val rail: StateFlow<RailLines> = railLines.current
 
     val snapshot: StateFlow<ServiceStatusSnapshot?> = repository.serviceStatus(background = true).map { it.data }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The worst disruption in the rider's way as a traffic light (iOS `UserLines.alertLevel`); null while there is none */
     val alertLevel: StateFlow<ServiceStatusLevel?> = combine(
-        snapshot, userData.routePlan, userData.favorites, dayTypes(),
-    ) { snapshot, plan, favorites, dayType ->
+        rail, snapshot, userData.routePlan, userData.favorites, dayTypes(),
+    ) { rail, snapshot, plan, favorites, dayType ->
         rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The disruptions in the way between the two stations, worst first */
-    fun disruptions(snapshot: ServiceStatusSnapshot?, originId: String, destinationId: String): List<UserDisruption> =
+    fun disruptions(rail: RailLines, snapshot: ServiceStatusSnapshot?, originId: String, destinationId: String): List<UserDisruption> =
         rail.userDisruptions(snapshot?.lines, listOf(UserRoute(originId, destinationId)))
 }
 
@@ -154,7 +154,7 @@ class StationCardViewModel @AssistedInject constructor(
         fun create(stationId: String): StationCardViewModel
     }
 
-    val rail: RailLines = railLines.catalog
+    val rail: StateFlow<RailLines> = railLines.current
 
     /** The app language, from the screen: the station's page comes in it */
     private val locale = MutableStateFlow<String?>(null)
@@ -173,7 +173,7 @@ class StationCardViewModel @AssistedInject constructor(
         else -> DeparturesState.Loading
     }
 
-    val ui: StateFlow<StationCardUi> = combine(repository.serviceStatus(), info, departures, israelMinutes()) { status, info, departures, now ->
+    val ui: StateFlow<StationCardUi> = combine(rail, repository.serviceStatus(), info, departures, israelMinutes()) { rail, status, info, departures, now ->
         val snapshot = status.data
         val departuresState = departuresState(departures)
         // The timetable the status is worked out from: today's, unless no line calls today. Every minute, so a card
@@ -204,6 +204,7 @@ class StationCardViewModel @AssistedInject constructor(
 
     private fun initial(): StationCardUi {
         val now = IsraelTime.now()
+        val rail = rail.value
         val dayType = rail.dayTypeForStation(stationId, now)
         val status = rail.stationStatus(null, stationId, dayType, DeparturesState.Loading, now)
         return StationCardUi(dayType, null, null, true, false, DeparturesState.Loading, now, status, null, wallClockOf(now), null)
@@ -220,7 +221,7 @@ class NotificationsViewModel @Inject constructor(
     railLines: RailLinesRepository,
     val stations: StationsRepository,
 ) : ViewModel() {
-    val rail: RailLines = railLines.catalog
+    val rail: StateFlow<RailLines> = railLines.current
 
     /** Null until read, so a screen doesn't flash its empty state */
     val settings: StateFlow<AppSettings?> = userData.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)

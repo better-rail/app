@@ -136,7 +136,7 @@ internal data class StationAlertSummaryData(
 
 @Composable
 internal fun rememberAlertSummary(alert: StationAlert, rail: RailLines, texts: StatusTexts): StationAlertSummaryData {
-    val calling = remember(alert.stationId) { rail.alertLinesFor(alert.stationId) }
+    val calling = remember(rail, alert.stationId) { rail.alertLinesFor(alert.stationId) }
     val lineIds = alert.lineIds
     val selectedLines = remember(calling, lineIds) {
         if (lineIds == null) calling else calling.filter { it.id in lineIds }
@@ -289,11 +289,12 @@ fun NotificationsScreen(
     onOpenStationCard: (String) -> Unit,
     viewModel: NotificationsViewModel = hiltViewModel(),
 ) {
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val planned by viewModel.plannedStationIds.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
+    val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val context = LocalContext.current
     val snackbar = LocalSnackbarHostState.current
@@ -499,7 +500,7 @@ fun NotificationsScreen(
             itemsIndexed(alerts, key = { _, a -> "followed-${a.stationId}" }) { index, alert ->
                 val station = viewModel.stations[alert.stationId] ?: return@itemsIndexed
                 val name = station.name(texts.language)
-                val summary = rememberAlertSummary(alert, viewModel.rail, texts)
+                val summary = rememberAlertSummary(alert, rail, texts)
 
                 Column(Modifier.animateItem()) {
                     key(alert.stationId, swipeVersion[alert.stationId] ?: 0) {
@@ -701,7 +702,7 @@ fun NotificationsScreen(
             stationId = stationId,
             actions = actions,
             station = viewModel.stations[stationId],
-            rail = viewModel.rail,
+            rail = rail,
             texts = texts,
             onOpenStationCard = {
                 editingStationId = null
@@ -970,8 +971,8 @@ internal fun StationAlertSheet(
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val alert = actions.alert
-    val lines = remember(stationId) { rail.alertLinesFor(stationId) }
-    val nightOnly = remember(stationId) { rail.linesOnlyAtNight(stationId) }
+    val lines = remember(rail, stationId) { rail.alertLinesFor(stationId) }
+    val nightOnly = remember(rail, stationId) { rail.linesOnlyAtNight(stationId) }
     val denied = alert != null && actions.permission.granted == false
 
     ModalBottomSheet(

@@ -17,7 +17,7 @@ class StationStatusTest {
             level = level,
             disruptions = disruptions,
             trains = LineTrainCounts(active = 3),
-            line = LineEcho(line.badge, line.color, LineEchoName(line.name.he, line.name.en), line.stationIds),
+            line = LineEcho(line.id, line.color, LineEchoName(line.name.he, line.name.en), line.stationIds),
         )
     }
 

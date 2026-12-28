@@ -71,9 +71,9 @@ import com.betterrail.ui.theme.BetterRailTheme
 @Composable
 fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
     val state by viewModel.status.collectAsStateWithLifecycle()
-    val rail = viewModel.rail
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     // A line the railway has since replaced opens the line that took over (iOS LinePanel)
-    val lineId = remember(lineId) { rail.lineInForce(lineId)?.id ?: lineId }
+    val lineId = remember(rail, lineId) { rail.lineInForce(lineId)?.id ?: lineId }
     val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
@@ -83,7 +83,7 @@ fun LineScreen(lineId: String, onBack: () -> Unit, onSelectStation: (String) -> 
     // The timetable the line's stations are listed from: today's, unless the line doesn't run today. Re-read every
     // minute, so a page left open across the service day's change (04:30) moves to the new day's timetable
     val minute by remember { israelMinutes() }.collectAsStateWithLifecycle(IsraelTime.now())
-    val dayType = remember(lineId, minute) { rail.dayTypeForLine(lineId, minute) }
+    val dayType = remember(rail, lineId, minute) { rail.dayTypeForLine(lineId, minute) }
     val select = { stationId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
         Analytics.track("service_status_station_pressed", mapOf("stationId" to stationId, "source" to "line"))

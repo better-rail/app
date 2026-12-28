@@ -109,7 +109,7 @@ private class Simulation(private val rail: RailLines, private val now: LocalDate
         )
     }
 
-    private fun echo(line: RailLine) = LineEcho(line.badge, line.color, LineEchoName(line.name.he, line.name.en), line.stationIds)
+    private fun echo(line: RailLine) = LineEcho(line.id, line.color, LineEchoName(line.name.he, line.name.en), line.stationIds)
 
     /** A line with something wrong: its level is its worst disruption's, its counts follow the trains. */
     fun disrupted(line: RailLine, active: Int, disruptions: List<Disruption>): LineStatus {

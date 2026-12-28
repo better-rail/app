@@ -180,8 +180,8 @@ fun RailMap(
     val language = currentLanguage()
     val context = LocalContext.current.applicationContext
     // The names' places and the city frames: measured with the real text, once per map and language, off the main thread
-    val text by produceState(RailMapTexts.cached(day, language), map, day, language, stations) {
-        value = RailMapTexts.cached(day, language) ?: withContext(Dispatchers.Default) { RailMapTexts.prepare(context, map, stations, day, language) }
+    val text by produceState(RailMapTexts.cached(map, day, language), map, day, language, stations) {
+        value = RailMapTexts.cached(map, day, language) ?: withContext(Dispatchers.Default) { RailMapTexts.prepare(context, map, stations, day, language) }
     }
 
     val screen = LocalDensity.current
@@ -623,19 +623,23 @@ internal class BuiltCityLabel(val frame: CityFrameBox, val text: TextLayoutResul
 internal class MapText(val placement: LabelPlacement, val labels: List<BuiltLabel>, val cities: List<BuiltCityLabel>)
 
 /**
- * The map's names, measured with the app's font and placed once per day type and language: placing every station's
+ * The map's names, measured with the app's font and placed once per map, day type and language: placing every station's
  * name is the slow part of a first draw, so it's shared by every map and worked out ahead by [RailMapWarmup].
  */
 internal object RailMapTexts {
-    private val cache = ConcurrentHashMap<Pair<DayType, AppLanguage>, MapText>()
+    private data class Key(val map: RailMapData, val dayType: DayType, val language: AppLanguage)
+
+    private val cache = ConcurrentHashMap<Key, MapText>()
     private val building = Any()
 
-    fun cached(dayType: DayType, language: AppLanguage): MapText? = cache[dayType to language]
+    fun cached(map: RailMapData, dayType: DayType, language: AppLanguage): MapText? = cache[Key(map, dayType, language)]
 
-    /** Slow the first time for a day type and language: call it off the main thread. */
+    /** Slow the first time for a map, day type and language: call it off the main thread. */
     fun prepare(context: Context, map: RailMapData, stations: StationsRepository, dayType: DayType, language: AppLanguage): MapText =
-        cache[dayType to language] ?: synchronized(building) {
-            cache.getOrPut(dayType to language) { NameSetter(context, map, stations, language).build(map.model(dayType)) }
+        cached(map, dayType, language) ?: synchronized(building) {
+            // A newer catalogue's map replaces the one before it
+            cache.entries.removeAll { it.key.map !== map }
+            cache.getOrPut(Key(map, dayType, language)) { NameSetter(context, map, stations, language).build(map.model(dayType)) }
         }
 }
 

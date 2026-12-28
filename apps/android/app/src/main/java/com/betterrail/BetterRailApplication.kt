@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.alarm.ArrivalAlarmService
+import com.betterrail.data.catalogue.CataloguePart
+import com.betterrail.data.catalogue.CatalogueRepository
 import com.betterrail.data.device.DeviceSync
 import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.push.PushTokens
@@ -57,6 +59,7 @@ class BetterRailApplication : Application() {
 
     // Lazy: built on the startup's IO thread (or where first needed), not in Hilt's injection on the main thread
     @Inject lateinit var stations: Lazy<StationsRepository>
+    @Inject lateinit var catalogue: Lazy<CatalogueRepository>
     @Inject lateinit var rides: Lazy<RideRepository>
     @Inject lateinit var alarms: Lazy<ArrivalAlarms>
     @Inject lateinit var recurring: Lazy<RecurringRidesRepository>
@@ -187,7 +190,7 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             awaitFirstFrame()
-            refreshStations()
+            refreshCatalogue()
         }
         scope.launch {
             awaitFirstFrame()
@@ -262,9 +265,12 @@ class BetterRailApplication : Application() {
         ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.get().refresh() } }
     }
 
-    /** A station the railway opened or renamed since this build: the widgets and shortcuts that name it follow. */
-    private suspend fun refreshStations() {
-        if (!stations.get().refresh()) return
+    /**
+     * The stations and lines the railway changed since this build. The widgets and shortcuts that name a station it
+     * opened or renamed follow; the status screens read the lines themselves.
+     */
+    private suspend fun refreshCatalogue() {
+        if (CataloguePart.Stations !in catalogue.get().refresh()) return
         WidgetUpdates.redraw(this)
         runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
@@ -350,7 +356,7 @@ class BetterRailApplication : Application() {
             runCatching { rides.get().reconcileToken() }
             vouchers.get().prune()
             deviceSync.get().sync(resetRetries = true)
-            refreshStations()
+            refreshCatalogue()
             // The notification permission may have changed in the device settings meanwhile
             pushSubscriptions.get().onForeground()
         }

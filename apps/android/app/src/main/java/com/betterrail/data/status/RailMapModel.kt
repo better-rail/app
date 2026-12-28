@@ -11,8 +11,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.tan
 
-// The Service Status map's model, as packages/rail-lines exports it to rail-lines.json (`maps`, `mapLayout`,
-// `mapPalette`), and the runtime parts of packages/rail-lines/src/map-model.ts the renderer needs: placing the names
+// The Service Status map's model, as packages/catalogue exports it to status-map.json (`maps`, `mapLayout`,
+// `mapPalette`), and the runtime parts of RN's rail-map-model.ts the renderer needs: placing the names
 // (which needs the real text's size), the bends' arcs, stretches of a line, and the hit tests. Everything is in map
 // units; plain Kotlin, so the JVM tests run it.
 
@@ -96,6 +96,8 @@ data class LinePath(
     val d: String,
     /** Index into [vertices] of the line's point at each station it passes */
     val stationIndex: Map<String, Int>,
+    /** The lane's place west to east, which the lines are drawn in */
+    val rank: Double = 0.0,
 )
 
 data class RailMapModel(
@@ -216,6 +218,7 @@ private data class LineDto(
     val offsets: List<Double>,
     val d: String,
     val stationIndex: Map<String, Int>,
+    val rank: Double = 0.0,
 )
 
 @Serializable
@@ -267,12 +270,13 @@ class RailMapData(
                 dayType to RailMapModel(
                     dayType = dayType,
                     bounds = map.bounds,
-                    lines = map.lines.map { LinePath(it.lineId, colors[it.lineId] ?: "#8E8E93", it.vertices, it.offsets, it.d, it.stationIndex) },
+                    lines = map.lines.map { LinePath(it.lineId, colors[it.lineId] ?: "#8E8E93", it.vertices, it.offsets, it.d, it.stationIndex, it.rank) },
                     marks = map.marks,
                     labels = map.labels,
                     airport = map.airport,
                 )
             }.toMap()
+            require(DayType.Weekday in models) { "No weekday map" }
             return RailMapData(
                 file.mapLayout.constants,
                 file.mapLayout.cityFrames,

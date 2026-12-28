@@ -1,15 +1,17 @@
 package com.betterrail.data.status
 
 import android.content.Context
-import android.util.Log
+import com.betterrail.data.catalogue.CataloguePart
+import com.betterrail.data.catalogue.CatalogueStore
 import com.betterrail.data.stations.AppLanguage
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNames
-import java.io.FileNotFoundException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,13 +43,9 @@ data class RailLineNames(val he: String = "", val en: String = "", val ru: Strin
 @Serializable
 data class RailLine(
     val id: String,
-    /** The number shown in the line's badge (the catalogue id is not always the public number) */
-    val badge: String = id,
     /** "#RRGGBB" */
     val color: String = "#8E8E93",
     val textColor: String = "#FFFFFF",
-    /** "solid" or "outline" */
-    val badgeStyle: String = "solid",
     // TODO(rail-lines.json): RN calls it `name`; the export may call it `names`, so both are read
     @JsonNames("names") val name: RailLineNames = RailLineNames(),
     /** Ordered corridor, first terminus to last */
@@ -81,7 +79,7 @@ private data class RailLinesFile(
 )
 
 /**
- * The line catalogue and the timetable's service patterns, from `packages/rail-lines` (generated into assets), and
+ * The line catalogue and the timetable's service patterns, from `packages/catalogue`'s status-map.json, and
  * the network map from the same file, read the first time it's asked for (off the main thread by the status screen's
  * warm-up).
  */
@@ -130,8 +128,6 @@ class RailLines(
     companion object {
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
-        val Empty = RailLines(emptyList(), emptyMap())
-
         fun parse(text: String): RailLines {
             val file = json.decodeFromString(RailLinesFile.serializer(), text)
             return RailLines(file.lines, file.servicePatterns, text, file.retired)
@@ -139,18 +135,37 @@ class RailLines(
     }
 }
 
+/**
+ * The line catalogue in use: the one the app ships (assets/rail-lines.json), or a newer one it downloaded from the
+ * server's railway catalogue ([CataloguePart.StatusMap]).
+ */
 @Singleton
-class RailLinesRepository @Inject constructor(@ApplicationContext private val context: Context) {
-    /** Read once, on first use. Until the generator ships the asset, an empty catalogue: the server's echo stands in. */
-    val catalog: RailLines by lazy {
-        try {
-            context.assets.open(ASSET).use { RailLines.parse(it.readBytes().decodeToString()) }
-        } catch (e: FileNotFoundException) {
-            // TODO(rail-lines.json): the asset lands with the shared package; the screens fall back to the echo meanwhile
-            Log.w("RailLines", "No $ASSET in this build")
-            RailLines.Empty
-        }
+class RailLinesRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val catalogue: CatalogueStore,
+) {
+    // Read once, on first use
+    private val loaded by lazy { MutableStateFlow(load()) }
+
+    /** Changes when a newer catalogue is downloaded, so a screen left open follows it */
+    val current: StateFlow<RailLines> get() = loaded
+
+    val catalog: RailLines get() = loaded.value
+
+    /** Whether a downloaded catalogue can be used: it has lines, and their map */
+    fun reads(text: String): Boolean = read(text)?.map != null
+
+    /** Reads the catalogue again after a download changed it ([com.betterrail.data.catalogue.CatalogueRepository]). */
+    fun reload() {
+        // The map too, here in the background: a screen that is open draws it at once
+        loaded.value = load().also { it.map }
     }
+
+    private fun read(text: String): RailLines? = runCatching { RailLines.parse(text) }.getOrNull()?.takeIf { it.lines.isNotEmpty() }
+
+    private fun load(): RailLines =
+        catalogue.cache(CataloguePart.StatusMap).read()?.let(::read)
+            ?: context.assets.open(ASSET).use { RailLines.parse(it.readBytes().decodeToString()) }
 
     private companion object {
         const val ASSET = "rail-lines.json"

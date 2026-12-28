@@ -78,7 +78,8 @@ AAB/APK on disk.
 | Source | Output |
 | --- | --- |
 | `packages/stations` (+ photos) | `app/src/main/assets/stations.json`, `assets/stations/*` |
-| `packages/catalogue/manifest.json` | `app/src/main/assets/catalogue-manifest.json`: the version of the stations the app ships, which it then keeps up to date from the server (`packages/catalogue/README.md`) |
+| `packages/catalogue/manifest.json` | `app/src/main/assets/catalogue-manifest.json`: the versions of the stations and lines the app ships, which it then keeps up to date from the server (`packages/catalogue/README.md`) |
+| `packages/catalogue/status-map.json` | `app/src/main/assets/rail-lines.json`: the lines, their service patterns and the Service Status map |
 | `apps/mobile/src/i18n/{en,he,ar,ru}.json` | `res/values{,-iw,-ar,-ru}/strings_generated.xml` (`plan.leaveAt` → `R.string.plan_leaveAt`, `%{x}` → positional args in English order, `one`/`other` → plurals) |
 | `apps/mobile/src/theme/accent-themes.ts` (default, Tel Aviv, Jerusalem, Haifa) | `java/com/betterrail/generated/AccentThemes.kt` |
 | `apps/mobile/src/data/island-platforms.ts` | `java/com/betterrail/generated/IslandPlatforms.kt` |
