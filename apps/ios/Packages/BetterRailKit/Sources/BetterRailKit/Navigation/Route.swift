@@ -27,6 +27,8 @@ public enum Route: Hashable, Codable, Sendable {
     case serviceStatus
     /// A line's page, pushed inside the service status modal
     case serviceLine(lineId: String)
+    /// A train with a route change on a line, pushed from the line's page
+    case serviceLineTrain(lineId: String, trainNumber: Int)
     /// A station's card, over the service status modal
     case serviceStation(stationId: String)
     /// `(main)/station`: the same card over whatever is open, with no list of lines beneath it
@@ -136,7 +138,7 @@ extension Route {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
         case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .stationAlertSettings: .sheet
+        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .serviceLineTrain, .stationAlertSettings: .sheet
         case .widgetOnboarding: .fullScreenCover
         case .serviceStation, .station: .stationSheet
         }
@@ -148,7 +150,7 @@ extension Route {
         case .settings: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
-        case .serviceStatus, .serviceLine: .serviceStatus
+        case .serviceStatus, .serviceLine, .serviceLineTrain: .serviceStatus
         default: nil
         }
     }
@@ -168,7 +170,7 @@ extension Route {
     /// alerts pages, which the list's bar opens.
     public var initialRoute: Route? {
         switch self {
-        case .serviceLine, .serviceStation, .settings(.notifications), .settings(.notificationsStations),
+        case .serviceLine, .serviceLineTrain, .serviceStation, .settings(.notifications), .settings(.notificationsStations),
             .stationAlertSettings:
             .serviceStatus
         default: nil
@@ -196,6 +198,7 @@ extension Route {
         case .widgetOnboarding(let step): step.map { "widget-onboarding/step-\($0)" } ?? "widget-onboarding"
         case .serviceStatus: "service-status"
         case .serviceLine: "service-status/line"
+        case .serviceLineTrain: "service-status/train"
         case .serviceStation: "service-status/station"
         case .station: "station"
         case .stationAlertSettings: "settings/notifications-station"
@@ -230,6 +233,12 @@ extension Route {
         // `line-screen.tsx` redirects to the list without a line it knows
         case .serviceLine(let lineId):
             self = lineId.flatMap { RailLines.lineInForce($0) }.map { .serviceLine(lineId: $0.id) } ?? .serviceStatus
+        case .serviceLineTrain(let lineId, let trainNumber):
+            if let line = lineId.flatMap({ RailLines.lineInForce($0) }), let trainNumber {
+                self = .serviceLineTrain(lineId: line.id, trainNumber: trainNumber)
+            } else {
+                self = .serviceStatus
+            }
         case .serviceStation(let stationId): self = stationId.map { .serviceStation(stationId: $0) } ?? .serviceStatus
         case .station(let stationId): self = .station(stationId: stationId)
         case .stationAlertSettings(let stationId):

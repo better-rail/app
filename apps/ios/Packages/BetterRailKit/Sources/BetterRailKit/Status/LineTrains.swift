@@ -62,6 +62,113 @@ public struct LineTrains: Sendable, Hashable {
             }
         }
 
+        /// One stop along a train's scheduled route, in the order the train reaches it
+        public struct Stop: Sendable, Hashable, Identifiable {
+            public var stationId: String
+            /// Whether the train (or its replacement) calls here
+            public var calls: Bool
+            /// First or last calling stop of a running stretch
+            public var isEndpoint: Bool
+            /// Whether a train runs the segment entering this station
+            public var railAboveRuns: Bool
+            /// Whether a train runs the segment leaving this station
+            public var railBelowRuns: Bool
+            /// Wall-clock time ("2026-09-10T08:30:00") to show beside the station, if any
+            public var time: String?
+            /// The replacement train sets out from this station
+            public var isReplacementStart: Bool
+
+            public var id: String { stationId }
+
+            public init(
+                stationId: String, calls: Bool, isEndpoint: Bool, railAboveRuns: Bool, railBelowRuns: Bool,
+                time: String? = nil, isReplacementStart: Bool = false
+            ) {
+                self.stationId = stationId
+                self.calls = calls
+                self.isEndpoint = isEndpoint
+                self.railAboveRuns = railAboveRuns
+                self.railBelowRuns = railBelowRuns
+                self.time = time
+                self.isReplacementStart = isReplacementStart
+            }
+        }
+
+        /// The line's stations between the train's scheduled ends, in the order it reaches them
+        public func route(on line: RailLine) -> [String] {
+            let ids = line.stationIds
+            guard let start = ids.firstIndex(of: train.originStationId),
+                let end = ids.firstIndex(of: train.destinationStationId)
+            else { return ids }
+            return start <= end ? Array(ids[start...end]) : ids[end...start].reversed()
+        }
+
+        /// The part of `route` the original train runs, whether or not it calls at every station there.
+        /// Nil if the train does not run at all.
+        public func runRange(in route: [String]) -> ClosedRange<Int>? {
+            guard !route.isEmpty else { return nil }
+            if train.status == .cancelled, lateOrigin == nil, earlyDestination == nil { return nil }
+            let start = lateOrigin.flatMap(route.firstIndex) ?? 0
+            let end = earlyDestination.flatMap(route.firstIndex) ?? (route.count - 1)
+            return min(start, end)...max(start, end)
+        }
+
+        /// The part of `route` the replacement train runs, when there is one
+        public func replacementRange(in route: [String]) -> ClosedRange<Int>? {
+            guard let replacement = train.replacement,
+                let start = route.firstIndex(of: replacement.originStationId),
+                let end = route.firstIndex(of: replacement.destinationStationId)
+            else { return nil }
+            return min(start, end)...max(start, end)
+        }
+
+        /// The stretches of `route` that a train actually runs (the original train and, when present, its replacement)
+        public func runningSegments(on line: RailLine) -> [[String]] {
+            let ids = route(on: line)
+            return [runRange(in: ids), replacementRange(in: ids)].compactMap(\.self).map { Array(ids[$0]) }
+        }
+
+        /// The stops of this train along `line`, in travel order, ready for the train's station strip
+        public func stops(on line: RailLine) -> [Stop] {
+            let ids = route(on: line)
+            let run = runRange(in: ids)
+            let replacement = replacementRange(in: ids)
+            let skipped = Set(train.skippedStationIds ?? [])
+            func runsSegment(_ first: Int, _ second: Int) -> Bool {
+                (run.map { $0.contains(first) && $0.contains(second) } ?? false)
+                    || (replacement.map { $0.contains(first) && $0.contains(second) } ?? false)
+            }
+            return ids.enumerated().map { index, id in
+                let inRun = run?.contains(index) ?? false
+                let inReplacement = replacement?.contains(index) ?? false
+                let isRangeEnd =
+                    index == run?.lowerBound || index == run?.upperBound || index == replacement?.lowerBound
+                    || index == replacement?.upperBound
+                let calls = (inRun || inReplacement) && (!skipped.contains(id) || isRangeEnd)
+                let time: String? =
+                    if index == run?.lowerBound {
+                        departureTime
+                    } else if index == 0 {
+                        train.departureTime
+                    } else if index == replacement?.lowerBound {
+                        train.replacement?.departureTime
+                    } else if index == ids.count - 1 {
+                        train.arrivalTime.isEmpty ? nil : train.arrivalTime
+                    } else {
+                        nil
+                    }
+                return Stop(
+                    stationId: id,
+                    calls: calls,
+                    isEndpoint: calls && isRangeEnd,
+                    railAboveRuns: index > 0 && runsSegment(index - 1, index),
+                    railBelowRuns: index < ids.count - 1 && runsSegment(index, index + 1),
+                    time: time,
+                    isReplacementStart: index == replacement?.lowerBound
+                )
+            }
+        }
+
         /// The line's stations left without the train by the change to its route, in the line's order: what a map of
         /// the change shows. Nil for a train that is only late, or doesn't run at all.
         public func missedSection(on line: RailLine) -> DisruptionSection? {
@@ -99,6 +206,12 @@ public struct LineTrains: Sendable, Hashable {
         return entries.filter { $0.kind == kind }
     }
 
+    /// All affected trains grouped by severity (cancelled, route change, delayed, extra), keeping departure order
+    /// within each group
+    public var displayEntries: [Entry] {
+        entries(of: .cancelled) + entries(of: .partlyCancelled) + entries(of: .delayed) + entries(of: .added)
+    }
+
     static func kind(of train: AffectedTrain, in disruption: Disruption) -> Kind {
         if disruption.isPartlyCancelled { return .partlyCancelled }
         return switch train.status {
@@ -127,6 +240,43 @@ extension LineStatus {
             ($0.departureTime, $0.train.trainNumber) < ($1.departureTime, $1.train.trainNumber)
         }
         return LineTrains(entries: entries)
+    }
+
+    /// The stretches of `line` where trains still run, split around closed stretches (suspensions, curtailments, or
+    /// cancelled stretches). Empty when the whole line is suspended.
+    public func runningSegments(on line: RailLine) -> [[String]] {
+        let ids = line.stationIds
+        guard !ids.isEmpty else { return [] }
+        if level == .suspended { return [] }
+        var closed: Set<String> = []
+        for disruption in disruptions {
+            guard !disruption.isPartlyCancelled,
+                disruption.kind.stopsService || disruption.kind == .cancellations,
+                let section = disruption.section
+            else { continue }
+            if !section.stationIds.isEmpty {
+                closed.formUnion(section.stationIds)
+            } else if let from = ids.firstIndex(of: section.fromStationId),
+                let to = ids.firstIndex(of: section.toStationId)
+            {
+                closed.formUnion(ids[min(from, to)...max(from, to)])
+            }
+        }
+        guard !closed.isEmpty else { return [ids] }
+        var segments: [[String]] = []
+        var current: [String] = []
+        for id in ids {
+            if closed.contains(id) {
+                if !current.isEmpty {
+                    segments.append(current)
+                    current = []
+                }
+            } else {
+                current.append(id)
+            }
+        }
+        if !current.isEmpty { segments.append(current) }
+        return segments
     }
 }
 

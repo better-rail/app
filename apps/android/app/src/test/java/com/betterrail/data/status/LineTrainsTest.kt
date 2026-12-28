@@ -138,4 +138,73 @@ class LineTrainsTest {
         assertNull(missed(train(1, AffectedTrainStatus.Delayed, "10:00", delay = 9), TrainKind.Delayed))
         assertNull(missed(train(2, AffectedTrainStatus.Cancelled, "10:00"), TrainKind.Cancelled))
     }
+
+    @Test
+    fun `displayEntries group by severity keeping departure order`() {
+        val list = status(
+            disruption("delays", DisruptionKind.Delays, listOf(train(233, AffectedTrainStatus.Delayed, "08:37", delay = 24), train(235, AffectedTrainStatus.Delayed, "09:07", delay = 11))),
+            disruption("partly", DisruptionKind.SkippedStops, listOf(train(236, AffectedTrainStatus.SkippingStops, "08:39"), train(238, AffectedTrainStatus.SkippingStops, "09:24")), partly = true),
+            disruption("cancelled", DisruptionKind.Cancellations, listOf(train(240, AffectedTrainStatus.Cancelled, "09:57"))),
+            disruption("extra", DisruptionKind.ExtraTrains, listOf(train(8001, AffectedTrainStatus.Added, "08:50"))),
+        ).trainList()
+        assertEquals(listOf(240, 236, 238, 233, 235, 8001), list.displayEntries.map { it.train.trainNumber })
+    }
+
+    @Test
+    fun `a trains stops reflect late start early end skipped and replacement`() {
+        // Late starter from 3500 to 7320 starting at 2960 and skipping 8700 on the way
+        val late = train(665, AffectedTrainStatus.SkippingStops, "18:05", delay = 8, from = "3500", to = "7320").copy(
+            actualOriginStationId = "2960",
+            actualDepartureTime = "2026-09-13T18:15:00",
+            skippedStationIds = listOf("3500", "2940", "8700"),
+        )
+        val stops = LineTrainEntry(late, TrainKind.PartlyCancelled).stops(line6)
+        assertEquals("3500", stops.first().stationId)
+        assertFalse(stops.first().calls)
+        assertFalse(stops.first().railBelowRuns)
+        assertEquals("2026-09-13T18:05:00", stops.first().time)
+        val start = stops.first { it.stationId == "2960" }
+        assertTrue(start.calls && start.isEndpoint && !start.railAboveRuns && start.railBelowRuns)
+        assertEquals("2026-09-13T18:15:00", start.time)
+        val skippedMid = stops.first { it.stationId == "8700" }
+        assertFalse(skippedMid.calls)
+        assertTrue(skippedMid.railAboveRuns && skippedMid.railBelowRuns)
+
+        // Early terminator with a replacement train
+        val replaced = train(660, AffectedTrainStatus.Curtailed, "16:02", from = "3500", to = "7320").copy(
+            actualDestinationStationId = "2960",
+            replacement = ReplacementTrain(8660, "9200", "7320", "2026-09-13T16:25:00"),
+        )
+        val entry = LineTrainEntry(replaced, TrainKind.PartlyCancelled)
+        val segments = entry.runningSegments(line6)
+        assertEquals(2, segments.size)
+        assertEquals("3500" to "2960", segments[0].first() to segments[0].last())
+        assertEquals("9200" to "7320", segments[1].first() to segments[1].last())
+        val replacedStops = entry.stops(line6)
+        val cut = replacedStops.first { it.stationId == "2960" }
+        val resume = replacedStops.first { it.stationId == "9200" }
+        assertTrue(cut.calls && cut.isEndpoint && cut.railAboveRuns && !cut.railBelowRuns)
+        assertTrue(resume.calls && resume.isEndpoint && !resume.railAboveRuns && resume.railBelowRuns && resume.isReplacementStart)
+        assertEquals("2026-09-13T16:25:00", resume.time)
+    }
+
+    @Test
+    fun `a line splits running segments around closed stretches`() {
+        val healthy = LineStatus(lineId = "6", level = ServiceStatusLevel.GoodService)
+        assertEquals(listOf(line6.stationIds), healthy.runningSegments(line6))
+
+        val suspended = LineStatus(lineId = "6", level = ServiceStatusLevel.Suspended)
+        assertTrue(suspended.runningSegments(line6).isEmpty())
+
+        val closure = Disruption(
+            id = "works",
+            kind = DisruptionKind.Suspension,
+            level = ServiceStatusLevel.PartSuspended,
+            section = DisruptionSection("9800", "5900", listOf("9800", "9000", "5800", "5900")),
+        )
+        val segments = LineStatus(lineId = "6", level = ServiceStatusLevel.PartSuspended, disruptions = listOf(closure)).runningSegments(line6)
+        assertEquals(2, segments.size)
+        assertEquals(line6.stationIds.first() to "4690", segments[0].first() to segments[0].last())
+        assertEquals("9600" to line6.stationIds.last(), segments[1].first() to segments[1].last())
+    }
 }

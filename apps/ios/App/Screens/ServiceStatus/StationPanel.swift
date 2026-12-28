@@ -157,9 +157,7 @@ struct StationContent: View {
 
                 if !card.status.disruptions.isEmpty {
                     section(Localized.string("serviceStatus.station.disruptions"), id: .disruptions) {
-                        ForEach(card.status.disruptions) { disruption in
-                            DisruptionCard(disruption: disruption, lineId: lineId(of: disruption))
-                        }
+                        DisruptionCards(disruptions: card.status.disruptions, lineId: lineId(of:))
                     }
                 }
 

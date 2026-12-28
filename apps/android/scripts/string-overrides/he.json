@@ -86,6 +86,7 @@
       "fromTo": "%{from} עד %{to}",
       "showMore": "הצג עוד %{count} רכבות",
       "extraTrain": "רכבת נוספת",
+      "notStopping": "ללא עצירה",
       "notStoppingBetween": "הרכבות אינן עוצרות ב־%{count} תחנות, מ%{from} עד %{to}"
     }
   },

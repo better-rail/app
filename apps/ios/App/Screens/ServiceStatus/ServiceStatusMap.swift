@@ -1,0 +1,451 @@
+import BetterRailKit
+import BetterRailTracks
+import BetterRailUI
+import MapKit
+import SwiftUI
+
+extension EnvironmentValues {
+    /// A page of the service status stack in a sheet over the map, which shows its line: it needs no map of its own
+    @Entry var isOverStatusMap = false
+    /// The same in the card beside the unfolded Duo's map
+    @Entry var isBesideStatusMap = false
+}
+
+/// The service status over a map, as Apple Maps has its cards: the map fills the screen, and the list of lines, a line
+/// and a train are pages of one sheet over it that is drawn between three heights. The map is behind the whole stack, so
+/// it stays while pages come and go, and goes to the line of the page that is open.
+struct ServiceStatusOverMap<Stack: View>: View {
+    let path: [Route]
+    /// A line tapped on the map
+    let openLine: (String) -> Void
+    @ViewBuilder let stack: Stack
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
+    @State private var detent = Self.half
+    /// The open train as the status last had it: one that is over drops out of it while its page stays
+    @State private var train: LineTrains.Entry?
+    @State private var isShown = false
+    @State private var sheet = SheetTracker()
+    /// What the sheet covers half up, once it has been there: how much of a screen that is differs from one to another
+    @State private var halfCovered: CGFloat?
+    @State private var taps = 0
+
+    private static var strip: PresentationDetent { .fraction(0.2) }
+    private static var half: PresentationDetent { .fraction(0.5) }
+
+    /// The line whose page is open, or whose train's
+    private var openLineId: String? {
+        path.reversed().lazy.compactMap { route in
+            switch route {
+            case .serviceLine(let lineId), .serviceLineTrain(let lineId, _): RailLines.lineInForce(lineId)?.id
+            default: nil
+            }
+        }.first
+    }
+
+    /// The train whose page is open, from the live status
+    private var liveTrain: LineTrains.Entry? {
+        guard case .serviceLineTrain(_, let number) = path.last, let openLineId else { return nil }
+        return status.data?.line(openLineId)?.trainList.entries.first { $0.train.trainNumber == number }
+    }
+
+    /// The one to draw: never another page's
+    private var openTrain: LineTrains.Entry? {
+        guard case .serviceLineTrain(_, let number) = path.last else { return nil }
+        return liveTrain ?? train.flatMap { $0.train.trainNumber == number ? $0 : nil }
+    }
+
+    private func select(_ lineIds: [String]) {
+        // A train's line is not open: its page is
+        let open: String? = if case .serviceLine = path.last { openLineId } else { nil }
+        guard let next = environment.lineToOpen(of: lineIds, open: open) else { return }
+        taps += 1
+        environment.telemetry.track("service_status_line_pressed", ["lineId": next, "source": "map"])
+        openLine(next)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let top = geometry.safeAreaInsets.top
+            let height = geometry.size.height + top + geometry.safeAreaInsets.bottom
+            ServiceStatusMap(
+                lineIds: openLineId.map { [$0] } ?? environment.userLineIds, train: openTrain, status: status.data,
+                topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
+            )
+            .background(theme.colors.background)
+            .ignoresSafeArea()
+        }
+        // The screen itself is put up without an animation (`Router.present`)
+        .opacity(isShown ? 1 : 0)
+        .onAppear { withAnimation(.easeOut(duration: 0.25)) { isShown = true } }
+        .presentationBackground(.clear)
+        // With the map's fade, not in the unanimated presentation it would otherwise be part of
+        .sheet(isPresented: $isShown) {
+            stack
+                .tracksSheet(sheet)
+                .environment(\.isOverStatusMap, true)
+                // A presented controller takes its layout direction from UIKit, not the presenter's environment
+                .appLanguage(environment.language)
+                .preferredColorScheme(colorScheme)
+                .presentationDetents([Self.strip, Self.half, .large], selection: $detent)
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: Self.half))
+                .interactiveDismissDisabled()
+        }
+        .haptic(.impactLight, trigger: taps)
+        .onChange(of: sheet.resting) { if detent == Self.half { halfCovered = sheet.resting } }
+        .onChange(of: liveTrain, initial: true) { if let liveTrain { train = liveTrain } }
+        // A page to read or set things on needs more than the strip
+        .onChange(of: path) { if detent == Self.strip { detent = Self.half } }
+        .task {
+            for await state in await environment.observeServiceStatus() { status = state }
+        }
+    }
+}
+
+/// The rider's lines in their colours, side by side where they share a track, over the rest of the network in grey;
+/// without any of their own, every line.
+struct ServiceStatusMap: View {
+    /// The lines in front; empty for the whole network
+    let lineIds: [String]
+    /// The one train to show of the line in front: its route, in grey where it doesn't run
+    var train: LineTrains.Entry?
+    let status: ServiceStatusSnapshot?
+    /// What covers the map: the lines are framed in the rest of it, and stay in it as the sheet is drawn up and down
+    let topInset: CGFloat
+    let sheet: SheetTracker
+    /// About what the sheet covers half up, where it opens. Drawn up farther it counts as that: the map behind it is
+    /// seen again once it comes down.
+    let halfCovered: CGFloat
+    /// The lines under a finger, the nearest first
+    let onTap: ([String]) -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appLanguage) private var language
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = MapCameraPosition.automatic
+    @State private var picture: Picture?
+    /// What the camera was last put to show
+    @State private var framed: Framing?
+    /// The camera is on its way to other lines, and leaves the sheet be until it is there
+    @State private var flightEnd = Date.distantPast
+    /// The zoom the lines are laid out for, in thirds of an octave, once the rider has changed it
+    @State private var zoomStep: Int?
+
+    fileprivate struct Track: Identifiable, Sendable {
+        let id: String
+        let whole: [CLLocationCoordinate2D]
+        /// Where trains run on it
+        let running: [[CLLocationCoordinate2D]]
+        let ends: [End]
+    }
+
+    /// A line behind the ones in front
+    fileprivate struct Backdrop: Identifiable, Sendable {
+        let id: String
+        let whole: [CLLocationCoordinate2D]
+    }
+
+    fileprivate struct End: Sendable {
+        let stationId: String
+        let coordinate: CLLocationCoordinate2D
+        let isRunning: Bool
+    }
+
+    fileprivate struct Drawing: Sendable {
+        let network: [Backdrop]
+        let tracks: [Track]
+        /// What the lines span
+        let bounds: MKMapRect
+        let lineWidth: CGFloat
+    }
+
+    private struct Picture {
+        let drawing: Drawing
+        let endpoints: [MapEndpoint]
+    }
+
+    /// What there is to draw of a line, by its stations
+    fileprivate struct Shown: Hashable, Sendable {
+        /// All of it, or as far as the train goes
+        let route: [String]
+        /// Where trains run, or the train does
+        let running: [[String]]
+        /// The stations ringed and named
+        let ends: [String]
+    }
+
+    private struct Framing: Hashable {
+        let routes: [String: [String]]
+        let size: CGSize
+    }
+
+    private struct Key: Hashable {
+        let framing: Framing
+        let shown: [String: Shown]
+        let language: AppLanguage
+        let catalogue: Int
+        let zoomStep: Int?
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                if let picture {
+                    MapReader { proxy in
+                        map(picture).onTapGesture { point in onTap(lines(at: point, of: picture.drawing, on: proxy)) }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: picture == nil)
+            .task(id: key(size: geometry.size)) { await draw(in: geometry.size) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func map(_ picture: Picture) -> some View {
+        let isDark = colorScheme == .dark
+        let grey = Color.closedTrack(isDark: isDark)
+        let drawing = picture.drawing
+        func stroke(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
+        return Map(position: $position, interactionModes: [.pan, .zoom]) {
+            ForEach(drawing.network) { line in
+                MapPolyline(coordinates: line.whole)
+                    .stroke(Color(white: isDark ? 0.38 : 0.78), style: stroke(1))
+                    .mapOverlayLevel(level: .aboveRoads)
+            }
+            // Under every line, though it only shows where a part of it is closed: the map puts what's added later on
+            // top, where the grey of a closure that comes with the status would cover the lines
+            ForEach(drawing.tracks) { track in
+                MapPolyline(coordinates: track.whole)
+                    .stroke(grey, style: stroke(drawing.lineWidth - 0.4))
+                    .mapOverlayLevel(level: .aboveRoads)
+            }
+            ForEach(drawing.tracks) { track in
+                ForEach(Array(track.running.enumerated()), id: \.offset) { _, run in
+                    MapPolyline(coordinates: run)
+                        .stroke(RailLines.line(track.id)?.fill.color ?? grey, style: stroke(drawing.lineWidth))
+                        .mapOverlayLevel(level: .aboveRoads)
+                }
+            }
+            MapEndpointsLayer(endpoints: picture.endpoints, isDark: isDark, diameter: 11)
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapControls {}
+        // Keeps Apple's credit over the sheet
+        .safeAreaInset(edge: .bottom, spacing: 0) { SheetRoom(sheet: sheet, halfCovered: halfCovered, onChange: follow) }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            // The lanes are laid out on the ground: another zoom needs them closer together or farther apart
+            guard position.positionedByUser, let width = framed?.size.width, width > 0 else { return }
+            let perMeter = MKMapPointsPerMeterAtLatitude(context.region.center.latitude)
+            zoomStep = Int((log2(context.rect.width / width / perMeter) * 3).rounded())
+        }
+    }
+
+    // MARK: Taps
+
+    /// The lines a finger could mean, the nearest first: those in front, or the ones behind them where none of those is
+    private func lines(at point: CGPoint, of drawing: Drawing, on proxy: MapProxy) -> [String] {
+        guard let place = proxy.convert(point, from: .local).map(MKMapPoint.init),
+            let beside = proxy.convert(CGPoint(x: point.x + 20, y: point.y), from: .local).map(MKMapPoint.init)
+        else { return [] }
+        /// Map points to a point on screen
+        let scale = place.distanceOnMap(to: beside) / 20
+        func near(_ lines: [(id: String, path: [CLLocationCoordinate2D])]) -> [(id: String, distance: Double)] {
+            lines.map { (id: $0.id, distance: place.distanceOnMap(toPath: $0.path) / scale) }
+                .filter { $0.distance < 22 }.sorted { $0.distance < $1.distance }
+        }
+        let front = near(drawing.tracks.map { (id: $0.id, path: $0.whole) })
+        let behind = near(drawing.network.map { (id: $0.id, path: $0.whole) })
+        guard let nearest = (front + behind).min(by: { $0.distance < $1.distance })?.distance else { return [] }
+        // With the ones it can't be told from, a few lanes over
+        return (front + behind).filter { $0.distance <= nearest + 10 || $0.id == front.first?.id }.map(\.id)
+    }
+
+    // MARK: Camera
+
+    /// The height the sheet covers, as far as the map is concerned
+    private var covered: CGFloat { sheet.covered(upTo: halfCovered) }
+
+    /// The lines in the room the sheet leaves
+    private func region(of drawing: Drawing, in size: CGSize, covered: CGFloat) -> MKMapRect? {
+        StillMapFrame(
+            fitting: drawing.bounds, in: CGSize(width: size.width, height: size.height - covered), topInset: topInset
+        )?.region
+    }
+
+    /// The sheet moved: the lines grow and shrink with the room over it, unless the rider moved the map
+    private func follow() {
+        guard let picture, let framed, !position.positionedByUser, Date.now >= flightEnd,
+            let region = region(of: picture.drawing, in: framed.size, covered: covered)
+        else { return }
+        position = .rect(region)
+    }
+
+    // MARK: Drawing
+
+    private var shown: [String: Shown] {
+        let lines = lineIds.isEmpty ? RailLines.all : lineIds.compactMap(RailLines.line)
+        return Dictionary(lines.map { ($0.id, shown(of: $0)) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func shown(of line: RailLine) -> Shown {
+        func ends(_ ids: [String]) -> [String] { [ids.first, ids.last].compactMap(\.self) }
+        if let train {
+            let (route, running) = (train.route(on: line), train.runningSegments(on: line))
+            return Shown(route: route, running: running, ends: running.isEmpty ? ends(route) : running.flatMap(ends))
+        }
+        return Shown(
+            route: line.stationIds, running: status?.line(line.id)?.runningSegments(on: line) ?? [line.stationIds],
+            ends: ends(line.stationIds))
+    }
+
+    private func framing(size: CGSize) -> Framing { Framing(routes: shown.mapValues(\.route), size: size) }
+
+    private func key(size: CGSize) -> Key {
+        Key(
+            framing: framing(size: size), shown: shown, language: language, catalogue: environment.catalogueRevision,
+            zoomStep: zoomStep)
+    }
+
+    private func draw(in size: CGSize) async {
+        let framing = framing(size: size)
+        let isOther = framed.map { $0.routes != framing.routes } ?? true
+        let moves = isOther || (framed != framing && !position.positionedByUser)
+        let zoom = moves ? nil : zoomStep.map { pow(2, Double($0) / 3) }
+        let visible = CGSize(width: size.width, height: size.height - halfCovered)
+        guard size.width >= 150, visible.height > topInset,
+            let (drawing, frame) = await Self.drawing(
+                shown, showsNetwork: !lineIds.isEmpty, size: visible, topInset: topInset, metersPerPoint: zoom),
+            !Task.isCancelled
+        else { return }
+        // Every line's ends would crowd the map, which has the cities' names on it already
+        let endpoints = lineIds.isEmpty ? [] : endpoints(of: drawing.tracks)
+        let isFirst = picture == nil
+        picture = Picture(
+            drawing: drawing,
+            endpoints: frame.labelled(endpoints, clearOf: drawing.tracks.map(\.whole), top: topInset))
+        guard moves else { return }
+        framed = framing
+        zoomStep = nil
+        // Another page brings the sheet back up to half
+        guard let region = region(of: drawing, in: size, covered: isOther ? halfCovered : covered) else { return }
+        let isAnimated = !isFirst && !reduceMotion
+        flightEnd = .now + (isAnimated || isFirst ? 0.6 : 0)
+        withAnimation(isAnimated ? .smooth(duration: 0.6) : nil) {
+            position = .rect(region)
+        } completion: {
+            // Where the sheet came to rest meanwhile
+            flightEnd = .distantPast
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { follow() }
+        }
+    }
+
+    /// The ends of the lines, one for a station where several end
+    private func endpoints(of tracks: [Track]) -> [MapEndpoint] {
+        guard let stations = try? Stations.current.get() else { return [] }
+        var found: [MapEndpoint] = []
+        for track in tracks {
+            for end in track.ends {
+                if let index = found.firstIndex(where: { $0.id == end.stationId }) {
+                    if end.isRunning { found[index].ring = .shared }
+                } else if let name = stations[end.stationId]?.shortName(in: language) {
+                    let color = RailLines.line(track.id)?.fill.color
+                    found.append(
+                        MapEndpoint(
+                            id: end.stationId, text: name, coordinate: end.coordinate,
+                            ring: end.isRunning ? color.map(MapEndpoint.Ring.line) ?? .shared : .closed))
+                }
+            }
+        }
+        return found
+    }
+
+    /// The lines along their tracks, laid out side by side for the zoom, or the one that fits them all
+    @concurrent private static func drawing(
+        _ shown: [String: Shown], showsNetwork: Bool, size: CGSize, topInset: CGFloat, metersPerPoint: Double?
+    ) async -> (Drawing, StillMapFrame)? {
+        guard let source = ServiceLines.current else { return nil }
+        // On the track itself, one over the other: about the zoom of a country on a phone
+        let centred = source.paths(metersPerPoint: 500, laneWidth: 0)
+        /// The line between the first and the last of some of its stations
+        func stretch(_ ids: [String], of path: ServiceLines.Path) -> [CLLocationCoordinate2D] {
+            guard let from = ids.first.flatMap(Int.init), let to = ids.last.flatMap(Int.init) else { return [] }
+            return (path.coordinates(from: from, to: to) ?? []).map(\.location)
+        }
+        let routes = centred.flatMap { path in shown[path.id].map { stretch($0.route, of: path) } ?? [] }
+        guard let frame = StillMapFrame(fitting: routes, in: size, topInset: topInset)
+        else { return nil }
+        // As the Duo's map draws them: fine with the country on screen, broader up close, a sliver of map between two.
+        // A little bolder, for the few lines this map is about, and more so for one alone; with every line up they
+        // overlap instead, or the ribbon through Tel Aviv would be wider than the city.
+        // The lines take up to half as much room again with the sheet down. They are laid out for the middle of that and
+        // stay so: laid out anew they would flicker as the sheet moves.
+        let zoom = metersPerPoint ?? frame.metersPerPoint / 1.2
+        let isCrowded = shown.count > 5
+        let bolder = isCrowded ? 0.4 : shown.count == 1 ? 1.8 : 0.8
+        let lineWidth = ServiceMapModel.Stroke(metersPerPoint: zoom).width + bolder
+        let paths = source.only(Set(shown.keys))
+            .paths(metersPerPoint: zoom, laneWidth: isCrowded ? lineWidth * 0.8 : lineWidth + 0.4)
+        let tracks = paths.compactMap { path -> Track? in
+            guard let shown = shown[path.id] else { return nil }
+            // A train and its replacement may end and start at one station
+            var seen = Set<String>()
+            let ends = shown.ends.filter { seen.insert($0).inserted }.compactMap { id in
+                Int(id).flatMap(path.coordinate(ofStation:)).map { coordinate in
+                    End(
+                        stationId: id, coordinate: coordinate.location,
+                        isRunning: shown.running.contains { $0.contains(id) })
+                }
+            }
+            return Track(
+                id: path.id, whole: stretch(shown.route, of: path),
+                running: shown.running.map { stretch($0, of: path) }.filter { $0.count > 1 }, ends: ends)
+        }
+        let network = showsNetwork ? centred.filter { shown[$0.id] == nil }.map { Backdrop(id: $0.id, whole: $0.coordinates.map(\.location)) } : []
+        return (Drawing(network: network, tracks: tracks, bounds: frame.bounds, lineWidth: lineWidth), frame)
+    }
+}
+
+/// The room the sheet takes at the foot of the map. A view of its own, for the sheet's every move to be news to it and
+/// not to the map with all its lines.
+private struct SheetRoom: View {
+    let sheet: SheetTracker
+    let halfCovered: CGFloat
+    let onChange: () -> Void
+
+    var body: some View {
+        let covered = sheet.covered(upTo: halfCovered)
+        Color.clear
+            .frame(height: covered)
+            .allowsHitTesting(false)
+            .onChange(of: covered) { onChange() }
+    }
+}
+
+extension SheetTracker {
+    /// The height the sheet covers as far as the map is concerned: half the screen until it is up, and at most
+    fileprivate func covered(upTo half: CGFloat) -> CGFloat {
+        covered == 0 ? half : min(max(covered, half * 0.3), half)
+    }
+}
+
+extension MKMapPoint {
+    fileprivate func distanceOnMap(to other: MKMapPoint) -> Double { hypot(x - other.x, y - other.y) }
+
+    /// To the nearest place on a path, in map points
+    fileprivate func distanceOnMap(toPath path: [CLLocationCoordinate2D]) -> Double {
+        let points = path.map(MKMapPoint.init)
+        return zip(points, points.dropFirst()).map { from, to in
+            let (dx, dy) = (to.x - from.x, to.y - from.y)
+            let length = dx * dx + dy * dy
+            let part = length > 0 ? min(1, max(0, ((x - from.x) * dx + (y - from.y) * dy) / length)) : 0
+            return hypot(x - from.x - part * dx, y - from.y - part * dy)
+        }.min() ?? .infinity
+    }
+}

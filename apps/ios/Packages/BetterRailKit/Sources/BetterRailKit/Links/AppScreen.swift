@@ -43,6 +43,7 @@ public enum AppScreen: Sendable, Hashable {
     case widgetOnboarding(step: Int?)
     case serviceStatus
     case serviceLine(lineId: String?)
+    case serviceLineTrain(lineId: String?, trainNumber: Int?)
     case serviceStation(stationId: String?)
     /// The station's card on the main stack
     case station(stationId: String)
@@ -73,6 +74,8 @@ public enum AppScreen: Sendable, Hashable {
         case ("settings", "notifications-station"): return .stationAlertSettings(stationId: param("stationId"))
         case ("service-status", nil): return .serviceStatus
         case ("service-status", "line"): return .serviceLine(lineId: param("lineId"))
+        case ("service-status", "train"):
+            return .serviceLineTrain(lineId: param("lineId"), trainNumber: param("trainNumber").flatMap(Int.init))
         case ("service-status", "station"): return .serviceStation(stationId: param("stationId"))
         case ("station", nil): return param("stationId").map { .station(stationId: $0) }
         case ("settings", let page?): return Settings(rawValue: page).map { .settings($0) }

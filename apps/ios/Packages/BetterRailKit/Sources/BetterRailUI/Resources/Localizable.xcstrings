@@ -12877,6 +12877,35 @@
         }
       }
     },
+    "serviceStatus.trainList.notStopping" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بدون توقف"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not stopping"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ללא עצירה"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без остановки"
+          }
+        }
+      }
+    },
     "serviceStatus.trainList.notStoppingBetween" : {
       "extractionState" : "manual",
       "localizations" : {

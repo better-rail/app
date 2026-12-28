@@ -295,6 +295,16 @@ public struct ServiceStatusText {
         return note
     }
 
+    /// Short trailing status on a single-line train row: "Cancelled", "Route change", "24 min late", "Extra train"
+    public func trainRowStatus(_ entry: LineTrains.Entry) -> String {
+        switch entry.kind {
+        case .cancelled: string("serviceStatus.cancelled")
+        case .partlyCancelled: string("serviceStatus.partlyCancelled.title")
+        case .delayed: trainLateness(entry) ?? trainConsequence(entry.train)
+        case .added: string("serviceStatus.trainList.extraTrain")
+        }
+    }
+
     /// A row's one line on what became of the train: "Cancelled", "24 min late", "Starts at Ashdod · 7 min late"
     public func trainSummary(_ entry: LineTrains.Entry, on line: RailLine? = nil) -> String {
         switch entry.kind {

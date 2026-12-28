@@ -1,6 +1,7 @@
 package com.betterrail.ui.map
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -87,10 +88,11 @@ private val MapRoomForCreditBesideRide = 420.dp
  * is: about a phone's width on the start edge, as tall as the window. On a phone there is no map and [content] fills
  * the window. (iOS: MapRoot in RootView.swift)
  *
- * [top] is the back stack's topmost route screen, which the map draws.
+ * [top] is the back stack's topmost route screen, which the map draws. While the card has a page of the service status, the
+ * map is [statusMap] instead, over the other for it to be there again after.
  */
 @Composable
-fun MapLayout(state: MapLayoutState, top: NavKey?, content: @Composable () -> Unit) {
+fun MapLayout(state: MapLayoutState, top: NavKey?, statusMap: (@Composable (MapInsets) -> Unit)?, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val windowWidth = with(density) { window.width.toDp() }
@@ -110,17 +112,17 @@ fun MapLayout(state: MapLayoutState, top: NavKey?, content: @Composable () -> Un
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             // What the map shows keeps clear of the strip over it and Start Ride under it
             val barRoom = with(density) { 60.dp.roundToPx() }
-            RouteMapPane(
-                top = top,
-                layout = state,
-                insets = MapInsets(
-                    left = if (isRtl) 0 else coveredSide,
-                    top = statusTop + barRoom,
-                    right = if (isRtl) coveredSide else 0,
-                    bottom = navigationBottom + if (state.startRide != null) barRoom else 0,
-                ),
-                modifier = Modifier.fillMaxSize(),
+            val insets = MapInsets(
+                left = if (isRtl) 0 else coveredSide,
+                top = statusTop + barRoom,
+                right = if (isRtl) coveredSide else 0,
+                bottom = navigationBottom + if (state.startRide != null) barRoom else 0,
             )
+            RouteMapPane(top = top, layout = state, insets = insets, modifier = Modifier.fillMaxSize())
+            // Kept while it fades out
+            var shownStatusMap by remember { mutableStateOf(statusMap) }
+            if (statusMap != null) shownStatusMap = statusMap
+            AnimatedVisibility(statusMap != null, enter = EnterTransition.None, exit = fadeOut()) { shownStatusMap?.invoke(insets) }
             val foot = with(density) { navigationBottom.toDp() }
             MapStrip(state.actions, Modifier.align(Alignment.TopEnd).padding(top = with(density) { statusTop.toDp() } + 8.dp, end = CardMargin))
             MapCredit(Modifier.align(Alignment.BottomStart).padding(start = CardMargin + cardWidth + 8.dp, end = 8.dp, bottom = foot + 6.dp))
@@ -252,7 +254,7 @@ private fun MapStartRide(startRide: StripStartRide?, modifier: Modifier) {
 
 /** The map and the track lines come from OpenStreetMap, whose license asks for this credit wherever they're shown */
 @Composable
-private fun MapCredit(modifier: Modifier) {
+internal fun MapCredit(modifier: Modifier) {
     val colors = BetterRailTheme.colors
     val uriHandler = LocalUriHandler.current
     Text(

@@ -103,6 +103,7 @@
       "fromTo": "من %{from} إلى %{to}",
       "showMore": "عرض %{count} أخرى",
       "extraTrain": "قطار إضافي",
+      "notStopping": "بدون توقف",
       "notStoppingBetween": "القطارات لا تتوقف في %{count} محطات، من %{from} إلى %{to}"
     }
   },
