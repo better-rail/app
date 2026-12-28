@@ -8,6 +8,7 @@ import { RAIL_LINES as SERVER_LINES, RETIRED_RAIL_LINES } from "../../../apps/ap
 import { RAIL_LINES } from "../../../apps/mobile/src/data/rail-lines"
 import { DAY_TYPES, SERVICE_PATTERNS } from "../../../apps/mobile/src/data/rail-service-patterns"
 import { stations } from "../../stations/src/index"
+import { buildStatusMapJson } from "./status-map"
 
 /** Raised when a part changes shape in a way an app that only knows the older shape could not read. */
 const SCHEMA_VERSION = 1
@@ -113,6 +114,10 @@ const linesJson = write(
   ].join("\n"),
 )
 
+// --- status map -----------------------------------------------------------------------------------
+// The Service Status map as laid out per day type, with the lines it draws: what the Android app reads.
+const statusMapJson = write("status-map.json", buildStatusMapJson())
+
 // --- tracks ---------------------------------------------------------------------------------------
 // packages/railways' network.json and lines.json (the service lines' paths over that network) are parts as they are.
 const networkJson = readFileSync(join(railways, "network.json"), "utf8")
@@ -137,6 +142,7 @@ write(
       parts: {
         stations: { version: version(stationsJson) },
         lines: { version: version(linesJson) },
+        statusMap: { version: version(statusMapJson) },
         network: { version: version(networkJson) },
         serviceLines: { version: version(serviceLinesJson) },
       },

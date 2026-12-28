@@ -11,24 +11,24 @@ Wrangler. TypeScript runs directly; there is no build step.
 
 ## What runs where
 
-| Before (Railway)                                                  | Now (Cloudflare)                                                                                       |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Express web service                                               | The Worker (`src/app.ts`, Elysia)                                                                      |
-| Postgres (GTFS timetable, learned platforms)                      | D1 (`src/db/schema.sql`, same tables)                                                                  |
-| redis `rides:*` + in-process node-schedule jobs                   | One Durable Object per ride (`src/rides/ride-do.ts`), its minute cadence an alarm                      |
-| `bun run siri` poller service                                     | A singleton Durable Object (`src/siri/poller-do.ts`) polling on an alarm every 30 s                    |
-| redis `siri:*` snapshot                                           | The poller object's storage, read over RPC with the same 5 s per-isolate cache                         |
-| redis `fares:snapshot`                                            | KV                                                                                                     |
-| Railway cron `bun run ingest`                                     | Cron trigger → a one-shot Container (`ingest/`) posts the parsed feed to `/internal/ingest`            |
-| Railway cron `bun run rail:pull`                                  | Cron trigger → `src/fares/sync.ts`                                                                     |
-| `apns2` / `firebase-admin`                                        | `src/push/apns.ts` and `src/push/fcm.ts` (fetch + WebCrypto JWTs)                                      |
-| apns2's one provider token per process                            | A singleton Durable Object (`src/push/apns-token-do.ts`): one token per 50 min for all isolates        |
-| `bun run service-status` (announcements + timetable check)        | A singleton Durable Object (`src/service-status/status-do.ts`): both polls as tasks on one alarm       |
-| redis `status:*` (announced disruptions, timetable check)         | The gatherer object's storage, read over RPC with a 10 s per-isolate cache                             |
-| redis `station-alerts:*` + in-process watcher                     | A singleton Durable Object (`src/alerts/alerts-do.ts`): the subscriptions and their check on one alarm |
-| redis `station-info:*` cache                                      | KV                                                                                                     |
-| `@sentry/bun` + winston                                           | `@sentry/cloudflare` + console (Workers Logs)                                                          |
-| The poller's registered egress IP, TLS CA                         | [`apps/egress-proxy`](../egress-proxy/README.md): a fixed-IP relay for the MOT SIRI API                |
+| Before (Railway)                                           | Now (Cloudflare)                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Express web service                                        | The Worker (`src/app.ts`, Elysia)                                                                      |
+| Postgres (GTFS timetable, learned platforms)               | D1 (`src/db/schema.sql`, same tables)                                                                  |
+| redis `rides:*` + in-process node-schedule jobs            | One Durable Object per ride (`src/rides/ride-do.ts`), its minute cadence an alarm                      |
+| `bun run siri` poller service                              | A singleton Durable Object (`src/siri/poller-do.ts`) polling on an alarm every 30 s                    |
+| redis `siri:*` snapshot                                    | The poller object's storage, read over RPC with the same 5 s per-isolate cache                         |
+| redis `fares:snapshot`                                     | KV                                                                                                     |
+| Railway cron `bun run ingest`                              | Cron trigger → a one-shot Container (`ingest/`) posts the parsed feed to `/internal/ingest`            |
+| Railway cron `bun run rail:pull`                           | Cron trigger → `src/fares/sync.ts`                                                                     |
+| `apns2` / `firebase-admin`                                 | `src/push/apns.ts` and `src/push/fcm.ts` (fetch + WebCrypto JWTs)                                      |
+| apns2's one provider token per process                     | A singleton Durable Object (`src/push/apns-token-do.ts`): one token per 50 min for all isolates        |
+| `bun run service-status` (announcements + timetable check) | A singleton Durable Object (`src/service-status/status-do.ts`): both polls as tasks on one alarm       |
+| redis `status:*` (announced disruptions, timetable check)  | The gatherer object's storage, read over RPC with a 10 s per-isolate cache                             |
+| redis `station-alerts:*` + in-process watcher              | A singleton Durable Object (`src/alerts/alerts-do.ts`): the subscriptions and their check on one alarm |
+| redis `station-info:*` cache                               | KV                                                                                                     |
+| `@sentry/bun` + winston                                    | `@sentry/cloudflare` + console (Workers Logs)                                                          |
+| The poller's registered egress IP, TLS CA                  | [`apps/egress-proxy`](../egress-proxy/README.md): a fixed-IP relay for the MOT SIRI API                |
 
 The one thing that cannot live on Cloudflare is the egress IP: MOT allow-lists a single address for SIRI. The egress
 proxy is a ~100-line Bun relay that runs on any fixed-IP host (the old Railway service's IP is already registered); the
@@ -56,7 +56,7 @@ answers a request without one with an HTML challenge page, verified from the dep
   the zod schema in `src/types/service-status.ts`, mirrored in the app). 503 without an active feed.
 - `GET /api/v1/catalogue`, `GET /api/v1/catalogue/:part?v=<version>` — the railway catalogue the apps keep a copy of
   (`packages/catalogue`): the manifest of the parts' versions, and the parts (`stations`, `lines`, `network`,
-  `serviceLines`). A part asked for under its current version is cached for good. The parts are built into the Worker,
+  `serviceLines`, `statusMap`). A part asked for under its current version is cached for good. The parts are built into the Worker,
   so a deploy is what publishes a change: the build's watch paths must include `packages/catalogue` and
   `packages/railways`.
 - `GET /api/v1/stations/:id/departures` — the station's next trains per line and direction (`src/status/departures.ts`).
@@ -122,7 +122,7 @@ One-time, from `apps/api` with `wrangler login` done:
    `workers.dev` URL while staging, `https://api.better-rail.co.il` after cutover; the ingest container posts the feed
    back to it. Secrets (`bunx wrangler secret put <NAME>`): `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY_CONTENT`,
    `APN_ENV`, `FIREBASE_ADMIN_AUTH` (both key files may be given base64-encoded: `base64 -w0 AuthKey.p8 | bunx wrangler
-secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
+   secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
    `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN`, `INGEST_TOKEN` (`openssl rand -hex 32`), `SENTRY_DSN`,
    `ANTHROPIC_API_KEY` (optionally `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`). The values are the
    Railway variables of the same names; `SIRI_CA_PEM` / `SIRI_TLS_INSECURE` (and `PROXY_URL`, if the rail API is ever relayed) move to the egress proxy.
@@ -281,6 +281,7 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   a train that ran wholly while the recorder was down has no row. The recorder creates its tables itself, nothing prunes
   them, and no route serves them: read them with
   `bunx wrangler d1 execute better-rail --remote --command "SELECT …"`.
+
 - **Station alerts**: the alerts object checks every subscription each
   `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and the SIRI snapshot and pushes (a plain
   APNs alert, a data-only FCM message) when a station's state changes in a way the rider would want to know; what each device was told is kept beside its subscription. A token the push

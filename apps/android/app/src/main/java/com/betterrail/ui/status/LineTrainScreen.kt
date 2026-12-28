@@ -81,8 +81,8 @@ fun LineTrainScreen(
     viewModel: ServiceStatusViewModel = hiltViewModel(),
 ) {
     val state by viewModel.status.collectAsStateWithLifecycle()
-    val rail = viewModel.rail
-    val resolvedLineId = remember(lineId) { rail.lineInForce(lineId)?.id ?: lineId }
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
+    val resolvedLineId = remember(rail, lineId) { rail.lineInForce(lineId)?.id ?: lineId }
     val line = rail.line(resolvedLineId)
     val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()

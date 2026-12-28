@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.betterrail.R
 import com.betterrail.data.stations.AppLanguage
+import com.betterrail.data.stations.Station
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.CityFrameBox
 import com.betterrail.data.status.DayType
@@ -180,8 +181,8 @@ fun RailMap(
     val language = currentLanguage()
     val context = LocalContext.current.applicationContext
     // The names' places and the city frames: measured with the real text, once per map and language, off the main thread
-    val text by produceState(RailMapTexts.cached(day, language), map, day, language, stations) {
-        value = RailMapTexts.cached(day, language) ?: withContext(Dispatchers.Default) { RailMapTexts.prepare(context, map, stations, day, language) }
+    val text by produceState(RailMapTexts.cached(map, stations, day, language), map, day, language, stations.stations) {
+        value = RailMapTexts.cached(map, stations, day, language) ?: withContext(Dispatchers.Default) { RailMapTexts.prepare(context, map, stations, day, language) }
     }
 
     val screen = LocalDensity.current
@@ -623,19 +624,30 @@ internal class BuiltCityLabel(val frame: CityFrameBox, val text: TextLayoutResul
 internal class MapText(val placement: LabelPlacement, val labels: List<BuiltLabel>, val cities: List<BuiltCityLabel>)
 
 /**
- * The map's names, measured with the app's font and placed once per day type and language: placing every station's
- * name is the slow part of a first draw, so it's shared by every map and worked out ahead by [RailMapWarmup].
+ * The map's names, measured with the app's font and placed once per map, day type and language: placing every station's
+ * name is the slow part of a first draw, so it's shared by every map and worked out ahead by [RailMapWarmup]. A newer
+ * catalogue's map or station names replace the ones before them.
  */
 internal object RailMapTexts {
-    private val cache = ConcurrentHashMap<Pair<DayType, AppLanguage>, MapText>()
+    /** What the names were set from, by identity: the map, and the station list that has the names */
+    private class Source(val map: RailMapData, val stations: List<Station>) {
+        val texts = ConcurrentHashMap<Pair<DayType, AppLanguage>, MapText>()
+
+        fun matches(map: RailMapData, stations: List<Station>) = this.map === map && this.stations === stations
+    }
+
+    @Volatile private var source: Source? = null
     private val building = Any()
 
-    fun cached(dayType: DayType, language: AppLanguage): MapText? = cache[dayType to language]
+    fun cached(map: RailMapData, stations: StationsRepository, dayType: DayType, language: AppLanguage): MapText? =
+        source?.takeIf { it.matches(map, stations.stations) }?.texts?.get(dayType to language)
 
-    /** Slow the first time for a day type and language: call it off the main thread. */
+    /** Slow the first time for a map, day type and language: call it off the main thread. */
     fun prepare(context: Context, map: RailMapData, stations: StationsRepository, dayType: DayType, language: AppLanguage): MapText =
-        cache[dayType to language] ?: synchronized(building) {
-            cache.getOrPut(dayType to language) { NameSetter(context, map, stations, language).build(map.model(dayType)) }
+        cached(map, stations, dayType, language) ?: synchronized(building) {
+            val list = stations.stations
+            val current = source?.takeIf { it.matches(map, list) } ?: Source(map, list).also { source = it }
+            current.texts.getOrPut(dayType to language) { NameSetter(context, map, stations, language).build(map.model(dayType)) }
         }
 }
 

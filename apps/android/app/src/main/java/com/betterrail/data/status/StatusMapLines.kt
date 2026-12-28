@@ -20,23 +20,20 @@ class StatusMapLine(
 }
 
 /**
- * The lanes' west-to-east order (packages/rail-lines map-layout.ts `LANE_RANK`): lines are drawn in it, so a line
- * crossing its neighbours is drawn over the ones it leaves behind. Not in rail-lines.json.
+ * The lines side by side in the order of their [ranks] ([RailMapData.ranks]), or only the route of a [train] on its line,
+ * closed where it doesn't run. Slow: it routes along the tracks.
  */
-internal val LANE_RANK = mapOf(
-    "9" to -3.0, "6" to -2.0, "5" to -1.0, "25" to -1.0, "2" to 0.0, "4" to 0.5, "3X" to 1.0, "3" to 2.0, "1" to 3.0,
-    "7" to 4.0, "10" to 7.0, "11" to 8.0, "12" to 7.5, "8" to 9.0,
-)
-
-/**
- * The lines side by side, or only the route of a [train] on its line, closed where it doesn't run. Slow: it routes along
- * the tracks.
- */
-fun statusMapLines(lines: List<RailLine>, status: ServiceStatusSnapshot?, network: RailwayNetwork, train: LineTrainEntry? = null): List<StatusMapLine> {
+fun statusMapLines(
+    lines: List<RailLine>,
+    ranks: Map<String, Double>,
+    status: ServiceStatusSnapshot?,
+    network: RailwayNetwork,
+    train: LineTrainEntry? = null,
+): List<StatusMapLine> {
     fun track(ids: List<String>): List<TrackCoordinate> =
         network.line(ids.mapNotNull { id -> id.toIntOrNull()?.let { number -> network.trackCoordinate(number)?.let { number to it } } })
 
-    val ordered = lines.sortedBy { LANE_RANK[it.id] ?: 0.0 }
+    val ordered = lines.sortedBy { ranks[it.id] ?: 0.0 }
     val tracks = ordered.map { track(train?.route(it) ?: it.stationIds) }
     val points = tracks.map { it.toHashSet() }
     val lanes = lanes(ordered.size) { a, b -> points[a].count { it in points[b] } > SHARED_POINTS }

@@ -29,9 +29,10 @@ describe("the railway catalogue", () => {
     }
   })
 
-  test("the Android app ships the stations as built: run `bun apps/android/scripts/generate.ts`", () => {
+  test("the Android app ships the stations and the status map as built: run `bun apps/android/scripts/generate.ts`", () => {
     const assets = "apps/android/app/src/main/assets"
     expect(read(`${assets}/catalogue-manifest.json`)).toBe(read("packages/catalogue/manifest.json"))
+    expect(read(`${assets}/rail-lines.json`) === catalogueFiles["status-map.json"], "rail-lines.json").toBe(true)
     // Its own list has each photo's file name and no longitude; the rest is the catalogue's
     const shipped = JSON.parse(read(`${assets}/stations.json`)) as Record<string, unknown>[]
     const built = JSON.parse(catalogueFiles["stations.json"]!) as { stations: Record<string, unknown>[] }

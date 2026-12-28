@@ -93,6 +93,7 @@ import com.betterrail.R
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.status.OpenState
+import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationHours
@@ -135,9 +136,10 @@ fun StationScreen(
     val viewModel = hiltViewModel<StationCardViewModel, StationCardViewModel.Factory>(key = "station-$stationId", creationCallback = { it.create(stationId) })
     val language = currentLanguage()
     LaunchedEffect(language) { viewModel.setLocale(language.code) }
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val settings by notifications.settings.collectAsStateWithLifecycle()
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
+    val texts = rememberStatusTexts(viewModel.stations, rail)
     val alert = rememberStationAlert(stationId, "station_card", settings?.stationAlerts.orEmpty(), notifications)
     val bellAlert = rememberStationAlert(stationId, "station_bell", settings?.stationAlerts.orEmpty(), notifications)
     var showAlertSheet by rememberSaveable { mutableStateOf(false) }
@@ -186,7 +188,7 @@ fun StationScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-                StationDetails(stationId, ui, texts, alert, viewModel, track, openLine, onCustomizeAlerts = { showAlertSheet = true })
+                StationDetails(stationId, ui, rail, texts, alert, viewModel, track, openLine, onCustomizeAlerts = { showAlertSheet = true })
             }
         }
 
@@ -211,7 +213,7 @@ fun StationScreen(
             stationId = stationId,
             actions = alert,
             station = station,
-            rail = viewModel.rail,
+            rail = rail,
             texts = texts,
             onDismiss = { showAlertSheet = false },
         )
@@ -222,6 +224,7 @@ fun StationScreen(
 private fun StationDetails(
     stationId: String,
     ui: StationCardUi,
+    rail: RailLines,
     texts: StatusTexts,
     alert: StationAlertActions,
     viewModel: StationCardViewModel,
@@ -270,7 +273,7 @@ private fun StationDetails(
 
     if (ui.status.disruptions.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_disruptions), track(StationSection.Disruptions)) {
-            DisruptionCards(ui.status.disruptions, { lineOf(it) }, viewModel.rail, viewModel.stations, texts)
+            DisruptionCards(ui.status.disruptions, { lineOf(it) }, rail, viewModel.stations, texts)
         }
     }
 
@@ -289,7 +292,7 @@ private fun StationDetails(
     }
 
     Section(stringResource(R.string.stationAlerts_cardTitle), track(StationSection.Alerts)) {
-        StationAlertsCard(stationId, alert, viewModel.rail, texts, onCustomize = onCustomizeAlerts)
+        StationAlertsCard(stationId, alert, rail, texts, onCustomize = onCustomizeAlerts)
     }
 
     if (ui.infoLoading && info == null) {

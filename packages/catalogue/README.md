@@ -6,29 +6,33 @@ instead of from a store release.
 
 `bun packages/catalogue/scripts/build.ts` (from the repository root) writes, beside this file:
 
-| Part           | File                             | From                                                                                         |
-| -------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `stations`     | `stations.json`                  | `packages/stations`                                                                          |
-| `lines`        | `lines.json`                     | `apps/mobile/src/data/rail-lines.ts`, `rail-service-patterns.ts`, the server's retired lines |
-| `network`      | `packages/railways/network.json` | the tracks, as they are                                                                      |
-| `serviceLines` | `packages/railways/lines.json`   | the lines' paths over those tracks, as they are                                              |
+| Part           | File                             | From                                                                                                     |
+| -------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `stations`     | `stations.json`                  | `packages/stations`                                                                                      |
+| `lines`        | `lines.json`                     | `apps/mobile/src/data/rail-lines.ts`, `rail-service-patterns.ts`, the server's retired lines             |
+| `network`      | `packages/railways/network.json` | the tracks, as they are                                                                                  |
+| `serviceLines` | `packages/railways/lines.json`   | the lines' paths over those tracks, as they are                                                          |
+| `statusMap`    | `status-map.json`                | `scripts/status-map.ts`: the lines again, with the Service Status map as `rail-map-model.ts` lays it out |
 
 and `manifest.json`: `{ schemaVersion, parts: { <part>: { version } } }`. A part's version is a hash of its
 content, and to an app nothing but a name: it downloads a part when the server's version differs from the one it holds.
 
-The three files are committed. The API's tests fail while they are behind their sources, or while an app's copy is behind them
+The files are committed. The API's tests fail while they are behind their sources, or while an app's copy is behind them
 (`apps/api/test/unit/catalogue.test.ts`).
 
 ## How it reaches an app
 
 - The API serves the manifest at `GET /api/v1/catalogue` and a part at `GET /api/v1/catalogue/:part?v=<version>`
   (`apps/api/src/routes/catalogue.ts`). Deploying the API is what publishes a change.
-- The iOS app ships all four parts (`bun apps/ios/scripts/generate.ts` copies them) and asks for the manifest when it
-  opens and when it comes back to the foreground. Parts that changed are downloaded together, checked by reading them,
-  kept in the App Group (so the widgets read them too) and put in use at once (`BetterRailKit/Catalogue`). A part that
-  doesn't read is left alone; the tracks and the lines' paths are taken as a pair or not at all. The watch app keeps
-  the catalogue it shipped with.
-- The Android app has no line or track screens yet, so it takes the stations only (`StationsCatalogue.kt`).
+- The iOS app ships every part but `statusMap`, which it has no use for: it draws the lines over the tracks
+  (`bun apps/ios/scripts/generate.ts` copies them). It asks for the manifest when it opens and when it comes back to
+  the foreground. Parts that changed are downloaded together, checked by reading them, kept in the App Group (so the
+  widgets read them too) and put in use at once (`BetterRailKit/Catalogue`). A part that doesn't read is left alone;
+  the tracks and the lines' paths are taken as a pair or not at all. The watch app keeps the catalogue it shipped with.
+- The Android app ships `stations` and `statusMap` (`bun apps/android/scripts/generate.ts` copies them; the map lands
+  as `assets/rail-lines.json`) and refreshes them the same way (`data/catalogue`). It draws the map as it comes, down to
+  the order of the lanes, so a line that moves or a new one needs no release. The route map's tracks are still the ones
+  it ships.
 - A download counts while the app ships the part it was downloaded over. After an app update the shipped part is no
   older than the download, so it is used until the server is asked again.
 

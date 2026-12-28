@@ -1,6 +1,5 @@
 package com.betterrail.ui.status
 
-import com.betterrail.data.status.LANE_RANK
 import com.betterrail.data.status.LabelSide
 import com.betterrail.data.status.LinePath
 import com.betterrail.data.status.LineStatus
@@ -248,7 +247,7 @@ fun disruptionBadges(model: RailMapModel, disrupted: List<DisruptedSection>, sel
 
 /** West to east, so a line crossing its neighbours is drawn over the ones it leaves behind; the selected line on top. */
 fun orderedLines(model: RailMapModel, selectedLineId: String?): List<LinePath> =
-    model.lines.sortedWith(compareBy<LinePath> { it.lineId == selectedLineId }.thenBy { LANE_RANK[it.lineId] ?: 0.0 })
+    model.lines.sortedWith(compareBy<LinePath> { it.lineId == selectedLineId }.thenBy { it.rank })
 
 /** Whether the station is on the selected line (all are, with none selected). */
 fun isOnSelectedLine(mark: StationMark, selectedLineId: String?): Boolean =

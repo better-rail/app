@@ -4,7 +4,6 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, wri
 import { join, dirname, extname, basename } from "node:path"
 import { stations } from "../../../packages/stations/src/index"
 import { accentThemeIds, getThemeDefinition } from "../../mobile/src/theme/accent-themes"
-import { buildRailLinesJson } from "./rail-lines"
 
 const root = join(dirname(import.meta.path), "../../..")
 const mobile = join(root, "apps/mobile")
@@ -22,12 +21,11 @@ function resetDir(dir: string) {
 // ---------------------------------------------------------------------------
 // Rail lines and the Service Status map: JSON asset
 // ---------------------------------------------------------------------------
-// The line catalogue, service patterns and the map model per day type, from the RN app's rail-lines data (see
-// rail-lines.ts)
-function generateRailLines() {
-  const path = join(app, "assets/rail-lines.json")
-  writeFileSync(path, buildRailLinesJson(readFileSync(path, "utf8")))
-  console.log("rail-lines.json written")
+// The line catalogue, service patterns and the map model per day type: the railway catalogue's status map, verbatim (run
+// `bun packages/catalogue/scripts/build.ts` first), which the app replaces with the server's newer one
+function copyRailLines() {
+  copyFileSync(join(root, "packages/catalogue/status-map.json"), join(app, "assets/rail-lines.json"))
+  console.log("rail lines: copied")
 }
 
 // ---------------------------------------------------------------------------
@@ -56,7 +54,7 @@ function generateStations() {
   })
   writeFileSync(join(app, "assets/stations.json"), JSON.stringify(out))
   // The versions of the railway catalogue this build ships (run `bun packages/catalogue/scripts/build.ts` first): the
-  // app downloads the stations once the server has another version of them (StationsCatalogue.kt)
+  // app downloads the stations and the status map once the server has another version of them (RailCatalogue.kt)
   cpSync(join(root, "packages/catalogue/manifest.json"), join(app, "assets/catalogue-manifest.json"))
   console.log(`stations: ${out.length}`)
 }
@@ -439,7 +437,7 @@ function numberFormats(text: string): string {
 }
 
 generateStations()
-generateRailLines()
+copyRailLines()
 copyRailwayNetwork()
 generateStrings()
 generateThemes()

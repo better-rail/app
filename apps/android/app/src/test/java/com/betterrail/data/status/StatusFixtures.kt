@@ -3,7 +3,7 @@ package com.betterrail.data.status
 import java.io.File
 import java.time.LocalDateTime
 
-/** The catalogue the tests run against: the app's own, as packages/rail-lines generates it. */
+/** The catalogue the tests run against: the app's own, as packages/catalogue generates it. */
 object TestRailLines {
     val catalog: RailLines by lazy { RailLines.parse(File("src/main/assets/rail-lines.json").readText()) }
 

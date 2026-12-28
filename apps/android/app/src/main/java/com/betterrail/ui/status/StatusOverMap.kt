@@ -146,13 +146,14 @@ private class StatusMapState(val lineIds: List<String>, val onTap: (List<String>
 
 @Composable
 private fun rememberStatusMap(lineId: String?, trainNumber: Int?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel): StatusMapState {
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
-    val shown = remember(lineId, userLineIds) { lineId?.let { listOf(viewModel.rail.lineInForce(it)?.id ?: it) } ?: userLineIds }
+    val shown = remember(rail, lineId, userLineIds) { lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: userLineIds }
     val haptics = rememberHaptics()
     val select = { there: List<String> ->
         // The rider's own lines before the others. A train's line is not open: its page is.
         val open = if (lineId != null && trainNumber == null) shown.singleOrNull() else null
-        lineToOpen(there, open, userLineIds + viewModel.rail.ids)?.let {
+        lineToOpen(there, open, userLineIds + rail.ids)?.let {
             haptics.perform(HapticFeedbackType.ContextClick)
             Analytics.track("service_status_line_pressed", mapOf("lineId" to it, "source" to "map"))
             onOpenLine(it)

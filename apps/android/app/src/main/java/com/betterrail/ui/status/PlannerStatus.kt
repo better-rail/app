@@ -56,10 +56,11 @@ import com.betterrail.ui.theme.ResolvedFont
  */
 @Composable
 fun ServiceStatusButton(onOpen: () -> Unit, viewModel: ServiceStatusBannerViewModel = hiltViewModel()) {
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val level by viewModel.alertLevel.collectAsStateWithLifecycle()
     val colors = BetterRailTheme.colors
     val light = trafficLight(level)
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
+    val texts = rememberStatusTexts(viewModel.stations, rail)
     val label = listOfNotNull(stringResource(R.string.serviceStatus_title), level?.let(texts::levelLabel)).joinToString(", ")
 
     val iconTint by animateColorAsState(
@@ -95,10 +96,11 @@ fun RouteListDisruptionCard(
     modifier: Modifier = Modifier,
     viewModel: ServiceStatusBannerViewModel = hiltViewModel(),
 ) {
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val disruptions = remember(snapshot, originId, destinationId) { viewModel.disruptions(snapshot, originId, destinationId) }
+    val disruptions = remember(rail, snapshot, originId, destinationId) { viewModel.disruptions(rail, snapshot, originId, destinationId) }
     val first = disruptions.firstOrNull() ?: return
-    val texts = rememberStatusTexts(viewModel.stations, viewModel.rail)
+    val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val dark = BetterRailTheme.colors.isDark
     val skin = BetterRailTheme.skin

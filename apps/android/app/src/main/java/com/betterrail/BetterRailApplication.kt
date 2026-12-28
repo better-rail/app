@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.alarm.ArrivalAlarmService
+import com.betterrail.data.catalogue.CataloguePart
+import com.betterrail.data.catalogue.CatalogueRepository
 import com.betterrail.data.device.DeviceSync
 import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.push.PushTokens
@@ -11,6 +13,8 @@ import com.betterrail.data.recurring.RecurringRidesRepository
 import com.betterrail.data.ride.ArrivalAlarms
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.status.RailLinesRepository
+import com.betterrail.data.status.inForce
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.DataReset
 import com.betterrail.data.prefs.ResetMarkers
@@ -57,6 +61,8 @@ class BetterRailApplication : Application() {
 
     // Lazy: built on the startup's IO thread (or where first needed), not in Hilt's injection on the main thread
     @Inject lateinit var stations: Lazy<StationsRepository>
+    @Inject lateinit var railLines: Lazy<RailLinesRepository>
+    @Inject lateinit var catalogue: Lazy<CatalogueRepository>
     @Inject lateinit var rides: Lazy<RideRepository>
     @Inject lateinit var alarms: Lazy<ArrivalAlarms>
     @Inject lateinit var recurring: Lazy<RecurringRidesRepository>
@@ -166,6 +172,8 @@ class BetterRailApplication : Application() {
                     for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
                 }
             }
+            // The planner's status icon reads the lines as it is composed
+            val lines = async { PerfTrace.section("BR:ready.railLines") { runCatching { railLines.get().catalog } } }
             // The splash never waits forever: past this the first frame draws with what's there
             withTimeoutOrNull(READY_TIMEOUT_MS) { runCatching { ready.await() } }
             // Read after the import and the reset, so the first frame never shows a value they were about to replace
@@ -176,6 +184,7 @@ class BetterRailApplication : Application() {
                     userData.get().awaitSnapshots()
                     vouchers.get().awaitSnapshot()
                     fonts.await()
+                    lines.await()
                 }
             }
             Unit
@@ -187,7 +196,7 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             awaitFirstFrame()
-            refreshStations()
+            refreshCatalogue()
         }
         scope.launch {
             awaitFirstFrame()
@@ -262,9 +271,16 @@ class BetterRailApplication : Application() {
         ArrivalAlarmService.stopListeners.add { if (ready.isCompleted) scope.launch { alarms.get().refresh() } }
     }
 
-    /** A station the railway opened or renamed since this build: the widgets and shortcuts that name it follow. */
-    private suspend fun refreshStations() {
-        if (!stations.get().refresh()) return
+    /**
+     * The stations and lines the railway changed since this build. The widgets and shortcuts that name a station it
+     * opened or renamed follow; the status screens read the lines themselves.
+     */
+    private suspend fun refreshCatalogue() {
+        val changed = catalogue.get().refresh()
+        // Every time, not only after a download: an app update may be what retired a line. A followed station limited to
+        // it follows the lines that took over; the change reaches the server as any other change to the list does
+        runCatching { userData.get().updateSettings { it.copy(stationAlerts = it.stationAlerts.inForce(railLines.get().catalog)) } }
+        if (CataloguePart.Stations !in changed) return
         WidgetUpdates.redraw(this)
         runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
@@ -350,7 +366,7 @@ class BetterRailApplication : Application() {
             runCatching { rides.get().reconcileToken() }
             vouchers.get().prune()
             deviceSync.get().sync(resetRetries = true)
-            refreshStations()
+            refreshCatalogue()
             // The notification permission may have changed in the device settings meanwhile
             pushSubscriptions.get().onForeground()
         }

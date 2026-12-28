@@ -11,14 +11,17 @@
  *   served under it never changes, so it is cached for good; without, briefly.
  *
  * The parts are `stations`, `lines` (the line catalogue, its service patterns
- * and the retired lines), `network` (the tracks) and `serviceLines` (the lines'
- * paths over those tracks). An app takes `network` and `serviceLines` together.
+ * and the retired lines), `statusMap` (the Service Status map as laid out, with
+ * the lines it draws: the Android app takes it in place of `lines`), `network`
+ * (the tracks) and `serviceLines` (the lines' paths over those tracks). An app
+ * takes `network` and `serviceLines` together.
  */
 import { Elysia } from "elysia"
 
 import lines from "../../../../packages/catalogue/lines.json"
 import manifest from "../../../../packages/catalogue/manifest.json"
 import stations from "../../../../packages/catalogue/stations.json"
+import statusMap from "../../../../packages/catalogue/status-map.json"
 import serviceLines from "../../../../packages/railways/lines.json"
 import network from "../../../../packages/railways/network.json"
 import { createRateLimiter } from "../utils/rate-limiter"
@@ -26,7 +29,7 @@ import { json, rateLimited } from "./helpers"
 
 type PartName = keyof typeof manifest.parts
 
-const content: Record<PartName, unknown> = { stations, lines, network, serviceLines }
+const content: Record<PartName, unknown> = { stations, lines, statusMap, network, serviceLines }
 
 // Serialized once per isolate: the tracks are half a megabyte.
 const bodies = new Map<PartName, string>()

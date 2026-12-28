@@ -13,7 +13,7 @@ describe("catalogue", () => {
     expect(response.headers.get("cache-control")).toBe("public, max-age=300")
     const manifest = (await response.json()) as Manifest
     expect(manifest.schemaVersion).toBe(1)
-    expect(Object.keys(manifest.parts).sort()).toEqual(["lines", "network", "serviceLines", "stations"])
+    expect(Object.keys(manifest.parts).sort()).toEqual(["lines", "network", "serviceLines", "stations", "statusMap"])
     for (const part of Object.values(manifest.parts)) expect(part.version).toMatch(/^[0-9a-f]{16}$/)
   })
 
@@ -38,6 +38,14 @@ describe("catalogue", () => {
 
     const stations = (await (await SELF.fetch(`${api}/catalogue/stations`)).json()) as { stations: { id: string }[] }
     expect(stations.stations.some((station) => station.id === "3700")).toBe(true)
+
+    // The map draws the lines the catalogue lists.
+    const statusMap = (await (await SELF.fetch(`${api}/catalogue/statusMap`)).json()) as {
+      lines: { id: string }[]
+      maps: Record<string, { lines: { lineId: string }[] }>
+    }
+    expect(statusMap.lines.map((line) => line.id)).toEqual(lines.lines.map((line) => line.id))
+    expect(Object.keys(statusMap.maps)).toEqual(["weekday", "weekend", "night"])
 
     // The tracks and the lines over them go together.
     const network = (await (await SELF.fetch(`${api}/catalogue/network`)).json()) as { timestamp: string }
