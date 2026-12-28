@@ -52,7 +52,8 @@ final class ServiceMapModel {
         let drawId: String
         /// Its middle: where a touch finds it and its name goes
         let coordinate: CLLocationCoordinate2D
-        /// Across the lanes of the lines calling there; nil for a station no drawn line has
+        /// Across the lanes of the lines calling there; nil for a station no drawn line has, which isn't there for a
+        /// finger either
         let mark: ServiceLines.StationMark?
         /// Drawn at this zoom. From far off the stations of a city would pile up: the ones more lines call at stay.
         var isShown = true
@@ -169,6 +170,9 @@ final class ServiceMapModel {
     }
 
     private(set) var routeOnly: RouteScope?
+    /// The lines between the planner's two stations and the ones of a ride under way, which the map shows without the
+    /// others; nil until both stations are picked
+    var tripLines: Set<String>?
     var card: ServiceMapCard?
     /// The cards one led to another through, for the way back. Good only while its last step ends at the card that's
     /// up: a tap on the map opens a card that no other led to.
@@ -198,6 +202,20 @@ final class ServiceMapModel {
         case .lineStatus: status.map { Set($0.disruptedLines.map(\.lineId)) }.flatMap { $0.isEmpty ? nil : $0 }
         case .station, nil: nil
         }
+    }
+
+    /// The lines the map is to draw, nil for the whole network: the planned trip's, except while a station is carried,
+    /// which may go to any other, and with a card up about something the trip's lines don't have
+    var wantedLines: Set<String>? {
+        guard let tripLines, drag == nil else { return nil }
+        let hasCard =
+            switch card {
+            case .line(let id): tripLines.contains(id)
+            case .station(let id): tripLines.contains { RailLines.line($0)?.calls(at: String(id)) ?? false }
+            case .lineStatus: false
+            case nil: true
+            }
+        return hasCard ? tripLines : nil
     }
 
     /// The marks the map draws: every line's, and beside a route shown alone, the ones of the lines a card is about
@@ -291,9 +309,13 @@ final class ServiceMapModel {
     /// The steps laid out already, for a pinch to find each one ready as it gets there, and the ones being laid out
     @ObservationIgnored private var drawings: [Int: Drawing] = [:]
     @ObservationIgnored private var underway: Set<Int> = []
-    /// Goes up when the catalogue's lines or tracks change: a step laid out before that is of the old ones
-    @ObservationIgnored private var catalogueEpoch = 0
-    /// The catalogue's turn the lines that are up were laid out in
+    @ObservationIgnored private var layouts: [Task<Void, Never>] = []
+    /// The lines being laid out, nil for all of them
+    @ObservationIgnored private var laidLines: Set<String>?
+    /// Goes up when the lines to draw change, or the catalogue's lines or tracks: a step laid out before that is of
+    /// the old ones
+    @ObservationIgnored private var epoch = 0
+    /// The epoch the lines that are up were laid out in
     @ObservationIgnored private var shownEpoch = 0
     @ObservationIgnored private var touch: Touch?
     @ObservationIgnored private var pickup: Task<Void, Never>?
@@ -330,9 +352,21 @@ final class ServiceMapModel {
         if wanted == nil { draw(metersPerPoint: metersPerPoint) }
     }
 
-    /// The app downloaded newer lines or tracks: every step is laid out again, and the map's own goes up when ready
-    func catalogueChanged() {
-        catalogueEpoch += 1
+    /// Draws these lines and no others, side by side with no room left for the ones that are gone; nil for all
+    func draw(only lines: Set<String>?) {
+        guard lines != laidLines else { return }
+        laidLines = lines
+        layOutAgain()
+    }
+
+    /// The app downloaded newer lines or tracks
+    func catalogueChanged() { layOutAgain() }
+
+    /// Every step is laid out again, and the map's own goes up when ready
+    private func layOutAgain() {
+        epoch += 1
+        for layout in layouts { layout.cancel() }
+        layouts = []
         drawings = [:]
         underway = []
         guard wanted != nil else { return }
@@ -367,26 +401,26 @@ final class ServiceMapModel {
     /// Lays a step out off the main thread, unless it is there or on its way
     private func prepare(_ step: Int, priority: TaskPriority) {
         guard Self.steps.contains(step), drawings[step] == nil, underway.insert(step).inserted else { return }
-        let epoch = catalogueEpoch
-        Task(priority: priority) {
-            let drawing = await Self.build(step: step, epoch: epoch)
-            guard epoch == catalogueEpoch else { return }
+        let (epoch, laidLines) = (epoch, laidLines)
+        layouts.append(Task(priority: priority) {
+            let drawing = await Self.build(step: step, epoch: epoch, only: laidLines)
+            guard epoch == self.epoch else { return }
             underway.remove(step)
             guard let drawing else { return }
             drawings[step] = drawing
             // Up at once if it is the map's step, and also if it is only nearer to it than what is up: a pinch that
-            // outruns the laying out still sees the lines follow it. Lines of an older catalogue stay up until the
-            // map's own step is ready, then give way to it.
+            // outruns the laying out still sees the lines follow it. Lines of an older epoch stay up until the map's
+            // own step is ready, then give way to it.
             guard let wanted else { return }
             let isNearer = shown.map { abs(step - wanted) < abs($0 - wanted) } ?? true
             guard shownEpoch == epoch ? isNearer : step == wanted else { return }
             show(drawing, at: step)
-        }
+        })
     }
 
     private func show(_ drawing: Drawing, at step: Int) {
         shown = step
-        shownEpoch = catalogueEpoch
+        shownEpoch = epoch
         generation += 1
         lines = drawing.lines
         pins = drawing.pins
@@ -397,13 +431,17 @@ final class ServiceMapModel {
         layStatus(drawnAgain: true)
     }
 
-    /// - Parameter epoch: the catalogue's turn the lines are of. It is in the name they are drawn under, so the lines
-    ///   of a newer catalogue go in as new ones, together.
-    @concurrent private static func build(step: Int, epoch: Int) async -> Drawing? {
+    /// - Parameters:
+    ///   - epoch: the one the lines are of. It is in the name they are drawn under, so the lines of a newer one go in
+    ///     as new ones, together.
+    ///   - only: the lines to lay out; all of them when nil, or when the tracks are missing one of these
+    @concurrent private static func build(step: Int, epoch: Int, only: Set<String>?) async -> Drawing? {
+        guard !Task.isCancelled, let network = ServiceLines.current else { return nil }
+        let picked = only.map(network.only)
+        let source = picked.flatMap { $0.lines.count == only?.count ? $0 : nil } ?? network
         let metersPerPoint = pow(2, Double(step) / 6)
         let stroke = Stroke(metersPerPoint: metersPerPoint)
         let laneWidth = stroke.pitch
-        guard let source = ServiceLines.current else { return nil }
         let stations = Dictionary(uniqueKeysWithValues: source.lines.map { ($0.id, $0.stations) })
         let paths = source.paths(metersPerPoint: metersPerPoint, laneWidth: laneWidth)
         let lines = paths.map { path in
@@ -421,7 +459,8 @@ final class ServiceMapModel {
         let marks = Dictionary(
             source.marks(on: paths, reach: max(6 * metersPerPoint, 60)).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
-        var pins = source.stations.map { station in
+        // Every station, drawn or not: a card can be about any of them
+        var pins = network.stations.map { station in
             Pin(
                 id: station.id, drawId: "\(epoch).\(step)/\(station.id)",
                 coordinate: (marks[station.id]?.coordinate ?? station.coordinate).location, mark: marks[station.id])
@@ -431,14 +470,20 @@ final class ServiceMapModel {
         var shown: [MKMapPoint] = []
         for index in pins.indices.sorted(by: { calls[pins[$0].id, default: 0] > calls[pins[$1].id, default: 0] }) {
             let place = MKMapPoint(pins[index].coordinate)
-            pins[index].isShown = !shown.contains { $0.distance(to: place) < room * metersPerPoint }
+            pins[index].isShown = pins[index].mark != nil && !shown.contains { $0.distance(to: place) < room * metersPerPoint }
             if pins[index].isShown { shown.append(place) }
         }
         guard let bounds = Box(around: lines.lazy.flatMap(\.coordinates)) else { return nil }
         return Drawing(lines: lines, pins: pins, stroke: stroke, metersPerPoint: metersPerPoint, bounds: bounds)
     }
 
+    /// A line as drawn; nil for one the map doesn't show now
     func line(_ id: String) -> Line? { lines.first { $0.id == id } }
+
+    /// Where a line's stations are, whether it is drawn or not
+    func places(ofLine id: String) -> [CLLocationCoordinate2D] {
+        RailLines.line(id)?.stationIds.compactMap { Int($0).flatMap(coordinate(ofStation:)) } ?? []
+    }
 
     /// The stations' marks. Each is across the lines that call there and no others, and when a card is about some
     /// lines, across those alone: a dot on the one line it is about. The stations of the other lines step back.
@@ -707,7 +752,8 @@ final class ServiceMapModel {
     /// The station nearest a place, within so many points of it on screen
     private func station(near coordinate: CLLocationCoordinate2D, within points: Double) -> Int? {
         let place = MKMapPoint(coordinate)
-        let pins = routeOnly.map { route in pins.filter { route.stops.contains($0.id) } } ?? pins
+        // A station being carried may go to any other, the ones whose lines are still on their way included
+        let pins = pins.filter { pin in routeOnly.map { $0.stops.contains(pin.id) } ?? (drag != nil || pin.mark != nil) }
         guard let nearest = pins.min(by: { distance($0.coordinate, place) < distance($1.coordinate, place) }),
             distance(nearest.coordinate, place) < points * metersPerPoint
         else { return nil }
