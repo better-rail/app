@@ -9,7 +9,7 @@ import { Outage, claimRetry, isDown, readOutage, recordFailure, recordSuccess } 
 const DOWN_TIMING: RailRequestTiming = { timeoutMs: 5_000 }
 
 // Always the same busy search, which the API has cached: a rider's own can take it 7-13 seconds even when it works.
-const isBack = async (): Promise<boolean> => {
+const isAnswering = async (): Promise<boolean> => {
   const { date } = israelDateAndHour(new Date().toISOString())
   const search = {
     fromStation: 3700,
@@ -28,7 +28,7 @@ const isBack = async (): Promise<boolean> => {
 
 const checkOnApi = async (outage: Outage) => {
   if (Date.now() < outage.retryAt || !(await claimRetry(outage))) return
-  if (await isBack()) await recordSuccess(outage)
+  if (await isAnswering()) await recordSuccess(outage)
 }
 
 type Search<T> = {
@@ -85,7 +85,6 @@ export const withGtfsFallback = async <T>({ date, rail, gtfs, failureOf }: Searc
     return fromRail.result()
   }
 
-  await recordFailure(fromRail.failure)
-  const fromGtfs = await askGtfs()
+  const [fromGtfs] = await Promise.all([askGtfs(), recordFailure(fromRail.failure, isAnswering)])
   return (fromGtfs.failure === undefined ? fromGtfs : fromRail).result()
 }

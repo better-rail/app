@@ -7,7 +7,7 @@ import { bindDataCentre } from "../../src/runtime"
 test("an outage reaches Sentry's alert when it starts and when it ends, as one issue", async () => {
   const sent = spyOn(Sentry, "captureMessage").mockImplementation(() => "")
   bindDataCentre("TLV")
-  for (let i = 0; i < FAILURES_TO_BE_DOWN + 2; i++) await recordFailure("Upstream answered 403")
+  for (let i = 0; i < FAILURES_TO_BE_DOWN + 2; i++) await recordFailure("Upstream answered 403", async () => false)
   await recordSuccess((await readOutage())!)
 
   const [start, end] = sent.mock.calls as unknown as [string, any][]

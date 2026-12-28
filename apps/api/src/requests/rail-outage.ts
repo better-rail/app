@@ -37,6 +37,11 @@ const save = async (outage: Outage) => {
   await writeShared(KEY, outage, KEPT_SECONDS)
 }
 
+const clear = async () => {
+  known = undefined
+  await deleteShared(KEY)
+}
+
 /** Whether this search is the one to check on the API. Two isolates may both get it, which isn't worth a lock. */
 export const claimRetry = async (outage: Outage): Promise<boolean> => {
   if (isSkipped(known)) return false
@@ -54,12 +59,18 @@ const report = ({ since }: Outage, level: "warning" | "info", message: string) =
   reportOutage({ alert: logNames.railApi.outage.alert, issue: `${start.slice(0, 10)} ${dataCentre()}`, message, level })
 }
 
-export const recordFailure = async (failure: string) => {
+/** `isAnswering` checks on the API itself: a few slow searches at once time out together while it works for everyone else. */
+export const recordFailure = async (failure: string, isAnswering: () => Promise<boolean>) => {
   const before = await readOutage()
   const now = Date.now()
   const outage = { since: before?.since ?? now, failures: (before?.failures ?? 0) + 1, retryAt: now + RETRY_AFTER_MS }
-  await save(outage)
-  if (isDown(before) || !isDown(outage)) return
+  if (isDown(before) || !isDown(outage)) return save(outage)
+
+  if (await isAnswering()) return clear()
+  // Another failed search may have reported it during the check.
+  await readOutage()
+  if (isDown(known)) return
+  await save({ ...outage, retryAt: Date.now() + RETRY_AFTER_MS })
   // An error would also set off the high-priority alert, a second Discord message.
   report(outage, "warning", `${logNames.railApi.outage.started} (${dataCentre()}): ${failure}`)
 }
@@ -67,8 +78,7 @@ export const recordFailure = async (failure: string) => {
 export const recordSuccess = async (seen: Outage) => {
   // It may have gone down since the search that succeeded read it.
   const outage = (await readOutage()) ?? seen
-  known = undefined
-  await deleteShared(KEY)
+  await clear()
   if (!isDown(outage)) return
   const minutes = Math.round((Date.now() - outage.since) / 60_000)
   report(outage, "info", `${logNames.railApi.outage.ended} (${dataCentre()}) after ${minutes} min`)
