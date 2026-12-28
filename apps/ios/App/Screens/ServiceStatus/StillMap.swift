@@ -117,6 +117,7 @@ struct MapEndpoint: Identifiable {
     let labelSize: CGSize
     /// From the ring to the middle of the name; nil when there is no clear place for it
     var labelOffset: CGSize?
+    var opacity: Double = 1
 
     init(id: String, text: String, coordinate: CLLocationCoordinate2D, ring: Ring) {
         self.id = id
@@ -174,6 +175,7 @@ struct MapEndpointsLayer: MapContent {
                         }
                     }
                     .environment(\.layoutDirection, .leftToRight)
+                    .opacity(endpoint.opacity)
             }
             .annotationTitles(.hidden)
         }
