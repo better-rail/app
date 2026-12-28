@@ -29,6 +29,8 @@ struct SelectStationContent: View {
     var onReorderFavorites: ([String]) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.isInCard) private var isInCard
+    @Environment(\.stationPickerMargin) private var margin
     @State private var position = ScrollPosition(edge: .top)
 
     var body: some View {
@@ -39,13 +41,14 @@ struct SelectStationContent: View {
                 } else {
                     ForEach(results) { station in
                         stationButton(station)
-                            .padding(.horizontal, Spacing[3])
+                            .padding(.horizontal, margin)
                             .padding(.bottom, Spacing[3])
                             .transition(.opacity)
                     }
                 }
             }
-            .padding(.top, Spacing[3])
+            // Clear of the card's rounded corners; the change-station picker has the navigation bar there
+            .padding(.top, isInCard && !isChangeStation ? Spacing[5] : Spacing[3])
             .animation(.smooth(duration: 0.4), value: results.map(\.id))
         }
         .scrollPosition($position)
@@ -110,6 +113,7 @@ private struct StationSearchField: ViewModifier {
     let onCancel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.stationPickerMargin) private var margin
     @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
@@ -169,9 +173,17 @@ private struct StationSearchField: ViewModifier {
             .accessibilityIdentifier("cancel-station-selection")
         }
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
-        .padding(.horizontal, Spacing[3])
+        .padding(.horizontal, margin)
         .padding(.bottom, Spacing[2])
     }
+}
+
+extension EnvironmentValues {
+    /// Drawn in the map layout's card, over the screen that opened it
+    @Entry var isInCard = false
+
+    /// The picker's side margin: in the card, the planner's, which it opens over
+    var stationPickerMargin: CGFloat { isInCard ? Spacing[4] : Spacing[3] }
 }
 
 #Preview("Select station") {
