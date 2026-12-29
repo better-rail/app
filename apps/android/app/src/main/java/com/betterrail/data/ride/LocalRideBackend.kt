@@ -34,6 +34,9 @@ object DebugProps {
      */
     val simulateServiceStatus: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.simulatestatus") == "1" }
 
+    /** `setprop debug.betterrail.simulatehistory 1`: made-up days in the trains' history, for every state its sheet has */
+    val simulateTrainHistory: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.simulatehistory") == "1" }
+
     /** `setprop debug.betterrail.flags "key=value;…"`: feature flags as if PostHog sent them */
     val flagOverrides: String? by lazy { if (BuildConfig.DEBUG) property("debug.betterrail.flags")?.takeIf { it.isNotBlank() } else null }
 

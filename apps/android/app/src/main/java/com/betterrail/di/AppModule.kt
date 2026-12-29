@@ -13,6 +13,7 @@ import com.betterrail.data.vouchers.FakeVoucherBackend
 import com.betterrail.data.vouchers.RailVoucherApi
 import com.betterrail.data.vouchers.VoucherBackend
 import com.betterrail.data.api.SERVER_BASE_URL
+import com.betterrail.data.history.TrainHistoryService
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.ResetMarkers
 import dagger.Module
@@ -116,6 +117,10 @@ object AppModule {
     @Provides
     @Singleton
     fun serviceStatusService(client: OkHttpClient): ServiceStatusService = retrofit(client).create(ServiceStatusService::class.java)
+
+    @Provides
+    @Singleton
+    fun trainHistoryService(client: OkHttpClient): TrainHistoryService = retrofit(client).create(TrainHistoryService::class.java)
 
     @Provides
     @Singleton

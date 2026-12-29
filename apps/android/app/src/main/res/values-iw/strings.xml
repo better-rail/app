@@ -38,4 +38,19 @@
     <!-- Native-only: the route list while Israel Railways' API is down -->
     <string name="routes_fallbackTitle">אין כרגע מידע מרכבת ישראל</string>
     <string name="routes_fallbackMessage">הזמנים ממשרד התחבורה וייתכנו אי-דיוקים</string>
+    <!-- Native-only: how trains ran on past days -->
+    <string name="history_headline">הגיעה בזמן\n%s הנסיעות האחרונות</string>
+    <string name="history_count">ב־%1$d מתוך %2$d</string>
+    <string name="history_legendOnTime">בזמן, עד %d דק׳ איחור</string>
+    <string name="history_legendLate">דקות איחור</string>
+    <string name="history_all">בכל %d</string>
+    <string name="history_headlineLate">איחרה\n%s הנסיעות האחרונות</string>
+    <string name="history_onTimeDay">בזמן</string>
+    <string name="history_today">היום</string>
+    <string name="history_yesterday">אתמול</string>
+    <string name="history_usuallyOnTime">מגיעה בדרך כלל בזמן</string>
+    <string name="history_usually">מגיעה בדרך כלל ב־%s</string>
+    <string name="history_train">הרכבת של %s</string>
+    <string name="history_cancelled">בוטלה</string>
+    <string name="history_lateBy">%1$s, איחור של %2$d דק׳</string>
 </resources>

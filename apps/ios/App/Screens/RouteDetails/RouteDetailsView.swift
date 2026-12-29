@@ -173,6 +173,7 @@ struct RouteDetailsView<BottomBar: View>: View {
         originCard(train)
         journeyStops(train)
         destinationCard(train)
+        TrainHistoryRow(train: train)
         laterStops(after: index)
         busesBlock(after: index)
         if route.isExchange, index < route.trains.count - 1 {
@@ -261,6 +262,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             // The stops sit in a recessed well between the two stations, as the phone's grey between its white bands
             .background(theme.colors.background.color.opacity(0.55))
             destinationCard(train)
+            TrainHistoryRow(train: train)
         }
         .background(theme.colors.secondaryBackground)
         .clipShape(.rect(cornerRadius: 20, style: .continuous))

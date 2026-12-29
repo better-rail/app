@@ -85,6 +85,9 @@ import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.routelist.AlternativeBanner
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
+import com.betterrail.data.history.TrainHistoryKey
+import com.betterrail.ui.history.TrainHistoryLine
+import com.betterrail.ui.history.TrainHistorySheet
 import com.betterrail.ui.routeshare.RouteShareSheet
 import com.betterrail.data.links.RouteShareLink
 import com.betterrail.ui.theme.BetterRailTheme
@@ -222,6 +225,7 @@ fun RouteDetailsScreen(
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
+    var openHistory by remember { mutableStateOf<TrainHistoryKey?>(null) }
     var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
     val alarmResult by rideViewModel.alarmResult.collectAsStateWithLifecycle()
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
@@ -504,6 +508,10 @@ fun RouteDetailsScreen(
                         isLast = isLast,
                         showsLaterStops = showsLaterStops,
                         laterFold = laterFold,
+                        onOpenHistory = {
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            openHistory = it
+                        },
                         onToggleLaterStops = {
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showsLaterStops = !showsLaterStops
@@ -648,6 +656,7 @@ fun RouteDetailsScreen(
             onDismiss = { showRideExists = false },
         )
     }
+    openHistory?.let { TrainHistorySheet(it, twelveHour, onDismiss = { openHistory = null }) }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
     if (showTrainInfo && route != null) TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showTrainInfo = false }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
@@ -739,6 +748,7 @@ private fun TrainLeg(
     isLast: Boolean,
     showsLaterStops: Boolean,
     laterFold: LaterStopsFold,
+    onOpenHistory: (TrainHistoryKey) -> Unit,
     onToggleLaterStops: () -> Unit,
 ) {
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
@@ -786,6 +796,7 @@ private fun TrainLeg(
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
         )
+        TrainHistoryLine(train, twelveHour, onOpenHistory)
         if (isLast && laterStations.isNotEmpty()) {
             LaterStopsToggle(
                 laterStations.size, expanded = showsLaterStops,
