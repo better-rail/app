@@ -29,6 +29,7 @@ public final class LaterStopsFold {
         self.progress = progress
         guard let geometry, let motion, motion.start != motion.end else { return nil }
         if progress == motion.end { self.motion = nil }
+        // The scroll view's container already excludes the bottom bar's safeAreaInset.
         let limit = max(0, geometry.contentSize.height - geometry.containerSize.height)
         let target = min(motion.to, limit)
         guard target != motion.from else { return nil }
