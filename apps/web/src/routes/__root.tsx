@@ -34,6 +34,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { rel: "preload", as: "font", type: "font/woff2", href: heeboHebrew, crossOrigin: "anonymous" },
       { rel: "preload", as: "font", type: "font/woff2", href: heeboLatin, crossOrigin: "anonymous" },
       { rel: "apple-touch-icon", sizes: "180x180", href: "/assets/favicon/apple-touch-icon.png" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/assets/favicon/favicon.svg" },
+      { rel: "icon", type: "image/png", sizes: "96x96", href: "/assets/favicon/favicon-96x96.png" },
       { rel: "icon", type: "image/png", sizes: "32x32", href: "/assets/favicon/favicon-32x32.png" },
       { rel: "icon", type: "image/png", sizes: "16x16", href: "/assets/favicon/favicon-16x16.png" },
       { rel: "manifest", href: "/site.webmanifest" },
