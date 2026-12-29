@@ -53,6 +53,10 @@ function PrivacyPage() {
           For this feature to work we keep the ride details during the time of the ride in an anonymized form. We also store logs
           to help us identify and resolve issues with the feature.
         </p>
+        <p className="site-page-content-text">
+          The app also saves a history of your live rides on your device: the trains, stations, times and delays. We don't receive
+          this history, and you can erase it with "Delete Local Data" in the app's privacy settings.
+        </p>
         <h2 className="site-page-content-subtitle">Jerusalem travel vouchers</h2>
         <p className="site-page-content-text">
           When you order a travel voucher for Jerusalem – Yitzhak Navon station, your phone number, the verification code and the
@@ -84,7 +88,7 @@ function PrivacyPage() {
         <p className="site-page-content-text">
           We don't store your searches. On the website, your recent searches are kept only in your own browser.
         </p>
-        <p className="site-page-content-last-updated">Last updated on November 27th, 2026</p>
+        <p className="site-page-content-last-updated">Last updated on December 29th, 2026</p>
       </ContentPage>
     )
   }
@@ -111,6 +115,10 @@ function PrivacyPage() {
         כדי שתכונה זו תפעל, אנו שומרים את פרטי הנסיעה במהלך הנסיעה בצורה אנונימית. אנו גם מאחסנים לוגים של השרת כדי לעזור לנו
         לזהות ולפתור בעיות.
       </p>
+      <p className="site-page-content-text">
+        האפליקציה גם שומרת במכשיר שלך היסטוריה של הנסיעות החיות: הרכבות, התחנות, הזמנים והעיכובים. ההיסטוריה אינה נשלחת אלינו,
+        וניתן למחוק אותה עם "מחיקת נתונים מקומית" בהגדרות הפרטיות באפליקציה.
+      </p>
       <h2 className="site-page-content-subtitle">שוברי נסיעה לירושלים</h2>
       <p className="site-page-content-text">
         בהזמנת שובר נסיעה לתחנת ירושלים – יצחק נבון, מספר הטלפון, קוד האימות ופרטי הנסיעה (מספר הרכבת, התאריך, התחנות ומספר
@@ -131,14 +139,12 @@ function PrivacyPage() {
         לוחות הזמנים, מסלולי הנסיעה והמידע בזמן אמת על עיכובים, ביטולים ושינויי רציף מתקבלים מרכבת ישראל.
       </p>
       <p className="site-page-content-text">
-        בחיפוש באפליקציה או באתר, השרתים שלנו מבקשים מרכבת ישראל את הרכבות במסלול, ושולחים לה את תחנות המוצא והיעד, התאריך
-        והשעה. הבקשה נשלחת מהשרתים שלנו ולא מהמכשיר שלך, ואינה כוללת מידע מזהה. במהלך נסיעה ב-Better Rail Live, השרתים שלנו
-        שולחים לרכבת ישראל את אותם פרטי מסלול כדי לעדכן את הנסיעה.
+        בחיפוש באפליקציה או באתר, השרתים שלנו מבקשים מרכבת ישראל את הרכבות במסלול, ושולחים לה את תחנות המוצא והיעד, התאריך והשעה.
+        הבקשה נשלחת מהשרתים שלנו ולא מהמכשיר שלך, ואינה כוללת מידע מזהה. במהלך נסיעה ב-Better Rail Live, השרתים שלנו שולחים לרכבת
+        ישראל את אותם פרטי מסלול כדי לעדכן את הנסיעה.
       </p>
-      <p className="site-page-content-text">
-        איננו שומרים את החיפושים שלך. באתר, החיפושים האחרונים נשמרים בדפדפן שלכם בלבד.
-      </p>
-      <p className="site-page-content-last-updated">עודכן לאחרונה ב-27 בנובמבר 2026</p>
+      <p className="site-page-content-text">איננו שומרים את החיפושים שלך. באתר, החיפושים האחרונים נשמרים בדפדפן שלכם בלבד.</p>
+      <p className="site-page-content-last-updated">עודכן לאחרונה ב-29 בדצמבר 2026</p>
     </ContentPage>
   )
 }

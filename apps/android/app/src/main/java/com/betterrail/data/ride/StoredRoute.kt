@@ -101,7 +101,7 @@ object StoredRoute {
     )
 
     @Serializable
-    internal data class PositionDto(val calcDiffMinutes: Int = 0, val currentLastStation: Int? = null, val nextStation: Int? = null)
+    internal data class PositionDto(val calcDiffMinutes: Int? = null, val currentLastStation: Int? = null, val nextStation: Int? = null)
 
     private fun time(text: String?, millis: Double?): LocalDateTime =
         text?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }

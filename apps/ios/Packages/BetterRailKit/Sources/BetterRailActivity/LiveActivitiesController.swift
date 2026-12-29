@@ -70,7 +70,10 @@ public final class LiveActivitiesController: Sendable {
     private let initialState: @Sendable (ActivityRoute) throws -> BetterRailActivityAttributes.ContentState
     private let rideStartTimeout: TimeInterval
     private let pushToStartDelay: Duration
+    private let onRideEvent: @Sendable (LiveActivityRideEvent) -> Void
     private let isMonitoring = Mutex(false)
+    /// The schedules this launch asked the server to push-start, and those `endAllRides` ended before they arrived
+    private let pushStarts = Mutex((requested: Set<String>(), ended: Set<String>()))
 
     /// - Parameters:
     ///   - initialState: the activity's state when it starts; tests pin it.
@@ -86,7 +89,8 @@ public final class LiveActivitiesController: Sendable {
         defaults: UserDefaults = .standard,
         registry: TokenRegistry? = nil,
         rideStartTimeout: TimeInterval = LiveActivitiesController.rideStartTimeout,
-        pushToStartDelay: Duration = .seconds(1)
+        pushToStartDelay: Duration = .seconds(1),
+        onRideEvent: @escaping @Sendable (LiveActivityRideEvent) -> Void = { _ in }
     ) {
         self.system = system
         self.rideAPI = rideAPI
@@ -96,6 +100,7 @@ public final class LiveActivitiesController: Sendable {
         self.registry = registry ?? TokenRegistry(store: ActivityRegistrationStore(defaults: defaults))
         self.rideStartTimeout = rideStartTimeout
         self.pushToStartDelay = pushToStartDelay
+        self.onRideEvent = onRideEvent
     }
 
     // MARK: - Monitoring
@@ -148,6 +153,10 @@ public final class LiveActivitiesController: Sendable {
                 case .active:
                     monitorLiveActivityTokenChanges(activity)
                 case .dismissed, .ended:
+                    let content = activity.contentState
+                    if content.status == .arrived, let rideId = await registry.rideId(activityId: activity.id) {
+                        onRideEvent(.arrived(rideId: rideId, delay: content.delay))
+                    }
                     // Dropping the registration also releases a start still waiting on this activity.
                     await registry.delete(activityId: activity.id)
                 case .stale, .other:
@@ -159,6 +168,10 @@ public final class LiveActivitiesController: Sendable {
 
     private func monitorLiveActivityTokenChanges(_ activity: any LiveActivityHandle) {
         Task {
+            if let scheduleId = activity.attributes.scheduleId, isEnded(scheduleId: scheduleId) {
+                await end([activity])
+                return
+            }
             // A token issued before this observer attached (a push-started activity's) isn't replayed, so read it
             // first. The registry ignores a token it already has, so it and its replay register once.
             if let current = activity.pushToken {
@@ -205,6 +218,8 @@ public final class LiveActivitiesController: Sendable {
                 _ = try? await rideAPI.endRide(rideId: rideId)
                 return
             }
+
+            if attributes.scheduleId != nil { onRideEvent(.pushStarted(rideId: rideId, attributes: attributes)) }
 
             if latestToken != token {
                 await sendRotatedToken(latestToken, rideId: rideId, activityId: activity.id)
@@ -254,6 +269,7 @@ public final class LiveActivitiesController: Sendable {
             throw .activityRequest("No push-to-start token")
         }
         let scheduleId = UUID().uuidString.lowercased()
+        pushStarts.withLock { _ = $0.requested.insert(scheduleId) }
         let request = PushStartRequest(
             token: token, departureDate: departureDate, originId: originId, destinationId: destinationId, trains: trains,
             locale: locale, viaStationId: viaStationId, scheduleId: scheduleId
@@ -268,12 +284,12 @@ public final class LiveActivitiesController: Sendable {
         }
         // The push reaches the device and iOS shows the activity; then its update token registers the ride
         var activityId: String?
-        while activityId == nil, Date() < deadline, !Task.isCancelled {
+        while activityId == nil, Date() < deadline, !Task.isCancelled, !isEnded(scheduleId: scheduleId) {
             activityId = system.activities.first { $0.attributes.scheduleId == scheduleId && $0.state == .active }?.id
             if activityId == nil { try? await Task.sleep(for: .milliseconds(250)) }
         }
         // Not shown in time: nothing to clean up. A late one registers as usual and is adopted on the next launch.
-        guard let activityId else { throw .serverTimedOut }
+        guard let activityId else { throw isEnded(scheduleId: scheduleId) ? .ended : .serverTimedOut }
 
         await registry.track(activityId: activityId)
         let registration = await registry.awaitRideId(
@@ -310,6 +326,24 @@ public final class LiveActivitiesController: Sendable {
         await endLiveActivity(rideId: rideId)
         let rideAPI = rideAPI
         Task { _ = try? await rideAPI.endRide(rideId: rideId) }
+    }
+
+    private func isEnded(scheduleId: String) -> Bool { pushStarts.withLock { $0.ended.contains(scheduleId) } }
+
+    /// Ends every activity and its ride, also one the server started that the app never opened, or whose push is still
+    /// on its way ("Delete all data")
+    public func endAllRides() async {
+        pushStarts.withLock { $0.ended = $0.requested }
+        let activities = system.activities
+        var rideIds: [String] = []
+        for activity in activities {
+            if let rideId = await registry.rideId(activityId: activity.id) { rideIds.append(rideId) }
+        }
+        await end(activities)
+        let rideAPI = rideAPI
+        Task { [rideIds] in
+            for rideId in rideIds { _ = try? await rideAPI.endRide(rideId: rideId) }
+        }
     }
 
     /// Ends the ride's activity, and activities the registry doesn't know (e.g. their ride never started before a

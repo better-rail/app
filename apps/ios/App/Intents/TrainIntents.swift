@@ -147,6 +147,7 @@ struct StartRideIntent: LiveActivityIntent {
 
     @MainActor private func pushStart(_ route: RouteItem) async throws(TrainIntentError) {
         guard let first = route.trains.first, let last = route.trains.last else { throw .tripOver }
+        let generation = environment.liveRide.storage.generation
         let started: AutoStartedRide
         do {
             // Siri gives a background intent about 30 s; leave room to continue in the foreground after a failure
@@ -165,7 +166,7 @@ struct StartRideIntent: LiveActivityIntent {
             }
         }
         // The activity is on screen and registered; the ride only counts once the app stores it
-        guard await environment.adoptPushStartedRide(rideId: started.rideId, route: route) else {
+        guard await environment.adoptPushStartedRide(rideId: started.rideId, route: route, generation: generation) else {
             throw .rideNotStarted(code: "adopt")
         }
     }

@@ -6,6 +6,8 @@ import Observation
 public struct LiveRide: Codable, Sendable, Hashable {
     public var id: String?
     public var route: RouteItem?
+    /// When the route's live data was last read, for the ride history
+    public var routeUpdatedAt: Date?
     /// Rides started on this device; the 4th asks for a review
     public var rideCount: Int
     public var arrivalAlarm: ArrivalAlarm?
@@ -17,11 +19,12 @@ public struct LiveRide: Codable, Sendable, Hashable {
     public var pendingArrivalAlarmRemoval: String?
 
     public init(
-        id: String? = nil, route: RouteItem? = nil, rideCount: Int = 0, arrivalAlarm: ArrivalAlarm? = nil,
-        arrivalAlarmStops: [Int]? = nil, arrivalAlarmRangStops: [Int] = [], pendingArrivalAlarmRemoval: String? = nil
+        id: String? = nil, route: RouteItem? = nil, routeUpdatedAt: Date? = nil, rideCount: Int = 0,
+        arrivalAlarm: ArrivalAlarm? = nil, arrivalAlarmStops: [Int]? = nil, arrivalAlarmRangStops: [Int] = [], pendingArrivalAlarmRemoval: String? = nil
     ) {
         self.id = id
         self.route = route
+        self.routeUpdatedAt = routeUpdatedAt
         self.rideCount = rideCount
         self.arrivalAlarm = arrivalAlarm
         self.arrivalAlarmStops = arrivalAlarmStops

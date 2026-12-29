@@ -34,6 +34,7 @@ public final class RideStarter {
         guard current == nil, store.ride.id == nil else { return nil }
         try store.update {
             $0.route = route
+            $0.routeUpdatedAt = Date()
             $0.arrivalAlarmStops = nil
             $0.arrivalAlarmRangStops = []
         }

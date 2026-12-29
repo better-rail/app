@@ -11,6 +11,7 @@ import Testing
 private final class FakeActivity: LiveActivityHandle {
     struct Storage {
         var state: LiveActivityState
+        var contentState = BetterRailActivityAttributes.ContentState(delay: 0, nextStationId: 2300, status: .waitForTrain)
         var pushToken: Data?
         var tokenObservers: [AsyncStream<Data>.Continuation] = []
         var stateObservers: [AsyncStream<LiveActivityState>.Continuation] = []
@@ -28,6 +29,7 @@ private final class FakeActivity: LiveActivityHandle {
     }
 
     var state: LiveActivityState { storage.withLock { $0.state } }
+    var contentState: BetterRailActivityAttributes.ContentState { storage.withLock { $0.contentState } }
     var pushToken: Data? { storage.withLock { $0.pushToken } }
     var endCount: Int { storage.withLock { $0.endCount } }
 
@@ -213,14 +215,15 @@ private let route = ActivityRoute(
 )
 
 private func makeController(
-    _ system: FakeSystem, _ server: FakeServer, _ defaults: UserDefaults, rideStartTimeout: TimeInterval = 5
+    _ system: FakeSystem, _ server: FakeServer, _ defaults: UserDefaults, rideStartTimeout: TimeInterval = 5,
+    onRideEvent: @escaping @Sendable (LiveActivityRideEvent) -> Void = { _ in }
 ) -> LiveActivitiesController {
     let client = APIClient(configuration: APIConfiguration(baseURL: URL(string: "https://example.test/api/v1")!), transport: server)
     return LiveActivitiesController(
         system: system, rideAPI: RideAPI(client: client),
         initialState: { .init(delay: $0.trains[0].delay, nextStationId: $0.trains[0].orignStation, status: .waitForTrain) },
         background: ForegroundExecution(), defaults: defaults, rideStartTimeout: rideStartTimeout,
-        pushToStartDelay: .milliseconds(50)
+        pushToStartDelay: .milliseconds(50), onRideEvent: onRideEvent
     )
 }
 
@@ -307,6 +310,104 @@ struct LiveActivitiesControllerTests {
 
             await #expect(throws: LiveActivityStartError.activitiesDisabled) { try await controller.startRide(route: route) }
             #expect(system.fakeActivities.isEmpty)
+        }
+    }
+
+    /// The app may never open during a recurring ride, so its start and arrival reach the history from here
+    @Test func aPushStartedRideReportsItsStartAndArrival() async throws {
+        try await withDefaults { defaults in
+            let events = Mutex<[LiveActivityRideEvent]>([])
+            let system = FakeSystem()
+            let start = try #require(IsraelTime.date(fromAPI: "2026-11-15T07:40:00"))
+            let attributes = BetterRailActivityAttributes(activityStartDate: start, route: route, scheduleId: "schedule-1")
+            let activity = FakeActivity(id: "pushed", attributes: attributes, pushToken: Data([1]))
+            system.add(activity)
+            let controller = makeController(system, FakeServer(respond: startResponse), defaults) { event in
+                events.withLock { $0.append(event) }
+            }
+            controller.monitorLiveActivities()
+            try await eventually { events.withLock { $0.count } == 1 }
+
+            activity.storage.withLock { $0.contentState = .init(delay: 6, nextStationId: 680, status: .arrived) }
+            await activity.end()
+            try await eventually { events.withLock { $0.count } == 2 }
+            #expect(events.withLock { $0 } == [
+                .pushStarted(rideId: "ride-1", attributes: attributes), .arrived(rideId: "ride-1", delay: 6),
+            ])
+
+            let directory = FileManager.default.temporaryDirectory.appending(path: "ride-history-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let history = await RideHistoryStore(directory: directory)
+            for event in events.withLock({ $0 }) { await history.record(event) }
+            try await eventually { await history.rides.first?.end == .arrived }
+            let ride = try #require(await history.rides.first)
+            #expect(ride.source == .automatic && ride.startedAt == attributes.activityStartDate)
+            #expect(ride.legs.map(\.arrivalDelay) == [3, nil] && ride.reportedArrivalDelay == 6)
+        }
+    }
+
+    /// The app reports the rides it starts itself, and one it ends isn't an arrival
+    @Test func aRideStartedInTheAppReportsNothing() async throws {
+        try await withDefaults { defaults in
+            let events = Mutex<[LiveActivityRideEvent]>([])
+            let system = FakeSystem()
+            system.storage.withLock { $0.tokenForRequests = Data([1]) }
+            let controller = makeController(system, FakeServer(respond: startResponse), defaults) { event in
+                events.withLock { $0.append(event) }
+            }
+            controller.monitorLiveActivities()
+            try await eventually { system.isObservingActivities }
+            _ = try await controller.startRide(route: route)
+            system.fakeActivities[0].storage.withLock { $0.contentState.status = .arrived }
+            await controller.endRide(rideId: "ride-1")
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(events.withLock { $0.isEmpty })
+        }
+    }
+
+    /// "Delete all data" with a recurring ride running that the app never opened
+    @Test func endingAllRidesEndsAPushStartedOne() async throws {
+        try await withDefaults { defaults in
+            let system = FakeSystem()
+            let attributes = BetterRailActivityAttributes(activityStartDate: .now, route: route, scheduleId: "schedule-1")
+            let activity = FakeActivity(id: "pushed", attributes: attributes, pushToken: Data([1]))
+            system.add(activity)
+            let controller = makeController(system, FakeServer(respond: startResponse), defaults)
+            controller.monitorLiveActivities()
+            try await eventually { await controller.autoStartedRide() != nil }
+
+            await controller.endAllRides()
+            #expect(activity.endCount == 1)
+            #expect(await controller.autoStartedRide() == nil)
+            #expect(await controller.registry.rideId(activityId: "pushed") == nil)
+        }
+    }
+
+    /// "Delete all data" while a ride Siri asked for is still on its way
+    @Test func endingAllRidesEndsOneWhosePushArrivesLater() async throws {
+        try await withDefaults { defaults in
+            defaults.set("aa", forKey: LiveActivitiesController.pushToStartTokenKey)
+            let system = FakeSystem()
+            let server = FakeServer(respond: startResponse)
+            let controller = makeController(system, server, defaults)
+            controller.monitorLiveActivities()
+            try await eventually { system.isObservingActivities }
+            let start = Task {
+                try await controller.pushStartRide(
+                    departureDate: "2026-11-15T07:45:00", originId: 2300, destinationId: 680, trains: [131, 7031],
+                    viaStationId: 3700, locale: "en", budget: 5)
+            }
+            try await eventually { !server.sent("POST", "ride/push-start").isEmpty }
+            let scheduleId = try #require(server.sent("POST", "ride/push-start")[0]["scheduleId"] as? String)
+
+            await controller.endAllRides()
+            await #expect(throws: LiveActivityStartError.ended) { try await start.value }
+            let late = FakeActivity(
+                id: "late", attributes: .init(activityStartDate: .now, route: route, scheduleId: scheduleId), pushToken: Data([1]))
+            system.add(late)
+            for observer in system.storage.withLock({ $0.updateObservers }) { observer.yield(late) }
+            try await eventually { late.endCount == 1 }
+            #expect(server.sent("POST", "ride").isEmpty)
         }
     }
 

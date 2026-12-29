@@ -9,6 +9,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import com.betterrail.data.ride.RideHistoryData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -127,6 +128,7 @@ class AppStores private constructor(private val context: Context) {
     val recentSearches = owned("recent_searches", "recentSearches", RecentSearches(), RecentSearches.serializer())
     val favorites = owned("favorites", "favorites", Favorites(), Favorites.serializer())
     val ride = owned("ride", "ride", RideData(), RideData.serializer())
+    val rideHistory = owned("ride_history", "rideHistory", RideHistoryData(), RideHistoryData.serializer())
     val user = owned("user", "user", UserData(), UserData.serializer())
     val vouchers = owned("vouchers", "vouchers", VouchersData(), VouchersData.serializer())
     val recurringRides = owned("recurring_rides", "recurringRides", RecurringRidesData(), RecurringRidesData.serializer())

@@ -79,10 +79,12 @@ class RideRepository @Inject constructor(
     private val backend: RideBackend,
     private val pushTokens: PushTokens,
     private val routeApi: RouteApi,
+    private val history: RideHistory,
     stations: StationsRepository,
 ) : RideStateHolder {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs = RidePrefs(context)
+    private val stoppedRides = StoppedRides(context)
     private val state = MutableStateFlow(RideState())
     private val initLock = Mutex()
     private val lifecycle = Mutex()
@@ -161,11 +163,22 @@ class RideRepository @Inject constructor(
         if (initialized) return@withLock
         // Listening before the prefs are read, so a Stop from the notification during startup isn't missed. The stop
         // re-reads the ride under the lock, so a Stop landing between the read below and its publication still ends it.
-        RideEvents.addStopListener { scope.launch { locked { stopIfStoppedOutside() } } }
+        RideEvents.addStopListener {
+            scope.launch {
+                stoppedRides.recordIn(history)
+                locked { stopIfStoppedOutside() }
+            }
+        }
+        val taken = history.authorize()
+        stoppedRides.recordIn(history)
         // Server ends a killed process wrote down but never handed to WorkManager; a Stop it was in the middle of finishes
         // locally too, so the ended ride doesn't come back as active
         val ended = EndRideWorker.recoverPending(context)
-        prefs.rideId?.takeIf { it in ended }?.let { synchronized(LiveRideLock) { prefs.clear() } }
+        prefs.rideId?.takeIf { it in ended }?.let { id ->
+            // Stopped, but killed before the receiver kept its route
+            prefs.route()?.let { history.record(RideRecord.of(id, it, prefs.routeUpdatedAt, end = RideRecord.End.Stopped), taken = taken) }
+            synchronized(LiveRideLock) { prefs.clear() }
+        }
         locked {
             val id = prefs.rideId
             val route = id?.let { prefs.route() }
@@ -314,7 +327,7 @@ class RideRepository @Inject constructor(
             if (current.id != null) {
                 val over = current.route == null || isRideOver(current.route, System.currentTimeMillis())
                 if (!over) return@locked null
-                stopLocked(current.id)
+                stopLocked(current.id, end = null)
             }
             startLocked(route, countRide = false).also { persist() }
         }
@@ -323,10 +336,10 @@ class RideRepository @Inject constructor(
     // Called holding the lifecycle lock
     private suspend fun startLocked(route: RouteItem, countRide: Boolean = true): String? {
         update { it.copy(loading = true, route = route, arrivalAlarmStops = null, arrivalAlarmRangStops = emptyList()) }
-        return try {
-            val rideId = begin(route)
-            update { it.copy(id = rideId, loading = false, rideCount = it.rideCount + if (countRide) 1 else 0) }
-            rideId
+        val rideId = try {
+            begin(route).also { rideId ->
+                update { it.copy(id = rideId, loading = false, rideCount = it.rideCount + if (countRide) 1 else 0) }
+            }
         } catch (e: CancellationException) {
             withContext(NonCancellable) { update { it.copy(route = null, id = null, loading = false) } }
             throw e
@@ -334,8 +347,12 @@ class RideRepository @Inject constructor(
             Log.w(TAG, "Couldn't start the ride: ${(e as? RideStartError)?.stage ?: e.javaClass.simpleName} ${e.message}")
             update { it.copy(route = null, id = null, loading = false) }
             controller.stop()
-            null
+            return null
         }
+        // Outside the start's own handling, which would take the ride down with it
+        val source = if (countRide) RideRecord.Source.Manual else RideRecord.Source.Automatic
+        history.record(RideRecord.of(rideId, route, delaysAt = prefs.startedAt(), source = source, startedAt = prefs.startedAt()))
+        return rideId
     }
 
     /** Starts the ride on the server and shows its notification (RN `startRideNotifications`). */
@@ -393,10 +410,21 @@ class RideRepository @Inject constructor(
         scope.launch { stopRide(rideId) }
     }
 
-    // Called holding the lifecycle lock
-    private suspend fun stopLocked(rideId: String) {
+    private fun endRideAsync(rideId: String, end: RideRecord.End?, finalRoute: RouteItem?) {
+        scope.launch { locked { stopLocked(rideId, end, finalRoute) } }
+    }
+
+    /**
+     * Called holding the lifecycle lock.
+     *
+     * @param end how the ride ended, for the ride history; null when that isn't known
+     * @param finalRoute the route as just read again, with the delays the ride ended with
+     */
+    private suspend fun stopLocked(rideId: String, end: RideRecord.End? = RideRecord.End.Stopped, finalRoute: RouteItem? = null) {
         // Several signals can end the same ride; only the first one ends it
         if (state.value.id != rideId) return
+        // Before the ride's prefs are cleared
+        recordEnd(rideId, end, finalRoute)
         // The ride's alarm goes with it, whatever the state says: its write can lag the device's
         ArrivalAlarmScheduler.cancel(context)
         // The server's end is handed to WorkManager before anything local is cleared, and retries on its own
@@ -413,6 +441,19 @@ class RideRepository @Inject constructor(
         persist()
     }
 
+    private fun recordEnd(rideId: String, end: RideRecord.End?, finalRoute: RouteItem?) {
+        val now = System.currentTimeMillis()
+        val route = state.value.route ?: return
+        val ride = RideRecord.of(rideId, route, prefs.routeUpdatedAt, end = end, stoppedAt = now.takeIf { end == RideRecord.End.Stopped })
+        val arrival = prefs.arrivalDelay
+        val sightings = listOfNotNull(
+            if (arrival != null) ride.arrived(arrival) else ride,
+            // On top of the stored route's delays: the day's trains may no longer list any
+            finalRoute?.let { RideRecord.of(rideId, it, now) },
+        )
+        history.record(*sightings.toTypedArray())
+    }
+
     /** Fresher data for the ride's route, unless it's a different ride or transfer selection by now. */
     fun setRoute(route: RouteItem) {
         // Through the ride lock and the live lock: a Stop between the check and the write can't leave a route behind
@@ -422,10 +463,12 @@ class RideRepository @Inject constructor(
                 val id = state.value.id ?: return@locked
                 if (!isSameRoute(current, route) || current.viaStationId != route.viaStationId || current.trainNumbers != route.trainNumbers) return@locked
                 if (current == route) return@locked
+                val seen = RideRecord.of(id, current, prefs.routeUpdatedAt)
                 synchronized(LiveRideLock) {
                     if (prefs.rideId != id) return@locked
                     prefs.saveRoute(route)
                 }
+                if (!seen.isCoveredBy(RideRecord.of(id, route, System.currentTimeMillis()))) history.record(seen)
                 update { it.copy(route = route) }
             }
         }
@@ -454,7 +497,9 @@ class RideRepository @Inject constructor(
             when {
                 fresh != null && arrivalOf(fresh) > now -> return setRoute(fresh)
                 // Its own job: stopping re-arms this timer, which would cancel the stop halfway
-                fresh != null || now > arrivalOf(route) + ARRIVAL_OVERDUE_MS -> return stopRideAsync(id)
+                // A cancelled train's times pass too, without the rider arriving
+                fresh != null -> return endRideAsync(id, RideRecord.End.Arrived.takeUnless { fresh.isCancelled }, fresh)
+                now > arrivalOf(route) + ARRIVAL_OVERDUE_MS -> return endRideAsync(id, end = null, finalRoute = null)
                 else -> delay(ARRIVAL_RECHECK_MS)
             }
         }

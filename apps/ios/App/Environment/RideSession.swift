@@ -24,6 +24,7 @@ final class RideSession {
     let canRunLiveActivities = !ProcessInfo.processInfo.isiOSAppOnMac
 
     @ObservationIgnored private let store: LiveRideStore
+    @ObservationIgnored private let history: RideHistoryStore
     @ObservationIgnored private let activities: LiveActivitiesController
     @ObservationIgnored private let alarms: ArrivalAlarms
     @ObservationIgnored private let telemetry: Telemetry
@@ -42,10 +43,11 @@ final class RideSession {
     static let arrivalOverdue: TimeInterval = 30 * 60
 
     init(
-        store: LiveRideStore, activities: LiveActivitiesController, alarms: ArrivalAlarms, telemetry: Telemetry,
-        refetch: @escaping Refetch
+        store: LiveRideStore, history: RideHistoryStore, activities: LiveActivitiesController, alarms: ArrivalAlarms,
+        telemetry: Telemetry, refetch: @escaping Refetch
     ) {
         self.store = store
+        self.history = history
         self.activities = activities
         self.alarms = alarms
         self.telemetry = telemetry
@@ -89,10 +91,13 @@ final class RideSession {
         do throws(LiveActivityStartError) {
             let rideId = try await activities.startRide(route: ActivityRoute(start.route))
             // A reset or an adopted ride replaced it meanwhile: don't leave its activity running
-            if starter.finish(start, rideId: rideId) == .superseded, store.ride.id != rideId {
+            let outcome = starter.finish(start, rideId: rideId)
+            if outcome == .superseded, store.ride.id != rideId {
                 await activities.endRide(rideId: rideId)
                 return .failure(.ended)
             }
+            let now = Date()
+            history.record(RideRecord(id: rideId, route: start.route, delaysAt: now, source: .manual, startedAt: now))
             return .success(())
         } catch {
             report(error, route: start.route)
@@ -102,13 +107,18 @@ final class RideSession {
     }
 
     /// Ends the ride and its alarm. Several signals can end the same ride; only the first one does.
-    func stop(rideId: String) async {
+    /// - Parameters:
+    ///   - end: how it ended, for the ride history; nil when that isn't known
+    ///   - finalRoute: the route as just read again, with the delays the ride ended with
+    func stop(rideId: String, end: RideRecord.End? = .stopped, finalRoute: RouteItem? = nil) async {
         guard canRunLiveActivities, store.ride.id == rideId else { return }
+        recordEnd(rideId: rideId, end: end, finalRoute: finalRoute)
         let hadAlarm = store.ride.arrivalAlarm != nil
         isStopping = true
         try? store.update {
             $0.id = nil
             $0.route = nil
+            $0.routeUpdatedAt = nil
             $0.arrivalAlarm = nil
             $0.arrivalAlarmStops = nil
             $0.arrivalAlarmRangStops = []
@@ -120,13 +130,25 @@ final class RideSession {
         isStopping = false
     }
 
+    private func recordEnd(rideId: String, end: RideRecord.End?, finalRoute: RouteItem?) {
+        let now = Date()
+        if let route = store.ride.route {
+            history.record(
+                RideRecord(
+                    id: rideId, route: route, delaysAt: store.ride.routeUpdatedAt, end: end,
+                    stoppedAt: end == .stopped ? now : nil))
+        }
+        // On top of the stored route's delays: the day's trains may no longer list any
+        if let finalRoute { history.record(RideRecord(id: rideId, route: finalRoute, delaysAt: now)) }
+    }
+
     /// A stored ride whose Live Activity is gone is over (`isRideActive`), e.g. dismissed while the app was closed. A
     /// route whose start the app was killed in never got its id, so it's dropped.
     func stopIfActivityEnded() async {
         guard canRunLiveActivities else { return }
         starter.discardUnfinished()
         guard let rideId = store.ride.id else { return }
-        if await !activities.isRideActive(rideId: rideId) { await stop(rideId: rideId) }
+        if await !activities.isRideActive(rideId: rideId) { await stop(rideId: rideId, end: nil) }
     }
 
     /// Fresher data for the ride's route, unless the ride or its change station changed meanwhile (`useRideRoute`)
@@ -134,7 +156,19 @@ final class RideSession {
         guard let current = store.ride.route, RouteItem.isSameRoute(current, fresh),
             current.viaStationId == fresh.viaStationId, current.trainNumbers == fresh.trainNumbers, current != fresh
         else { return }
-        try? store.update { $0.route = fresh }
+        replaceRoute(with: fresh)
+    }
+
+    private func replaceRoute(with fresh: RouteItem) {
+        let now = Date()
+        if let rideId = store.ride.id, let current = store.ride.route {
+            let seen = RideRecord(id: rideId, route: current, delaysAt: store.ride.routeUpdatedAt)
+            if !seen.isCovered(by: RideRecord(id: rideId, route: fresh, delaysAt: now)) { history.record(seen) }
+        }
+        try? store.update {
+            $0.route = fresh
+            $0.routeUpdatedAt = now
+        }
     }
 
     // MARK: Arrival
@@ -167,12 +201,14 @@ final class RideSession {
             guard store.ride.id == ride.id, store.ride.route == ride.route else { return }
             if let fresh, Self.arrival(of: fresh) > Date() {
                 // Re-arms with the new delay
-                try? store.update { $0.route = fresh }
+                replaceRoute(with: fresh)
                 return
             }
             if fresh != nil || Date() > Self.arrival(of: ride.route).addingTimeInterval(Self.arrivalOverdue) {
+                // A cancelled train's times pass too, without the rider arriving
+                let arrived = fresh.map { !$0.isCancelled } ?? false
                 // Its own task: stopping re-arms, which cancels this one
-                Task { await stop(rideId: ride.id) }
+                Task { await stop(rideId: ride.id, end: arrived ? .arrived : nil, finalRoute: fresh) }
                 return
             }
             try? await Task.sleep(for: .seconds(Self.arrivalRecheck))

@@ -38,7 +38,7 @@ class RideRacesTest {
             }
             override fun startedAt(): Long? = null
             override fun lastUpdateAt(): Long? = null
-            override fun acceptUpdate(sentAt: Long) = Unit
+            override fun acceptUpdate(sentAt: Long, arrivalDelay: Int?) = Unit
         }
         val bridge = object : LiveRideBridge {
             override fun update(update: LiveRideUpdate) {

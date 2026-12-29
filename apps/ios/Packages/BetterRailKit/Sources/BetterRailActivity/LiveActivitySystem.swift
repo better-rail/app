@@ -12,6 +12,8 @@ public protocol LiveActivityHandle: Sendable {
     var id: String { get }
     var attributes: BetterRailActivityAttributes { get }
     var state: LiveActivityState { get }
+    /// The content the activity last showed, readable after it ended too
+    var contentState: BetterRailActivityAttributes.ContentState { get }
     var pushToken: Data? { get }
     /// Subscribes when read, like `Activity.pushTokenUpdates`
     var pushTokenUpdates: AsyncStream<Data> { get }
@@ -83,6 +85,7 @@ struct ActivityKitActivity: LiveActivityHandle, @unchecked Sendable {
     var pushToken: Data? { activity.pushToken }
 
     var state: LiveActivityState { LiveActivityState(activity.activityState) }
+    var contentState: BetterRailActivityAttributes.ContentState { activity.content.state }
 
     var pushTokenUpdates: AsyncStream<Data> { relay(activity.pushTokenUpdates) { $0 } }
 

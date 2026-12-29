@@ -21,7 +21,7 @@ class RidePrefs(context: Context) : RideRouteStore {
     override fun route(): RouteItem? = StoredRoute.decode(prefs.getString(KEY_ROUTE, null))
 
     override fun saveRoute(route: RouteItem) {
-        prefs.edit().putString(KEY_ROUTE, StoredRoute.encode(route)).commit()
+        prefs.edit().putString(KEY_ROUTE, StoredRoute.encode(route)).putLong(KEY_ROUTE_UPDATED_AT, System.currentTimeMillis()).commit()
     }
 
     /**
@@ -34,21 +34,30 @@ class RidePrefs(context: Context) : RideRouteStore {
             .putString(KEY_ROUTE, StoredRoute.encode(route))
             .putString(KEY_API_BASE_URL, API_BASE_URL)
             .putLong(KEY_STARTED_AT, startedAt)
+            .putLong(KEY_ROUTE_UPDATED_AT, startedAt)
             .remove(KEY_LAST_UPDATE_AT)
+            .remove(KEY_ARRIVAL_DELAY)
             .commit()
     }
 
     override fun clear() {
-        prefs.edit().remove(KEY_ROUTE).remove(KEY_RIDE_ID).remove(KEY_STARTED_AT).remove(KEY_LAST_UPDATE_AT).commit()
+        prefs.edit().remove(KEY_ROUTE).remove(KEY_RIDE_ID).remove(KEY_STARTED_AT).remove(KEY_LAST_UPDATE_AT)
+            .remove(KEY_ROUTE_UPDATED_AT).remove(KEY_ARRIVAL_DELAY).commit()
     }
 
     override fun startedAt(): Long? = prefs.getLong(KEY_STARTED_AT, 0).takeIf { it > 0 }
 
     override fun lastUpdateAt(): Long? = prefs.getLong(KEY_LAST_UPDATE_AT, 0).takeIf { it > 0 }
 
-    override fun acceptUpdate(sentAt: Long) {
-        prefs.edit().putLong(KEY_LAST_UPDATE_AT, sentAt).commit()
+    override fun acceptUpdate(sentAt: Long, arrivalDelay: Int?) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_AT, sentAt).apply { if (arrivalDelay != null) putInt(KEY_ARRIVAL_DELAY, arrivalDelay) }.commit()
     }
+
+    /** When the stored route's live data was read, for the ride history */
+    val routeUpdatedAt: Long? get() = prefs.getLong(KEY_ROUTE_UPDATED_AT, 0).takeIf { it > 0 }
+
+    /** The delay (minutes) the server reported the ride's arrival with; null until it arrives */
+    val arrivalDelay: Int? get() = if (prefs.contains(KEY_ARRIVAL_DELAY)) prefs.getInt(KEY_ARRIVAL_DELAY, 0) else null
 
     /** A rotated push token the ride's server record doesn't have yet */
     var pendingToken: String?
@@ -72,6 +81,8 @@ class RidePrefs(context: Context) : RideRouteStore {
         private const val KEY_NATIVELY_STOPPED = "nativelyStoppedRideId"
         private const val KEY_STARTED_AT = "rideStartedAt"
         private const val KEY_LAST_UPDATE_AT = "rideLastUpdateAt"
+        private const val KEY_ROUTE_UPDATED_AT = "rideRouteUpdatedAt"
+        private const val KEY_ARRIVAL_DELAY = "rideArrivalDelay"
         private const val KEY_PENDING_TOKEN = "pendingRideToken"
     }
 }

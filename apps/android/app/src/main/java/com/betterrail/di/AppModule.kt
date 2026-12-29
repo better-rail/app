@@ -45,6 +45,7 @@ import com.betterrail.data.ride.RideBackend
 import com.betterrail.data.ride.DebugProps
 import com.betterrail.data.ride.LocalRideBackend
 import com.betterrail.data.ride.ServerRideBackend
+import com.betterrail.data.ride.RideHistory
 import com.betterrail.data.ride.RideRepository
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.ServiceStatusService
@@ -128,6 +129,16 @@ object AppModule {
 
     /** Work that outlives any screen: alarm syncs and device syncs. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Provides
+    @Singleton
+    fun rideHistory(@ApplicationContext context: Context, stores: AppStores) = RideHistory(
+        store = stores.rideHistory,
+        scope = appScope,
+        // The reset itself ends the live ride, after its new generation began
+        generation = { if (ResetMarkers.isInProgress(context)) null else ResetMarkers.generation(context) },
+        mayWrite = { ResetMarkers.mayWrite(context, it) },
+    )
 
     @Provides
     @Singleton

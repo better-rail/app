@@ -26,6 +26,7 @@ class LiveRideControllerTest {
         var stored: RouteItem? = null
         var started: Long? = null
         var lastUpdate: Long? = null
+        var arrivalDelay: Int? = null
         override fun route() = stored
         override fun saveRoute(route: RouteItem) {
             stored = route
@@ -36,8 +37,9 @@ class LiveRideControllerTest {
         }
         override fun startedAt() = started
         override fun lastUpdateAt() = lastUpdate
-        override fun acceptUpdate(sentAt: Long) {
+        override fun acceptUpdate(sentAt: Long, arrivalDelay: Int?) {
             lastUpdate = sentAt
+            if (arrivalDelay != null) this.arrivalDelay = arrivalDelay
         }
     }
 
@@ -281,6 +283,18 @@ class LiveRideControllerTest {
         push("inTransit", 0, 11, sent = NOW + MINUTE)
         assertEquals(2, bridge.updates.size)
         assertTrue(bridge.updates.last().isArrived)
+    }
+
+    // The ride history's final delay: the arrival's own, not one from the way there or from another ride
+    @Test
+    fun keepsTheDelayTheRideArrivedWith() {
+        store.started = NOW
+        controller.start(buildRoute(10 * MINUTE))
+        push("arrived", 9, 3, sent = NOW - 5 * MINUTE)
+        push("inTransit", 2, 3, sent = NOW + MINUTE)
+        assertEquals(null, store.arrivalDelay)
+        push("arrived", 6, 3, sent = NOW + 2 * MINUTE)
+        assertEquals(6, store.arrivalDelay)
     }
 
     @Test

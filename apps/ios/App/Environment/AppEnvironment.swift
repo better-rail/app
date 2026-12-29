@@ -22,6 +22,7 @@ final class AppEnvironment {
     @ObservationIgnored let recurringRides: RecurringRidesStore
     @ObservationIgnored let vouchers: VouchersStore
     @ObservationIgnored let liveRide: LiveRideStore
+    @ObservationIgnored let rideHistory: RideHistoryStore
     @ObservationIgnored let busFavorites: BusFavoritesStore
     @ObservationIgnored let bookkeeping: AppBookkeeping
     @ObservationIgnored let planner = PlannerState()
@@ -96,6 +97,8 @@ final class AppEnvironment {
         let recurringRides = RecurringRidesStore(directory: directory)
         let vouchers = VouchersStore(directory: directory)
         let liveRide = LiveRideStore(directory: directory)
+        let rideHistory = RideHistoryStore(directory: directory)
+        self.rideHistory = rideHistory
         let busFavorites = BusFavoritesStore(directory: directory)
         self.busFavorites = busFavorites
         self.settings = settings
@@ -115,7 +118,8 @@ final class AppEnvironment {
         routes = RouteRepository(api: routeAPI, client: queryClient)
 
         let liveActivities = LiveActivitiesController(
-            system: liveActivitySystem, rideAPI: RideAPI(client: api), background: UIKitBackgroundExecution())
+            system: liveActivitySystem, rideAPI: RideAPI(client: api), background: UIKitBackgroundExecution(),
+            onRideEvent: { event in Task { @MainActor in rideHistory.record(event) } })
         self.liveActivities = liveActivities
         let alarmDevice = SchedulerArrivalAlarmDevice(
             scheduler: ArrivalAlarmScheduler(store: ArrivalAlarmStore(directory: directory), system: alarmSystem),
@@ -144,7 +148,8 @@ final class AppEnvironment {
             track: { telemetry.track($0, $1) })
         self.arrivalAlarms = arrivalAlarms
         let ride = RideSession(
-            store: liveRide, activities: liveActivities, alarms: arrivalAlarms, telemetry: telemetry,
+            store: liveRide, history: rideHistory, activities: liveActivities, alarms: arrivalAlarms,
+            telemetry: telemetry,
             refetch: { route in
                 guard let first = route.trains.first, let last = route.trains.last else { return nil }
                 let (date, hour) = RouteSearch.apiDateAndHour(route.departureTime)
@@ -163,13 +168,15 @@ final class AppEnvironment {
         self.stationAlerts = stationAlerts
         // RN's `resetRideStore`: the alarm (and the server's copy) goes before the ride, which then ends
         dataReset = DataReset(
-            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide, busFavorites], settings: settings,
-            bookkeeping: bookkeeping, directory: directory,
+            stores: [favorites, recentSearches, recurringRides, vouchers, liveRide, rideHistory, busFavorites],
+            settings: settings, bookkeeping: bookkeeping, directory: directory,
             cancelPendingImport: { await importer.cancel() },
             didFinish: { try await importer.resetDidFinish() },
             cleanUp: {
                 await arrivalAlarms.disable()
                 if let rideId = liveRide.ride.id { await ride.stop(rideId: rideId) }
+                // A ride the server started that wasn't adopted yet would come back on the next launch
+                await liveActivities.endAllRides()
                 vouchers.discardUnsaved()
                 // Before the list and the token the subscription is held under are erased
                 await stationAlerts.removeFromServer()
@@ -267,6 +274,8 @@ final class AppEnvironment {
                 await store.load()
             }
             guard await finishInterruptedReset() else { return }
+            // Not loaded with the others: nothing reads it at launch
+            rideHistory.retry()
             await importer.run()
             importPassFinished()
         }
@@ -430,16 +439,26 @@ final class AppEnvironment {
 
     /// Stores a ride Siri had the server push-start, whose route the intent already has. False when the store can't
     /// take it (e.g. another ride is on), so the intent doesn't report a ride the app doesn't know.
-    func adoptPushStartedRide(rideId: String, route: RouteItem) async -> Bool {
+    /// - Parameter generation: the live ride store's when Siri asked; "Delete all data" since erases this ride too
+    func adoptPushStartedRide(rideId: String, route: RouteItem, generation: Int) async -> Bool {
         await liveRide.load()
-        guard liveRide.status == .ready else { return false }
-        if liveRide.ride.id == rideId { return true }
+        guard liveRide.status == .ready, liveRide.storage.generation == generation else { return false }
+        // The rider asked Siri for it, though the server started it
+        let now = Date()
+        let record = RideRecord(id: rideId, route: route, delaysAt: now, source: .manual, startedAt: now)
+        if liveRide.ride.id == rideId {
+            // The app adopted it first, as a recurring ride
+            rideHistory.record(record)
+            return true
+        }
         guard liveRide.ride.id == nil else { return false }
         do {
             try liveRide.update {
                 $0.id = rideId
                 $0.route = route
+                $0.routeUpdatedAt = now
             }
+            rideHistory.record(record)
             return true
         } catch {
             return false
@@ -449,6 +468,8 @@ final class AppEnvironment {
     /// Shows a ride the server started with push-to-start, looking its route up again by its trains, since the push
     /// can't carry it (`adoptAutoStartedRide`)
     func adoptAutoStartedRide() async {
+        // "Delete all data" during the search below erases this ride too
+        let generation = liveRide.storage.generation
         guard liveRide.status == .ready, liveRide.ride.id == nil,
             let ride = await liveActivities.autoStartedRide(),
             let departure = IsraelTime.date(fromAPI: ride.departureTime)
@@ -459,12 +480,15 @@ final class AppEnvironment {
                 originId: String(ride.originId), destinationId: String(ride.destinationId), date: date, hour: hour,
                 viaStation: ride.viaStationId.map(String.init)),
             let route = routes.rideOnTrains(trainNumbers: ride.trainNumbers, viaStationId: ride.viaStationId),
-            liveRide.ride.id == nil
+            liveRide.ride.id == nil, liveRide.storage.generation == generation
         else { return }
+        let now = Date()
         try? liveRide.update {
             $0.id = ride.rideId
             $0.route = route
+            $0.routeUpdatedAt = now
         }
+        rideHistory.record(RideRecord(id: ride.rideId, route: route, delaysAt: now, source: .automatic))
     }
 
     /// The settings' language drives string lookups and, through `language`, the root's locale and direction
