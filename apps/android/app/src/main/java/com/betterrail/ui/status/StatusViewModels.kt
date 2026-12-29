@@ -23,6 +23,7 @@ import com.betterrail.data.status.StationInfoLookup
 import com.betterrail.data.status.StationStatus
 import com.betterrail.data.status.StationStatusKind
 import com.betterrail.data.status.ServiceStatusLevel
+import com.betterrail.data.status.StatusMapLine
 import com.betterrail.data.status.UserDisruption
 import com.betterrail.data.status.UserRoute
 import com.betterrail.data.status.alertLevel
@@ -45,6 +46,7 @@ import com.betterrail.data.status.withStationAlert
 import com.betterrail.data.status.withoutStationAlert
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.data.tracks.RailwayTracks
+import com.betterrail.data.tracks.TrackCoordinate
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -103,6 +105,11 @@ class ServiceStatusViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun refresh() = repository.refreshServiceStatus()
+
+    /** Where the map goes for a station's card */
+    fun stationOnMap(stationId: String): StatusMapLine.End? = stations[stationId]?.let { station ->
+        station.lat?.let { lat -> station.lon?.let { lon -> StatusMapLine.End(stationId, TrackCoordinate(lat, lon), isRunning = true) } }
+    }
 
     /**
      * These lines over the rest of the network, or all of it when there are none, drawn again as the status or the catalogue changes; with

@@ -181,6 +181,9 @@ export const logNames = {
     started: "Service-status gatherer started",
     disabled: "Service-status gatherer idle (RAIL_URL / RAIL_API_KEY not set)",
   },
+  trainHistory: {
+    failed: "Failed to read a train's history",
+  },
   stationDepartures: {
     failed: "Failed to compute a station's departures",
   },

@@ -41,4 +41,21 @@
     <!-- Native-only: the route list while Israel Railways' API is down -->
     <string name="routes_fallbackTitle">Данные Израильских железных дорог сейчас недоступны</string>
     <string name="routes_fallbackMessage">Расписание Министерства транспорта — возможны неточности</string>
+    <!-- Native-only: how trains ran on past days -->
+    <string name="history_headline">Вовремя: %s последних поездок</string>
+    <string name="history_count">%1$d из %2$d</string>
+    <string name="history_legendOnTime">Вовремя, до %d мин опоздания</string>
+    <string name="history_legendLate">Минуты опоздания</string>
+    <string name="history_all">%1$d из %1$d</string>
+    <string name="history_headlineLate">С опозданием: %s последних поездок</string>
+    <string name="history_headlineCancelled">Отменён: %s последних поездок</string>
+    <string name="history_onlyCancelled">Отменён во всех последних поездках</string>
+    <string name="history_onTimeDay">Вовремя</string>
+    <string name="history_today">Сегодня</string>
+    <string name="history_yesterday">Вчера</string>
+    <string name="history_usuallyOnTime">Обычно прибывает вовремя</string>
+    <string name="history_usually">Обычно прибывает в %s</string>
+    <string name="history_train">Поезд в %s</string>
+    <string name="history_cancelled">Отменён</string>
+    <string name="history_lateBy">%1$s, опоздание %2$d мин</string>
 </resources>

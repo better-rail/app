@@ -18,6 +18,7 @@ import { internalRoutes } from "./routes/internal"
 import { catalogueRoutes } from "./routes/catalogue"
 import { serviceStatusRoutes } from "./routes/service-status"
 import { stationAlertsRoutes } from "./routes/station-alerts"
+import { trainHistoryRoutes } from "./routes/train-history"
 
 // Dynamic mode: Workers forbid code generation from strings (`new Function`), which
 // Elysia's ahead-of-time route compilation relies on.
@@ -48,6 +49,7 @@ export const app = new Elysia({ adapter: CloudflareAdapter, aot: false })
       .use(internalRoutes)
       // Network health per line, station departures and station pages (read-only)
       .use(serviceStatusRoutes)
+      .use(trainHistoryRoutes)
       .use(catalogueRoutes)
       // Push subscriptions: station alerts
       .use(stationAlertsRoutes)

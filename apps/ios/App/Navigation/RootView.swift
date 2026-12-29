@@ -80,6 +80,8 @@ private struct MapRoot<Content: View>: View {
     @State private var detent = PresentationDetent.large
     /// The height a lowered card goes back to once the station picker closes
     @State private var detentBeforePicker: PresentationDetent?
+    /// The screens under a station's card that brought a card drawn over the whole map down, which goes back up over them
+    @State private var pathBeforeStation: [Route]?
     @Environment(Router.self) private var router
 
     /// The top of the screen the card holds: its title, or the stations of a list of trains
@@ -100,7 +102,9 @@ private struct MapRoot<Content: View>: View {
         NavigationStack {
             RouteMapPane(
                 leadingInset: isUpright ? 0 : sheetWidth, bottomInset: coveredHeight,
-                isSheetLowered: detent == Self.strip, sheetEdge: sheetEdge)
+                isSheetLowered: detent == Self.strip, sheetEdge: sheetEdge,
+                // The card doesn't go back up over the map in use
+                willOpenLine: { pathBeforeStation = nil })
         }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .environment(\.sideStrip, sideStrip)
@@ -124,8 +128,19 @@ private struct MapRoot<Content: View>: View {
             .onChange(of: isUpright, initial: true) {
                 detent = restingDetent
                 detentBeforePicker = nil
+                pathBeforeStation = nil
             }
-            // A lowered card has no room for the station picker over the keyboard
+            // Upright, a card over the whole screen hides the station the map goes to
+            .onChange(of: router.statusStationId == nil) { _, isClosed in
+                if !isClosed, isUpright, detent == .large {
+                    pathBeforeStation = router.path
+                    detent = Self.uprightHeight
+                } else if isClosed, let before = pathBeforeStation {
+                    pathBeforeStation = nil
+                    if router.path == before { detent = .large }
+                }
+            }
+            // A lowered card has no room for the station picker over the keyboard, or for a station's card
             .onChange(of: router.modals.contains(where: \.isInPlace)) { _, isPicking in
                 if isPicking, detent == Self.strip || detent == Self.half {
                     detentBeforePicker = detent
@@ -190,9 +205,12 @@ private struct ModalPresenter: ViewModifier {
             .animation(.smooth(duration: 0.4), value: inPlace?.id)
             .sheet(item: binding(isCover ? nil : modal)) {
                 ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+                    // Presented over a modal in the card, it is not in there itself
+                    .environment(\.isInCard, false)
             }
             .fullScreenCover(item: binding(isCover ? modal : nil)) {
                 ModalHost(level: level, modal: $0).preferredColorScheme(colorScheme)
+                    .environment(\.isInCard, false)
             }
     }
 
@@ -215,7 +233,9 @@ private struct ModalHost: View {
         // A presented controller takes its layout direction from UIKit, not the presenter's environment
         if modal.root == .serviceStatus, modal.coversScreen {
             // What opens over the list is presented by the sheet that holds it
-            ServiceStatusOverMap(path: modal.path, openLine: { router.setModalPath(modal.id, [.serviceLine(lineId: $0)]) }) {
+            ServiceStatusOverMap(
+                path: modal.path, stationId: router.statusStationId, openLine: { router.showLine($0, in: modal.id) }
+            ) {
                 stack.modifier(ModalPresenter(level: level + 1))
             }
             .appLanguage(environment.language)

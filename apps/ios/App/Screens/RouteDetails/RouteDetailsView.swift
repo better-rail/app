@@ -16,9 +16,6 @@ struct RouteDetailsView<BottomBar: View>: View {
     var isRideOnThisRoute = false
     /// The timeline's ride states by stop station
     var stopStates: [Int: StopLineState] = [:]
-    /// The last train's stops after the rider's are unfolded
-    var showsLaterStops = false
-    var onToggleLaterStops: () -> Void = {}
     /// The "Background Pattern" setting
     var showsThemeBackground = false
     var now = Date.now
@@ -39,10 +36,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
     /// This screen already counted toward `ChangeStationTip`; coming back from the picker isn't another open
     @State private var countedTipOpen = false
-    /// The later stops' fold is low on the screen, so they'd open mostly out of view
-    @State private var isLaterFoldLow = false
-    /// Room below a timeline too short to scroll, while stops unroll: the scroll that follows them is clamped without it
-    @State private var hasScrollRoom = false
+    @State private var showsLaterStops = false
+    @State private var laterFold = LaterStopsFold()
     @State private var detent = EarlierStopsDetent()
     @State private var position = ScrollPosition(edge: .top)
 
@@ -55,45 +50,48 @@ struct RouteDetailsView<BottomBar: View>: View {
                     // The pills overlap the timeline's top edge
                     .zIndex(1)
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        if pullsEarlierStops {
-                            earlierStops
-                            ZStack(alignment: .top) {
-                                // At least a screen tall, so the timeline can rest at the boarding station
-                                Color.clear.containerRelativeFrame(.vertical)
-                                VStack(spacing: 0) {
-                                    EarlierStopsDetentHint(detent: detent)
-                                    timeline
-                                }
+            ScrollView {
+                VStack(spacing: 0) {
+                    if pullsEarlierStops {
+                        earlierStops
+                        ZStack(alignment: .top) {
+                            // At least a screen tall, so the timeline can rest at the boarding station
+                            Color.clear.containerRelativeFrame(.vertical)
+                            VStack(spacing: 0) {
+                                EarlierStopsDetentHint(detent: detent)
+                                timeline
                             }
-                        } else {
-                            timeline.padding(.top, Spacing[4])
                         }
+                    } else {
+                        timeline.padding(.top, Spacing[4])
                     }
-                    .modifier(DetentLag(detent: detent))
-                    .animation(reduceMotion ? nil : .default, value: buses)
                 }
-                .scrollPosition($position)
-                .scrollTargetBehavior(
-                    DetentScrollBehavior(rest: pullsEarlierStops && !detent.isOpen ? detent.rest : nil))
-                .onScrollPhaseChange { _, phase in detent.isDragging = phase == .interacting }
-                .onScrollGeometryChange(for: CGFloat.self) {
-                    $0.contentOffset.y + $0.contentInsets.top
-                } action: { _, offset in
-                    detent.scrolled(to: offset)
-                }
-                .onChange(of: pullsEarlierStops) { _, pulls in
-                    // The route shown changed to one without any
-                    guard !pulls else { return }
-                    position.scrollTo(y: max(detent.offset - detent.rest, 0))
-                    detent.rests(at: 0)
-                }
-                .onChange(of: pullsConnectingStops, initial: true) { _, pulls in detent.pullsWithoutStops = pulls }
-                .onChange(of: reduceMotion, initial: true) { _, reduces in detent.reducesMotion = reduces }
-                .onChange(of: route.trainNumbers) { detent.routeChanged() }
-                .onChange(of: showsLaterStops) { keepLaterStopsInView(proxy) }
+                .modifier(DetentLag(detent: detent))
+                .animation(reduceMotion ? nil : .default, value: buses)
+            }
+            .scrollPosition($position)
+            .scrollTargetBehavior(
+                DetentScrollBehavior(rest: pullsEarlierStops && !detent.isOpen ? detent.rest : nil))
+            .onScrollPhaseChange { _, phase in
+                detent.isDragging = phase == .interacting
+                if phase == .interacting { laterFold.interrupt() }
+            }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                laterFold.geometry = geometry
+                detent.scrolled(to: geometry.contentOffset.y + geometry.contentInsets.top)
+            }
+            .onChange(of: pullsEarlierStops) { _, pulls in
+                // The route shown changed to one without any
+                guard !pulls else { return }
+                position.scrollTo(y: max(detent.offset - detent.rest, 0))
+                detent.rests(at: 0)
+            }
+            .onChange(of: pullsConnectingStops, initial: true) { _, pulls in detent.pullsWithoutStops = pulls }
+            .onChange(of: reduceMotion, initial: true) { _, reduces in detent.reducesMotion = reduces }
+            .onChange(of: route.trainNumbers) {
+                detent.routeChanged()
+                laterFold.interrupt()
+                showsLaterStops = false
             }
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
@@ -124,7 +122,6 @@ struct RouteDetailsView<BottomBar: View>: View {
                 if isSplitDetail { splitTrainSection(index) } else { trainSection(index) }
             }
             if isSplitDetail { inlineTrainInfo }
-            Color.clear.frame(height: hasScrollRoom ? 2000 : 0)
         }
         .padding(.bottom, Spacing[4])
     }
@@ -176,6 +173,7 @@ struct RouteDetailsView<BottomBar: View>: View {
         originCard(train)
         journeyStops(train)
         destinationCard(train)
+        TrainHistoryRow(train: train)
         laterStops(after: index)
         busesBlock(after: index)
         if route.isExchange, index < route.trains.count - 1 {
@@ -233,7 +231,12 @@ struct RouteDetailsView<BottomBar: View>: View {
         let train = route.trains[index]
         let stations = train.stationsOutsideJourney.after
         if index == route.trains.count - 1, !stations.isEmpty {
-            laterToggle(count: stations.count)
+            LaterStopsToggle(count: stations.count, isExpanded: showsLaterStops) {
+                laterFold.begin(opening: !showsLaterStops)
+                withAnimation(reduceMotion ? nil : RouteDetailsMotion.stops) { showsLaterStops.toggle() }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { laterFold.toggleTop = $0 }
+
             // Unrolls from the rider's station, clipped so the stops never pass over the rest of the timeline
             VStack(spacing: 0) {
                 ForEach(Array(stations.enumerated()), id: \.element.stationId) { offset, station in
@@ -243,43 +246,10 @@ struct RouteDetailsView<BottomBar: View>: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: showsLaterStops ? nil : 0, alignment: .top)
             .clipped()
+            .modifier(FollowStops(progress: showsLaterStops ? 1 : 0, fold: laterFold, position: $position))
             .accessibilityHidden(!showsLaterStops)
         }
     }
-
-    private func laterToggle(count: Int) -> some View {
-        LaterStopsToggle(count: count, isExpanded: showsLaterStops, onToggle: onToggleLaterStops)
-            .id(Self.laterStopsId)
-            .onGeometryChange(for: Bool.self) { geometry in
-                guard let viewport = geometry.bounds(of: .scrollView)?.height else { return false }
-                return geometry.frame(in: .scrollView).minY > viewport * 0.6
-            } action: {
-                isLaterFoldLow = $0
-            }
-    }
-
-    /// Opening the later stops low on the screen makes room for them
-    private func keepLaterStopsInView(_ proxy: ScrollViewProxy) {
-        guard showsLaterStops, isLaterFoldLow else { return }
-        var instantly = Transaction()
-        instantly.disablesAnimations = true
-        withTransaction(instantly) { hasScrollRoom = true }
-        // Once the room is laid out, and a frame behind the stops, so the fold never moves up first
-        Task {
-            try? await Task.sleep(for: .milliseconds(32))
-            let animation = reduceMotion ? nil : RouteDetailsMotion.stops
-            withAnimation(animation) {
-                proxy.scrollTo(Self.laterStopsId, anchor: UnitPoint(x: 0.5, y: Self.toggleRest))
-            } completion: {
-                withAnimation(animation) { hasScrollRoom = false }
-            }
-        }
-    }
-
-    private static var laterStopsId: String { "laterStops" }
-
-    /// Where an opened fold comes to rest, down the viewport
-    private static var toggleRest: CGFloat { 0.42 }
 
     /// The split layout frames the rider's part of each train in a rounded card, like the list's cards beside it; the
     /// later stops run on the page below it, the line threading through the card's edge
@@ -292,6 +262,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             // The stops sit in a recessed well between the two stations, as the phone's grey between its white bands
             .background(theme.colors.background.color.opacity(0.55))
             destinationCard(train)
+            TrainHistoryRow(train: train)
         }
         .background(theme.colors.secondaryBackground)
         .clipShape(.rect(cornerRadius: 20, style: .continuous))
@@ -415,6 +386,20 @@ struct RouteDetailsView<BottomBar: View>: View {
 
     private func time(_ date: Date) -> String {
         ClockFormat.time(date, use12Hour: uses12HourClock)
+    }
+}
+
+/// Sample SwiftUI's fold animation instead of starting a separate scroll animation.
+@Animatable
+private struct FollowStops: ViewModifier {
+    var progress: CGFloat
+    let fold: LaterStopsFold
+    @AnimatableIgnored @Binding var position: ScrollPosition
+
+    func body(content: Content) -> some View {
+        content.onChange(of: progress, initial: true) {
+            if let offset = fold.offset(at: progress) { position.scrollTo(y: offset) }
+        }
     }
 }
 

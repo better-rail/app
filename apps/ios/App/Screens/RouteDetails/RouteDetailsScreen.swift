@@ -25,13 +25,10 @@ struct RouteDetailsScreen: View {
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.sideStrip) private var sideStrip
     @Environment(\.appTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
     @State private var lastMinutesLeft = 0
-    /// The last train's stops after the rider's are unfolded
-    @State private var showsLaterStops = false
     /// The active ride keeps showing its route after the ride ended
     @State private var lastRideRoute: RouteItem?
     @State private var alert: ScreenAlert?
@@ -133,10 +130,6 @@ struct RouteDetailsScreen: View {
             route: route, originId: params.originId, destinationId: params.destinationId,
             alternativeTexts: alternativeTexts(params),
             isActiveRide: kind == .activeRide, isRideOnThisRoute: isRide, stopStates: progress.stations,
-            showsLaterStops: showsLaterStops,
-            onToggleLaterStops: {
-                withAnimation(reduceMotion ? nil : RouteDetailsMotion.stops) { showsLaterStops.toggle() }
-            },
             showsThemeBackground: environment.settings.settings.showThemeBackground,
             now: now,
             buses: busesArrival.map {
@@ -151,8 +144,6 @@ struct RouteDetailsScreen: View {
             bottomBar(route: route, isRide: isRide, progress: progress)
         }
         .transparentOverPhotoBar(overPhoto: !isSplitDetail)
-        // Another route opened in place starts folded
-        .onChange(of: route.trainNumbers) { showsLaterStops = false }
         .toolbar { if kind == .routeDetails, !showsActionsInStrip { menu(route, params) } }
         .onChange(
             of: StripKey(route: route, hasRecurringRide: hasRecurringRide(route, params), isRide: isRide),

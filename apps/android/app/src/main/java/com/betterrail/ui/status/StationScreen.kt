@@ -124,7 +124,7 @@ private val PHOTO_HEIGHT = 210.dp..300.dp
 /**
  * A station's card, like a place card in a maps app (RN station-screen.tsx): its photo with its name and how it is
  * doing over it, then what is wrong there, its notifications, its entrances with their hours, and the rest of its page.
- * Opened from a line's stations, a station on a route, and a tapped station alert.
+ * Opened from a line's stations, a station on a route, and a tapped station alert. On the sheet over the status map, that map is on it.
  */
 @Composable
 fun StationScreen(
@@ -206,6 +206,11 @@ fun StationScreen(
             onDirections = station.lat?.let { lat -> station.lon?.let { lon -> { ExternalActions.openInMaps(context, lat, lon, name) } } },
             modifier = Modifier.align(Alignment.TopCenter),
         )
+        // The photo and the bar cover the sheet's own handle
+        if (LocalStatusOverMap.current) {
+            val handle = if (overPhoto) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(width = 32.dp, height = 4.dp).background(handle, CircleShape))
+        }
     }
 
     if (showAlertSheet) {
@@ -698,7 +703,7 @@ private fun StationTopBar(
         modifier
             .fillMaxWidth()
             .background(barBg)
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .then(if (LocalStatusOverMap.current) Modifier.padding(top = StatusSheetHandleRoom) else Modifier.windowInsetsPadding(WindowInsets.statusBars))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

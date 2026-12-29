@@ -13,6 +13,7 @@ import com.betterrail.data.vouchers.FakeVoucherBackend
 import com.betterrail.data.vouchers.RailVoucherApi
 import com.betterrail.data.vouchers.VoucherBackend
 import com.betterrail.data.api.SERVER_BASE_URL
+import com.betterrail.data.history.TrainHistoryService
 import com.betterrail.data.prefs.AppStores
 import com.betterrail.data.prefs.ResetMarkers
 import dagger.Module
@@ -91,11 +92,20 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun railApi(client: OkHttpClient): RailApiService = retrofit(client).create(RailApiService::class.java)
+    fun railApi(client: OkHttpClient): RailApiService =
+        // OkHttp's default of 10 seconds cuts off searches the rail API hasn't cached (up to 15 seconds)
+        retrofit(client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build()).create(RailApiService::class.java)
 
     @Provides
     @Singleton
-    fun rideApi(client: OkHttpClient): RideApiService = retrofit(client).create(RideApiService::class.java)
+    fun rideApi(client: OkHttpClient): RideApiService {
+        // Starting a ride (the only POST) waits on the server's route lookup, which may take 18 seconds
+        val patient = client.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            (if (request.method == "POST") chain.withReadTimeout(20, TimeUnit.SECONDS) else chain).proceed(request)
+        }.build()
+        return retrofit(patient).create(RideApiService::class.java)
+    }
 
     @Provides
     @Singleton
@@ -108,6 +118,10 @@ object AppModule {
     @Provides
     @Singleton
     fun serviceStatusService(client: OkHttpClient): ServiceStatusService = retrofit(client).create(ServiceStatusService::class.java)
+
+    @Provides
+    @Singleton
+    fun trainHistoryService(client: OkHttpClient): TrainHistoryService = retrofit(client).create(TrainHistoryService::class.java)
 
     @Provides
     @Singleton

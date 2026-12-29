@@ -85,6 +85,9 @@ import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.routelist.AlternativeBanner
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
+import com.betterrail.data.history.TrainHistoryKey
+import com.betterrail.ui.history.TrainHistoryLine
+import com.betterrail.ui.history.TrainHistorySheet
 import com.betterrail.ui.routeshare.RouteShareSheet
 import com.betterrail.data.links.RouteShareLink
 import com.betterrail.ui.theme.BetterRailTheme
@@ -222,6 +225,7 @@ fun RouteDetailsScreen(
     var showRideExists by remember { mutableStateOf(false) }
     var showRecurringRide by rememberSaveable { mutableStateOf(false) }
     var showFares by rememberSaveable { mutableStateOf(false) }
+    var openHistory by remember { mutableStateOf<TrainHistoryKey?>(null) }
     var shareLink by remember { mutableStateOf<RouteShareLink?>(null) }
     val alarmResult by rideViewModel.alarmResult.collectAsStateWithLifecycle()
     var rideSheetHeight by remember { mutableStateOf(0.dp) }
@@ -504,10 +508,13 @@ fun RouteDetailsScreen(
                         isLast = isLast,
                         showsLaterStops = showsLaterStops,
                         laterFold = laterFold,
+                        onOpenHistory = {
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            openHistory = it
+                        },
                         onToggleLaterStops = {
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showsLaterStops = !showsLaterStops
-                            scope.launch { laterFold.move(showsLaterStops) }
                         },
                     )
                     // The buses the rider can take on from where the journey ends. Below the train's later stops, "this
@@ -649,6 +656,7 @@ fun RouteDetailsScreen(
             onDismiss = { showRideExists = false },
         )
     }
+    openHistory?.let { TrainHistorySheet(it, twelveHour, onDismiss = { openHistory = null }) }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
     if (showTrainInfo && route != null) TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showTrainInfo = false }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
@@ -683,33 +691,46 @@ private fun tripOf(key: RouteDetailsKey, route: RouteItem) = Trip(
     departureTime = route.departureTime.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
 )
 
-/** The later stops' fold: how far it's open, and the scroll that makes room for it (iOS: `keepLaterStopsInView`). */
+/** Scroll only as far back as the shrinking timeline requires, starting with the first frame of the fold. */
+internal fun laterStopsCollapseTarget(offset: Int, maxOffset: Int, stopsHeight: Int): Int =
+    (maxOffset - stopsHeight).coerceIn(0, offset)
+
+/** The later stops' fold and the scroll that follows it (iOS: `LaterStopsFold`). */
 private class LaterStopsFold(private val scroll: ScrollState, open: Boolean) {
     val progress = Animatable(if (open) 1f else 0f)
     val showsStops by derivedStateOf { progress.value > 0f }
     var viewportTop = 0f
     /** The toggle's top, in the root like the viewport's */
     var top: Float? = null
+    /** The height currently laid out, including when a second tap reverses the animation. */
+    var height = 0
 
     suspend fun move(open: Boolean) {
         val start = progress.value
         val end = if (open) 1f else 0f
+        if (start == end) return
         val from = scroll.value
         // Opened low on the screen, the fold moves up to where the stops have room
         val top = (top ?: 0f) - viewportTop
-        val by = if (open && top > scroll.viewportSize * 0.6f) top - scroll.viewportSize * 0.42f else 0f
+        val by = when {
+            !open -> (laterStopsCollapseTarget(from, scroll.maxValue, height) - from).toFloat()
+            top > scroll.viewportSize * 0.6f -> top - scroll.viewportSize * 0.42f
+            else -> 0f
+        }
         var interrupted = by == 0f
-        // One progress moves both, so the fold makes a single move to where it rests
-        val follow = { progress: Float ->
-            // Raw deltas don't count as a scroll, so one in progress is the rider's: it takes over
+        fun follow(value: Float) {
+            // A drag takes over. The shrinking scroll range can also move us ahead of the fold.
             interrupted = interrupted || scroll.isScrollInProgress
-            val fraction = if (start == end) 1f else (progress - start) / (end - start)
-            if (!interrupted) scroll.dispatchRawDelta(from + by * fraction - scroll.value)
+            if (interrupted) return
+            val delta = from + by * ((value - start) / (end - start)) - scroll.value
+            scroll.dispatchRawDelta(if (open) delta.coerceAtLeast(0f) else delta.coerceAtMost(0f))
         }
         progress.animateTo(end, tween(300)) { follow(value) }
-        // The last stops' room only counts once they're laid out
-        withFrameNanos { }
-        follow(end)
+        if (open && !interrupted) {
+            // The last stops' room only counts once they're laid out
+            withFrameNanos { }
+            follow(end)
+        }
     }
 }
 
@@ -727,6 +748,7 @@ private fun TrainLeg(
     isLast: Boolean,
     showsLaterStops: Boolean,
     laterFold: LaterStopsFold,
+    onOpenHistory: (TrainHistoryKey) -> Unit,
     onToggleLaterStops: () -> Unit,
 ) {
     val top = { id: Int -> lineStates?.get(id)?.top ?: LineState.Idle }
@@ -774,6 +796,7 @@ private fun TrainLeg(
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
         )
+        TrainHistoryLine(train, twelveHour, onOpenHistory)
         if (isLast && laterStations.isNotEmpty()) {
             LaterStopsToggle(
                 laterStations.size, expanded = showsLaterStops,
@@ -792,11 +815,13 @@ private fun TrainLeg(
 /** The last train's stops after the rider's, unrolling from the station above. */
 @Composable
 private fun LaterStops(fold: LaterStopsFold, shown: Boolean, stops: @Composable () -> Unit) {
+    LaunchedEffect(fold, shown) { fold.move(shown) }
     if (!shown && !fold.showsStops) return
     Column(
         Modifier.clipToBounds().layout { measurable, constraints ->
             val column = measurable.measure(constraints)
-            layout(column.width, (column.height * fold.progress.value).roundToInt()) { column.place(0, 0) }
+            fold.height = (column.height * fold.progress.value).roundToInt()
+            layout(column.width, fold.height) { column.place(0, 0) }
         },
     ) { stops() }
 }

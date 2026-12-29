@@ -61,6 +61,8 @@ answers a request without one with an HTML challenge page, verified from the dep
   so a deploy is what publishes a change: the build's watch paths must include `packages/catalogue` and
   `packages/railways`.
 - `GET /api/v1/stations/:id/departures` — the station's next trains per line and direction (`src/status/departures.ts`).
+- `GET /api/v1/train-history?from=&to=&departure=&arrival=` — how the train of these times (Israel, ISO) did on its last ten
+  days of the same timetable: minutes late at `to`, cancelled, or not known (`src/status/train-history.ts`).
 - `GET /api/v1/stations/:id/info?locale=he` — the station's page from the Israel Railways API (entrances and their hours,
   facilities, notices), cached in KV for six hours and served stale for a day; 503 while the rail API is unset.
 - `PUT|DELETE /api/v1/station-alerts` — a device's push subscription (its stations and lines). 503 `station_alerts_disabled` while `STATION_ALERTS_ENABLED=false`.

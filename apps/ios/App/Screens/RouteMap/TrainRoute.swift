@@ -85,6 +85,8 @@ struct TrainRoute {
 struct TrainRouteLayer: MapContent {
     let route: TrainRoute
     let model: ServiceMapModel
+    /// The station the map is on, whose mark is larger
+    let focus: Int?
     let isDark: Bool
 
     private struct Run: Identifiable {
@@ -107,6 +109,11 @@ struct TrainRouteLayer: MapContent {
             MapPolyline(coordinates: run.coordinates)
                 .stroke(route.color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
-        MapEndpointsLayer(endpoints: route.endpoints, isDark: isDark)
+        MapEndpointsLayer(
+            endpoints: route.endpoints.map {
+                var endpoint = $0
+                endpoint.isFocused = focus != nil && Int($0.id) == focus
+                return endpoint
+            }, isDark: isDark)
     }
 }

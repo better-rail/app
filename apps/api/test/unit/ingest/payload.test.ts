@@ -63,10 +63,10 @@ const files: Record<string, string> = {
     "BUS5,20315,רחוב,,32.0870,34.798247,0,,0,",
   ].join("\n"),
   "translations.txt": [
-    "trans_id,lang,translation",
-    `קופ"ח כללית/רציפים,HE,קופ"ח כללית/רציפים`,
-    `קופ"ח כללית/רציפים,EN,Clalit Clinic/Platforms`,
-    `קופ"ח כללית/רציפים,AR,صندوق المرضى`,
+    "table_name,field_name,language,translation,record_id,record_sub_id,field_value",
+    "stops,stop_desc,EN,Street:   City: Tel Aviv,BUS2,,",
+    "stops,stop_name,EN,Clalit Clinic/Platforms,BUS2,,",
+    "stops,stop_name,AR,صندوق المرضى,BUS2,,",
   ].join("\n"),
   "calendar_dates.txt": ["service_id,date,exception_type", "S1,20261022,1", "S1,20261023,1", "S9,20261022,1"].join("\n"),
   "feed_info.txt": [

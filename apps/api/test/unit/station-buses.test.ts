@@ -90,8 +90,8 @@ describe("normalizeStationBuses", () => {
 
   test("lists the stops that have a departure, nearest first", () => {
     expect(localizeStationBuses(normalize(bus({ stop: "43462" }), bus()), "he").stops).toEqual([
-      { code: "42220", name: PLATFORMS.he, lat: 32.438802, lon: 34.900417, distance: 123, lightRail: false },
-      { code: "43462", name: STREET.he, lat: 32.4401, lon: 34.9031, distance: 374, lightRail: true },
+      { code: "42220", name: PLATFORMS.he, hebrewName: PLATFORMS.he, lat: 32.438802, lon: 34.900417, distance: 123, lightRail: false },
+      { code: "43462", name: STREET.he, hebrewName: STREET.he, lat: 32.4401, lon: 34.9031, distance: 374, lightRail: true },
     ])
     expect(normalize(bus()).stops.map((stop) => stop.code)).toEqual(["42220"])
   })

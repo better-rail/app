@@ -182,8 +182,8 @@ android {
                 // Replaces the installed RN app in place (same package and key)
                 signingConfig = signingConfigs.getByName("upgradeTest")
             } else {
-                // Installs next to the React Native app
-                applicationIdSuffix = ".compose"
+                // Installs next to the React Native app; -PbetterRail.debugSuffix=.name installs next to other debug builds
+                applicationIdSuffix = (findProperty("betterRail.debugSuffix") as String?) ?: ".compose"
             }
             buildConfigField("String", "POSTHOG_API_KEY", "\"\"")
             buildConfigField("String", "SENTRY_DSN", "\"\"")

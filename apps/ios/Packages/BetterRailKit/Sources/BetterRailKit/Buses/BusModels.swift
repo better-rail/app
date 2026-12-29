@@ -8,6 +8,8 @@ public struct BusStop: Sendable, Codable, Hashable, Identifiable {
     /// The stop's public code, as printed on its sign
     public var code: String
     public var name: String
+    /// As on its sign, which a search finds in every language; nil from a server that doesn't send it
+    public var hebrewName: String?
     /// Metres from the train station in a straight line; nil when the stop has no coordinates
     public var distance: Int?
     public var lat: Double
@@ -17,22 +19,27 @@ public struct BusStop: Sendable, Codable, Hashable, Identifiable {
 
     public var id: String { code }
 
-    public init(code: String, name: String, distance: Int? = nil, lat: Double = 0, lon: Double = 0, lightRail: Bool = false) {
+    public init(
+        code: String, name: String, hebrewName: String? = nil, distance: Int? = nil, lat: Double = 0, lon: Double = 0,
+        lightRail: Bool = false
+    ) {
         self.code = code
         self.name = name
+        self.hebrewName = hebrewName
         self.distance = distance
         self.lat = lat
         self.lon = lon
         self.lightRail = lightRail
     }
 
-    private enum CodingKeys: String, CodingKey { case code, name, distance, lat, lon, lightRail }
+    private enum CodingKeys: String, CodingKey { case code, name, hebrewName, distance, lat, lon, lightRail }
 
     // A server from before the light rail doesn't send it
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         code = try container.decode(String.self, forKey: .code)
         name = try container.decode(String.self, forKey: .name)
+        hebrewName = try container.decodeIfPresent(String.self, forKey: .hebrewName)
         distance = try container.decodeIfPresent(Int.self, forKey: .distance)
         lat = try container.decode(Double.self, forKey: .lat)
         lon = try container.decode(Double.self, forKey: .lon)
