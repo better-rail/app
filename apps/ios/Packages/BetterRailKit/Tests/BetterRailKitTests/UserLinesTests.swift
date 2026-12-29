@@ -99,6 +99,23 @@ struct UserLinesTests {
         #expect(ids("3600", "0").isEmpty)
     }
 
+    @Test func aStationsAlertsStartWithTheLinesOfTheRidersRoutes() {
+        func ids(_ stationId: String, _ routes: UserRoute...) -> [String]? { UserLines.alertLineIds(at: stationId, for: routes) }
+        // Tel Aviv University to Hadera West, whichever way round
+        #expect(ids("3600", route("3600", "3100")) == ["2", "7"])
+        #expect(ids("3600", route("3100", "3600")) == ["2", "7"])
+        // Every route at the station counts, and only those
+        #expect(ids("3600", route("680", "3600"), route("1600", "2100")) == ["7"])
+        #expect(ids("3600", route("680", "3600"), route("3600", "3100")) == ["2", "7"])
+        // With a change on the way, the lines of the leg from here
+        #expect(ids("1840", route("1840", "680")) == ["3X"])
+        #expect(ids("680", route("1840", "680")) == ["7"])
+        // A station on none of the routes, or where every line is theirs, is followed on every line
+        #expect(ids("3700", route("3600", "3100")) == nil)
+        #expect(ids("3600") == nil)
+        #expect(ids("7500", route("7300", "7500")) == nil)
+    }
+
     @Test func theRidersLinesInTheOrderOfTheRoutesEachLineOnce() {
         let ids = UserLines.lineIds(for: [route("1600", "2100"), route("3600", "3700")])
         #expect(ids.first == "1")

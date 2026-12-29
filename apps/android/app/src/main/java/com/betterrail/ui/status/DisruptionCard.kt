@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -78,7 +79,8 @@ internal val CardShape = StatusCardShape
  * With [lineId], the picture of where on the map, when the disruption names a stretch. The line's page lists the trains
  * of all its disruptions together under the cards, and leaves them out of each ([showTrains]). [inGroup] makes it a row
  * of the one card several disruptions share ([DisruptionCards]): plain, with colour in its title alone, and without its
- * source, which the card gives for all of them.
+ * source, which the card gives for all of them. With [onSelectTrain], a card about one train whose route changed opens
+ * that train's page, on its line.
  */
 @Composable
 private fun DisruptionCard(
@@ -90,6 +92,7 @@ private fun DisruptionCard(
     showTrains: Boolean = true,
     showMap: Boolean = true,
     inGroup: Boolean = false,
+    onSelectTrain: ((lineId: String, trainNumber: Int) -> Unit)? = null,
 ) {
     val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -107,10 +110,16 @@ private fun DisruptionCard(
     val alternatives = disruption.alternatives.orEmpty()
     val trains = if (showTrains) disruption.trains.take(MAX_TRAINS_SHOWN) else emptyList()
 
+    // The other kinds' trains have no page that adds to their rows. Several trains open from their own rows.
+    val opensTrains = onSelectTrain != null && lineId != null && disruption.partlyCancelled
+    val selectTrain: ((Int) -> Unit)? = if (opensTrains) { { number -> onSelectTrain(lineId, number) } } else null
+    val openTrain: (() -> Unit)? = selectTrain?.let { select -> disruption.trains.singleOrNull()?.let { train -> { select(train.trainNumber) } } }
+    val shape = if (inGroup) RectangleShape else StatusCardShape
+
     Card(
-        shape = if (inGroup) RectangleShape else StatusCardShape,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = if (inGroup) Color.Transparent else tint.compositeOver(statusCardContainer())),
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = Modifier.fillMaxWidth().animateContentSize().clip(shape).tappable(openTrain),
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val title = texts.disruptionTitle(disruption)
@@ -171,7 +180,17 @@ private fun DisruptionCard(
                 val heading = if (disruption.trains.size == 1) stringResource(R.string.serviceStatus_affectedTrain)
                 else stringResource(R.string.serviceStatus_affectedTrains, disruption.trains.size.toString())
                 InsetBlock(heading, onNotice = !inGroup) {
-                    trains.forEach { TrainListRow(LineTrainEntry(it, trainKind(it, disruption)), line, rail, stations, texts) }
+                    trains.forEach { train ->
+                        TrainListRow(
+                            LineTrainEntry(train, trainKind(train, disruption)),
+                            line,
+                            rail,
+                            stations,
+                            texts,
+                            onSelect = selectTrain.takeIf { openTrain == null },
+                            showsDisclosure = openTrain != null,
+                        )
+                    }
                     if (disruption.trains.size > trains.size) {
                         Text(
                             "+${disruption.trains.size - trains.size}",
@@ -275,9 +294,10 @@ fun DisruptionCards(
     texts: StatusTexts,
     showTrains: Boolean = true,
     showMap: Boolean = true,
+    onSelectTrain: ((lineId: String, trainNumber: Int) -> Unit)? = null,
 ) {
     if (disruptions.size == 1) {
-        DisruptionCard(disruptions.single(), lineId(disruptions.single()), rail, stations, texts, showTrains, showMap)
+        DisruptionCard(disruptions.single(), lineId(disruptions.single()), rail, stations, texts, showTrains, showMap, onSelectTrain = onSelectTrain)
         return
     }
     val scheme = MaterialTheme.colorScheme
@@ -285,7 +305,7 @@ fun DisruptionCards(
         Column(Modifier.fillMaxWidth().clip(StatusCardShape).background(statusCardContainer())) {
             disruptions.forEachIndexed { index, disruption ->
                 if (index > 0) RowSeparator()
-                DisruptionCard(disruption, lineId(disruption), rail, stations, texts, showTrains, showMap, inGroup = true)
+                DisruptionCard(disruption, lineId(disruption), rail, stations, texts, showTrains, showMap, inGroup = true, onSelectTrain = onSelectTrain)
             }
         }
         // Where they came from, each source once
@@ -454,4 +474,4 @@ fun StatusError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /** A row that can be tapped, for the status screens' grouped cards. */
-internal fun Modifier.tappable(onClick: (() -> Unit)?): Modifier = if (onClick == null) this else clickable(onClick = onClick)
+internal fun Modifier.tappable(onClick: (() -> Unit)?): Modifier = if (onClick == null) this else clickable(role = Role.Button, onClick = onClick)

@@ -89,6 +89,10 @@ struct StationAlertsTests {
 
         alerts.unfollow("3700")
         #expect(alerts == [StationAlert(stationId: "3500")])
+
+        // A station can start out on some of its lines
+        alerts.follow("3600", lineIds: ["2"])
+        #expect(alerts.alert(for: "3600") == StationAlert(stationId: "3600", lineIds: ["2"]))
     }
 
     @Test func everyLineCallingAtTheStationOnAnyTimetableInCatalogueOrder() {

@@ -17,6 +17,10 @@ export type StationDeparture = {
   /** Where the train ends, as a "3700"-style station id; the live destination when it was curtailed. */
   destinationStationId: string
   cancelled: boolean
+  /** Set on a cancelled train that runs elsewhere: it only takes nobody on from here. */
+  partlyCancelled?: true
+  /** Israel Railways' timetable was looked up and has the train calling here: a live report alone is no evidence it runs. */
+  confirmed?: true
   /** The live feed has seen this train. */
   live: boolean
 }

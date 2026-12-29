@@ -56,7 +56,7 @@ import {
 } from "../status/service-status"
 import { type Disruption, type DisruptionSource, type ServiceStatusLevel, compareLevels } from "../types/service-status"
 import { addDays, toIsoString } from "../utils/gtfs-time"
-import { type TimetableDetails, type TrainCar, type TrainDetails, trainKey, usableTimetableCheck } from "./timetable"
+import { type TimetableDetails, type TrainCar, type TrainDetails, trainKey, usableTimetableCheck, wasLookedUp } from "./timetable"
 
 /** Unrecorded for longer than this, the periods open before are not assumed to have lasted. */
 export const MAX_GAP_MS = 10 * 60_000
@@ -128,7 +128,6 @@ const followedTrains = (input: ServiceStatusInput, context: HistoryContext, ahea
   const { trips, snapshot, timetable = null, nowNaiveMs, nowRealMs } = input
   const live = isSnapshotFresh(snapshot, nowRealMs) ? snapshot : null
   const check = usableTimetableCheck(timetable, nowRealMs)
-  const unchecked = new Set(check?.unchecked ?? [])
 
   const followed: FollowedTrain[] = []
   const add = (trip: TripData, extra: boolean) => {
@@ -145,13 +144,8 @@ const followedTrains = (input: ServiceStatusInput, context: HistoryContext, ahea
     if (view.startTs > nowNaiveMs + aheadMs || nowNaiveMs > view.endTs + AFTER_ARRIVAL_MS) return
 
     // A live delay is no evidence that the train ran. Only being in the timetable is: always so for an extra train,
-    // and for a scheduled one when the check looked it up (a late train is followed for longer than it is checked).
-    const vouched =
-      extra ||
-      (check !== null &&
-        !unchecked.has(trip.tripKey) &&
-        toIsoString(trip.stops[trip.stops.length - 1].arrTs) >= check.window.from &&
-        toIsoString(view.startTs) <= check.window.to)
+    // and for a scheduled one when the check looked it up.
+    const vouched = extra || (check !== null && wasLookedUp(check, trip, view.startTs))
     let cancelled: boolean | null = null
     if (view.cancelled) cancelled = true
     else if (vouched) cancelled = false

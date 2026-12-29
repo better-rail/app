@@ -36,7 +36,11 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
   - Followed stations as native list rows: leading line-color bars (every calling line when watching all lines), station name, `<lines>` supporting text (`All lines`, `<Line>`, `2 lines`), plus `· <schedule>` only when limited, trailing chevron. Swipe to remove with Undo; tap to open `StationAlertSheet`.
   - Persistent `+ Add station` row at the end of the section (hidden when at the 30-station limit, replaced by the limit label).
 - **Section 2 — `From your routes` (when unfollowed stations exist from planned route or favorites):**
-  - Standard native list rows with station name and trailing `+` icon button for 1-tap add.
+  - Standard native list rows with station name, the lines adding it would follow as supporting text, and trailing `+` icon button for 1-tap add.
+
+### Which lines a station starts with
+
+People care about their lines, not about stations. However a station is followed (a suggestion, the picker, the card's bell or switch), it starts with only the lines that run between it and the other end of the rider's routes: the favorites and the route in the planner. With a change on the way, those are the lines of the leg from that station (`UserLines.alertLineIds` on iOS, `suggestedAlertLineIds` on Android). A station on none of the rider's routes starts with all its lines. The rider can change them in `StationAlertSheet`; stations followed already are left as they are.
 
 ### `AddStationsSheet` (Modal sheet)
 
@@ -52,6 +56,17 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
 - **Lines (hidden for 1-line stations):** `All lines` + each calling line with its color bar and native checkbox/checkmark.
 - **Your travel days:** 3-way segmented control (`Every day` | `Sun–Thu` | `Fri–Sat`). The days are the ones the rider travels on, so they choose which disruptions count, not when a notification may arrive: planned works are told of the evening before (20:30–22:30), by the day of the works (`apps/api/src/station-alerts/upcoming.ts`).
 - **Actions:** `Station details` row (when opened from Hub) and destructive `Remove` button (unfollows, dismisses immediately, and triggers Undo on the Hub).
+
+---
+
+## What the alerts say
+
+An alert has to be something to act on (`apps/api/src/station-alerts/derive.ts`):
+
+- **A train** cancelled or 15 minutes late, by its time and destination: `The 16:48 to Herzliya is cancelled`. Once per train, again only if it gets much later, is cancelled too, or runs after all. No all-clear follows, and nothing is said of a late train that is all but here.
+- **Several trains** badly late at once (3 or more): `Severe delays – trains are running up to 25 minutes late`.
+- **A closed stretch** or planned works: `No service between Herzliya and Tel Aviv - Savidor Center`.
+- **Good service has resumed** follows only a closed stretch or severe delays, and only once no train at the station is late or cancelled.
 
 ---
 

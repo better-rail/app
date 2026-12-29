@@ -109,11 +109,15 @@ struct StationScreen: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    StationPanel(stationId: stationId, density: .full) { router.open(.serviceLine(lineId: $0)) }
-                        .padding(.bottom, Spacing[5])
-                        .environment(\.showStationSection) { section in
-                            withAnimation { proxy.scrollTo(section.scrollID, anchor: .top) }
-                        }
+                    StationPanel(
+                        stationId: stationId, density: .full,
+                        openTrain: { router.open(.serviceLineTrain(lineId: $0, trainNumber: $1)) },
+                        openLine: { router.open(.serviceLine(lineId: $0)) }
+                    )
+                    .padding(.bottom, Spacing[5])
+                    .environment(\.showStationSection) { section in
+                        withAnimation { proxy.scrollTo(section.scrollID, anchor: .top) }
+                    }
                 }
                 .scrollIndicators(.hidden)
                 // The photo runs to the sheet's top edge, under its grabber and toolbar

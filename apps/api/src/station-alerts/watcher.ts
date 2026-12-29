@@ -6,7 +6,7 @@
  * change worth telling goes out as a push (notify.ts). In the evening, works
  * planned for the next day go out ahead of time (upcoming.ts). What each device was
  * told is kept beside the subscriptions (store.ts), so a restart neither
- * repeats nor forgets.
+ * repeats nor forgets. What went out is recorded without the devices (history.ts).
  *
  * One task of the alerts Durable Object (alerts/alerts-do.ts), on its alarm.
  * Like ride tracking it is opt-in (STATION_ALERTS_ENABLED — see config.ts):
@@ -20,13 +20,21 @@ import { linesInForce } from "../status/lines"
 import { getServiceStatus } from "../status/service-status"
 import type { StationDepartures } from "../types/station-departures"
 import { currentDayType } from "./day-type"
-import { type AlertMemory, decideAlert, deriveStationAlertState } from "./derive"
+import { type AlertMemory, type AlertPush, decideAlert, deriveStationAlertState, standingMemory, trainsOf } from "./derive"
+import { type SentAlert, recordAlerts } from "./history"
 import { alertMessage, upcomingMessage } from "./message"
 import { sendStationAlert, sendUpcomingNotice } from "./notify"
 import type { StationAlertStore } from "./store"
 import { noticeEvening, rememberNotice, upcomingNotice, upcomingWorks, wasForetold } from "./upcoming"
 
 export type CheckSummary = { subscriptions: number; stations: number; pushed: number; dropped: number }
+
+const subjectOf = (push: AlertPush, signature: string): string =>
+  push.type === "trains"
+    ? trainsOf(push)
+        .map((t) => t.trainNumber)
+        .join(",")
+    : signature
 
 /** One check over every subscription. */
 export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore): Promise<CheckSummary> => {
@@ -56,8 +64,10 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
   const evening = noticeEvening(nowNaive)
   const works = evening ? upcomingWorks((await getAnnouncementsState())?.disruptions ?? [], nowNaive) : []
 
+  const alerts: SentAlert[] = []
   for (const subscription of subscriptions) {
-    const memory = memories.get(subscription.token) ?? {}
+    const { token, provider, locale } = subscription
+    const memory = memories.get(token) ?? {}
     const next: Record<string, AlertMemory> = {}
     let changed = false
     let unregistered = false
@@ -71,20 +81,22 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
       if (evening && works.length > 0 && !unregistered && before?.upcoming?.evening !== evening) {
         const notice = upcomingNotice(works, { ...choice, lineIds }, nowNaive)
         if (notice) {
-          const message = upcomingMessage(notice, choice.stationId, subscription.locale, lineIds !== null)
-          const { token, provider } = subscription
+          const message = upcomingMessage(notice, choice.stationId, locale, lineIds !== null)
           const result = await sendUpcomingNotice(token, provider, choice.stationId, message, notice.at - nowNaive)
+          const signature = `planned:${notice.headline.id}`
+          const sent = { stationId: choice.stationId, push: "upcoming", level: notice.level }
+          if (result !== "unregistered") {
+            alerts.push({ ...sent, subject: signature, provider, locale, message, delivered: result === "sent" })
+          }
           if (result === "sent") {
             before = { ...before, upcoming: rememberNotice(before, notice, evening, nowNaive) }
             changed = true
             summary.pushed += 1
             logger.info(logNames.stationAlerts.pushed, {
               provider,
-              stationId: choice.stationId,
-              push: "upcoming",
+              ...sent,
               kind: "planned",
-              level: notice.level,
-              signature: `planned:${notice.headline.id}`,
+              signature,
             })
           } else if (result === "unregistered") {
             unregistered = true
@@ -94,8 +106,7 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
 
       // Outside the days asked for: nothing is said, and what was said stands until the station is watched again.
       if (choice.dayTypes && !choice.dayTypes.includes(dayType)) {
-        const { candidate: _candidate, ...standing } = before ?? {}
-        next[choice.stationId] = standing
+        next[choice.stationId] = standingMemory(before)
         if (JSON.stringify(before ?? {}) !== JSON.stringify(next[choice.stationId])) changed = true
         continue
       }
@@ -111,36 +122,35 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
       if (JSON.stringify(before ?? {}) !== JSON.stringify(decision.memory)) changed = true
       if (!decision.push || unregistered) continue
       // Told of the evening before: their start is not news.
-      if (decision.push === "disruption" && wasForetold(before, state, nowNaive)) continue
+      if (decision.push.type === "disruption" && wasForetold(before, state, nowNaive)) continue
 
-      const message = alertMessage(decision.push, state, choice.stationId, subscription.locale, lineIds !== null)
-      const result = await sendStationAlert(subscription.token, subscription.provider, choice.stationId, message)
+      const message = alertMessage(decision.push, state, choice.stationId, locale, lineIds !== null)
+      const result = await sendStationAlert(token, provider, choice.stationId, message, decision.push)
+      if (result === "unregistered") {
+        unregistered = true
+        continue
+      }
+      const sent = { stationId: choice.stationId, push: decision.push.type, level: state.level }
+      const subject = subjectOf(decision.push, state.signature)
+      alerts.push({ ...sent, subject, provider, locale, message, delivered: result === "sent" })
       if (result === "sent") {
         summary.pushed += 1
-        logger.info(logNames.stationAlerts.pushed, {
-          provider: subscription.provider,
-          stationId: choice.stationId,
-          push: decision.push,
-          kind: state.kind,
-          level: state.level,
-          signature: state.signature,
-        })
-      } else if (result === "unregistered") {
-        unregistered = true
+        logger.info(logNames.stationAlerts.pushed, { provider, ...sent, kind: state.kind, signature: subject })
       } else {
-        // Not delivered: forget the push so the next cycle tries again.
-        next[choice.stationId] = { ...decision.memory, notified: before?.notified }
+        // Not delivered: as if it had not been decided, so the next cycle tries again.
+        next[choice.stationId] = before ?? {}
       }
     }
 
     if (unregistered) {
-      await stationAlertStore.removeSubscription(subscription.token)
+      await stationAlertStore.removeSubscription(token)
       summary.dropped += 1
-      logger.info(logNames.stationAlerts.dropped, { provider: subscription.provider })
+      logger.info(logNames.stationAlerts.dropped, { provider })
     } else if (changed || Object.keys(memory).length !== Object.keys(next).length) {
-      await stationAlertStore.writeMemory(subscription.token, next)
+      await stationAlertStore.writeMemory(token, next)
     }
   }
 
+  await recordAlerts(alerts, nowMs)
   return summary
 }

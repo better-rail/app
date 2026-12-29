@@ -257,3 +257,21 @@ CREATE TABLE IF NOT EXISTS notice_history (
   last_seen_at  TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS nh_seen_idx ON notice_history (last_seen_at);
+
+-- The station alerts that went out (station-alerts/history.ts). One row per wording per station per check: how many
+-- devices it was for, never which.
+CREATE TABLE IF NOT EXISTS alert_history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  sent_at    TEXT    NOT NULL,                 -- UTC
+  station_id TEXT    NOT NULL,
+  push       TEXT    NOT NULL,                 -- disruption (a closure) / trains / cleared / upcoming (the evening before)
+  level      TEXT    NOT NULL,                 -- the station's service status level at the time
+  subject    TEXT    NOT NULL,                 -- the closure, or the train numbers (comma-separated)
+  provider   TEXT    NOT NULL,                 -- ios / android
+  locale     TEXT    NOT NULL,
+  title      TEXT    NOT NULL,
+  body       TEXT    NOT NULL,
+  devices    INTEGER NOT NULL,                 -- the push service took it for
+  failed     INTEGER NOT NULL                  -- and did not for: tried again at the next check
+);
+CREATE INDEX IF NOT EXISTS ah_sent_idx ON alert_history (sent_at);

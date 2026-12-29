@@ -10,6 +10,8 @@ struct StationPanel: View {
     let stationId: String
     let density: StatusDensity
     let openLine: (String) -> Void
+    /// Opens a train whose route changed, on its line: where there is a page for it to open
+    let openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
@@ -23,9 +25,13 @@ struct StationPanel: View {
     @State private var follows = 0
     @State private var taps = 0
 
-    init(stationId: String, density: StatusDensity, openLine: @escaping (String) -> Void) {
+    init(
+        stationId: String, density: StatusDensity, openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)? = nil,
+        openLine: @escaping (String) -> Void
+    ) {
         self.stationId = stationId
         self.density = density
+        self.openTrain = openTrain
         self.openLine = openLine
     }
 
@@ -42,6 +48,12 @@ struct StationPanel: View {
                 taps += 1
                 environment.telemetry.track("service_status_line_pressed", ["lineId": lineId, "source": "station"])
                 openLine(lineId)
+            },
+            openTrain: openTrain.map { open in
+                { lineId, trainNumber in
+                    taps += 1
+                    open(lineId, trainNumber)
+                }
             }
         )
         // A newer catalogue of lines and stations is a new picture
@@ -76,7 +88,7 @@ struct StationPanel: View {
         var language: AppLanguage
     }
 
-    /// The compact card's bell: follows the station on every line, or stops following it
+    /// The compact card's bell: follows the station, or stops following it
     private func toggleFollow() {
         if environment.settings.settings.stationAlerts.isFollowing(stationId) {
             follows += 1
@@ -120,6 +132,7 @@ struct StationContent: View {
     /// The compact card's bell
     var toggleFollow: () -> Void = {}
     var openLine: (String) -> Void = { _ in }
+    var openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -157,7 +170,8 @@ struct StationContent: View {
 
                 if !card.status.disruptions.isEmpty {
                     section(Localized.string("serviceStatus.station.disruptions"), id: .disruptions) {
-                        DisruptionCards(disruptions: card.status.disruptions, lineId: lineId(of:))
+                        DisruptionCards(
+                            disruptions: card.status.disruptions, lineId: lineId(of:), onSelectTrain: openTrain)
                     }
                 }
 

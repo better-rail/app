@@ -1,7 +1,8 @@
 /**
  * The station alerts check end to end, with the pushes, the status and the announcements stood in for:
- * the evening-before notice, and the live alert that would have followed it.
+ * the evening-before notice and the live alert that would have followed it, and a cancelled train with its record.
  */
+import { env } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AnnouncementsState } from "../../src/service-status/state"
@@ -10,6 +11,8 @@ import { sendStationAlert, sendUpcomingNotice } from "../../src/station-alerts/n
 import type { StationAlertStore, SubscriptionMemory } from "../../src/station-alerts/store"
 import { runStationAlertsCheck } from "../../src/station-alerts/watcher"
 import { railLineById } from "../../src/status/lines"
+import { bindRuntime } from "../../src/runtime"
+import { getStationDepartures } from "../../src/status/departures"
 import { getServiceStatus } from "../../src/status/service-status"
 import type { StationAlertChoice, StoredSubscription } from "../../src/types/station-alerts"
 
@@ -27,7 +30,7 @@ const works: AnnouncementsState["disruptions"][number] = {
 }
 
 vi.mock("../../src/station-alerts/notify", () => ({ sendStationAlert: vi.fn(), sendUpcomingNotice: vi.fn() }))
-vi.mock("../../src/status/departures", () => ({ getStationDepartures: async () => null }))
+vi.mock("../../src/status/departures", () => ({ getStationDepartures: vi.fn() }))
 vi.mock("../../src/status/service-status", () => ({ getServiceStatus: vi.fn() }))
 vi.mock("../../src/service-status/state", () => ({ getAnnouncementsState: async () => ({ disruptions: [works] }) }))
 
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.mocked(sendUpcomingNotice).mockReset().mockResolvedValue("sent")
   vi.mocked(sendStationAlert).mockReset().mockResolvedValue("sent")
+  vi.mocked(getStationDepartures).mockReset().mockResolvedValue(null)
   status(false)
 })
 afterEach(() => void vi.useRealTimers())
@@ -124,5 +128,43 @@ describe("the evening before", () => {
     at("2026-09-12T20:30:00")
     expect((await runStationAlertsCheck(alerts)).dropped).toBe(1)
     expect(await alerts.readSubscriptions()).toEqual([])
+  })
+})
+
+describe("a cancelled train", () => {
+  it("is told of by name, tried again until it gets through, and recorded without the device", async () => {
+    bindRuntime(env as never)
+    vi.mocked(getStationDepartures).mockResolvedValue({
+      realtime: { available: true },
+      lines: [
+        {
+          lineId: "2",
+          directions: [
+            {
+              towardsStationId: "5900",
+              trains: [
+                { trainNumber: 230, time: "2026-09-13T16:48:00", delayMinutes: 0, destinationStationId: "5900", cancelled: true },
+              ],
+            },
+          ],
+        },
+      ],
+    } as never)
+    vi.mocked(sendStationAlert).mockResolvedValueOnce("failed")
+    const alerts = store({ lineIds: ["2"] })
+    for (const time of ["16:20:00", "16:21:00", "16:22:00", "16:23:00"]) {
+      at(`2026-09-13T${time}`)
+      await runStationAlertsCheck(alerts)
+    }
+    expect(sendStationAlert).toHaveBeenCalledTimes(2)
+    const body = "The 16:48 to Ashkelon is cancelled"
+    expect(vi.mocked(sendStationAlert).mock.calls[1][3]).toEqual({ title: "Tel Aviv - Savidor Center", body })
+
+    const { results } = await env.DB.prepare("SELECT * FROM alert_history ORDER BY id").all()
+    expect(results).toMatchObject([
+      { sent_at: "2026-09-13T13:21:00.000Z", station_id: "3700", push: "trains", subject: "230", body, devices: 0, failed: 1 },
+      { sent_at: "2026-09-13T13:22:00.000Z", locale: "en", provider: "ios", devices: 1, failed: 0 },
+    ])
+    expect(JSON.stringify(results)).not.toContain("a".repeat(64))
   })
 })

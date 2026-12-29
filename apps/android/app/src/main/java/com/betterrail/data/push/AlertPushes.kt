@@ -50,10 +50,11 @@ object AlertNotifications {
 
     /**
      * One notification per station, which a newer alert replaces; the evening-before notice about planned works
-     * (`stage: upcoming`) has its own, so tonight's delays don't take tomorrow's works off the shade.
+     * (`stage: upcoming`) has its own, so tonight's delays don't take tomorrow's works off the shade, and so do the
+     * trains an alert names (`stage: train-616`), as one being cancelled holds after the next is late too.
      */
     fun stationTag(stationId: String, data: Map<String, String>): String =
-        "$STATION_TAG_PREFIX$stationId" + if (data["stage"] == "upcoming") "-upcoming" else ""
+        "$STATION_TAG_PREFIX$stationId" + data["stage"]?.let { "-$it" }.orEmpty()
 
     fun post(context: Context, data: Map<String, String>) {
         val target = AlertTarget.parse(data) ?: return

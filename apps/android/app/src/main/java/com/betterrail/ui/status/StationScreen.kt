@@ -131,6 +131,7 @@ fun StationScreen(
     stationId: String,
     onClose: () -> Unit,
     onOpenLine: (String) -> Unit,
+    onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
     notifications: NotificationsViewModel = hiltViewModel(),
 ) {
     val viewModel = hiltViewModel<StationCardViewModel, StationCardViewModel.Factory>(key = "station-$stationId", creationCallback = { it.create(stationId) })
@@ -158,6 +159,10 @@ fun StationScreen(
         haptics.perform(HapticFeedbackType.ContextClick)
         Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "station"))
         onOpenLine(lineId)
+    }
+    val openTrain = { lineId: String, trainNumber: Int ->
+        haptics.perform(HapticFeedbackType.ContextClick)
+        onOpenTrain(lineId, trainNumber)
     }
     val station = viewModel.stations[stationId] ?: return
     val name = texts.stationName(stationId)
@@ -188,7 +193,7 @@ fun StationScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-                StationDetails(stationId, ui, rail, texts, alert, viewModel, track, openLine, onCustomizeAlerts = { showAlertSheet = true })
+                StationDetails(stationId, ui, rail, texts, alert, viewModel, track, openLine, openTrain, onCustomizeAlerts = { showAlertSheet = true })
             }
         }
 
@@ -235,6 +240,7 @@ private fun StationDetails(
     viewModel: StationCardViewModel,
     track: (StationSection) -> Modifier,
     onOpenLine: (String) -> Unit,
+    onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
     onCustomizeAlerts: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
@@ -278,7 +284,7 @@ private fun StationDetails(
 
     if (ui.status.disruptions.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_disruptions), track(StationSection.Disruptions)) {
-            DisruptionCards(ui.status.disruptions, { lineOf(it) }, rail, viewModel.stations, texts)
+            DisruptionCards(ui.status.disruptions, { lineOf(it) }, rail, viewModel.stations, texts, onSelectTrain = onOpenTrain)
         }
     }
 

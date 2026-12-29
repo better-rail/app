@@ -161,6 +161,8 @@ struct TrainListRow: View {
     let text: ServiceStatusText
     let palette: StatusPalette
     var onSelect: ((Int) -> Void)?
+    /// The row is in a card that opens the train as a whole
+    var showsDisclosure = false
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -203,7 +205,7 @@ struct TrainListRow: View {
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
                 if !opens, entry.kind == .partlyCancelled {
-                    // Inside a station's disruption card there is no train page to open, so keep the short summary
+                    // A station's disruption card is narrower, so what changed goes under the train
                     Text(text.trainSummary(entry, on: line))
                         .font(.heebo(14))
                         .monospacedDigit()
@@ -223,7 +225,7 @@ struct TrainListRow: View {
                     .lineLimit(1)
             }
 
-            if opens {
+            if opens || showsDisclosure {
                 Image(systemName: "chevron.forward")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.secondary)

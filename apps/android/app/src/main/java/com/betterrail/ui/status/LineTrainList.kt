@@ -222,7 +222,8 @@ private fun KindChip(label: String, count: Int, kind: TrainKind?, selected: Bool
 
 /**
  * One affected train row (iOS TrainListRow): its number badge, its destination, and its short trailing status. Tapping
- * a route-change train on the line page navigates to its dedicated detail page.
+ * a route-change train on the line page navigates to its dedicated detail page; [showsDisclosure] is for a row in a card
+ * that does so as a whole.
  */
 @Composable
 internal fun TrainListRow(
@@ -234,6 +235,7 @@ internal fun TrainListRow(
     horizontalPadding: Dp = 0.dp,
     verticalPadding: Dp = 8.dp,
     onSelect: ((Int) -> Unit)? = null,
+    showsDisclosure: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
@@ -296,7 +298,7 @@ internal fun TrainListRow(
                 maxLines = 1,
             )
         }
-        if (opens) {
+        if (opens || showsDisclosure) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,

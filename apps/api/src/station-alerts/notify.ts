@@ -4,13 +4,14 @@
  * iOS gets an ordinary alert push over APNs (the live rides use the Live
  * Activity push type; this is the plain kind, which the system shows itself).
  * Android gets a data-only FCM message, as the live rides do, that the app
- * turns into a notification with Notifee (apps/mobile/src/utils/notification-helpers.ts).
+ * turns into a notification (apps/android data/push/AlertPushes.kt).
  * Both carry the station so a tap opens its card.
  */
 import { logNames, logger } from "../logs"
 import { sendApnAlert } from "../push/apns"
 import { type FcmMessage, sendFcmNotification } from "../push/fcm"
 import type { AlertProvider } from "../types/station-alerts"
+import { type AlertPush, trainsOf } from "./derive"
 import type { AlertMessage } from "./message"
 
 export type SendResult = "sent" | "failed" | "unregistered"
@@ -60,8 +61,27 @@ export const sendAlertPush = async (
   }
 }
 
-export const sendStationAlert = (token: string, provider: AlertProvider, stationId: string, message: AlertMessage) =>
-  sendAlertPush(token, provider, message, { type: "station-alert", stationId }, `station-${stationId}`)
+/**
+ * A station's live alert. Closures, severe delays and their end replace one another on the phone. Named trains stay, as
+ * the 16:48 being cancelled holds after the 17:02 is late too, and only news of the same train replaces them (`stage`).
+ */
+export const sendStationAlert = (
+  token: string,
+  provider: AlertProvider,
+  stationId: string,
+  message: AlertMessage,
+  push: AlertPush,
+) => {
+  const first = push.type === "trains" && !push.severeDelays ? trainsOf(push)[0] : undefined
+  const stage = first && `train-${first.trainNumber}`
+  return sendAlertPush(
+    token,
+    provider,
+    message,
+    { type: "station-alert", stationId, ...(stage && { stage }) },
+    [`station-${stationId}`, stage].filter(Boolean).join("-"),
+  )
+}
 
 /** The evening-before notice. Kept apart from the station's live alerts, so neither takes the other off the screen. */
 export const sendUpcomingNotice = (
