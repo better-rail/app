@@ -39,6 +39,7 @@ class TrainPicturesTest {
         directory.deleteRecursively()
     }
 
+    /** Another one each time, as after the app starts again */
     private val folder get() = TrainPictureFolder(File(directory, "trains"), OkHttpClient(), server.url("/trains/").toString())
 
     /** Puts the cars on the server, each with a picture named by its contents */
@@ -75,14 +76,17 @@ class TrainPicturesTest {
     fun `downloads only what changed, and keeps the replaced file for a screen that has it open`() {
         publish("cab" to "a", "coach" to "a")
         refresh("cab", "coach")
-        val old = folder.pictures(runsLeft = true).getValue("cab").file
+        val open = folder
+        val old = open.pictures(runsLeft = true).getValue("cab").file
         downloads()
 
-        publish("cab" to "b", "coach" to "a")
-        refresh("cab", "coach")
-        assertEquals(listOf("cab-left.b.webp"), downloads())
-        assertEquals("cab left b", pictures()["cab"])
-        assertEquals("cab left a", old.readText())
+        for (version in listOf("b", "c")) {
+            publish("cab" to version, "coach" to "a")
+            runBlocking { open.refresh(setOf("cab", "coach"), runsLeft = true) }
+            assertEquals(listOf("cab-left.$version.webp"), downloads())
+            assertEquals("cab left $version", pictures()["cab"])
+            assertEquals("cab left a", old.readText())
+        }
 
         refresh("cab", "coach")
         assertEquals(emptyList<String>(), downloads())
@@ -105,6 +109,17 @@ class TrainPicturesTest {
         refresh("cab", "coach")
         assertEquals(mapOf("cab" to "cab left b", "coach" to "coach left b"), pictures())
         assertEquals(listOf("cab-left.b.webp", "coach-left.b.webp", "coach-left.b.webp"), downloads())
+    }
+
+    @Test
+    fun `a newer list leaves the pictures of the other way as they are`() {
+        publish("cab" to "a")
+        refresh("cab", runsLeft = true)
+        refresh("cab", runsLeft = false)
+        publish("cab" to "b")
+        refresh("cab", runsLeft = true)
+        assertEquals(mapOf("cab" to "cab left b"), pictures())
+        assertEquals(mapOf("cab" to "cab right a"), pictures(runsLeft = false))
     }
 
     @Test

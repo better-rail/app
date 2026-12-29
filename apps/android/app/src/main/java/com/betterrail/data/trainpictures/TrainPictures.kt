@@ -38,15 +38,21 @@ data class TrainPictureList(val pictures: Map<String, Picture>) {
     }
 }
 
-/** The downloaded pictures, and the list they were downloaded by, in a folder of the app's files. */
+/**
+ * The downloaded pictures in a folder of the app's files, with the list they were downloaded by: one for each way the train runs, as
+ * the other way's pictures may be of an older list.
+ */
 class TrainPictureFolder(private val directory: File, private val client: OkHttpClient, private val baseUrl: String) {
-    private val listFile get() = File(directory, "list.json")
+    // Every file in use since the app started: a screen may still draw from the ones replaced since
+    private val used = mutableSetOf<String>()
 
-    private fun list(): TrainPictureList? = runCatching { listFile.readText() }.getOrNull()?.let(TrainPictureList::parse)
+    private fun listFile(runsLeft: Boolean) = File(directory, if (runsLeft) "left.json" else "right.json")
+
+    private fun list(runsLeft: Boolean) = runCatching { listFile(runsLeft).readText() }.getOrNull()?.let(TrainPictureList::parse)
 
     /** The ones that are here, by name */
     fun pictures(runsLeft: Boolean): Map<String, TrainPicture> = buildMap {
-        for ((name, picture) in list()?.pictures.orEmpty()) {
+        for ((name, picture) in list(runsLeft)?.pictures.orEmpty()) {
             val file = File(directory, picture.file(runsLeft))
             if (file.isDownloaded) put(name, TrainPicture(file, picture.ahead, picture.width))
         }
@@ -60,17 +66,22 @@ class TrainPictureFolder(private val directory: File, private val client: OkHttp
         val text = get(LIST) { it.string() }
         val list = TrainPictureList.parse(text) ?: throw IOException("$LIST doesn't read")
         directory.mkdirs()
+        markUsed()
         for (picture in list.pictures.filterKeys(names::contains).values) {
             val name = picture.file(runsLeft)
             if (File(directory, name).isDownloaded) continue
             get(name) { body -> write(name) { file -> file.outputStream().use { body.byteStream().copyTo(it) } } }
         }
-        val replaced = list()
-        write(listFile.name) { it.writeText(text) }
-        // The replaced files go the next time, as a screen may still have them open
-        val named = replaced?.pictures?.values.orEmpty() + list.pictures.values
-        val kept = named.flatMapTo(mutableSetOf(listFile.name)) { listOf(it.left, it.right) }
-        directory.listFiles()?.forEach { if (it.name !in kept) it.delete() }
+        write(listFile(runsLeft).name) { it.writeText(text) }
+        markUsed()
+        directory.listFiles()?.forEach { if (it.name !in used) it.delete() }
+    }
+
+    private fun markUsed() {
+        for (runsLeft in listOf(true, false)) {
+            used += listFile(runsLeft).name
+            list(runsLeft)?.pictures?.values?.mapTo(used) { it.file(runsLeft) }
+        }
     }
 
     private val File.isDownloaded get() = isFile && length() > 0
