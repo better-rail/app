@@ -18,6 +18,7 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
         event.endDate = draft.endDate
         event.location = draft.location
         event.notes = draft.notes
+        event.url = draft.url
         let controller = EKEventEditViewController()
         controller.eventStore = store
         controller.event = event

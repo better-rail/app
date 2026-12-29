@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.net.toUri
 import com.betterrail.R
+import com.betterrail.data.links.RouteShareLink
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.ride.AppLanguages
@@ -88,8 +89,10 @@ object ExternalActions {
         Analytics.track("add_route_to_calendar")
         val language = AppLanguages.current(context)
         val name = { id: Int -> stations[id.toString()]?.name(language).orEmpty() }
-        val origin = name(route.trains.first().originStationId)
-        val destination = name(route.trains.last().destinationStationId)
+        val originId = route.trains.first().originStationId
+        val destinationId = route.trains.last().destinationStationId
+        val origin = name(originId)
+        val destination = name(destinationId)
         val notes = route.trains.flatMapIndexed { index, train ->
             val leg = buildList {
                 add(context.getString(R.string.plan_trainFromToStation, train.trainNumber.toString(), name(train.originStationId), name(train.destinationStationId)))
@@ -98,12 +101,15 @@ object ExternalActions {
             }
             if (index == 0) leg else listOf("${context.getString(R.string.routeDetails_changeAt)}${name(train.originStationId)}") + leg
         }.joinToString("\n")
+        // Calendar events have no link field on Android, so the journey's page goes under the notes
+        val url = RouteShareLink.make(route, originId.toString(), destinationId.toString(), language, stations::get)?.url
+        val description = listOfNotNull(notes, url).joinToString("\n\n")
         val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
             .putExtra(CalendarContract.Events.TITLE, context.getString(R.string.plan_rideTo, destination))
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, route.departureTime.atZone(IsraelTime.zone).toInstant().toEpochMilli())
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, route.arrivalTime.atZone(IsraelTime.zone).toInstant().toEpochMilli())
             .putExtra(CalendarContract.Events.EVENT_LOCATION, context.getString(R.string.plan_trainStation, origin))
-            .putExtra(CalendarContract.Events.DESCRIPTION, notes)
+            .putExtra(CalendarContract.Events.DESCRIPTION, description)
             // Train times are Israel times, wherever the phone is
             .putExtra(CalendarContract.Events.EVENT_TIMEZONE, IsraelTime.zone.id)
         try {
