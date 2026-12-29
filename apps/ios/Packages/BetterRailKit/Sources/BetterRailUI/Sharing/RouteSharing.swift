@@ -8,6 +8,8 @@ public struct CalendarEventDraft: Sendable, Hashable {
     public var endDate: Date
     public var location: String
     public var notes: String
+    /// The journey's page on the website, the same link sharing sends
+    public var url: URL?
 }
 
 /// A route's calendar event (`calendar-helpers.ts`). Station names follow the app language. Sharing is `RouteShareLink`.
@@ -40,7 +42,10 @@ public enum RouteSharing {
             startDate: route.departureTime,
             endDate: route.arrivalTime,
             location: Localized.string("plan.trainStation", name(first.originStationId), bundle: bundle),
-            notes: notes.joined(separator: "\n")
+            notes: notes.joined(separator: "\n"),
+            url: RouteShareLink.make(
+                route: route, originId: String(first.originStationId), destinationId: String(last.destinationStationId),
+                language: language, stations: stations)?.url
         )
     }
 }

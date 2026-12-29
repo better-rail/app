@@ -43,6 +43,8 @@ struct RouteSharingTests {
                 Train No. 202 from Lod to Beersheba
                 """
         )
+        let url = try #require(event.url?.absoluteString)
+        #expect(url.contains("/en/routes/1/3?") && url.contains("trip=101-202"))
         #expect(event.startDate == start && event.endDate == route.arrivalTime)
         #expect(
             RouteSharing.calendarEvent(
