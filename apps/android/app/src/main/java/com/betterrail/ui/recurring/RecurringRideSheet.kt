@@ -1,5 +1,7 @@
 package com.betterrail.ui.recurring
 
+import com.betterrail.ui.components.DateDialog
+import com.betterrail.ui.components.utcMillis
 import com.betterrail.data.telemetry.Analytics
 
 import android.Manifest
@@ -21,8 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalBottomSheet
@@ -85,11 +85,9 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.formSheet
 import com.betterrail.ui.use12HourClock
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
@@ -464,7 +462,6 @@ private fun PickerRow(label: String, value: String, onClick: () -> Unit, menu: @
 /** The M3 date picker, limited to the dates a one-time ride can run on. */
 @Composable
 private fun RideDatePicker(value: LocalDate, min: LocalDate, max: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    fun LocalDate.utcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = value.utcMillis(),
         yearRange = min.year..max.year,
@@ -472,18 +469,7 @@ private fun RideDatePicker(value: LocalDate, min: LocalDate, max: LocalDate, onP
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in min.utcMillis()..max.utcMillis()
         },
     )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                onDismiss()
-            }) { Text(stringResource(R.string.common_ok)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
-    ) {
-        DatePicker(state)
-    }
+    DateDialog(state, onPick, onDismiss)
 }
 
 private val IntListSaver = Saver<List<Int>, IntArray>(save = { it.toIntArray() }, restore = { it.toList() })

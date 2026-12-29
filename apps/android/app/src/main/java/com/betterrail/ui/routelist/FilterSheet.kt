@@ -3,6 +3,8 @@ package com.betterrail.ui.routelist
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +37,8 @@ fun FilterSheet(
 ) {
     val colors = BetterRailTheme.colors
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BetterRailTheme.colors.formSheet) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp).navigationBarsPadding()) {
+        // Scrolls where it's taller than the screen: a phone in landscape
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp).navigationBarsPadding()) {
             Text(
                 stringResource(R.string.routes_filter),
                 style = BetterRailTheme.skin.heading(24f, FontWeight.Bold),

@@ -84,10 +84,14 @@ private const val PILLS_PULL_UP = 30
 private const val PILLS_MARGIN_BOTTOM = 12
 private const val BAR_BOTTOM_PADDING = 8
 
-/** The header shrinks to its bar as the content scrolls down, and comes back on any scroll up (Android's enterAlways). */
+/**
+ * The header shrinks to its bar as the content scrolls down, and comes back on any scroll up (Android's enterAlways).
+ * On a phone in landscape, where it would take half the screen, it's always the bar.
+ */
 @Composable
 fun rememberRouteHeaderScrollBehavior(canScroll: () -> Boolean): TopAppBarScrollBehavior {
     val state = rememberTopAppBarState()
+    if (isPhoneInLandscape()) return TopAppBarDefaults.pinnedScrollBehavior(state)
     // A collapsed header can always come back, even once the taller viewport no longer scrolls
     return TopAppBarDefaults.enterAlwaysScrollBehavior(state, canScroll = { state.heightOffset < 0f || canScroll() })
 }
@@ -97,7 +101,8 @@ fun rememberRouteHeaderScrollBehavior(canScroll: () -> Boolean): TopAppBarScroll
  * When [pinRole] is set, [PinnedRouteHeaderOverlay] pins an opaque copy over the sliding screens while both
  * [RouteHeaderPinRole.RouteList] and [RouteHeaderPinRole.RouteDetails] are mounted with matching stations and
  * expanded headers (iOS: PinnedStationHeader.swift).
- * With [scrollBehavior] (connected to the content's nested scroll) it collapses to a pinned bar titled with the route.
+ * With [scrollBehavior] (connected to the content's nested scroll) it collapses to a pinned bar titled with the route,
+ * and is only that bar when the behavior is a pinned one.
  */
 @Composable
 fun RouteHeader(
@@ -119,13 +124,16 @@ fun RouteHeader(
     val density = LocalDensity.current
     val photoHeight = if (activeRide) ACTIVE_RIDE_PHOTO_HEIGHT else PHOTO_HEIGHT
     val state = scrollBehavior?.state
-    val fraction = { state?.collapsedFraction ?: 0f }
+    val alwaysBar = scrollBehavior?.isPinned == true
+    // The scrolled offset stays as it was for when the phone is turned back
+    val scrolled = { if (alwaysBar) state?.heightOffsetLimit ?: 0f else state?.heightOffset ?: 0f }
+    val fraction = { if (alwaysBar) 1f else state?.collapsedFraction ?: 0f }
     // Recomposes only when crossing these, not on every scrolled pixel
-    val pillsShown by remember(state) { derivedStateOf { fraction() < 0.3f } }
-    val titleShown by remember(state) { derivedStateOf { fraction() > 0.7f } }
-    val isExpanded by remember(state, activeRide) { derivedStateOf { !activeRide && fraction() == 0f } }
+    val pillsShown by remember(state, alwaysBar) { derivedStateOf { fraction() < 0.3f } }
+    val titleShown by remember(state, alwaysBar) { derivedStateOf { fraction() > 0.7f } }
+    val isExpanded by remember(state, activeRide, alwaysBar) { derivedStateOf { !activeRide && fraction() == 0f } }
 
-    val pinKey = if (pinRole != null && isExpanded && origin?.image != null && destination != null) {
+    val pinKey = if (pinRole != null && (isExpanded || alwaysBar) && origin?.image != null && destination != null) {
         HeaderKey(pinRole, origin.id, destination.id)
     } else null
 
@@ -142,7 +150,7 @@ fun RouteHeader(
                         .fillMaxWidth()
                         .wrapContentHeight(Alignment.Top, unbounded = true)
                         .height(photoHeight.dp)
-                        .graphicsLayer { translationY = (state?.heightOffset ?: 0f) / 2 }
+                        .graphicsLayer { translationY = scrolled() / 2 }
                         .background(Color(0xFF333333)),
                 )
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Black.copy(alpha = 0.05f)))))
@@ -192,20 +200,20 @@ fun RouteHeader(
         },
     ) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0)
-        val offset = state?.heightOffset?.roundToInt() ?: 0
         val photoPx = with(density) { photoHeight.dp.roundToPx() }
         val bar = measurables[1].measure(loose)
         val pills = measurables[2].measure(loose)
         val collapsedPx = bar.height + with(density) { BAR_BOTTOM_PADDING.dp.roundToPx() }
-        // The photo's bottom edge moves with the scroll, carrying the pills, and stops at the bar
-        val photo = measurables[0].measure(Constraints.fixed(constraints.maxWidth, (photoPx + offset).coerceIn(collapsedPx, photoPx)))
-        val pillsTop = with(density) { (photoHeight - PILLS_OVERLAP).dp.roundToPx() } + offset
         // RN: `top: -20, marginBottom: -30` plus the screens' 12dp bottom margin
         val expandedPx = photoPx + pills.height + with(density) { (PILLS_MARGIN_BOTTOM - PILLS_PULL_UP).dp.roundToPx() }
         if (state != null) {
             val limit = (collapsedPx - expandedPx).toFloat()
             if (state.heightOffsetLimit != limit) state.heightOffsetLimit = limit
         }
+        val offset = scrolled().roundToInt()
+        // The photo's bottom edge moves with the scroll, carrying the pills, and stops at the bar
+        val photo = measurables[0].measure(Constraints.fixed(constraints.maxWidth, (photoPx + offset).coerceIn(collapsedPx, photoPx)))
+        val pillsTop = with(density) { (photoHeight - PILLS_OVERLAP).dp.roundToPx() } + offset
         layout(constraints.maxWidth, (expandedPx + offset).coerceAtLeast(collapsedPx)) {
             photo.place(0, 0)
             pills.place(0, pillsTop)

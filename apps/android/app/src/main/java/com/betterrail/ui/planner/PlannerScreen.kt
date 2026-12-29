@@ -19,16 +19,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -55,12 +60,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import com.betterrail.ui.rememberHaptics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
@@ -93,6 +101,7 @@ import com.betterrail.ui.components.StationCard
 import com.betterrail.ui.components.ThemeBackground
 import com.betterrail.ui.components.ThemeBackgroundFade
 import com.betterrail.ui.components.TintedIcon
+import com.betterrail.ui.components.isPhoneInLandscape
 import com.betterrail.ui.components.screenHeightDp
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.BarAction
@@ -202,6 +211,75 @@ fun PlannerScreen(
     val isNow = date == null
     val dateText = if (date == null) stringResource(R.string.plan_now) else DateFormatting.relative(date, now, language, twelveHour)
 
+    val landscape = isPhoneInLandscape()
+    val title: @Composable (Modifier) -> Unit = { modifier ->
+        Text(stringResource(R.string.plan_title), style = BetterRailTheme.skin.heading(32f), color = colors.text, modifier = modifier)
+    }
+    val actions: @Composable RowScope.() -> Unit = {
+        ride.route?.let { rideRoute ->
+            LiveChip(onClick = {
+                Analytics.track("open_live_ride_modal_pressed")
+                onOpenActiveRide(
+                    RouteDetailsKey(
+                        originId = rideRoute.trains.first().originStationId.toString(),
+                        destinationId = rideRoute.trains.last().destinationStationId.toString(),
+                        departureTime = rideRoute.departureTime.toString(),
+                        trainNumbers = rideRoute.trainNumbers,
+                        viaStationId = rideRoute.viaStationId,
+                    ),
+                )
+            })
+        }
+        upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
+        ServiceStatusButton(onOpen = onOpenServiceStatus)
+        if (!inStrip) IconButton(onClick = { openSettings() }, modifier = Modifier.size(40.dp)) {
+            TintedIcon(
+                Icons.Outlined.Settings,
+                colors.accentText.copy(alpha = 0.7f),
+                24.dp,
+                contentDescription = stringResource(R.string.settings_title),
+            )
+        }
+    }
+    val timeLabel = stringResource(if (state.dateType == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt)
+    val timeInput: @Composable (Modifier) -> Unit = { modifier ->
+        DummyInput(
+            value = dateText,
+            isPlaceholder = false,
+            onClick = { showDatePicker = true },
+            modifier = modifier,
+        ) {
+            if (!isNow) {
+                val reset = {
+                    haptics.perform(HapticFeedbackType.ContextClick)
+                    Analytics.track("reset_date_press")
+                    viewModel.resetDate()
+                }
+                // A near miss would open the date picker under it
+                WideTapTarget(24.dp, onClick = reset) {
+                    IconButton(onClick = reset, modifier = Modifier.size(24.dp)) {
+                        TintedIcon(R.drawable.symbol_history, colors.text, 24.dp, contentDescription = stringResource(R.string.plan_resetTime))
+                    }
+                }
+            }
+        }
+    }
+    val findButton: @Composable (Modifier) -> Unit = { modifier ->
+        val sameStation = state.origin != null && state.origin?.id == state.destination?.id
+        PrimaryButton(
+            title = stringResource(R.string.plan_find),
+            modifier = modifier,
+            enabled = state.origin != null && state.destination != null && !sameStation,
+            onDisabledClick = { if (sameStation) showSameStationAlert = true },
+            onClick = {
+                val origin = state.origin ?: return@PrimaryButton
+                val destination = state.destination ?: return@PrimaryButton
+                PerfTrace.findTapped()
+                onFindRoutes(origin.id, destination.id, viewModel.requestTime(), state.dateType)
+            },
+        )
+    }
+
     Box(Modifier.fillMaxSize().background(colors.background)) {
         // Nothing to tap until the stations load, so a cold-start tap can't land on a not-yet-enabled button
         if (!state.loaded) return@Box
@@ -234,49 +312,51 @@ fun PlannerScreen(
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                // In landscape the camera is at a side
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
+            if (landscape) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    title(Modifier.weight(1f))
+                    actions()
+                }
+                val columns = Arrangement.spacedBy(16.dp)
+                Row(horizontalArrangement = columns) {
+                    FieldLabel(stringResource(R.string.plan_origin), Modifier.weight(1f).padding(bottom = 4.dp).clearAndSetSemantics { })
+                    FieldLabel(stringResource(R.string.plan_destination), Modifier.weight(1f).padding(bottom = 4.dp).clearAndSetSemantics { })
+                }
+                Box(Modifier.padding(bottom = 16.dp)) {
+                    Row(horizontalArrangement = columns) {
+                        SwappingCard(swap, progress, flipped, first = true, state, language, onSelectStation, Modifier.weight(1f))
+                        SwappingCard(swap, progress, flipped, first = false, state, language, onSelectStation, Modifier.weight(1f))
+                    }
+                    ChangeDirectionButton(
+                        onClick = if (canSwap) onSwap else null,
+                        // Higher with larger text, clear of the station's name
+                        modifier = Modifier.align(BiasAlignment(0f, (1f - LocalDensity.current.fontScale).coerceIn(-1f, 0f))),
+                        contentDescription = stringResource(R.string.plan_switchStations),
+                        sideways = true,
+                    )
+                }
+                FieldLabel(timeLabel, Modifier.padding(bottom = 4.dp))
+                Row(horizontalArrangement = columns, verticalAlignment = Alignment.CenterVertically) {
+                    timeInput(Modifier.weight(1f))
+                    findButton(Modifier.weight(1f))
+                }
+                return@Column
+            }
+
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ride.route?.let { rideRoute ->
-                    LiveChip(onClick = {
-                        Analytics.track("open_live_ride_modal_pressed")
-                        onOpenActiveRide(
-                            RouteDetailsKey(
-                                originId = rideRoute.trains.first().originStationId.toString(),
-                                destinationId = rideRoute.trains.last().destinationStationId.toString(),
-                                departureTime = rideRoute.departureTime.toString(),
-                                trainNumbers = rideRoute.trainNumbers,
-                                viaStationId = rideRoute.viaStationId,
-                            ),
-                        )
-                    })
-                }
-                upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
-                ServiceStatusButton(onOpen = onOpenServiceStatus)
-                if (!inStrip) IconButton(onClick = { openSettings() }, modifier = Modifier.size(40.dp)) {
-                    TintedIcon(
-                        Icons.Outlined.Settings,
-                        colors.accentText.copy(alpha = 0.7f),
-                        24.dp,
-                        contentDescription = stringResource(R.string.settings_title),
-                    )
-                }
-            }
-
-            Text(
-                stringResource(R.string.plan_title),
-                style = BetterRailTheme.skin.heading(32f),
-                color = colors.text,
-                modifier = Modifier.padding(bottom = 3.dp),
-            )
+            ) { actions() }
+            title(Modifier.padding(bottom = 3.dp))
 
             FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
-            SwappingCard(swap, progress, flipped, upper = true, state, language, onSelectStation)
+            SwappingCard(swap, progress, flipped, first = true, state, language, onSelectStation, Modifier.padding(bottom = 16.dp))
 
             // The RN wrapper is 65dp tall with top -30 and marginBottom -60: it takes 5dp and overlaps the card above
             val bigScreen = screenHeightDp() > 730
@@ -298,45 +378,11 @@ fun PlannerScreen(
             }
 
             FieldLabel(stringResource(R.string.plan_destination), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
-            SwappingCard(swap, progress, flipped, upper = false, state, language, onSelectStation)
+            SwappingCard(swap, progress, flipped, first = false, state, language, onSelectStation, Modifier.padding(bottom = 16.dp))
 
-            FieldLabel(
-                stringResource(if (state.dateType == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt),
-                Modifier.padding(bottom = 4.dp),
-            )
-            DummyInput(
-                value = dateText,
-                isPlaceholder = false,
-                onClick = { showDatePicker = true },
-                modifier = Modifier.padding(bottom = 24.dp),
-            ) {
-                if (!isNow) {
-                    val reset = {
-                        haptics.perform(HapticFeedbackType.ContextClick)
-                        Analytics.track("reset_date_press")
-                        viewModel.resetDate()
-                    }
-                    // A near miss would open the date picker under it
-                    WideTapTarget(24.dp, onClick = reset) {
-                        IconButton(onClick = reset, modifier = Modifier.size(24.dp)) {
-                            TintedIcon(R.drawable.symbol_history, colors.text, 24.dp, contentDescription = stringResource(R.string.plan_resetTime))
-                        }
-                    }
-                }
-            }
-
-            val sameStation = state.origin != null && state.origin?.id == state.destination?.id
-            PrimaryButton(
-                title = stringResource(R.string.plan_find),
-                enabled = state.origin != null && state.destination != null && !sameStation,
-                onDisabledClick = { if (sameStation) showSameStationAlert = true },
-                onClick = {
-                    val origin = state.origin ?: return@PrimaryButton
-                    val destination = state.destination ?: return@PrimaryButton
-                    PerfTrace.findTapped()
-                    onFindRoutes(origin.id, destination.id, viewModel.requestTime(), state.dateType)
-                },
-            )
+            FieldLabel(timeLabel, Modifier.padding(bottom = 4.dp))
+            timeInput(Modifier.padding(bottom = 24.dp))
+            findButton(Modifier)
         }
     }
 
@@ -370,8 +416,8 @@ fun PlannerScreen(
 internal class StationSwap {
     private var flipped = false
     private var shown: Pair<String?, String?>? = null
-    var upperY by mutableFloatStateOf(0f)
-    var lowerY by mutableFloatStateOf(0f)
+    var first by mutableStateOf(Offset.Zero)
+    var second by mutableStateOf(Offset.Zero)
 
     /** Flips which card shows the origin when the plan arrives reversed; same input, same answer. */
     fun track(origin: String?, destination: String?): Boolean {
@@ -388,31 +434,33 @@ private fun SwappingCard(
     swap: StationSwap,
     progress: State<Float>,
     flipped: Boolean,
-    upper: Boolean,
+    /** The upper card, or the one the text starts at when they're side by side */
+    first: Boolean,
     state: PlannerState,
     language: AppLanguage,
     onSelectStation: (SelectionType) -> Unit,
+    modifier: Modifier,
 ) {
     Box(
-        Modifier
-            .padding(bottom = 16.dp)
+        modifier
             .onGloballyPositioned {
-                if (upper) swap.upperY = it.positionInParent().y else swap.lowerY = it.positionInParent().y
+                if (first) swap.first = it.positionInParent() else swap.second = it.positionInParent()
             }
             .graphicsLayer {
                 // As on iOS, the cards follow opposite halves of an ellipse. The larger one passes in front.
                 val angle = PI * progress.value
                 val travel = (1 - cos(angle)).toFloat() / 2
-                val distance = swap.lowerY - swap.upperY
-                val midScale = if (upper) 0.94f else 1.02f
-                translationY = travel * (if (upper) distance else -distance)
+                val way = if (first) swap.second - swap.first else swap.first - swap.second
+                val midScale = if (first) 0.94f else 1.02f
+                translationX = travel * way.x
+                translationY = travel * way.y
                 scaleX = 1 + (midScale - 1) * sin(angle).toFloat()
                 scaleY = scaleX
             }
-            .zIndex(if (upper) 0f else 1f),
+            .zIndex(if (first) 0f else 1f),
     ) {
         // A swap keeps the same station. The role must still change for TalkBack and the picker.
-        val isOrigin = upper != flipped
+        val isOrigin = first != flipped
         val station = if (isOrigin) state.origin else state.destination
         StationCard(
             name = station?.name(language),
