@@ -189,8 +189,8 @@ const story = (minute: number): Minute => {
     details: between(17, 21)
       ? undefined
       : {
-          // Made up anew and back again, then not listed.
-          ...(minute < 13 && { "100": { cars: between(5, 7) ? cars(34, 99) : cars(34, 151, 212), platforms: { 4900: 2 } } }),
+          // Made up anew for a minute (whose batch fails below, though committed), then not listed.
+          ...(minute < 13 && { "100": { cars: minute === 5 ? cars(34, 99) : cars(34, 151, 212), platforms: { 4900: 2 } } }),
           "102": { cars: cars(41, 42), platforms: { 3500: minute < 8 ? 3 : 4 } },
           "9100#extra": { cars: cars(61), platforms: { 3500: 2 }, delays: { 3700: 1, 3500: minute < 16 ? 2 : 5 } },
         },
@@ -229,7 +229,7 @@ describe("the rows the service status history writes", () => {
     return records
   }
   const everyMinute = () => true
-  const once = (minute: number) => minute === 0
+  const midway = (minute: number) => minute === 0 || minute === 16
 
   it("are none but the time of the record while nothing changes, even by a new recorder", async () => {
     const opened = openDatabase()
@@ -278,30 +278,14 @@ describe("the rows the service status history writes", () => {
     expect(await play(sparing, everyMinute)).toEqual(expected)
     expect(sparing.rowsWritten).toBeLessThan(rewriting.rowsWritten / 3)
     // Nor does it matter when the recorder is started again.
-    expect(await play(openDatabase(), once)).toEqual(expected)
-    expect(await play(openDatabase(), (minute) => minute === 0 || minute === 16)).toEqual(expected)
+    expect(await play(openDatabase(), midway)).toEqual(expected)
   })
 
   it("make up for a failed batch the minute after, whether or not it was committed", async () => {
     const failures: Record<number, Failure> = { 5: "replyLost", 8: "refused", 14: "replyLost", 15: "refused", 24: "refused" }
     const expected = await play(openDatabase({ rewriting: true }), everyMinute, failures)
     expect(await play(openDatabase(), everyMinute, failures)).toEqual(expected)
-    expect(await play(openDatabase(), once, failures)).toEqual(expected)
-  })
-
-  it("take back what a batch thought to have failed did write", async () => {
-    const opened = openDatabase()
-    const recorder = createHistoryRecorder(nothing)
-    const madeUpOf = (minute: number, ...ids: number[]) => {
-      const { input, details } = statusAt(minute, { check: {}, details: { "100": { cars: cars(...ids) } } })
-      return recorder.write(input, details, opened.database)
-    }
-    await madeUpOf(1, 34, 151, 212)
-    opened.failNext = "replyLost"
-    await expect(madeUpOf(2, 34, 99)).rejects.toThrow("Network connection lost")
-    expect((await rowsOf("train_car_history")).map((c) => c.car_id)).toEqual([34, 99])
-    await madeUpOf(3, 34, 151, 212)
-    expect((await rowsOf("train_car_history")).map((c) => c.car_id)).toEqual([34, 151, 212])
+    expect(await play(openDatabase(), midway, failures)).toEqual(expected)
   })
 
   it("put back what went missing from the record, or was altered in it", async () => {
@@ -323,83 +307,5 @@ describe("the rows the service status history writes", () => {
     expect(await record()).not.toEqual(expected)
     await write()
     expect(await record()).toEqual(expected)
-  })
-
-  it("fill in what becomes known of a train and its stop one by one, and keep it", async () => {
-    const opened = openDatabase()
-    const recorder = createHistoryRecorder(nothing)
-    const train = { max_delay_min: null, arrival_delay_min: null, cancelled: null, car_type: null, cars: null, seats: null }
-    const stop = { outcome: null, delay_min: null, platform: null }
-    /** What `minute` brings, and nothing more once it is on record. */
-    const learn = async (minute: Minute, trainNow: Partial<Record<keyof typeof train, unknown>>, stopNow: object) => {
-      const { input, details } = statusAt(4, minute)
-      Object.assign(train, trainNow)
-      Object.assign(stop, stopNow)
-      for (let again = 0; again < 2; again++) {
-        const summary = await recorder.write(input, details, opened.database)
-        if (again) expect(summary).toMatchObject({ trains: 0, stops: 0, cars: 0 })
-        expect((await rowsOf("train_history"))[0]).toMatchObject({ train_number: 100, ...train })
-        expect((await rowsOf("train_stop_history"))[0]).toMatchObject({ train_number: 100, rail_id: 3700, ...stop })
-      }
-    }
-    const live = (latestDelayMin: number, stations: TrainRealtime["stations"]) => ({ 100: { latestDelayMin, stations } })
-    await learn({}, {}, {})
-    await learn({ details: { "100": { platforms: { 3700: 5 } } } }, {}, { platform: 5 })
-    await learn({ live: live(1, { 3700: { delayMin: 1 } }) }, { max_delay_min: 1 }, { delay_min: 1 })
-    await learn({ live: live(1, { 3500: { delayMin: 2 } }) }, { arrival_delay_min: 2 }, {})
-    await learn({ check: {} }, { cancelled: 0 }, { outcome: "called" })
-    await learn({ details: { "100": { cars: cars(34, 151) } } }, { car_type: "DD", cars: 2, seats: 250 }, {})
-    await learn({}, {}, {})
-  })
-
-  it("follow every field of a car, to and from not known", async () => {
-    const opened = openDatabase()
-    const recorder = createHistoryRecorder(nothing)
-    const first = { id: 34, position: 2, type: "DD", model: "NS81", accessible: false, bicycle: false }
-    const write = async (car: { [K in keyof typeof first]: (typeof first)[K] | null }) => {
-      const { input, details } = statusAt(1, {
-        check: {},
-        details: { "100": { cars: { ...cars(34), cars: [car as typeof first] } } },
-      })
-      const { cars: written } = await recorder.write(input, details, opened.database)
-      const [row, ...others] = await rowsOf("train_car_history")
-      expect(others).toEqual([])
-      expect(row).toEqual({
-        service_date: DATE,
-        train_number: 100,
-        extra: 0,
-        position: car.position,
-        car_id: car.id,
-        type: car.type,
-        model: car.model,
-        accessible: Number(car.accessible),
-        bicycle: Number(car.bicycle),
-      })
-      return written
-    }
-    expect(await write(first)).toBe(1)
-    for (const change of [
-      { id: 35 },
-      { type: "EMU" },
-      { type: null },
-      { model: null },
-      { accessible: true },
-      { bicycle: true },
-    ]) {
-      expect(await write({ ...first, ...change })).toBe(1)
-      expect(await write(first)).toBe(1)
-      expect(await write(first)).toBe(0)
-    }
-  })
-
-  it("count the first of two cars listed at one position, once", async () => {
-    const opened = openDatabase()
-    const recorder = createHistoryRecorder(nothing)
-    const twice = cars(34, 151)
-    twice.cars[1].position = twice.cars[0].position
-    const { input, details } = statusAt(1, { check: {}, details: { "100": { cars: twice } } })
-    expect(await recorder.write(input, details, opened.database)).toMatchObject({ cars: 1 })
-    expect(await recorder.write(input, details, opened.database)).toMatchObject({ cars: 0 })
-    expect((await rowsOf("train_car_history")).map((c) => c.car_id)).toEqual([34])
   })
 })

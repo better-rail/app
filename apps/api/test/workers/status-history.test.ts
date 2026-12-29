@@ -191,12 +191,14 @@ describe("the service status history", () => {
     })
     expect(await recorder.write(at(0), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 3 })
     expect(await recorder.write(at(1), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 0, trains: 0 })
-    await recorder.write(at(2), madeUpOf(car(2, 34), car(3, 99)))
+    // Nothing about the car now in third place is as it was.
+    const other = { ...car(3, 99), type: "EMU", model: "SI", accessible: true, bicycle: true }
+    await recorder.write(at(2), madeUpOf(car(2, 34), other))
     await recorder.write(at(3)) // not listed any more
     expect(await trains()).toMatchObject([{ car_type: "DD", cars: 2, seats: 250 }])
-    expect((await cars()).map((c) => [c.train_number, c.extra, c.position, c.car_id, c.model, c.accessible])).toEqual([
-      [100, 0, 2, 34, "NS81", 1],
-      [100, 0, 3, 99, "NS81", 0],
+    expect(await cars()).toMatchObject([
+      { train_number: 100, extra: 0, position: 2, car_id: 34, type: "DD", model: "NS81", accessible: 1, bicycle: 0 },
+      { train_number: 100, extra: 0, position: 3, car_id: 99, type: "EMU", model: "SI", accessible: 1, bicycle: 1 },
     ])
   })
 
@@ -270,14 +272,16 @@ describe("the service status history", () => {
     const stopsOf100 = [...input.trips.values()].find((t) => t.trainNumber === 100)!.stops
     const extras = [{ trainNumber: 8100, serviceDate: input.serviceDate, stops: stopsOf100 }]
     const write = async (minutes: number, delays: Record<number, number>) => {
-      const trains = { [`${input.serviceDate}#8100#extra`]: { platforms: { 3700: 5, 3500: 2 }, delays } }
+      // Herzliya's platform is only known later.
+      const platforms: Record<number, number> = minutes ? { 3700: 5, 3500: 2 } : { 3700: 5 }
+      const trains = { [`${input.serviceDate}#8100#extra`]: { platforms, delays } }
       const status = { ...at(minutes, undefined, { extras }), trips: new Map() }
       await recorder.write(status, { updatedAt: status.nowRealMs, trains, extras })
       return (await stops()).map((s) => [s.rail_id, s.outcome, s.delay_min, s.platform, s.scheduled_platform])
     }
     expect(await write(0, { 3700: 3, 3500: 0 })).toEqual([
       [3700, "called", null, 5, null],
-      [3500, "called", null, 2, null],
+      [3500, "called", null, null, null],
     ])
     await write(10, { 3700: 3, 3500: 4 })
     expect(await write(70, { 3700: 3, 3500: 4 })).toEqual([
