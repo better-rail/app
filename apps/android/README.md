@@ -71,6 +71,13 @@ AAB/APK on disk.
 - `betterRail.sentryUrl` (`https://us.sentry.io`), `betterRail.sentryOrg` (`better-rail`), `betterRail.sentryProject`
   (`android`).
 
+## Train pictures
+
+The trains on the trip screen aren't in this repo or in the APK. The app downloads them after it starts, about 1 MB for the way
+its language runs, from `https://assets.better-rail.co.il/trains/` (`data/trainpictures`), and keeps them in its files. Until a
+train's pictures are there, its card has the text alone. They are made in and published from the private `better-rail/train-models`
+repo, and a changed picture needs no release. A new car or locomotive does: its picture's name goes in `CarArt`.
+
 ## Generated sources
 
 `scripts/generate.ts` reads the RN sources and writes the output below. Text output (strings, Kotlin, `stations.json`) is checked in; the binary copies (station photos, fonts, art, icons) are gitignored, so run the generator once after cloning:

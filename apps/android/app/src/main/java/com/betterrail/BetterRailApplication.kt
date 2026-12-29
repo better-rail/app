@@ -32,6 +32,7 @@ import com.betterrail.data.vouchers.VoucherRepository
 import com.betterrail.data.ride.AppLanguages
 import com.betterrail.data.telemetry.AnalyticsProperties
 import com.betterrail.data.telemetry.Telemetry
+import com.betterrail.data.trainpictures.TrainPictures
 import com.betterrail.notifications.Channels
 import com.betterrail.data.links.HomeShortcuts
 import com.betterrail.widget.WidgetFamily
@@ -45,6 +46,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import kotlinx.coroutines.flow.first
 import com.betterrail.ui.AppLocale
 import com.betterrail.ui.Feedback
+import com.betterrail.ui.traininfo.CarArt
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -63,6 +65,7 @@ class BetterRailApplication : Application() {
     @Inject lateinit var stations: Lazy<StationsRepository>
     @Inject lateinit var railLines: Lazy<RailLinesRepository>
     @Inject lateinit var catalogue: Lazy<CatalogueRepository>
+    @Inject lateinit var trainPictures: Lazy<TrainPictures>
     @Inject lateinit var rides: Lazy<RideRepository>
     @Inject lateinit var alarms: Lazy<ArrivalAlarms>
     @Inject lateinit var recurring: Lazy<RecurringRidesRepository>
@@ -200,6 +203,11 @@ class BetterRailApplication : Application() {
         }
         scope.launch {
             awaitFirstFrame()
+            // Nobody looks at the trains after a push or for a widget
+            if (screenLaunch.await()) refreshTrainPictures()
+        }
+        scope.launch {
+            awaitFirstFrame()
             val stores = AppStores.get(this@BetterRailApplication)
             PerfTrace.async("BR:telemetryStart") { Telemetry.start(this@BetterRailApplication, stores, AppLanguages.current(this@BetterRailApplication).code) }
             // RN applyColorScheme / applyTheme: the appearance properties follow every change (only changes are sent)
@@ -285,6 +293,10 @@ class BetterRailApplication : Application() {
         runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
 
+    /** The pictures of the trains, for the way they run in the app's language */
+    private suspend fun refreshTrainPictures() =
+        trainPictures.get().refresh(CarArt.entries.mapTo(mutableSetOf()) { it.picture }, runsLeft = AppLanguages.current(this).isRtl)
+
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
 
     private fun display() = AppLanguages.current(this) to AppLanguages.use12HourClock(this)
@@ -354,6 +366,8 @@ class BetterRailApplication : Application() {
         scope.launch {
             // On a cold start this repeats what the startup just did, so it waits until the first frame is up
             awaitFirstFrame()
+            // The language may have turned the trains around
+            launch { refreshTrainPictures() }
             // The widgets, shortcuts and notifications speak the app language and its clock format
             onDisplayMaybeChanged()
             // Also retries a publication the background rate limit refused; an unchanged set isn't sent again

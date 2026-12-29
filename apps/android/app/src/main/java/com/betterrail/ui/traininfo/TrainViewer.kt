@@ -1,8 +1,6 @@
 package com.betterrail.ui.traininfo
 
 import android.app.Activity
-import android.content.res.Resources
-import android.graphics.BitmapFactory
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
@@ -67,7 +65,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -99,6 +96,7 @@ import com.betterrail.data.routes.TrainCar
 import com.betterrail.data.routes.cars
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.telemetry.Analytics
+import com.betterrail.data.trainpictures.TrainPicture
 import com.betterrail.ui.components.isPhoneInLandscape
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.LocalMapLayout
@@ -197,13 +195,14 @@ fun rememberTrainViewerState(): TrainViewerState {
  * rolling in and coupling to it, and the car the rider closes it at goes back to the card.
  */
 @Composable
-fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: StationsRepository) {
+fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: StationsRepository, pictures: Map<String, TrainPicture>) {
     val number = state.trainNumber ?: return
     // Kept as it was, should a refresh drop its cars
     var shown by remember(number) { mutableStateOf<Train?>(null) }
     val latest = trains.firstOrNull { it.trainNumber == number && it.cars.isNotEmpty() }
     if (latest != null && latest != shown) shown = latest
-    val train = shown ?: return
+    // Left open while the language changed, and with it the way the train runs, it waits for those pictures
+    val train = shown?.takeIf { it.isIn(pictures) } ?: return
     val cars = remember(train) { train.cars }
 
     val colors = BetterRailTheme.colors
@@ -212,7 +211,7 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
     // It travels the way the text reads, as on the card and in the header
     val runsLeft = direction == LayoutDirection.Rtl
     val pager = rememberPagerState(remember(number) { state.carIn(cars, number) }) { cars.size }
-    val pictures = rememberPictures(cars, remember(number) { CarArt.of(cars[pager.currentPage]) }, runsLeft)
+    val images = rememberImages(remember(train) { train.art() }, remember(number) { CarArt.of(cars[pager.currentPage]) }, pictures)
     var viewer by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var rails by remember { mutableFloatStateOf(0f) }
 
@@ -258,7 +257,10 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
             val focus = cars.focus(pager.currentPage + pager.currentPageOffsetFraction) * scale
             val open = TrainPlace(scale, if (runsLeft) size.width / 2 - focus else size.width / 2 + focus, rails)
             val onCard = state.carIn(cars, number)
-            val card = state.cardIn(viewer, number)?.let { TrainPlace.onCard(it, CarArt.of(cars[onCard]), cars[onCard].start, runsLeft) }
+            val card = state.cardIn(viewer, number)?.let {
+                val art = CarArt.of(cars[onCard])
+                TrainPlace.onCard(it, art, pictures.getValue(art.picture), cars[onCard].start, runsLeft)
+            }
             val place = card?.towards(open, progress) ?: open
             val shown = (progress * 2.5f).coerceAtMost(1f)
             if (colors.isDark) {
@@ -271,11 +273,11 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
             val joined = ((progress - 0.1f) / 0.4f).coerceIn(0f, 1f)
             for (index in cars.indices.reversed()) {
                 val art = CarArt.of(cars[index])
-                val picture = pictures[art] ?: continue
                 // The others close up on the card's car on the way
                 val start = cars[index].start + (1f - progress) * (1f - progress) * (index - onCard) * 9f
-                drawCar(art, picture, place, start, runsLeft, if (index == onCard && card != null) 1f else joined)
-                if (index > 0 && art.hasBellows) pictures[CarArt.DesiroBellows]?.let { drawCar(CarArt.DesiroBellows, it, place, start, runsLeft, joined) }
+                fun draw(art: CarArt, alpha: Float) = images[art]?.let { drawCar(pictures.getValue(art.picture), it, place, start, runsLeft, alpha) }
+                draw(art, if (index == onCard && card != null) 1f else joined)
+                if (index > 0 && art.hasBellows) draw(CarArt.DesiroBellows, joined)
             }
         }
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = ((state.progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }.safeDrawingPadding()) {
@@ -498,21 +500,15 @@ private fun List<TrainCar>.focus(page: Float): Float {
     return this[index].center + (this[next].center - this[index].center) * (page - index).coerceIn(0f, 1f)
 }
 
-/** The cars' pictures: [first], which the card has on screen, right away and the others once decoded. */
+/** The cars' decoded pictures: [first], which the card has on screen, right away and the others once ready. */
 @Composable
-private fun rememberPictures(cars: List<TrainCar>, first: CarArt, runsLeft: Boolean): Map<CarArt, ImageBitmap> {
-    val resources = LocalContext.current.resources
-    val pictures = remember(runsLeft) { mutableStateMapOf(first to decode(resources, first.drawable(runsLeft))) }
-    LaunchedEffect(pictures, cars) {
-        val arts = cars.map(CarArt::of)
-        for (art in arts.toSet() + arts.filter { it.hasBellows }.take(1).map { CarArt.DesiroBellows } - pictures.keys) pictures[art] = withContext(Dispatchers.Default) { decode(resources, art.drawable(runsLeft)) }
+private fun rememberImages(arts: Set<CarArt>, first: CarArt, pictures: Map<String, TrainPicture>): Map<CarArt, ImageBitmap> {
+    val images = remember(pictures) { mutableStateMapOf<CarArt, ImageBitmap>().apply { pictures.getValue(first.picture).decode()?.let { put(first, it) } } }
+    LaunchedEffect(images, arts) {
+        for (art in arts - images.keys) withContext(Dispatchers.Default) { pictures.getValue(art.picture).decode() }?.let { images[art] = it }
     }
-    return pictures
+    return images
 }
-
-/** At its full size: scaled to the screen's density, as resources are, it would be too small for a tablet's train and blur. */
-private fun decode(resources: Resources, @DrawableRes id: Int): ImageBitmap =
-    BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false }).asImageBitmap()
 
 /** The screen under it keeps its status icons light, over the station's photo */
 @Composable
