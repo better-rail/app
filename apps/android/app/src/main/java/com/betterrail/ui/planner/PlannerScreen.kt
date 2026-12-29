@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.betterrail.ui.components.WideTapTarget
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import com.betterrail.PerfTrace
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -47,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,7 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.BuildConfig
 import com.betterrail.R
 import com.betterrail.data.routes.DateType
-import com.betterrail.data.stations.Station
+import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.components.ChangeDirectionButton
@@ -103,6 +105,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
@@ -152,12 +155,20 @@ fun PlannerScreen(
         }
     }
 
-    val swap = rememberStationSwap()
+    val swap = remember { StationSwap() }
     val nudge = remember { Animatable(0f) }
 
     // The cards trade places once the stored plan comes back swapped, so they never show the new order early
     val flipped = swap.track(state.origin?.id, state.destination?.id)
-    LaunchedEffect(flipped) { swap.animateTo(flipped) }
+    // Retarget the running spring with its current velocity when another tap reverses the cards.
+    // Read progress only inside graphicsLayer so the planner doesn't recompose on every frame.
+    val progress = animateFloatAsState(
+        targetValue = if (flipped) 1f else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 100f),
+        // Let the card scale settle to within a fraction of a pixel.
+        visibilityThreshold = 0.001f,
+        label = "Station swap",
+    )
 
     val canSwap = state.origin != null && state.destination != null
     val onSwap = {
@@ -265,9 +276,7 @@ fun PlannerScreen(
             )
 
             FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
-            SwappingCard(swap, upper = true, station = swap.stationFor(upper = true, state.origin, state.destination), language, onClick = {
-                onSelectStation(swap.typeFor(upper = true))
-            })
+            SwappingCard(swap, progress, flipped, upper = true, state, language, onSelectStation)
 
             // The RN wrapper is 65dp tall with top -30 and marginBottom -60: it takes 5dp and overlaps the card above
             val bigScreen = screenHeightDp() > 730
@@ -289,9 +298,7 @@ fun PlannerScreen(
             }
 
             FieldLabel(stringResource(R.string.plan_destination), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
-            SwappingCard(swap, upper = false, station = swap.stationFor(upper = false, state.origin, state.destination), language, onClick = {
-                onSelectStation(swap.typeFor(upper = false))
-            })
+            SwappingCard(swap, progress, flipped, upper = false, state, language, onSelectStation)
 
             FieldLabel(
                 stringResource(if (state.dateType == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt),
@@ -358,15 +365,13 @@ fun PlannerScreen(
 }
 
 /**
- * The planner's two cards trading places: each card keeps its station and glides by transform
- * on a spring (stiffness 210, damping 26), its scale following a sine arc, as `use-station-swap.ts`.
+ * Each card keeps its station when the plan reverses, as in `use-station-swap.ts`.
  */
-class StationSwap internal constructor(private val progress: Animatable<Float, *>) {
+internal class StationSwap {
     private var flipped = false
     private var shown: Pair<String?, String?>? = null
     var upperY by mutableFloatStateOf(0f)
     var lowerY by mutableFloatStateOf(0f)
-    val value get() = progress.value
 
     /** Flips which card shows the origin when the plan arrives reversed; same input, same answer. */
     fun track(origin: String?, destination: String?): Boolean {
@@ -376,27 +381,17 @@ class StationSwap internal constructor(private val progress: Animatable<Float, *
         shown = plan
         return flipped
     }
-
-    suspend fun animateTo(flipped: Boolean) {
-        progress.animateTo(if (flipped) 1f else 0f, spring(dampingRatio = 26f / (2f * kotlin.math.sqrt(210f)), stiffness = 210f))
-    }
-
-    fun typeFor(upper: Boolean) = if (upper != flipped) SelectionType.Origin else SelectionType.Destination
-
-    fun stationFor(upper: Boolean, origin: Station?, destination: Station?) =
-        if (typeFor(upper) == SelectionType.Origin) origin else destination
 }
-
-@Composable
-fun rememberStationSwap(): StationSwap = remember { StationSwap(Animatable(0f)) }
 
 @Composable
 private fun SwappingCard(
     swap: StationSwap,
+    progress: State<Float>,
+    flipped: Boolean,
     upper: Boolean,
-    station: Station?,
-    language: com.betterrail.data.stations.AppLanguage,
-    onClick: () -> Unit,
+    state: PlannerState,
+    language: AppLanguage,
+    onSelectStation: (SelectionType) -> Unit,
 ) {
     Box(
         Modifier
@@ -405,19 +400,26 @@ private fun SwappingCard(
                 if (upper) swap.upperY = it.positionInParent().y else swap.lowerY = it.positionInParent().y
             }
             .graphicsLayer {
-                val p = swap.value
+                // As on iOS, the cards follow opposite halves of an ellipse. The larger one passes in front.
+                val angle = PI * progress.value
+                val travel = (1 - cos(angle)).toFloat() / 2
                 val distance = swap.lowerY - swap.upperY
-                val arc = sin(PI * p.coerceIn(0f, 1f)).toFloat()
                 val midScale = if (upper) 0.94f else 1.02f
-                translationY = p * (if (upper) 1 else -1) * distance
-                scaleX = 1 + (midScale - 1) * arc
+                translationY = travel * (if (upper) distance else -distance)
+                scaleX = 1 + (midScale - 1) * sin(angle).toFloat()
                 scaleY = scaleX
             }
-            .zIndex(if (upper) 1f else 0f),
+            .zIndex(if (upper) 0f else 1f),
     ) {
-        // The cards trade places by transform only, so each says what it picks rather than leaning on the label above it
-        val label = stringResource(if (swap.typeFor(upper) == SelectionType.Origin) R.string.plan_origin else R.string.plan_destination)
-        StationCard(name = station?.name(language), imageUri = station?.imageUri, onClick = onClick, label = label)
+        // A swap keeps the same station. The role must still change for TalkBack and the picker.
+        val isOrigin = upper != flipped
+        val station = if (isOrigin) state.origin else state.destination
+        StationCard(
+            name = station?.name(language),
+            imageUri = station?.imageUri,
+            onClick = { onSelectStation(if (isOrigin) SelectionType.Origin else SelectionType.Destination) },
+            label = stringResource(if (isOrigin) R.string.plan_origin else R.string.plan_destination),
+        )
     }
 }
 

@@ -29,7 +29,6 @@ struct PlannerContent: View {
     @State private var swap = StationSwap()
     /// Each card slot's top, upper (true) and lower; the glide runs between them
     @State private var slots: [Bool: CGFloat] = [:]
-    @State private var swaps = 0
     @State private var flingOffset: CGFloat = 0
     /// A horizontal drag cancels the tap it started on, as RN's pan gesture does
     @State private var lastHorizontalDrag = Date.distantPast
@@ -83,7 +82,7 @@ struct PlannerContent: View {
             }
             .ignoresSafeArea()
         }
-        .haptic(.impactMedium, trigger: swaps)
+        .haptic(.impactMedium, trigger: swap.isFlipped)
     }
 
     /// Ignores the tap a fling ended on
@@ -116,6 +115,7 @@ struct PlannerContent: View {
                     progress: swap.progress, distance: (slots[false] ?? 0) - (slots[true] ?? 0),
                     direction: upper ? 1 : -1, midScale: upper ? 0.94 : 1.02)
             )
+            .animation(reduceMotion ? nil : StationSwap.spring, value: swap.isFlipped)
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { slots[upper] = $0 }
     }
@@ -157,9 +157,8 @@ struct PlannerContent: View {
     }
 
     private func performSwap(byFling: Bool) {
-        // Set from the view, so the State write lands inside the animation's transaction
-        withAnimation(reduceMotion ? nil : StationSwap.spring) { swap.swap() }
-        swaps += 1
+        // Update the card assignment and the plan together. Only the transforms animate.
+        swap.swap()
         onSwap(byFling)
     }
 

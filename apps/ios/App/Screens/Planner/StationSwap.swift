@@ -5,23 +5,22 @@ import SwiftUI
 struct StationSwap {
     private(set) var isFlipped = false
     /// 0: the upper card holds the origin; 1: the cards have traded places
-    private(set) var progress: CGFloat = 0
+    var progress: CGFloat { isFlipped ? 1 : 0 }
 
     /// A spring lands softly and keeps its speed when a second tap reverses it mid-glide
-    static let spring = Animation.interpolatingSpring(mass: 1, stiffness: 210, damping: 26)
+    static let spring = Animation.spring(Spring(stiffness: 100, damping: 20))
 
     /// Trades the cards' places; animate it with `spring`
     mutating func swap() {
         isFlipped.toggle()
-        progress = isFlipped ? 1 : 0
     }
 
     /// Which station the card in `slot` holds
     func holdsOrigin(upper: Bool) -> Bool { upper != isFlipped }
 }
 
-/// Where a card sits `progress` of the way through the glide; the scale follows a sine arc, so it eases in and out.
-nonisolated struct GlideEffect: ViewModifier, Animatable {
+/// Apply the glide as one transform so SwiftUI doesn't reevaluate a modifier body on every frame.
+nonisolated struct GlideEffect: GeometryEffect {
     var progress: CGFloat
     let distance: CGFloat
     let direction: CGFloat
@@ -32,10 +31,17 @@ nonisolated struct GlideEffect: ViewModifier, Animatable {
         set { progress = newValue }
     }
 
-    func body(content: Content) -> some View {
-        let arc = sin(.pi * min(max(progress, 0), 1))
-        content
-            .scaleEffect(1 + (midScale - 1) * arc)
-            .offset(y: progress * direction * distance)
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        // The two cards trace opposite halves of an ellipse. Vertical speed eases to zero
+        // at both slots and the difference in depth peaks where the cards cross.
+        let angle = .pi * progress
+        let travel = (1 - cos(angle)) / 2
+        let scale = 1 + (midScale - 1) * sin(angle)
+        // Scale around the card's center, keeping the distance independent of its scale.
+        let transform = CGAffineTransform(
+            translationX: size.width * (1 - scale) / 2,
+            y: size.height * (1 - scale) / 2 + travel * direction * distance
+        ).scaledBy(x: scale, y: scale)
+        return ProjectionTransform(transform)
     }
 }
