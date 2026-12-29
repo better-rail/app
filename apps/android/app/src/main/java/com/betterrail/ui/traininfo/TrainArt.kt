@@ -25,7 +25,7 @@ internal enum class CarArt(@DrawableRes val left: Int, @DrawableRes val right: I
     /** The way through from the car ahead, over the front end of a car that [hasBellows] */
     DesiroBellows(R.drawable.train_desiro_hc_bellows_left, R.drawable.train_desiro_hc_bellows_right, ahead = 1.161f, width = 1.637f),
 
-    // The double-decker's sides differ, so a turned car isn't the same one from its other end
+    // The push-pull trains' sides differ, so a turned car isn't the same one from its other end
     CabCar(R.drawable.train_double_deck_cab_left, R.drawable.train_double_deck_cab_right, ahead = 0.738f, width = 27.899f),
     CabCarTurned(R.drawable.train_double_deck_cab_turned_left, R.drawable.train_double_deck_cab_turned_right, ahead = 0.483f, width = 27.917f),
     Coach(R.drawable.train_double_deck_coach_left, R.drawable.train_double_deck_coach_right, ahead = 0.481f, width = 27.380f),
@@ -34,12 +34,17 @@ internal enum class CarArt(@DrawableRes val left: Int, @DrawableRes val right: I
     AccessibleCoachTurned(R.drawable.train_double_deck_accessible_turned_left, R.drawable.train_double_deck_accessible_turned_right, ahead = 0.481f, width = 27.380f),
     BicycleCoach(R.drawable.train_double_deck_bicycle_left, R.drawable.train_double_deck_bicycle_right, ahead = 0.481f, width = 27.380f),
     BicycleCoachTurned(R.drawable.train_double_deck_bicycle_turned_left, R.drawable.train_double_deck_bicycle_turned_right, ahead = 0.481f, width = 27.380f),
-    Locomotive(R.drawable.train_double_deck_locomotive_left, R.drawable.train_double_deck_locomotive_right, ahead = 0.896f, width = 19.567f),
+    SingleDeckCab(R.drawable.train_single_deck_cab_left, R.drawable.train_single_deck_cab_right, ahead = 0.969f, width = 27.055f),
+    SingleDeckCabTurned(R.drawable.train_single_deck_cab_turned_left, R.drawable.train_single_deck_cab_turned_right, ahead = 0.450f, width = 27.055f),
+    SingleDeckCoach(R.drawable.train_single_deck_coach_left, R.drawable.train_single_deck_coach_right, ahead = 0.455f, width = 27.046f),
+    SingleDeckCoachTurned(R.drawable.train_single_deck_coach_turned_left, R.drawable.train_single_deck_coach_turned_right, ahead = 0.446f, width = 27.037f),
+    ElectricLocomotive(R.drawable.train_double_deck_locomotive_left, R.drawable.train_double_deck_locomotive_right, ahead = 0.896f, width = 19.567f),
+    DieselLocomotive(R.drawable.train_diesel_locomotive_left, R.drawable.train_diesel_locomotive_right, ahead = 0.608f, width = 21.151f),
     ;
 
     val hasBellows: Boolean get() = this == DesiroMiddle || this == DesiroRear
 
-    /** Of the longest picture of its train, which fills the card */
+    /** Of the longest picture of its train, or of the double-decker for all the push-pull ones, which fills the card */
     val frontWidth: Float get() = if (this <= DesiroBellows) DesiroFront.width else CabCar.width
 
     fun drawable(runsLeft: Boolean) = if (runsLeft) left else right
@@ -56,12 +61,16 @@ internal enum class CarArt(@DrawableRes val left: Int, @DrawableRes val right: I
             CarShape.Coach -> if (car.turned) CoachTurned else Coach
             CarShape.AccessibleCoach -> if (car.turned) AccessibleCoachTurned else AccessibleCoach
             CarShape.BicycleCoach -> if (car.turned) BicycleCoachTurned else BicycleCoach
-            CarShape.Locomotive -> Locomotive
+            CarShape.SingleDeckCab -> if (car.turned) SingleDeckCabTurned else SingleDeckCab
+            CarShape.SingleDeckCoach -> if (car.turned) SingleDeckCoachTurned else SingleDeckCoach
+            CarShape.ElectricLocomotive -> ElectricLocomotive
+            CarShape.DieselLocomotive -> DieselLocomotive
         }
 
         fun front(model: TrainModel) = when (model) {
             TrainModel.DesiroHC -> DesiroFront
             TrainModel.DoubleDeck -> CabCar
+            TrainModel.SingleDeck -> SingleDeckCab
         }
     }
 }

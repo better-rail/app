@@ -4,14 +4,13 @@ import com.betterrail.data.api.ApiEtaDiffTime
 import com.betterrail.data.api.ApiWagon
 import com.betterrail.data.api.ApiWagonData
 import com.betterrail.data.prefs.storeJson
-import com.betterrail.data.routes.TrainComposition
-import com.betterrail.data.routes.Wagon
 import com.betterrail.data.routes.OvertakingRoute
 import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteStation
 import com.betterrail.data.routes.StopStation
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.TrainPosition
+import com.betterrail.data.routes.composition
 import com.betterrail.data.routes.stationDelays
 import com.betterrail.data.time.IsraelTime
 import kotlinx.serialization.Serializable
@@ -152,9 +151,7 @@ object StoredRoute {
         position = trainPosition?.let { TrainPosition(it.calcDiffMinutes, it.currentLastStation, it.nextStation) },
         stationDelays = stationDelays(etaDiffTimes),
         carType = carType,
-        composition = visaWagonData?.let { data ->
-            TrainComposition(data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle, it.driving) }, data.totkr, data.seatplaces)
-        },
+        composition = visaWagonData?.composition(),
     )
 
     private fun RouteItem.toDto() = RouteDto(
@@ -196,7 +193,7 @@ object StoredRoute {
                 etaDiffTimes = train.stationDelays.map { (stationId, minutes) -> ApiEtaDiffTime(stationId, minutes.toDouble()) },
                 carType = train.carType,
                 visaWagonData = train.composition?.let { c ->
-                    ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle, driving = it.driving) })
+                    ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle, driving = it.driving) }, frontClass = c.locomotive)
                 },
             )
         },

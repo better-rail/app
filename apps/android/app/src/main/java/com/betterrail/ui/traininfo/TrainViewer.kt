@@ -397,7 +397,7 @@ private fun CarDetails(cars: List<TrainCar>, page: Int, factsInRows: Boolean, la
         FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), maxItemsInEachRow = if (factsInRows) Int.MAX_VALUE else 1) {
             if (wagon.accessible) Fact(R.drawable.symbol_accessible, stringResource(R.string.routeDetails_wheelchairAccessible), stands = true)
             if (wagon.bicycle) Fact(R.drawable.symbol_bike, stringResource(R.string.routeDetails_bicyclesAllowed), stands = true)
-            Fact(R.drawable.symbol_stairs, stringResource(if (car.shape == CarShape.DesiroCab) R.string.trainViewer_singleDeck else R.string.trainViewer_doubleDeck))
+            Fact(R.drawable.symbol_stairs, stringResource(if (car.shape.isSingleDeck) R.string.trainViewer_singleDeck else R.string.trainViewer_doubleDeck))
             if (closedTo != null) Fact(R.drawable.symbol_block, stringResource(R.string.trainViewer_noWayThrough, closedTo))
         }
     }

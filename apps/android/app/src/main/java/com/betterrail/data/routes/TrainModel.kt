@@ -7,17 +7,23 @@ enum class TrainModel {
 
     /** Bombardier and Alstom's double-deck coaches, with a driving cab at one end and a locomotive at the other */
     DoubleDeck,
+
+    /** Siemens' single-deck Viaggio Light coaches, run the same way */
+    SingleDeck,
 }
 
 /** Null until the rail API lists the train's cars, usually in the hours before it leaves, and for other models. */
 val Train.model: TrainModel?
     get() {
         // Once in a while it lists the cars of two trains together, and there's no telling which one comes
-        val positions = composition?.wagons.orEmpty().map { it.position }
+        val wagons = composition?.wagons.orEmpty()
+        val positions = wagons.map { it.position }
         if (positions.size != positions.toSet().size) return null
         return when (carType) {
             "EMU" -> TrainModel.DesiroHC
             "DD" -> TrainModel.DoubleDeck
+            // There's no picture of the coaches without a place for wheelchairs, not seen in service lately
+            "SIM" -> TrainModel.SingleDeck.takeIf { wagons.all { it.driving || it.accessible } }
             else -> null
         }
     }
@@ -35,18 +41,30 @@ enum class CarShape(val length: Float) {
     Coach(26.4f),
     AccessibleCoach(26.4f),
     BicycleCoach(26.4f),
-    Locomotive(17.74f),
+
+    /** A [TrainModel.SingleDeck]'s car with the driving cab */
+    SingleDeckCab(25.6f),
+    SingleDeckCoach(26.1f),
+
+    /** Bombardier's TRAXX */
+    ElectricLocomotive(17.74f),
+
+    /** Alstom's JT42BW */
+    DieselLocomotive(19.9f),
+    ;
+
+    val isSingleDeck: Boolean get() = this == DesiroCab || this == SingleDeckCab || this == SingleDeckCoach
 }
 
 /**
  * A car on the train's picture, [start] metres behind the train's front. [turned] is when it faces back: its cab does, or the
- * one its train is driven from at the other end. A locomotive has no [wagon], as the rail API doesn't list it.
+ * one its train is driven from at the other end. A locomotive has no [wagon], as the rail API doesn't list it with the cars.
  */
 data class TrainCar(val wagon: Wagon?, val shape: CarShape, val turned: Boolean, val start: Float) {
     val center: Float get() = start + shape.length / 2
-    val cabAhead: Boolean get() = shape == CarShape.Locomotive || hasCab && !turned
-    val cabBehind: Boolean get() = shape == CarShape.Locomotive || hasCab && turned
-    private val hasCab get() = shape == CarShape.DesiroCab || shape == CarShape.CabCar
+    val cabAhead: Boolean get() = wagon == null || hasCab && !turned
+    val cabBehind: Boolean get() = wagon == null || hasCab && turned
+    private val hasCab get() = shape == CarShape.DesiroCab || shape == CarShape.CabCar || shape == CarShape.SingleDeckCab
 }
 
 /** The train's cars from the front, on their places; none for a train without a [model]. */
@@ -55,7 +73,15 @@ val Train.cars: List<TrainCar>
         val wagons = composition?.wagons.orEmpty().sortedBy { it.position }
         return when (model.takeIf { wagons.isNotEmpty() }) {
             TrainModel.DesiroHC -> desiroCars(wagons)
-            TrainModel.DoubleDeck -> doubleDeckCars(wagons)
+            TrainModel.DoubleDeck -> pushPullCars(wagons, locomotive, gap = 0.4f) {
+                when {
+                    it.driving -> CarShape.CabCar
+                    it.bicycle -> CarShape.BicycleCoach
+                    it.accessible -> CarShape.AccessibleCoach
+                    else -> CarShape.Coach
+                }
+            }
+            TrainModel.SingleDeck -> pushPullCars(wagons, locomotive, gap = 0.3f) { if (it.driving) CarShape.SingleDeckCab else CarShape.SingleDeckCoach }
             null -> emptyList()
         }
     }
@@ -76,26 +102,28 @@ private fun desiroCars(wagons: List<Wagon>): List<TrainCar> {
     }
 }
 
+/** Null when the rail API doesn't say, and for the classes there's no picture of: the Euro 4000 (KT12) and the Euro 3200 (KT14). */
+private val Train.locomotive: CarShape?
+    get() = when (composition?.locomotive) {
+        "KT09" -> CarShape.DieselLocomotive
+        "KT20" -> CarShape.ElectricLocomotive
+        else -> null
+    }
+
 /** The driving cab leads the train one way, and the locomotive at the other end leads it back. */
-private fun doubleDeckCars(wagons: List<Wagon>): List<TrainCar> {
+private fun pushPullCars(wagons: List<Wagon>, locomotive: CarShape?, gap: Float, shape: (Wagon) -> CarShape): List<TrainCar> {
     // Rides stored by earlier versions don't say which car has the cab, but bicycles go at the other end
     val cab = wagons.firstOrNull { it.driving } ?: if (wagons.first().bicycle) wagons.last() else wagons.first()
     val turned = cab != wagons.first()
+    // The diesel's buffers are shorter
+    val locomotiveGap = if (locomotive == CarShape.DieselLocomotive) 0.45f else 0.78f
     return buildList {
-        if (turned) add(TrainCar(null, CarShape.Locomotive, turned = false, start = 0f))
+        if (turned && locomotive != null) add(TrainCar(null, locomotive, turned = false, start = 0f))
         for (wagon in wagons) {
-            val shape = when {
-                wagon == cab || wagon.driving -> CarShape.CabCar
-                wagon.bicycle -> CarShape.BicycleCoach
-                wagon.accessible -> CarShape.AccessibleCoach
-                else -> CarShape.Coach
-            }
-            add(TrainCar(wagon, shape, turned, behindLast(if (lastOrNull()?.wagon == null) LocomotiveGap else 0.4f)))
+            add(TrainCar(wagon, shape(if (wagon == cab) wagon.copy(driving = true) else wagon), turned, behindLast(if (lastOrNull()?.wagon == null) locomotiveGap else gap)))
         }
-        if (!turned) add(TrainCar(null, CarShape.Locomotive, turned = true, start = behindLast(LocomotiveGap)))
+        if (!turned && locomotive != null) add(TrainCar(null, locomotive, turned = true, start = behindLast(locomotiveGap)))
     }
 }
-
-private const val LocomotiveGap = 0.78f
 
 private fun List<TrainCar>.behindLast(gap: Float) = lastOrNull()?.let { it.start + it.shape.length + gap } ?: 0f

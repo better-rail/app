@@ -68,7 +68,13 @@ data class Wagon(
 )
 
 /** The train's cars (Israel Rail's `visaWagonData`), for the train info sheet. */
-data class TrainComposition(val wagons: List<Wagon>, val cars: Int?, val seats: Int?)
+data class TrainComposition(
+    val wagons: List<Wagon>,
+    val cars: Int?,
+    val seats: Int?,
+    /** Its class, e.g. KT09; null for a train without one, and when the rail API doesn't say */
+    val locomotive: String? = null,
+)
 
 data class OvertakingRoute(
     val departureTime: LocalDateTime,

@@ -4,6 +4,7 @@ import com.betterrail.PerfTrace
 import com.betterrail.data.api.ApiAlternativeTravels
 import com.betterrail.data.api.ApiTrain
 import com.betterrail.data.api.ApiTravel
+import com.betterrail.data.api.ApiWagonData
 import com.betterrail.data.api.RailApiService
 import com.betterrail.data.api.SearchTrainsRequest
 import com.betterrail.data.api.SearchTrainsResult
@@ -133,14 +134,15 @@ class RouteApi @Inject constructor(
                 position = train.trainPosition?.let { TrainPosition(it.calcDiffMinutes, it.currentLastStation, it.nextStation) },
                 stationDelays = stationDelays(train.etaDiffTimes),
                 carType = train.visaWagonData?.wagons?.firstOrNull()?.krsG3,
-                composition = train.visaWagonData?.let { data ->
-                    TrainComposition(
-                        wagons = data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle, it.driving) },
-                        cars = data.totkr,
-                        seats = data.seatplaces,
-                    )
-                },
+                composition = train.visaWagonData?.composition(),
             )
         }
     }
 }
+
+internal fun ApiWagonData.composition() = TrainComposition(
+    wagons = wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle, it.driving) },
+    cars = totkr,
+    seats = seatplaces,
+    locomotive = listOfNotNull(frontClass, backClass).firstOrNull { it.startsWith("KT") },
+)
