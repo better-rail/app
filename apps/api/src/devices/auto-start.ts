@@ -173,7 +173,7 @@ export const autoStartRide = async (
 
   let travel: RailApiRouteItem | undefined
   try {
-    const travels = await searchTravels(ride.originId, ride.destinationId, new Date(departureAt), record.locale, {
+    const travels = await searchTravels(ride.originId, ride.destinationId, new Date(departureAt), {
       viaStation: ride.viaStationId,
     })
     travel = findTravel(travels, ride, departureAt)
@@ -236,13 +236,9 @@ const ridesOnTrains = (travel: RailApiRouteItem, trains: number[]) =>
 export const pushStartRide = async (request: PushStartRequest, now = Date.now()): Promise<PushStartResult> => {
   let travel: RailApiRouteItem | undefined
   try {
-    const travels = await searchTravels(
-      request.originId,
-      request.destinationId,
-      new Date(israelEpoch(request.departureDate)),
-      request.locale,
-      { viaStation: request.viaStationId },
-    )
+    const travels = await searchTravels(request.originId, request.destinationId, new Date(israelEpoch(request.departureDate)), {
+      viaStation: request.viaStationId,
+    })
     travel = travels.find((candidate) => ridesOnTrains(candidate, request.trains))
   } catch (error) {
     logger.error(logNames.devices.pushStart.failed, { error })
@@ -251,7 +247,11 @@ export const pushStartRide = async (request: PushStartRequest, now = Date.now())
   if (!travel) return "no-train"
 
   // The app finds the activity it asked for by its schedule id, which here names no recurring ride
-  const ride = { id: request.scheduleId ?? crypto.randomUUID(), destinationId: request.destinationId, viaStationId: request.viaStationId }
+  const ride = {
+    id: request.scheduleId ?? crypto.randomUUID(),
+    destinationId: request.destinationId,
+    viaStationId: request.viaStationId,
+  }
   const payload = buildActivityStartPayload(
     ride,
     travel,

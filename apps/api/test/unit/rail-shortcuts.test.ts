@@ -131,7 +131,7 @@ test("starts the extra search before the rail API's own answer comes in", async 
   expect(searched).toHaveLength(2)
 })
 
-const lookUpRide = (trains: number[]) => searchTravels(JERUSALEM, HOF_HACARMEL, `${DATE}T08:00:00`, "he", { trains })
+const lookUpRide = (trains: number[]) => searchTravels(JERUSALEM, HOF_HACARMEL, `${DATE}T08:00:00`, { trains })
 
 test("a ride lookup skips the extra search when the rail API's answer has the ride's trains", async () => {
   const searched = railApi()
@@ -382,8 +382,11 @@ test("a ride lookup keeps the ride's own HaHagana change after a platform change
 
   const listed = await shortcutChanges(fromBeerSheva).addTo({ result: { travels: rail } } as RailApiGetRoutesResult)
   expect(trainNumbers(listed.result.travels)).toContain("40-179")
-  for (const trains of [[40, 131], [654, 179]]) {
-    const travels = await searchTravels(BEER_SHEVA, MODIIN, `${SUNDAY}T14:30:00`, "he", { trains })
+  for (const trains of [
+    [40, 131],
+    [654, 179],
+  ]) {
+    const travels = await searchTravels(BEER_SHEVA, MODIIN, `${SUNDAY}T14:30:00`, { trains })
     expect(trainNumbers(travels)).toContain(trains.join("-"))
   }
 })
