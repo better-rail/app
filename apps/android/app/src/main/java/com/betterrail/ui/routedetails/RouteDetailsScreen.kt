@@ -66,7 +66,7 @@ import com.betterrail.data.routes.AlternativeStations
 import com.betterrail.data.routes.alternativeChangeStations
 import com.betterrail.data.routes.connectionStatus
 import com.betterrail.data.routes.displayedStationDelay
-import com.betterrail.data.routes.desiroCars
+import com.betterrail.data.routes.cars
 import com.betterrail.data.routes.model
 import com.betterrail.data.routes.stationDelay
 import com.betterrail.data.stations.AppLanguage
@@ -805,7 +805,7 @@ private fun TrainLeg(
                 lastStop = train.lastStopStationId?.let(name),
                 lastStopChanged = train.isLastStopChanged,
                 model = train.model.takeUnless { train.originCancelled },
-                cars = remember(train.composition) { desiroCars(train.composition?.wagons.orEmpty()) },
+                cars = remember(train) { train.cars },
             ),
             viewer = viewer,
         )

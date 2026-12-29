@@ -73,4 +73,6 @@
     <string name="trainViewer_northEnd">الطرف الشمالي</string>
     <string name="trainViewer_southEnd">الطرف الجنوبي</string>
     <string name="trainViewer_noWayThrough">لا يوجد ممر إلى العربة %1$d</string>
+    <string name="trainViewer_locomotive">القاطرة</string>
+    <string name="trainViewer_nextToLocomotive">بجانب القاطرة</string>
 </resources>

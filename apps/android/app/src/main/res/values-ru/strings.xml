@@ -67,4 +67,6 @@
     <string name="trainViewer_northEnd">Северный конец</string>
     <string name="trainViewer_southEnd">Южный конец</string>
     <string name="trainViewer_noWayThrough">Нет прохода в вагон %1$d</string>
+    <string name="trainViewer_locomotive">Локомотив</string>
+    <string name="trainViewer_nextToLocomotive">Рядом с локомотивом</string>
 </resources>

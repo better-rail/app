@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betterrail.R
 import com.betterrail.data.ride.LineState
-import com.betterrail.data.routes.CarShape
 import com.betterrail.data.routes.TrainCar
 import com.betterrail.data.routes.TrainModel
 import com.betterrail.ui.rememberHaptics
@@ -72,6 +71,7 @@ import com.betterrail.ui.theme.Heebo
 import com.betterrail.ui.traininfo.CarArt
 import com.betterrail.ui.traininfo.TrainPlace
 import com.betterrail.ui.traininfo.TrainViewerState
+import com.betterrail.ui.traininfo.carIn
 import com.betterrail.ui.traininfo.drawCar
 
 /** The train the rider boards at a station: its number and last stop, and its cars for its picture once the model is known. */
@@ -178,9 +178,8 @@ private fun Boarded(train: BoardedTrain, viewer: TrainViewerState?) {
             }
             train.model?.let { model ->
                 TrainPicture(
-                    model,
                     // The front car, or the one the rider last looked at
-                    train.cars.getOrNull(viewer?.car(train.number) ?: 0)?.shape ?: CarShape.Front,
+                    train.cars.getOrNull(viewer.carIn(train.cars, train.number))?.let(CarArt::of) ?: CarArt.front(model),
                     Modifier
                         .padding(top = 16.dp, end = TimelineGrid.Inset, bottom = 8.dp)
                         .widthIn(max = 400.dp)
@@ -227,16 +226,13 @@ private fun TrainLine(train: BoardedTrain, modifier: Modifier) {
  * [away] is how far it still has to pull in, 0 to 1.
  */
 @Composable
-private fun TrainPicture(model: TrainModel, car: CarShape, modifier: Modifier, visible: () -> Boolean, away: () -> Float) {
+private fun TrainPicture(art: CarArt, modifier: Modifier, visible: () -> Boolean, away: () -> Float) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val art = when (model) {
-        TrainModel.DesiroHC -> CarArt.of(car)
-    }
     val picture = ImageBitmap.imageResource(art.drawable(runsLeft = rtl))
     Spacer(
         modifier
             .fillMaxWidth()
-            .aspectRatio(CarArt.Front.width / CarArt.Height)
+            .aspectRatio(art.frontWidth / CarArt.Height)
             .clipToBounds()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
