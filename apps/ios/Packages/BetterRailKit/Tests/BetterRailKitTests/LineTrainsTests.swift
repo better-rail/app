@@ -145,6 +145,8 @@ struct LineTrainsTests {
         #expect(!skippedMid.calls)
         #expect(skippedMid.railAboveRuns)
         #expect(skippedMid.railBelowRuns)
+        // The map marks the one it runs through, not the one before it sets out
+        #expect(LineTrains.Entry(train: lateStart, kind: .partlyCancelled).passedStops(on: line) == ["5150"])
         #expect(lateStops.last?.stationId == "2800")
         #expect(lateStops.last?.calls == true)
         #expect(lateStops.last?.isEndpoint == true)
@@ -164,6 +166,7 @@ struct LineTrainsTests {
         #expect(segments[0].last == "2200")
         #expect(segments[1].first == "2300")
         #expect(segments[1].last == "400")
+        #expect(entry.passedStops(on: line1).isEmpty)
         let stops = entry.stops(on: line1)
         let haifaCenter = try #require(stops.first { $0.stationId == "2200" })
         let hofHaCarmel = try #require(stops.first { $0.stationId == "2300" })
@@ -183,6 +186,21 @@ struct LineTrainsTests {
         #expect(!ids.contains("3100"))
         // This one was due in Herzliya
         #expect(ids.contains("3500") && ids.contains("3700"))
+    }
+
+    @Test func aTrainsStretchesAroundPassedStationsAreNotItsCallingSegments() throws {
+        let line = try #require(RailLines.line("2"))
+        var skipping = train(268, .skippingStops, at: "16:57", delay: 7, from: "5200", to: "2800")
+        let segments = { (skipped: [String]) in
+            skipping.skippedStationIds = skipped
+            return LineTrains.Entry(train: skipping, kind: .partlyCancelled).callingSegments(on: line)
+        }
+        let found = segments(["5150", "4800", "3500", "3400", "2820"])
+        #expect(found.map(\.first) == ["5200", "4900", "3310", "2800"])
+        #expect(found.map(\.last) == ["5000", "3600", "3100", "2800"])
+        // A stop between two passed stations stands alone
+        #expect(segments(["3400", "3300"]).contains(["3310"]))
+        #expect(segments([]) == [LineTrains.Entry(train: skipping, kind: .partlyCancelled).route(on: line)])
     }
 
     @Test func aTrainReplacedFromItsFirstStationShowsTheReplacementsTime() throws {

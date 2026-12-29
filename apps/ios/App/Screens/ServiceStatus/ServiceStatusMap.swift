@@ -142,6 +142,8 @@ struct ServiceStatusMap: View {
         /// Where trains run on it
         let running: [[CLLocationCoordinate2D]]
         let ends: [End]
+        /// Where the train runs through without calling
+        let passed: [End]
     }
 
     /// A line behind the ones in front
@@ -183,10 +185,12 @@ struct ServiceStatusMap: View {
     fileprivate struct Shown: Hashable, Sendable {
         /// All of it, or as far as the train goes
         let route: [String]
-        /// Where trains run, or the train does
+        /// Where trains run, or the train does without passing stations it was due at
         let running: [[String]]
         /// The stations ringed and named
         let ends: [String]
+        /// The ones the train runs through without calling, though it was due there
+        var passed: [String] = []
     }
 
     private struct Framing: Hashable {
@@ -260,7 +264,7 @@ struct ServiceStatusMap: View {
                         .mapOverlayLevel(level: .aboveRoads)
                 }
             }
-            MapEndpointsLayer(endpoints: endpoints(of: picture, before: before, fade: fade), isDark: isDark, diameter: 11)
+            MapEndpointsLayer(endpoints: endpoints(of: picture, before: before, fade: fade), isDark: isDark)
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}
@@ -342,7 +346,12 @@ struct ServiceStatusMap: View {
         func ends(_ ids: [String]) -> [String] { [ids.first, ids.last].compactMap(\.self) }
         if let train {
             let (route, running) = (train.route(on: line), train.runningSegments(on: line))
-            return Shown(route: route, running: running, ends: running.isEmpty ? ends(route) : running.flatMap(ends))
+            let calling = train.callingSegments(on: line)
+            // A lone stop amid stations it passes has no track in the line's colour to show it
+            let lone = calling.filter { $0.count == 1 }.flatMap(\.self)
+            return Shown(
+                route: route, running: calling, ends: running.isEmpty ? ends(route) : running.flatMap(ends) + lone,
+                passed: train.passedStops(on: line))
         }
         return Shown(
             route: line.stationIds, running: status?.line(line.id)?.runningSegments(on: line) ?? [line.stationIds],
@@ -415,6 +424,11 @@ struct ServiceStatusMap: View {
                 }
             }
         }
+        // After the ends, which choose the places of their names first
+        for stop in tracks.flatMap(\.passed) where !found.contains(where: { $0.id == stop.stationId }) {
+            guard let name = stations[stop.stationId]?.shortName(in: language) else { continue }
+            found.append(MapEndpoint(id: stop.stationId, text: name, coordinate: stop.coordinate, ring: .passed))
+        }
         return found
     }
 
@@ -448,16 +462,20 @@ struct ServiceStatusMap: View {
             guard let shown = shown[path.id] else { return nil }
             // A train and its replacement may end and start at one station
             var seen = Set<String>()
-            let ends = shown.ends.filter { seen.insert($0).inserted }.compactMap { id in
-                Int(id).flatMap(path.coordinate(ofStation:)).map { coordinate in
-                    End(
-                        stationId: id, coordinate: coordinate.location,
-                        isRunning: shown.running.contains { $0.contains(id) })
+            func marks(_ ids: [String]) -> [End] {
+                ids.filter { seen.insert($0).inserted }.compactMap { id in
+                    Int(id).flatMap(path.coordinate(ofStation:)).map { coordinate in
+                        End(
+                            stationId: id, coordinate: coordinate.location,
+                            isRunning: shown.running.contains { $0.contains(id) })
+                    }
                 }
             }
+            let ends = marks(shown.ends)
             return Track(
                 id: path.id, whole: stretch(shown.route, of: path),
-                running: shown.running.map { stretch($0, of: path) }.filter { $0.count > 1 }, ends: ends)
+                running: shown.running.map { stretch($0, of: path) }.filter { $0.count > 1 }, ends: ends,
+                passed: marks(shown.passed))
         }
         let network = showsNetwork ? centred.filter { shown[$0.id] == nil }.map { Backdrop(id: $0.id, whole: $0.coordinates.map(\.location)) } : []
         return (Drawing(network: network, tracks: tracks, bounds: frame.bounds, lineWidth: lineWidth), frame)

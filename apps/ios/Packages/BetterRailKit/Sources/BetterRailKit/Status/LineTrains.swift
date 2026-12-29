@@ -178,6 +178,29 @@ public struct LineTrains: Sendable, Hashable {
             }
         }
 
+        /// The stations a train runs through without calling, though it was due there: the ones struck through amid
+        /// running track on its station strip, in the order it passes them. A map marks them, as the track alone
+        /// looks like any other train's.
+        public func passedStops(on line: RailLine) -> [String] {
+            stops(on: line).filter { !$0.calls && $0.railAboveRuns && $0.railBelowRuns }.map(\.stationId)
+        }
+
+        /// `runningSegments` without the stretches around `passedStops`, from the last station the train calls at before
+        /// them to the next one after: where a map draws it running as usual. A station it calls at between two such
+        /// stretches is a segment of its own.
+        public func callingSegments(on line: RailLine) -> [[String]] {
+            let passed = Set(passedStops(on: line))
+            let calling = Set(stops(on: line).filter(\.calls).map(\.stationId))
+            return runningSegments(on: line).flatMap { segment in
+                segment.split(whereSeparator: passed.contains).compactMap { piece in
+                    guard let first = piece.firstIndex(where: calling.contains),
+                        let last = piece.lastIndex(where: calling.contains)
+                    else { return nil }
+                    return Array(piece[first...last])
+                }
+            }
+        }
+
         /// The line's stations left without the train by the change to its route, in the line's order: what a map of
         /// the change shows. Nil for a train that is only late, or doesn't run at all.
         public func missedSection(on line: RailLine) -> DisruptionSection? {

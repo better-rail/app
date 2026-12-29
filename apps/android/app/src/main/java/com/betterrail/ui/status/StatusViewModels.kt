@@ -117,7 +117,7 @@ class ServiceStatusViewModel @Inject constructor(
             }
             val ranks = rail.map?.ranks.orEmpty()
             val (front, back) = rail.lines.partition { lineIds.isEmpty() || it.id in lineIds }
-            StatusMapPicture(lineIds, trainNumber.takeIf { train != null }, statusMapLines(front, ranks, snapshot, network, train), statusMapLines(back, ranks, null, network))
+            StatusMapPicture(lineIds, trainNumber.takeIf { train != null }, statusMapLines(front, ranks, snapshot, network, rail, train), statusMapLines(back, ranks, null, network, rail))
         }.flowOn(Dispatchers.Default)
     }
 }

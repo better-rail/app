@@ -119,8 +119,8 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
 
     private val StatusMapPicture.lineSet get() = lines.mapTo(HashSet()) { it.lineId }
 
-    /** The stations ringed and named; every line's would crowd the map */
-    private val StatusMapPicture.endSet get() = if (lineIds.isEmpty()) emptySet() else lines.flatMapTo(HashSet()) { line -> line.ends.map { it.stationId } }
+    /** The stations ringed and named, the ones a train passes too; every line's would crowd the map */
+    private val StatusMapPicture.endSet get() = if (lineIds.isEmpty()) emptySet() else lines.flatMapTo(HashSet()) { line -> (line.ends + line.passed).map { it.stationId } }
 
     private fun startFade() {
         fading?.cancel()
@@ -183,9 +183,11 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         for (group in GROUPS) {
             style.addLayer(
                 CircleLayer(ENDS + group, ENDS + group).withProperties(
-                    PropertyFactory.circleRadius(3.5f),
-                    PropertyFactory.circleStrokeWidth(3f),
+                    PropertyFactory.circleRadius(ifPassed(2.8f, 3.5f)),
+                    PropertyFactory.circleStrokeWidth(ifPassed(2.5f, 3f)),
                     PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
+                    // Under the ends they are close to
+                    PropertyFactory.circleSortKey(ifPassed(0f, 1f)),
                 ).apply {
                     circleOpacityTransition = AT_ONCE
                     circleStrokeOpacityTransition = AT_ONCE
@@ -199,7 +201,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
                 SymbolLayer(NAMES + group, ENDS + group).withProperties(
                     PropertyFactory.textField(Expression.get("name")),
                     PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                    PropertyFactory.textSize(14f),
+                    PropertyFactory.textSize(ifPassed(12f, 14f)),
                     PropertyFactory.textVariableAnchor(
                         arrayOf(Property.TEXT_ANCHOR_LEFT, Property.TEXT_ANCHOR_RIGHT, Property.TEXT_ANCHOR_TOP, Property.TEXT_ANCHOR_BOTTOM),
                     ),
@@ -217,7 +219,12 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             style.getLayer(CLOSED + group)?.setProperties(PropertyFactory.lineColor(closed))
             style.getLayer(ENDS + group)?.setProperties(PropertyFactory.circleColor(grey(0.14f, 1f)))
             style.getLayer(NAMES + group)?.setProperties(
-                PropertyFactory.textColor(if (isDark) AndroidColor.WHITE else AndroidColor.rgb(26, 26, 26)),
+                PropertyFactory.textColor(
+                    Expression.switchCase(
+                        Expression.toBool(Expression.get("passed")), Expression.color(grey(0.72f, 0.38f)),
+                        Expression.color(if (isDark) AndroidColor.WHITE else AndroidColor.rgb(26, 26, 26)),
+                    ),
+                ),
                 PropertyFactory.textHaloColor(if (isDark) AndroidColor.argb(200, 0, 0, 0) else AndroidColor.argb(235, 255, 255, 255)),
             )
         }
@@ -262,9 +269,14 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         drawEnds(style, STAYING, picture, picture.endSet - enteringEnds)
     }
 
-    /** The ends at [stations] on their lanes, one for a station where several lines end */
+    /** The ends and the passed stations at [stations] on their lanes, one for a station where several lines end */
     private fun drawEnds(style: Style, group: String, picture: StatusMapPicture, stations: Set<String>) {
         val zoom = map?.cameraPosition?.zoom ?: return
+        fun mark(id: String, at: TrackCoordinate, color: String, lane: Double, passed: Boolean): String {
+            // MapLibre's tiles are 512 dp; a degree of longitude is as many dp wide everywhere on its projection
+            val longitude = at.longitude + lane * pitch(zoom.toFloat(), picture.lines.size) * 360 / (512 * 2.0.pow(zoom))
+            return """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(id))},"color":"$color","passed":$passed},"geometry":{"type":"Point","coordinates":[$longitude,${at.latitude}]}}"""
+        }
         val ends = picture.lines.flatMap { line -> line.ends.map { line to it } }.groupBy { it.second.stationId }.filterKeys { it in stations }.map { (id, here) ->
             val lane = here.map { it.first.lane }.average()
             val at = here.first().second.coordinate
@@ -274,11 +286,13 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
                 1 -> running.single().first.color
                 else -> if (isDark) "#FFFFFF" else "#1A1A1A"
             }
-            // MapLibre's tiles are 512 dp; a degree of longitude is as many dp wide everywhere on its projection
-            val longitude = at.longitude + lane * pitch(zoom.toFloat(), picture.lines.size) * 360 / (512 * 2.0.pow(zoom))
-            """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(id))},"color":"$color"},"geometry":{"type":"Point","coordinates":[$longitude,${at.latitude}]}}"""
+            mark(id, at, color, lane, passed = false)
         }
-        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(ends))
+        // The stations a train runs through without calling: smaller, and in grey
+        val passed = picture.lines.flatMap { line -> line.passed.filter { it.stationId in stations }.map { mark(it.stationId, it.coordinate, hex(closed), line.lane, passed = true) } }
+        // The ends' names go first where there is no room for all. Not by a sort key: MapLibre would fade in every name after
+        // the first key's, so in a fade the passed stations' would be gone at once.
+        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(ends + passed))
     }
 
     private val closed get() = grey(0.45f, 0.68f)
@@ -322,6 +336,10 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
 
         /** With more lines than this, the ribbon through Tel Aviv would be wider than the city */
         const val CROWD = 5
+
+        /** For the mark of a station the train runs through, or of an end */
+        fun ifPassed(passed: Float, end: Float): Expression =
+            Expression.switchCase(Expression.toBool(Expression.get("passed")), Expression.literal(passed), Expression.literal(end))
 
         fun byZoom(value: (Float) -> Expression): Expression = Expression.interpolate(
             Expression.linear(), Expression.zoom(), *WIDTHS.map { (zoom, _) -> Expression.stop(zoom, value(zoom)) }.toTypedArray(),

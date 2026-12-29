@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// A train whose route changed, pushed from its line's page: where it (and any replacement) runs on Apple Maps, its
-/// heading and delay, any replacement train, and its stations in travel order with skipped or cancelled stops struck
-/// through in place. Tapping any station opens its card.
+/// A train whose route changed, pushed from its line's page: its heading and delay, any replacement train, and its
+/// stations in travel order with skipped or cancelled stops struck through in place. Tapping any station opens its card.
+/// The map the page is over, or beside on the unfolded Duo, shows where it (and any replacement) runs.
 struct LineTrainScreen: View {
     let lineId: String
     let trainNumber: Int
@@ -71,20 +71,11 @@ struct LineTrainContent: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isOverStatusMap) private var isOverStatusMap
 
     var body: some View {
         let text = ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
         let palette = StatusPalette(theme: theme, density: .full)
         VStack(alignment: .leading, spacing: 0) {
-            // Over the status map, that map shows the train
-            if !isOverStatusMap {
-                LineMap(line: line, entry: entry)
-                    .frame(height: LineMap.height)
-                    .clipShape(.rect(cornerRadius: 14, style: .continuous))
-                    .padding(.bottom, Spacing[5])
-            }
-
             VStack(alignment: .leading, spacing: 2) {
                 Text(text.trainHeading(entry))
                     .font(.heebo(26, weight: .bold))
@@ -146,7 +137,8 @@ struct LineTrainContent: View {
 }
 
 /// The train's stations in travel order on a strip matching `LineStationsStrip`: running track in the line's colour
-/// with hollow rings where it calls, grey track where it doesn't run, and left-out stations struck through in place.
+/// with hollow rings where it calls, grey track where it doesn't run or passes stations it was due at, and left-out
+/// stations struck through in place.
 struct TrainStopsStrip: View {
     let stops: [LineTrains.Entry.Stop]
     let color: Color
@@ -161,7 +153,7 @@ struct TrainStopsStrip: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.stationId) { index, stop in
-                row(stop, isFirst: index == 0, isLast: index == stops.count - 1)
+                row(stop, index: index, isFirst: index == 0, isLast: index == stops.count - 1)
             }
         }
         .padding(.vertical, Spacing[2])
@@ -170,7 +162,12 @@ struct TrainStopsStrip: View {
         .accessibilityIdentifier("train-stops")
     }
 
-    private func row(_ stop: LineTrains.Entry.Stop, isFirst: Bool, isLast: Bool) -> some View {
+    /// The rail from one stop to the next, in the colour the map draws it in (`callingSegments`)
+    private func rail(from index: Int) -> Color {
+        stops[index].railBelowRuns && stops[index].calls && stops[index + 1].calls ? color : grey
+    }
+
+    private func row(_ stop: LineTrains.Entry.Stop, index: Int, isFirst: Bool, isLast: Bool) -> some View {
         let stationName = text.stationName(stop.stationId)
         let clock = stop.time.map(ServiceStatusText.clockTime)
         return Button {
@@ -178,8 +175,8 @@ struct TrainStopsStrip: View {
         } label: {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    Rectangle().fill(isFirst ? Color.clear : (stop.railAboveRuns ? color : grey)).frame(width: 6)
-                    Rectangle().fill(isLast ? Color.clear : (stop.railBelowRuns ? color : grey)).frame(width: 6)
+                    Rectangle().fill(isFirst ? Color.clear : rail(from: index - 1)).frame(width: 6)
+                    Rectangle().fill(isLast ? Color.clear : rail(from: index)).frame(width: 6)
                 }
                 .frame(width: 48)
                 .overlay { mark(calls: stop.calls, isEndpoint: stop.isEndpoint) }
