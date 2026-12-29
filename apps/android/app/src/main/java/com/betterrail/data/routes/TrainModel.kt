@@ -46,11 +46,11 @@ enum class CarShape(val length: Float) {
     SingleDeckCab(25.6f),
     SingleDeckCoach(26.1f),
 
-    /** Bombardier's TRAXX */
-    ElectricLocomotive(17.74f),
-
-    /** Alstom's JT42BW */
-    DieselLocomotive(19.9f),
+    // The locomotives: Bombardier's electric, and the diesels of Alstom and Vossloh
+    Traxx(17.74f),
+    JT42BW(19.9f),
+    Euro3200(20.18f),
+    Euro4000(21.78f),
     ;
 
     val isSingleDeck: Boolean get() = this == DesiroCab || this == SingleDeckCab || this == SingleDeckCoach
@@ -102,11 +102,13 @@ private fun desiroCars(wagons: List<Wagon>): List<TrainCar> {
     }
 }
 
-/** Null when the rail API doesn't say, and for the classes there's no picture of: the Euro 4000 (KT12) and the Euro 3200 (KT14). */
+/** Null when the rail API doesn't say, and for a class there's no picture of */
 private val Train.locomotive: CarShape?
     get() = when (composition?.locomotive) {
-        "KT09" -> CarShape.DieselLocomotive
-        "KT20" -> CarShape.ElectricLocomotive
+        "KT09" -> CarShape.JT42BW
+        "KT12" -> CarShape.Euro4000
+        "KT14" -> CarShape.Euro3200
+        "KT20" -> CarShape.Traxx
         else -> null
     }
 
@@ -115,8 +117,13 @@ private fun pushPullCars(wagons: List<Wagon>, locomotive: CarShape?, gap: Float,
     // Rides stored by earlier versions don't say which car has the cab, but bicycles go at the other end
     val cab = wagons.firstOrNull { it.driving } ?: if (wagons.first().bicycle) wagons.last() else wagons.first()
     val turned = cab != wagons.first()
-    // The diesel's buffers are shorter
-    val locomotiveGap = if (locomotive == CarShape.DieselLocomotive) 0.45f else 0.78f
+    // By how far its buffers stick out
+    val locomotiveGap = when (locomotive) {
+        CarShape.JT42BW -> 0.45f
+        CarShape.Euro3200 -> 0.59f
+        CarShape.Euro4000 -> 0.8f
+        else -> 0.78f
+    }
     return buildList {
         if (turned && locomotive != null) add(TrainCar(null, locomotive, turned = false, start = 0f))
         for (wagon in wagons) {

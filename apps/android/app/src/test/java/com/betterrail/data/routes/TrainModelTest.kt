@@ -68,7 +68,7 @@ class TrainModelTest {
     @Test
     fun theLocomotiveIsBehindATrainLedByItsCab() {
         val train = train("DD", pushPull("CPAPB").shuffled(), "KT20")
-        assertEquals("CabCar Coach AccessibleCoach Coach BicycleCoach ElectricLocomotive<", shapes(train))
+        assertEquals("CabCar Coach AccessibleCoach Coach BicycleCoach Traxx<", shapes(train))
         assertEquals(0f, train.cars.first().start)
         assertEquals(26.66f + 4 * 26.4f + 4 * 0.4f + 0.78f, train.cars.last().start, 0.01f)
         assertNull(train.cars.last().wagon)
@@ -77,7 +77,7 @@ class TrainModelTest {
     @Test
     fun theLocomotiveLeadsATrainWithItsCabBehind() {
         val train = train("DD", pushPull("BPAPC"), "KT20")
-        assertEquals("ElectricLocomotive BicycleCoach< Coach< AccessibleCoach< Coach< CabCar<", shapes(train))
+        assertEquals("Traxx BicycleCoach< Coach< AccessibleCoach< Coach< CabCar<", shapes(train))
         assertNull(train.cars.first().wagon)
         assertEquals(17.74f + 0.78f, train.cars[1].start, 0.01f)
         assertEquals((1..5).toList(), train.cars.mapNotNull { it.wagon?.position })
@@ -93,20 +93,32 @@ class TrainModelTest {
     }
 
     @Test
-    fun theDieselPullsTrainsOfBothKinds() {
+    fun aDieselPullsTrainsOfBothKinds() {
         val doubleDeck = train("DD", pushPull("CPB"), "KT09")
-        assertEquals("CabCar Coach BicycleCoach DieselLocomotive<", shapes(doubleDeck))
+        assertEquals("CabCar Coach BicycleCoach JT42BW<", shapes(doubleDeck))
         assertEquals(26.66f + 2 * 26.4f + 2 * 0.4f + 0.45f, doubleDeck.cars.last().start, 0.01f)
         val singleDeck = train("SIM", pushPull("CA"), "KT09")
-        assertEquals("SingleDeckCab SingleDeckCoach DieselLocomotive<", shapes(singleDeck))
+        assertEquals("SingleDeckCab SingleDeckCoach JT42BW<", shapes(singleDeck))
         assertEquals(25.6f + 26.1f + 0.3f + 0.45f, singleDeck.cars.last().start, 0.01f)
-        assertEquals("DieselLocomotive SingleDeckCoach< SingleDeckCab<", shapes(train("SIM", pushPull("AC"), "KT09")))
+        assertEquals("JT42BW SingleDeckCoach< SingleDeckCab<", shapes(train("SIM", pushPull("AC"), "KT09")))
+    }
+
+    @Test
+    fun theLocomotiveIsTheOneTheRailApiNames() {
+        for ((code, shape, gap) in listOf(Triple("KT12", CarShape.Euro4000, 0.8f), Triple("KT14", CarShape.Euro3200, 0.59f))) {
+            val behind = train("DD", pushPull("CPB"), code).cars.last()
+            assertEquals(shape, behind.shape)
+            assertEquals(26.66f + 2 * 26.4f + 2 * 0.4f + gap, behind.start, 0.01f)
+            val leading = train("DD", pushPull("BPC"), code).cars
+            assertEquals(shape, leading.first().shape)
+            assertEquals(shape.length + gap, leading[1].start, 0.01f)
+        }
     }
 
     /** Its cars still face the way they're driven from */
     @Test
     fun aLocomotiveWithoutAPictureIsLeftOut() {
-        for (locomotive in listOf("KT12", "KT14", null)) {
+        for (locomotive in listOf("KT99", null)) {
             assertEquals("CabCar Coach BicycleCoach", shapes(train("DD", pushPull("CPB"), locomotive)))
             val led = train("DD", pushPull("BPC"), locomotive)
             assertEquals("BicycleCoach< Coach< CabCar<", shapes(led))

@@ -40,8 +40,10 @@ internal enum class CarArt(val picture: String) {
     SingleDeckCabTurned("single-deck-cab-turned"),
     SingleDeckCoach("single-deck-coach"),
     SingleDeckCoachTurned("single-deck-coach-turned"),
-    ElectricLocomotive("traxx"),
-    DieselLocomotive("jt42bw"),
+    Traxx("traxx"),
+    JT42BW("jt42bw"),
+    Euro3200("euro-3200"),
+    Euro4000("euro-4000"),
     ;
 
     val hasBellows: Boolean get() = this == DesiroMiddle || this == DesiroRear
@@ -63,8 +65,10 @@ internal enum class CarArt(val picture: String) {
             CarShape.BicycleCoach -> if (car.turned) BicycleCoachTurned else BicycleCoach
             CarShape.SingleDeckCab -> if (car.turned) SingleDeckCabTurned else SingleDeckCab
             CarShape.SingleDeckCoach -> if (car.turned) SingleDeckCoachTurned else SingleDeckCoach
-            CarShape.ElectricLocomotive -> ElectricLocomotive
-            CarShape.DieselLocomotive -> DieselLocomotive
+            CarShape.Traxx -> Traxx
+            CarShape.JT42BW -> JT42BW
+            CarShape.Euro3200 -> Euro3200
+            CarShape.Euro4000 -> Euro4000
         }
 
         fun front(model: TrainModel) = when (model) {
