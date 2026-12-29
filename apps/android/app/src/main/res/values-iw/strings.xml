@@ -45,6 +45,8 @@
     <string name="history_legendLate">דקות איחור</string>
     <string name="history_all">בכל %d</string>
     <string name="history_headlineLate">איחרה\n%s הנסיעות האחרונות</string>
+    <string name="history_headlineCancelled">בוטלה\n%s הנסיעות האחרונות</string>
+    <string name="history_onlyCancelled">בוטלה בכל הנסיעות האחרונות</string>
     <string name="history_onTimeDay">בזמן</string>
     <string name="history_today">היום</string>
     <string name="history_yesterday">אתמול</string>

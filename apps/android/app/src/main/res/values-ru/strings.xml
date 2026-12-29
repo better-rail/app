@@ -48,6 +48,8 @@
     <string name="history_legendLate">Минуты опоздания</string>
     <string name="history_all">%1$d из %1$d</string>
     <string name="history_headlineLate">С опозданием: %s последних поездок</string>
+    <string name="history_headlineCancelled">Отменён: %s последних поездок</string>
+    <string name="history_onlyCancelled">Отменён во всех последних поездках</string>
     <string name="history_onTimeDay">Вовремя</string>
     <string name="history_today">Сегодня</string>
     <string name="history_yesterday">Вчера</string>

@@ -43,6 +43,8 @@
     <string name="history_legendLate">Minutes late</string>
     <string name="history_all">all %d</string>
     <string name="history_headlineLate">Late on %s recent trips</string>
+    <string name="history_headlineCancelled">Cancelled on %s recent trips</string>
+    <string name="history_onlyCancelled">Cancelled on all recent trips</string>
     <string name="history_onTimeDay">On time</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>

@@ -31,16 +31,23 @@ import com.betterrail.data.time.DateFormatting
 import com.betterrail.ui.theme.BetterRailTheme
 
 /**
- * When [train] usually arrives, under the station where the rider gets off; a tap opens how it did day by day. Nothing
- * until a few days were recorded.
+ * When [train] usually arrives, or that it was cancelled every time, under the station where the rider gets off; a tap
+ * opens how it did day by day. Nothing until a few days were recorded.
  */
 @Composable
 internal fun TrainHistoryLine(train: Train, twelveHour: Boolean, onOpen: (TrainHistoryKey) -> Unit, viewModel: TrainHistoryViewModel = hiltViewModel()) {
     val key = TrainHistoryKey(train)
     val history by remember(key) { viewModel.history(key) }.collectAsStateWithLifecycle(null)
     val shown = history?.takeIf { it.counted >= 2 } ?: return
-    val usual = shown.usualDelay ?: return
-    val due = shown.arrival ?: return
+    val usual = shown.usualDelay
+    val due = shown.arrival
+    val text = when {
+        shown.onlyCancelled -> stringResource(R.string.history_onlyCancelled)
+        usual == null || due == null -> return
+        // From its usual timetable, which today's may differ from
+        usual == 0 && train.arrivalTime.toLocalTime() == due -> stringResource(R.string.history_usuallyOnTime)
+        else -> stringResource(R.string.history_usually, DateFormatting.time(train.arrivalTime.with(due).plusMinutes(usual.toLong()), twelveHour))
+    }
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     // The station row's columns and colour, as one block with it
@@ -58,9 +65,7 @@ internal fun TrainHistoryLine(train: Train, twelveHour: Boolean, onOpen: (TrainH
         Spacer(Modifier.width(42.5.dp))
         Row(Modifier.weight(1f).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                // From its usual timetable, which today's may differ from
-                if (usual == 0 && train.arrivalTime.toLocalTime() == due) stringResource(R.string.history_usuallyOnTime)
-                else stringResource(R.string.history_usually, DateFormatting.time(train.arrivalTime.with(due).plusMinutes(usual.toLong()), twelveHour)),
+                text,
                 style = skin.label(14f),
                 color = colors.text,
                 modifier = Modifier.weight(1f),

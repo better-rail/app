@@ -45,6 +45,9 @@ public struct TrainHistory: Sendable, Hashable, Decodable {
     /// The days that tell something
     public var counted: Int { days.count { $0.outcome != .unknown } }
 
+    /// It ran on no day that tells something, so it has no usual delay
+    public var onlyCancelled: Bool { counted > 0 && days.allSatisfy { $0.delayMinutes == nil } }
+
     /// The middle day's delay
     public var usualDelay: Int? {
         let delays = days.compactMap(\.delayMinutes).sorted()
@@ -119,14 +122,16 @@ public struct TrainHistoryAPI: Sendable {
 
 #if DEBUG
 extension TrainHistory {
-    /// Made-up days, one of four kinds by the time the train leaves: mixed, all on time, all late, and with a cancelled
-    /// one. For previews, and debug builds launched with `-SimulateTrainHistory YES`.
+    /// Made-up days, one of five kinds by the time the train leaves: mixed, all on time, all late, with a cancelled one,
+    /// and all cancelled. For previews, and debug builds launched with `-SimulateTrainHistory YES`.
     public static func simulated(_ key: TrainHistoryKey) -> TrainHistory {
+        let cancelled = -1
         let kinds: [[Int?]] = [
             [nil, nil, 0, 3, 12, 0, 1, 5, 2, 18],
             [nil, nil, nil, nil, nil, nil, nil, 0, 0, 4],
             [nil, nil, nil, nil, nil, nil, nil, 11, 18, 7],
-            [0, 2, 0, nil, 0, 31, 1, 0, 6, 0],
+            [0, 2, 0, cancelled, 0, 31, 1, 0, 6, 0],
+            [nil, nil, nil, nil, nil, nil, nil, cancelled, cancelled, cancelled],
         ]
         let time = IsraelTime.calendar.dateComponents([.hour, .minute], from: key.departure)
         let delays = kinds[((time.hour ?? 0) + (time.minute ?? 0)) % kinds.count]
@@ -137,7 +142,8 @@ extension TrainHistory {
                 let ago = index - (delays.count - 1)
                 let date = IsraelTime.calendar.date(byAdding: .day, value: ago, to: key.departure) ?? key.departure
                 return HistoryDay(
-                    date: date.formatted(style), delayMinutes: delay, cancelled: delay == nil && delays[0] != nil)
+                    date: date.formatted(style), delayMinutes: delay == cancelled ? nil : delay,
+                    cancelled: delay == cancelled)
             })
     }
 }

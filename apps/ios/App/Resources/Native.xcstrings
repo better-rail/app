@@ -841,6 +841,35 @@
         }
       }
     },
+    "history.headlineCancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled on %@ recent trips"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בוטלה\n%@ הנסיעות האחרונות"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُلغي في %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменён: %@ последних поездок"
+          }
+        }
+      }
+    },
     "history.headlineLate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -982,6 +1011,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вовремя"
+          }
+        }
+      }
+    },
+    "history.onlyCancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelled on all recent trips"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בוטלה בכל הנסיעות האחרונות"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُلغي في جميع الرحلات الأخيرة"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменён во всех последних поездках"
           }
         }
       }

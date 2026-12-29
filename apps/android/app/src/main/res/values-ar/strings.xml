@@ -54,6 +54,8 @@
     <string name="history_legendLate">دقائق التأخير</string>
     <string name="history_all">جميع الرحلات الـ%d الأخيرة</string>
     <string name="history_headlineLate">تأخر في %s</string>
+    <string name="history_headlineCancelled">أُلغي في %s</string>
+    <string name="history_onlyCancelled">أُلغي في جميع الرحلات الأخيرة</string>
     <string name="history_onTimeDay">في الموعد</string>
     <string name="history_today">اليوم</string>
     <string name="history_yesterday">أمس</string>

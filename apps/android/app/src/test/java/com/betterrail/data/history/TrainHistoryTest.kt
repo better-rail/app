@@ -43,6 +43,18 @@ class TrainHistoryTest {
     }
 
     @Test
+    fun `a train cancelled every time has no usual delay`() {
+        fun history(vararg days: Pair<Int?, Boolean>) = TrainHistory(1, "08:51", days.map { (delay, cancelled) -> HistoryDay("2026-12-29", delay, cancelled) })
+        val cancelled = history(null to false, null to true, null to true)
+        assertEquals(true, cancelled.onlyCancelled)
+        assertNull(cancelled.usualDelay)
+        assertEquals(2, cancelled.counted)
+        assertEquals(false, history(null to true, 3 to false).onlyCancelled)
+        // Days nothing is known of aren't cancelled
+        assertEquals(false, history(null to false, null to false).onlyCancelled)
+    }
+
+    @Test
     fun `asks for the train by its stations and times`() = runBlocking {
         var asked = emptyList<Any>()
         val state = ask { from, to, departure, arrival ->
@@ -63,7 +75,7 @@ class TrainHistoryTest {
 
     @Test
     fun `the made-up days have every state the sheet draws`() {
-        val outcomes = (0L..3L).flatMap { simulatedTrainHistory(key.copy(departure = key.departure.plusMinutes(it))).days }.map { it.outcome }
+        val outcomes = (0L..4L).flatMap { simulatedTrainHistory(key.copy(departure = key.departure.plusMinutes(it))).days }.map { it.outcome }
         assertEquals(DayOutcome.entries.toSet(), outcomes.toSet())
     }
 }

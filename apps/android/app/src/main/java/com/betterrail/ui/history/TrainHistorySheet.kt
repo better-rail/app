@@ -102,6 +102,7 @@ private fun Headline(days: List<HistoryDay>, modifier: Modifier) {
     val onTime = counted.count { it.outcome == DayOutcome.OnTime }
     val (sentence, count, color) = when {
         onTime == counted.size -> Triple(R.string.history_headline, stringResource(R.string.history_all, counted.size), bars.onTime)
+        counted.all { it.outcome == DayOutcome.Cancelled } -> Triple(R.string.history_headlineCancelled, stringResource(R.string.history_all, counted.size), Color.Unspecified)
         counted.all { it.outcome == DayOutcome.Late } -> Triple(R.string.history_headlineLate, stringResource(R.string.history_all, counted.size), bars.late)
         else -> Triple(R.string.history_headline, stringResource(R.string.history_count, onTime, counted.size), Color.Unspecified)
     }

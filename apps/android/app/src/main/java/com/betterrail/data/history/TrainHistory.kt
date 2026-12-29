@@ -48,6 +48,9 @@ data class TrainHistory(
     /** The days that tell something */
     val counted: Int get() = days.count { it.outcome != DayOutcome.Unknown }
 
+    /** It ran on no day that tells something, so it has no usual delay */
+    val onlyCancelled: Boolean get() = counted > 0 && days.none { it.delayMinutes != null }
+
     /** The middle day's delay */
     val usualDelay: Int? get() = days.mapNotNull { it.delayMinutes }.sorted().let { it.getOrNull((it.size - 1) / 2) }
 
@@ -92,21 +95,25 @@ class TrainHistoryRepository @Inject constructor(private val service: TrainHisto
     }
 }
 
-/** Made-up days, one of four kinds by the time the train leaves: mixed, all on time, all late, and with a cancelled one. */
+/**
+ * Made-up days, one of five kinds by the time the train leaves: mixed, all on time, all late, with a cancelled one, and
+ * all cancelled.
+ */
 internal fun simulatedTrainHistory(key: TrainHistoryKey): TrainHistory {
+    val cancelled = -1
     val delays = listOf(
         listOf(null, null, 0, 3, 12, 0, 1, 5, 2, 18),
         listOf(null, null, null, null, null, null, null, 0, 0, 4),
         listOf(null, null, null, null, null, null, null, 11, 18, 7),
-        listOf(0, 2, 0, null, 0, 31, 1, 0, 6, 0),
-    )[(key.departure.hour + key.departure.minute) % 4]
+        listOf(0, 2, 0, cancelled, 0, 31, 1, 0, 6, 0),
+        listOf(null, null, null, null, null, null, null, cancelled, cancelled, cancelled),
+    ).let { it[(key.departure.hour + key.departure.minute) % it.size] }
     val last = key.departure.toLocalDate()
     return TrainHistory(
         schemaVersion = 1,
         arrivalTime = key.arrival.toLocalTime().toString(),
         days = delays.mapIndexed { index, delay ->
-            val cancelled = delay == null && delays.first() != null
-            HistoryDay(last.minusDays((delays.lastIndex - index).toLong()).toString(), delay, cancelled)
+            HistoryDay(last.minusDays((delays.lastIndex - index).toLong()).toString(), delay.takeIf { it != cancelled }, delay == cancelled)
         },
     )
 }

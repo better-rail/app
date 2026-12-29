@@ -2,9 +2,9 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// When a train usually arrives, under the station where the rider gets off; a tap opens how it did day by day
-/// (`TrainHistorySheet`). Nothing until a few days were recorded. RN has no such row; the Android app's is
-/// `ui/history/TrainHistoryLine.kt`.
+/// When a train usually arrives, or that it was cancelled every time, under the station where the rider gets off; a tap
+/// opens how it did day by day (`TrainHistorySheet`). Nothing until a few days were recorded. RN has no such row; the
+/// Android app's is `ui/history/TrainHistoryLine.kt`.
 struct TrainHistoryRow: View {
     let train: Train
 
@@ -83,6 +83,7 @@ private struct TrainHistoryRowContent: View {
 
     /// From its usual timetable, which today's may differ from
     private var text: String? {
+        if history.onlyCancelled { return NativeStrings.string("history.onlyCancelled") }
         guard let usual = history.usualDelay, let due = history.arrivalTime else { return nil }
         if usual == 0, ClockFormat.time(train.arrivalTime, use12Hour: false) == due {
             return NativeStrings.string("history.usuallyOnTime")

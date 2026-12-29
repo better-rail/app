@@ -44,6 +44,21 @@ struct TrainHistoryTests {
         #expect(history(nil, nil).usualDelay == nil)
     }
 
+    @Test func aTrainCancelledEveryTimeHasNoUsualDelay() {
+        func history(_ days: (delay: Int?, cancelled: Bool)...) -> TrainHistory {
+            TrainHistory(
+                arrivalTime: "08:51",
+                days: days.map { HistoryDay(date: "2026-12-29", delayMinutes: $0.delay, cancelled: $0.cancelled) })
+        }
+        let cancelled = history((nil, false), (nil, true), (nil, true))
+        #expect(cancelled.onlyCancelled)
+        #expect(cancelled.usualDelay == nil)
+        #expect(cancelled.counted == 2)
+        #expect(!history((nil, true), (3, false)).onlyCancelled)
+        // Days nothing is known of aren't cancelled
+        #expect(!history((nil, false), (nil, false)).onlyCancelled)
+    }
+
     @Test func aServerWithoutHistoriesHasNoneAndAFailureIsNotOne() async throws {
         func ask(_ status: Int, _ body: String = "") async throws -> TrainHistory {
             let transport = HistoryTransport(status: status, body: body)
@@ -56,7 +71,7 @@ struct TrainHistoryTests {
     }
 
     @Test func theMadeUpDaysHaveEveryStateTheSheetDraws() throws {
-        let outcomes = try (0..<4).flatMap { TrainHistory.simulated(try key(minutesLater: $0)).days.map(\.outcome) }
+        let outcomes = try (0..<5).flatMap { TrainHistory.simulated(try key(minutesLater: $0)).days.map(\.outcome) }
         #expect(Set(outcomes) == Set(HistoryDay.Outcome.allCases))
         #expect(TrainHistory.simulated(try key()).days.last?.date == "2026-12-29")
     }

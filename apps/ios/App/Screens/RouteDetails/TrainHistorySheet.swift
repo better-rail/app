@@ -42,6 +42,8 @@ struct TrainHistorySheet: View {
         let (key, count, color): (String, String, DynamicColor) =
             if onTime == counted.count {
                 ("history.headline", all, HistoryColors.onTime)
+            } else if counted.allSatisfy({ $0.outcome == .cancelled }) {
+                ("history.headlineCancelled", all, theme.colors.text)
             } else if counted.allSatisfy({ $0.outcome == .late }) {
                 ("history.headlineLate", all, HistoryColors.late)
             } else {
