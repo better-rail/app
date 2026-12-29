@@ -4,7 +4,8 @@ import com.betterrail.data.time.IsraelTime
 import java.time.LocalDateTime
 
 data class TrainPosition(
-    val delayMinutes: Int,
+    /** Null when the API sends the position without a delay; `Train.delay` reads it as 0 */
+    val delayMinutes: Int?,
     /** The last station the train reached, when there's a live position */
     val currentLastStation: Int?,
     /** 0 while the train stands at currentLastStation; otherwise the station it's heading to */

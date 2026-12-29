@@ -6,6 +6,9 @@ import android.content.Intent
 import com.betterrail.alarm.ArrivalAlarmScheduler
 import com.betterrail.data.ride.LiveRideLock
 import com.betterrail.data.ride.RideEvents
+import com.betterrail.data.ride.RidePrefs
+import com.betterrail.data.ride.StoppedRides
+import com.betterrail.data.ride.StoppedRides.Companion.keepStoppedRide
 
 class LiveRideActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -21,7 +24,10 @@ class LiveRideActionReceiver : BroadcastReceiver() {
             if (!rideId.isNullOrBlank() && !RideEvents.isLocalRide(rideId) && !EndRideWorker.journal(context, baseUrl, rideId)) return
             LiveRideNotifier.cancel(context)
             ArrivalAlarmScheduler.cancel(context)
+            val route = prefs.getString("rideRoute", null)
             prefs.edit()
+                // For the ride history
+                .apply { if (rideId != null && route != null) keepStoppedRide(rideId, StoppedRides.Stop(route, RidePrefs(context).routeUpdatedAt, System.currentTimeMillis())) }
                 .remove("rideRoute")
                 .remove("rideId")
                 .putString("nativelyStoppedRideId", rideId)

@@ -72,7 +72,8 @@ data class ApiTrain(
 
 @Serializable
 data class ApiTrainPosition(
-    val calcDiffMinutes: Int = 0,
+    /** Null when the API sends the position without a delay */
+    val calcDiffMinutes: Int? = null,
     val currentLastStation: Int? = null,
     val nextStation: Int? = null,
 )

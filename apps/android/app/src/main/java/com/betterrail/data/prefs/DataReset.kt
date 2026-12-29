@@ -9,7 +9,9 @@ import com.betterrail.data.device.PendingDeletion
 import com.betterrail.data.migration.LegacyMigration
 import com.betterrail.data.push.AlertNotifications
 import com.betterrail.data.push.AutoStartWorker
+import com.betterrail.data.ride.RideHistoryData
 import com.betterrail.data.ride.RideRepository
+import com.betterrail.data.ride.StoppedRides
 import com.betterrail.data.routes.RouteRepository
 import com.betterrail.data.telemetry.Telemetry
 import com.betterrail.data.vouchers.VoucherBackend
@@ -169,6 +171,7 @@ class DataReset @Inject constructor(
                 stores.vouchers.updateData { VouchersData() }
                 stores.recurringRides.updateData { RecurringRidesData() }
                 stores.busFavorites.updateData { BusFavoritesData() }
+                stores.rideHistory.updateData { RideHistoryData() }
                 // Only the telemetry choice and the language stay; the RN app's PostHog id and person properties go
                 stores.appFlags.updateData { AppFlags(appLanguage = it.appLanguage, telemetryDisabled = it.telemetryDisabled) }
             }
@@ -207,6 +210,7 @@ class DataReset @Inject constructor(
         for (name in listOf("push_inbox", "auto_start_occurrences", "reminder_pending")) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
+        StoppedRides(context).clear()
         stores.ledger.clear()
     }
 

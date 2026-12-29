@@ -32,7 +32,7 @@ public final class FileBackedStore<Payload: Codable & Sendable & Equatable> {
     @ObservationIgnored private var lastWrite: Task<Void, any Error>?
     @ObservationIgnored private var importsClosed = false
     /// Goes up with every reset: work started before one (a read, a write) can't land after it
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored public private(set) var generation = 0
     @ObservationIgnored private var isResetting = false
 
     public init(

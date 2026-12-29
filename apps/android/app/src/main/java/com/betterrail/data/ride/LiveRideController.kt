@@ -117,7 +117,8 @@ interface RideRouteStore {
     fun startedAt(): Long?
     /** The send time of the newest push the notification shows */
     fun lastUpdateAt(): Long?
-    fun acceptUpdate(sentAt: Long)
+    /** @param arrivalDelay the delay an `arrived` push reported, for the ride history */
+    fun acceptUpdate(sentAt: Long, arrivalDelay: Int?)
 }
 
 /** How far the push server's clock may run behind the device's when a ride starts */
@@ -172,10 +173,12 @@ class LiveRideController(
             if (!store.hasRide()) return
             val route = store.route() ?: return
             if (!shouldAcceptLiveUpdate(sentAt, store.startedAt(), store.lastUpdateAt())) return
-            store.acceptUpdate(sentAt)
+            val status = LiveStatus.parse(data["status"])
+            val delay = data["delay"]?.toDoubleOrNull()?.toInt()
+            store.acceptUpdate(sentAt, arrivalDelay = delay.takeIf { status == LiveStatus.Arrived })
             val state = LiveRideState(
-                status = LiveStatus.parse(data["status"]),
-                delay = data["delay"]?.toDoubleOrNull()?.toInt() ?: 0,
+                status = status,
+                delay = delay ?: 0,
                 nextStationId = data["nextStationId"]?.toDoubleOrNull()?.toInt() ?: 0,
                 rawStatus = data["status"],
                 platform = data["platform"]?.toDoubleOrNull()?.toInt()?.takeIf { it != 0 },
