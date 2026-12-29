@@ -156,6 +156,11 @@ class TrainViewerState internal constructor(open: Int?, cars: Map<Int, Int>, pri
         }
     }
 
+    /** Back to the trip at once: the train can't be shown */
+    internal fun drop() {
+        trainNumber = null
+    }
+
     internal fun reopen() {
         scope.launch { progress.animateTo(1f, tween(250)) }
     }
@@ -201,8 +206,12 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
     var shown by remember(number) { mutableStateOf<Train?>(null) }
     val latest = trains.firstOrNull { it.trainNumber == number && it.cars.isNotEmpty() }
     if (latest != null && latest != shown) shown = latest
-    // Left open while the language changed, and with it the way the train runs, it waits for those pictures
-    val train = shown?.takeIf { it.isIn(pictures) } ?: return
+    val train = shown?.takeIf { it.isIn(pictures) }
+    if (train == null) {
+        // Left open while the language turned it around, and those pictures aren't here yet, or its cars are no longer listed
+        LaunchedEffect(state) { state.drop() }
+        return
+    }
     val cars = remember(train) { train.cars }
 
     val colors = BetterRailTheme.colors
@@ -211,7 +220,7 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
     // It travels the way the text reads, as on the card and in the header
     val runsLeft = direction == LayoutDirection.Rtl
     val pager = rememberPagerState(remember(number) { state.carIn(cars, number) }) { cars.size }
-    val images = rememberImages(remember(train) { train.art() }, remember(number) { CarArt.of(cars[pager.currentPage]) }, pictures)
+    val images = rememberImages(remember(train) { train.art() }, remember(number) { CarArt.of(cars[state.carIn(cars, number)]) }, pictures)
     var viewer by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var rails by remember { mutableFloatStateOf(0f) }
 

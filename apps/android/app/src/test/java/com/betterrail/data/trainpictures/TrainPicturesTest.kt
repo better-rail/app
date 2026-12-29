@@ -42,12 +42,14 @@ class TrainPicturesTest {
     /** Another one each time, as after the app starts again */
     private val folder get() = TrainPictureFolder(File(directory, "trains"), OkHttpClient(), server.url("/trains/").toString())
 
-    /** Puts the cars on the server, each with a picture named by its contents */
+    private fun file(name: String, way: String, version: String) = "$name-$way.${pictureHash("$name $way $version".toByteArray())}.webp"
+
+    /** Puts the cars on the server, each with a picture that is its name, way and version */
     private fun publish(vararg cars: Pair<String, String>) {
         files["v1.json"] = cars.joinToString(",", """{"pictures":{""", "}}") { (name, version) ->
-            """"$name":{"ahead":0.5,"width":27.1,"left":"$name-left.$version.webp","right":"$name-right.$version.webp"}"""
+            """"$name":{"ahead":0.5,"width":27.1,"left":"${file(name, "left", version)}","right":"${file(name, "right", version)}"}"""
         }
-        for ((name, version) in cars) for (way in listOf("left", "right")) files["$name-$way.$version.webp"] = "$name $way $version"
+        for ((name, version) in cars) for (way in listOf("left", "right")) files[file(name, way, version)] = "$name $way $version"
     }
 
     private fun refresh(vararg names: String, runsLeft: Boolean = true) = runBlocking { folder.refresh(names.toSet(), runsLeft) }
@@ -63,13 +65,13 @@ class TrainPicturesTest {
 
         refresh("cab", "coach")
         assertEquals(mapOf("cab" to "cab left a", "coach" to "coach left a"), pictures())
-        assertEquals(TrainPicture(File(directory, "trains/cab-left.a.webp"), ahead = 0.5f, width = 27.1f), folder.pictures(runsLeft = true)["cab"])
+        assertEquals(TrainPicture(File(directory, "trains/${file("cab", "left", "a")}"), ahead = 0.5f, width = 27.1f), folder.pictures(runsLeft = true)["cab"])
         assertEquals(emptyMap<String, String>(), pictures(runsLeft = false))
 
         refresh("cab", "coach", runsLeft = false)
         assertEquals(mapOf("cab" to "cab right a", "coach" to "coach right a"), pictures(runsLeft = false))
         assertEquals(2, pictures().size)
-        assertEquals(listOf("cab-left.a.webp", "coach-left.a.webp", "cab-right.a.webp", "coach-right.a.webp"), downloads())
+        assertEquals(listOf(file("cab", "left", "a"), file("coach", "left", "a"), file("cab", "right", "a"), file("coach", "right", "a")), downloads())
     }
 
     @Test
@@ -83,7 +85,7 @@ class TrainPicturesTest {
         for (version in listOf("b", "c")) {
             publish("cab" to version, "coach" to "a")
             runBlocking { open.refresh(setOf("cab", "coach"), runsLeft = true) }
-            assertEquals(listOf("cab-left.$version.webp"), downloads())
+            assertEquals(listOf(file("cab", "left", version)), downloads())
             assertEquals("cab left $version", pictures()["cab"])
             assertEquals("cab left a", old.readText())
         }
@@ -99,7 +101,7 @@ class TrainPicturesTest {
         publish("cab" to "a", "coach" to "a")
         refresh("cab", "coach")
         publish("cab" to "b", "coach" to "b")
-        files -= "coach-left.b.webp"
+        files -= file("coach", "left", "b")
         downloads()
 
         assertThrows(IOException::class.java) { refresh("cab", "coach") }
@@ -108,8 +110,23 @@ class TrainPicturesTest {
         publish("cab" to "b", "coach" to "b")
         refresh("cab", "coach")
         assertEquals(mapOf("cab" to "cab left b", "coach" to "coach left b"), pictures())
-        assertEquals(listOf("cab-left.b.webp", "coach-left.b.webp", "coach-left.b.webp"), downloads())
+        assertEquals(listOf(file("cab", "left", "b"), file("coach", "left", "b"), file("coach", "left", "b")), downloads())
     }
+
+    @Test
+    fun `a picture that came broken is asked for again`() {
+        publish("cab" to "a")
+        files[file("cab", "left", "a")] = "<html>"
+        assertThrows(IOException::class.java) { refresh("cab") }
+        assertEquals(emptyMap<String, String>(), pictures())
+
+        publish("cab" to "a")
+        refresh("cab")
+        assertEquals(mapOf("cab" to "cab left a"), pictures())
+    }
+
+    @Test
+    fun `the hash is the one the pictures are published with`() = assertEquals("ba7816bf8f01", pictureHash("abc".toByteArray()))
 
     @Test
     fun `a newer list leaves the pictures of the other way as they are`() {

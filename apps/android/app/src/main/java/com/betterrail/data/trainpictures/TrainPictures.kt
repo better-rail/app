@@ -13,16 +13,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.ResponseBody
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /** A downloaded picture of a train's car: its file, what sticks out [ahead] of the car's front end and its [width], in metres. */
 data class TrainPicture(val file: File, val ahead: Float, val width: Float)
 
-/** The pictures on the server, by name. A file's name changes with its contents. */
+/** The pictures on the server, by name. A file's name has its [pictureHash], so it never changes. */
 @Serializable
 data class TrainPictureList(val pictures: Map<String, Picture>) {
     /** One for a train that runs left and one for right, as mirroring would flip the lettering */
@@ -63,16 +63,18 @@ class TrainPictureFolder(private val directory: File, private val client: OkHttp
      * here; until then the pictures stay as they are, and a download that was cut short goes on from the file it got to.
      */
     suspend fun refresh(names: Set<String>, runsLeft: Boolean) = withContext(Dispatchers.IO) {
-        val text = get(LIST) { it.string() }
-        val list = TrainPictureList.parse(text) ?: throw IOException("$LIST doesn't read")
+        val text = get(LIST)
+        val list = TrainPictureList.parse(text.decodeToString()) ?: throw IOException("$LIST doesn't read")
         directory.mkdirs()
         markUsed()
         for (picture in list.pictures.filterKeys(names::contains).values) {
             val name = picture.file(runsLeft)
             if (File(directory, name).isDownloaded) continue
-            get(name) { body -> write(name) { file -> file.outputStream().use { body.byteStream().copyTo(it) } } }
+            val content = get(name)
+            if (".${pictureHash(content)}." !in name) throw IOException("$name came broken")
+            write(name, content)
         }
-        write(listFile(runsLeft).name) { it.writeText(text) }
+        write(listFile(runsLeft).name, text)
         markUsed()
         directory.listFiles()?.forEach { if (it.name !in used) it.delete() }
     }
@@ -86,16 +88,16 @@ class TrainPictureFolder(private val directory: File, private val client: OkHttp
 
     private val File.isDownloaded get() = isFile && length() > 0
 
-    private fun write(name: String, content: (File) -> Unit) {
+    private fun write(name: String, content: ByteArray) {
         val pending = File(directory, "$name.tmp")
-        content(pending)
+        pending.writeBytes(content)
         if (!pending.renameTo(File(directory, name))) throw IOException("Couldn't write $name")
     }
 
-    private fun <T> get(path: String, read: (ResponseBody) -> T): T =
+    private fun get(path: String): ByteArray =
         client.newCall(Request.Builder().url(baseUrl + path).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("GET $path: HTTP ${response.code}")
-            read(response.body)
+            response.body.bytes()
         }
 
     private companion object {
@@ -103,6 +105,9 @@ class TrainPictureFolder(private val directory: File, private val client: OkHttp
         const val LIST = "v1.json"
     }
 }
+
+/** The start of its SHA-256, as `pictures/publish.py` in the train-models repo has it */
+internal fun pictureHash(content: ByteArray) = MessageDigest.getInstance("SHA-256").digest(content).take(6).joinToString("") { "%02x".format(it) }
 
 /**
  * The pictures of the trains, which the app downloads instead of shipping them. A train without its pictures yet shows as one the
@@ -122,19 +127,20 @@ class TrainPictures @Inject constructor(@ApplicationContext context: Context, cl
 
     /** Downloads the ones of [names] that are missing or changed. Offline, or with nothing new, they stay as they are. */
     suspend fun refresh(names: Set<String>, runsLeft: Boolean) = refreshing.withLock {
-        val complete = withContext(Dispatchers.IO) { current(runsLeft).keys.containsAll(names) }
+        // Read here, before a trip needs them
+        withContext(Dispatchers.IO) { current(runsLeft) }
         val checked = checkedAt[runsLeft]
-        if (complete && checked != null && SystemClock.elapsedRealtime() - checked < CHECK_EVERY_MS) return@withLock
+        if (checked != null && SystemClock.elapsedRealtime() - checked < CHECK_EVERY_MS) return@withLock
         try {
             folder.refresh(names, runsLeft)
+            val pictures = withContext(Dispatchers.IO) { folder.pictures(runsLeft) }
+            synchronized(held) { held[runsLeft] = pictures }
             checkedAt[runsLeft] = SystemClock.elapsedRealtime()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.i("BetterRail", "Train pictures not refreshed: ${e.message}")
         }
-        // Read again even after a failure, for the ones that did come
-        withContext(Dispatchers.IO) { folder.pictures(runsLeft) }.let { synchronized(held) { held[runsLeft] = it } }
     }
 
     private companion object {
