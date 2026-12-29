@@ -9,6 +9,8 @@ struct BoardedTrain {
     var lastStopChanged = false
     /// The car on the row and its picture; nil until the rail API lists the train's cars, or while the app has no picture
     var car: (art: CarArt, picture: TrainPicture)?
+    /// Whether there's something to open: the train up close, or its cars in a sheet when the app has no picture of it
+    var opens = false
 }
 
 /// A station the rider boards or leaves a train at, on the timeline's grid: the time, the line, then where and which
@@ -25,7 +27,7 @@ struct StationRow: View {
     var bottom: RouteElementState = .hidden
     /// Set on boarding
     var boards: BoardedTrain?
-    /// Opens the boarded train up close from its picture
+    /// Takes the boarded train from its picture up close
     var viewer: TrainViewerState?
     var onOpenTrain: () -> Void = {}
 
@@ -92,7 +94,7 @@ struct StationRow: View {
     }
 }
 
-/// The boarded train's picture over its number and last stop; a tap on them opens it up close
+/// The boarded train's picture over its number and last stop; a tap on them opens the train
 private struct BoardedTrainView: View {
     let train: BoardedTrain
     let viewer: TrainViewerState?
@@ -104,27 +106,13 @@ private struct BoardedTrainView: View {
 
     var body: some View {
         Group {
-            if let car = train.car {
-                Button(action: onOpen) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        CarOnRow(art: car.art, picture: car.picture, away: away)
-                            // The viewer has it while it's open
-                            .opacity(viewer?.isShowing(train.number) == true ? 0 : 1)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                                viewer?.cards[train.number] = $0
-                            }
-                            .padding(.top, 16)
-                            .padding(.bottom, 8)
-                            .padding(.trailing, TimelineGrid.inset)
-                        TrainLine(train: train)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(TrainButtonStyle())
-                .accessibilityHint(Localized.string("routeDetails.trainInformation"))
-                .accessibilityIdentifier("route-details-train")
+            if train.opens {
+                Button(action: onOpen) { content.contentShape(.rect) }
+                    .buttonStyle(TrainButtonStyle())
+                    .accessibilityHint(Localized.string("routeDetails.trainInformation"))
+                    .accessibilityIdentifier("route-details-train")
             } else {
-                TrainLine(train: train)
+                content
             }
         }
         .onChange(of: train.car == nil) { _, isGone in
@@ -134,6 +122,23 @@ private struct BoardedTrainView: View {
                 away = 1
                 withAnimation(.easeOut(duration: 0.7).delay(0.15)) { away = 0 }
             }
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let car = train.car {
+                CarOnRow(art: car.art, picture: car.picture, away: away)
+                    // The viewer has it while it's open
+                    .opacity(viewer?.isShowing(train.number) == true ? 0 : 1)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        viewer?.cards[train.number] = $0
+                    }
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+                    .padding(.trailing, TimelineGrid.inset)
+            }
+            TrainLine(train: train)
         }
     }
 }

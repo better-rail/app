@@ -33,6 +33,9 @@ final class Router {
     private(set) var modals: [PresentedModal] = []
     /// The map layout (unfolded iPhone Duo): the stack floats in a sheet over the map
     private(set) var isSplit = false
+    /// In the map layout, the train open up close, over the stack it was opened in, its bar included: a cover would take
+    /// the whole screen, map and all. `level` is the stack's, 0 for the main one.
+    private(set) var openTrain: (viewer: TrainViewerState, level: Int)?
     @ObservationIgnored private var moving: Task<Void, Never>?
 
     /// The screen on top
@@ -135,6 +138,12 @@ final class Router {
         } else {
             modals.append(modal)
         }
+    }
+
+    func openInCard(_ viewer: TrainViewerState) { openTrain = (viewer, modals.count) }
+
+    func closeInCard(_ viewer: TrainViewerState) {
+        if openTrain?.viewer === viewer { openTrain = nil }
     }
 
     func goHome() {

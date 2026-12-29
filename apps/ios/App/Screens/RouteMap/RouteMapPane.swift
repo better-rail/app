@@ -17,8 +17,6 @@ struct RouteMapPane: View {
     /// The height the app's sheet covers at the foot of the map where it spans the map's width (the Duo held upright),
     /// kept clear the same way
     var bottomInset: CGFloat = 0
-    /// The sheet is drawn down to a strip at the foot of the map, out of the way of most of it
-    var isSheetLowered = false
     /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
     /// the Duo's side strip
     var sheetEdge: HorizontalEdge = .leading
@@ -52,8 +50,6 @@ struct RouteMapPane: View {
     /// Where the map and the card over it are on screen
     @State private var mapFrame = CGRect.zero
     @State private var camera = CameraBox()
-    /// The map was moved over for the lowered sheet and nothing has framed it since
-    @State private var isSlid = false
     @State private var cardFrame: CGRect?
     /// The map's size when the card's subject was last placed
     @State private var settledSize = CGSize.zero
@@ -167,12 +163,10 @@ struct RouteMapPane: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
         .onMapCameraChange(frequency: .continuous) {
             serviceMap.cameraChanged(proxy, visible: $0.rect)
-            camera.latest = $0.camera
             camera.visible = $0.rect
             camera.moves += 1
             camera.anchor(to: journey)
         }
-        .onChange(of: isSheetLowered) { slide() }
         // A card about the network, left open from before, would keep lines on the map the route is alone on
         .onChange(of: isRouteOnly, initial: true) {
             if isRouteOnly { serviceMap.card = nil }
@@ -471,38 +465,13 @@ struct RouteMapPane: View {
     }
 
     private func move(to next: MapCameraPosition) {
-        isSlid = false
         camera.isFramed = true
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { position = next }
     }
 
-    /// Glides the map part of the way into the room the sheet leaves as it is drawn down, and back as it rises: far
-    /// enough to sit in the middle of what shows, not so far that the strip left of the sheet covers the south. The
-    /// camera moves and the map's own room doesn't, which the map redraws for with blank tiles and a jump.
-    private func slide() {
-        // Framed anew since it slid: it's where it belongs beside the risen sheet already
-        guard isSheetLowered != isSlid, let from = camera.latest, leadingInset > 0 else { return }
-        // Upright, the strip is most of the screen's width, and the map would only slide in behind it
-        guard isSlid || mapFrame.width > mapFrame.height else { return }
-        // On screen the sheet is on the left, except in a right-to-left language held upright
-        let side: Double = (sheetEdge == .leading) == (layoutDirection == .leftToRight) ? 1 : -1
-        let meters = leadingInset * 0.35 * serviceMap.metersPerPoint * side * (isSheetLowered ? 1 : -1)
-        // Along the screen, whichever way the map is turned
-        let heading = from.heading * .pi / 180
-        var center = from.centerCoordinate
-        center.latitude -= meters * sin(heading) / 111_320
-        center.longitude += meters * cos(heading) / (111_320 * cos(center.latitude * .pi / 180))
-        guard CLLocationCoordinate2DIsValid(center) else { return }
-        move(
-            to: .camera(
-                MapCamera(centerCoordinate: center, distance: from.distance, heading: from.heading, pitch: from.pitch)))
-        isSlid = isSheetLowered
-    }
-
-    /// Where the map's camera is, for moving it from there. Not state: it changes with every frame of a pan.
+    /// What the map shows and how it was put there. Not state: it changes with every frame of a pan.
     @Observable
     fileprivate final class CameraBox {
-        @ObservationIgnored var latest: MapCamera?
         /// What the map shows
         @ObservationIgnored var visible: MKMapRect?
         /// The map is where it was last put, not where a finger has moved it since

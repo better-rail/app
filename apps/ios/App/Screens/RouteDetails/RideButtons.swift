@@ -108,29 +108,6 @@ struct StartRideButton: View {
     }
 }
 
-/// `train-info-button.tsx`: opens the train's composition (accessible, bike and quiet cars); dimmed without data.
-struct TrainInfoButton: View {
-    let hasWagonData: Bool
-    let action: () -> Void
-
-    @Environment(\.appTheme) private var theme
-
-    var body: some View {
-        FloatingIconButton(action: action) {
-            // Thin, like the stroke of RN's info.circle.png
-            Image(systemName: "info.circle")
-                .font(.system(size: 22, weight: .thin))
-                .frame(width: 24, height: 24)
-                .foregroundStyle(theme.colors.text)
-                // Dims only the icon, so the button surface stays opaque over the route
-                .opacity(hasWagonData ? 1 : 0.4)
-        }
-        .accessibilityLabel(Localized.string("routeDetails.trainInformation"))
-        .accessibilityHint(hasWagonData ? "" : Localized.string("routeDetails.noTrainDetails"))
-        .accessibilityIdentifier("train-info-button")
-    }
-}
-
 /// `voucher-button.tsx`: orders, or shows the ordered, Jerusalem entry voucher for the route's Yitzhak Navon train.
 struct VoucherButton: View {
     let state: VoucherButtonState

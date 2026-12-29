@@ -57,9 +57,8 @@ final class TrainViewerState {
     }
 }
 
-
 extension View {
-    /// Opens the train of `state` over the whole screen
+    /// Opens the train of `state` over the whole screen, or over the card in the map layout
     func trainViewer(_ state: TrainViewerState, language: AppLanguage) -> some View {
         modifier(TrainViewerCover(state: state, language: language))
     }
@@ -69,10 +68,11 @@ private struct TrainViewerCover: ViewModifier {
     let state: TrainViewerState
     let language: AppLanguage
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(Router.self) private var router
 
     func body(content: Content) -> some View {
         content.fullScreenCover(
-            isPresented: Binding(get: { state.opened != nil }, set: { if !$0 { state.drop() } })
+            isPresented: Binding(get: { state.opened != nil && !router.isSplit }, set: { if !$0 { state.drop() } })
         ) {
             if let opened = state.opened {
                 TrainViewer(state: state, opened: opened)
@@ -82,6 +82,29 @@ private struct TrainViewerCover: ViewModifier {
                     .environment(\.colorScheme, colorScheme)
                     .presentationBackground(.clear)
             }
+        }
+        .onChange(of: state.opened != nil) { _, isOpen in
+            guard router.isSplit else { return }
+            if isOpen { router.openInCard(state) } else { router.closeInCard(state) }
+        }
+        // The map beside the card may take it to another screen
+        .onDisappear {
+            guard router.openTrain?.viewer === state else { return }
+            router.closeInCard(state)
+            state.drop()
+        }
+    }
+}
+
+/// The open train of `state` over the card its trip is in, in the map layout
+struct TrainViewerInCard: View {
+    let state: TrainViewerState
+
+    var body: some View {
+        if let opened = state.opened {
+            TrainViewer(state: state, opened: opened)
+                .environment(\.isInCard, true)
+                .transition(.identity)
         }
     }
 }
@@ -94,7 +117,7 @@ private final class TrainPager {
     init(page: Int) { self.page = CGFloat(page) }
 }
 
-/// The open train over the whole screen, to look through car by car. The car on the station's row grows into place, the
+/// The open train over the whole screen or card, to look through car by car. The car on the station's row grows into place, the
 /// others rolling in and coupling to it, and the car the rider closes it at goes back to the row.
 private struct TrainViewer: View {
     let state: TrainViewerState
@@ -102,6 +125,7 @@ private struct TrainViewer: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isInCard) private var isInCard
     /// 0 on the row, 1 open
     @State private var progress: CGFloat = 0
     /// With Reduce Motion the open train fades in and out in place
@@ -165,7 +189,8 @@ private struct TrainViewer: View {
         }
         .opacity(fade)
         .contentShape(.rect)
-        .simultaneousGesture(dragToClose)
+        // In the card, a pull is the card's own
+        .simultaneousGesture(dragToClose, isEnabled: !isInCard)
         .haptic(.selection, trigger: settled)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
@@ -233,7 +258,8 @@ private struct TrainViewer: View {
         .accessibilityLabel(Localized.string("common.close"))
         .accessibilityIdentifier("train-viewer-close")
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        // Clear of the card's round corner
+        .padding(.top, isInCard ? 16 : 8)
         .padding(.bottom, 12)
     }
 

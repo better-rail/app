@@ -61,9 +61,8 @@ struct RootView: View {
 
 /// The unfolded iPhone Duo: the map fills the screen and the app floats over it in a sheet, which presents the
 /// router's modals. On its side the sheet is a phone's width on the leading edge, and the map has the room beside it;
-/// held upright it spans the screen's width, and the map has the room above it. The sheet is dragged between three
-/// heights, its foot staying where it is: the whole of the screen's height, about half of it, and a strip that shows
-/// the top of the screen it holds and leaves the map the rest.
+/// held upright it spans the screen's width, and the map has the room above it, until the rider draws
+/// the sheet up over the whole screen. It can't be drawn down out of the way.
 @available(iOS 27, *)
 private struct MapRoot<Content: View>: View {
     let isUpright: Bool
@@ -78,31 +77,22 @@ private struct MapRoot<Content: View>: View {
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
     @State private var detent = PresentationDetent.large
-    /// The height a lowered card goes back to once the station picker closes
-    @State private var detentBeforePicker: PresentationDetent?
     /// The screens under a station's card that brought a card drawn over the whole map down, which goes back up over them
     @State private var pathBeforeStation: [Route]?
     @Environment(Router.self) private var router
 
-    /// The top of the screen the card holds: its title, or the stations of a list of trains
-    private static var strip: PresentationDetent { .fraction(0.3) }
-    private static var half: PresentationDetent { .fraction(0.55) }
     /// Upright, a shorter card at the bottom leaves the map the top of the screen
     private static var uprightHeight: PresentationDetent { .fraction(0.7) }
 
     /// The height the card covers at the foot of the map, held upright. Drawn up over the whole screen it counts as
     /// its resting height: the map can't be seen then, and with no room left it would frame what it shows in nothing.
-    private var coveredHeight: CGFloat {
-        guard isUpright else { return 0 }
-        return height * (detent == Self.strip ? 0.3 : 0.7)
-    }
+    private var coveredHeight: CGFloat { isUpright ? height * 0.7 : 0 }
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
         NavigationStack {
             RouteMapPane(
-                leadingInset: isUpright ? 0 : sheetWidth, bottomInset: coveredHeight,
-                isSheetLowered: detent == Self.strip, sheetEdge: sheetEdge,
+                leadingInset: isUpright ? 0 : sheetWidth, bottomInset: coveredHeight, sheetEdge: sheetEdge,
                 // The card doesn't go back up over the map in use
                 willOpenLine: { pathBeforeStation = nil })
         }
@@ -116,9 +106,7 @@ private struct MapRoot<Content: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sheetWidth = $0 }
                     .presentationPlacement(sheetEdge == .leading ? .leading : .trailing)
                     .presentationSizing(CardSizing(isUpright: isUpright))
-                    .presentationDetents(
-                        isUpright ? [Self.strip, Self.uprightHeight, .large] : [Self.strip, Self.half, .large],
-                        selection: $detent)
+                    .presentationDetents(isUpright ? [Self.uprightHeight, .large] : [.large], selection: $detent)
                     .presentationDragIndicator(.hidden)
                     // Up through the largest detent there is: naming one the sheet doesn't have turns the map's touches off
                     .presentationBackgroundInteraction(.enabled(upThrough: .large))
@@ -126,8 +114,7 @@ private struct MapRoot<Content: View>: View {
             }
             // Turned, the card opens at that way's own height
             .onChange(of: isUpright, initial: true) {
-                detent = restingDetent
-                detentBeforePicker = nil
+                detent = isUpright ? Self.uprightHeight : .large
                 pathBeforeStation = nil
             }
             // Upright, a card over the whole screen hides the station the map goes to
@@ -140,19 +127,7 @@ private struct MapRoot<Content: View>: View {
                     if router.path == before { detent = .large }
                 }
             }
-            // A lowered card has no room for the station picker over the keyboard, or for a station's card
-            .onChange(of: router.modals.contains(where: \.isInPlace)) { _, isPicking in
-                if isPicking, detent == Self.strip || detent == Self.half {
-                    detentBeforePicker = detent
-                    detent = restingDetent
-                } else if !isPicking, let before = detentBeforePicker {
-                    detentBeforePicker = nil
-                    detent = before
-                }
-            }
     }
-
-    private var restingDetent: PresentationDetent { isUpright ? Self.uprightHeight : .large }
 }
 
 /// On its side, about a phone's width, so the planner and the route list keep their iPhone layout beside the map.
@@ -185,13 +160,15 @@ private struct ModalPresenter: ViewModifier {
         let current = router.modal(at: level)
         let inPlace = current?.isInPlace == true ? current : nil
         let modal = inPlace == nil ? current : nil
+        let train = router.openTrain?.level == level ? router.openTrain?.viewer : nil
         let isCover = modal?.root.presentation == .fullScreenCover || modal?.coversScreen == true
         // The presenter's resolved scheme: a modal handed nil keeps the dark or light it was last given
         ZStack {
             content
-                .accessibilityHidden(inPlace != nil)
+                .accessibilityHidden(inPlace != nil || train != nil)
                 // The keyboard is the modal's: what's under it stays where it was
                 .ignoresSafeArea(.keyboard, edges: inPlace == nil ? [] : .bottom)
+            if let train { TrainViewerInCard(state: train) }
             if let inPlace {
                 ModalHost(level: level, modal: inPlace)
                     .environment(\.isInCard, true)

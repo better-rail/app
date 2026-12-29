@@ -168,8 +168,6 @@ class TrainViewerState internal constructor(open: Int?, cars: Map<Int, Int>, pri
     /** Marks the train's picture on its card, which the viewer takes the train from */
     fun card(number: Int): Modifier = Modifier.onGloballyPositioned { cards[number] = it }
 
-    fun hasCard(number: Int) = cards[number]?.isAttached == true
-
     internal fun cardIn(viewer: LayoutCoordinates?, number: Int): Rect? {
         val card = cards[number]?.takeIf { it.isAttached } ?: return null
         if (viewer?.isAttached != true) return null

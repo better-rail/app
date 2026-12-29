@@ -79,6 +79,8 @@ data class BoardedTrain(
     val model: TrainModel?,
     val cars: List<TrainCar> = emptyList(),
     val pictures: Map<String, TrainPicture> = emptyMap(),
+    /** Shows the cars of a train without a [model] in a sheet */
+    val onOpenInfo: (() -> Unit)? = null,
 )
 
 /**
@@ -158,10 +160,10 @@ private fun Platform(platform: Int, changed: Boolean) {
     )
 }
 
-/** The boarded train's picture over its number and last stop; a tap on them opens it up close. */
+/** The boarded train's picture over its number and last stop; a tap on them opens it up close, or its cars in a sheet. */
 @Composable
 private fun Boarded(train: BoardedTrain, viewer: TrainViewerState?) {
-    val opens = viewer.takeIf { train.model != null }
+    val opens = if (train.model != null) viewer?.let { { it.open(train.number) } } else train.onOpenInfo
     val haptics = rememberHaptics()
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
@@ -171,7 +173,7 @@ private fun Boarded(train: BoardedTrain, viewer: TrainViewerState?) {
     } else {
         Modifier.testTag("route-details-train").clickable(touch, indication = null, onClickLabel = stringResource(R.string.routeDetails_trainInformation), role = Role.Button) {
             haptics.perform(HapticFeedbackType.ContextClick)
-            opens.open(train.number)
+            opens()
         }
     }
     Column(open) {

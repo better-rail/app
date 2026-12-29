@@ -26,6 +26,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     /// The pictures of the trains' cars, by name
     var trainPictures: [String: TrainPicture] = [:]
     var viewer = TrainViewerState()
+    /// Shows the cars of a train without a picture
+    var onOpenTrainInfo: (Train) -> Void = { _ in }
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
     var onChangeStation: (_ index: Int, _ tipShown: Bool) -> Void = { _, _ in }
@@ -318,7 +320,8 @@ struct RouteDetailsView<BottomBar: View>: View {
     }
 
     private func originCard(_ train: Train) -> some View {
-        StationRow(
+        let car = pictured(train)
+        return StationRow(
             stationName: Stations.app.name(train.originStationId, language), time: time(train.departureTime),
             delayedTime: ClockFormat.delayedTime(
                 train.departureTime, delayMinutes: train.displayedStationDelay(at: train.originStationId),
@@ -330,8 +333,12 @@ struct RouteDetailsView<BottomBar: View>: View {
                 ?? rideState(train.destinationStationId).bottom,
             boards: BoardedTrain(
                 number: train.trainNumber, lastStop: Stations.app.name(train.lastStopStationId, language),
-                lastStopChanged: train.isLastStopChanged, car: pictured(train)),
-            viewer: viewer, onOpenTrain: { viewer.open(train, pictures: trainPictures) })
+                lastStopChanged: train.isLastStopChanged, car: car,
+                opens: car != nil || train.visaWagonData?.wagons.isEmpty == false),
+            viewer: viewer,
+            onOpenTrain: {
+                if car != nil { viewer.open(train, pictures: trainPictures) } else { onOpenTrainInfo(train) }
+            })
     }
 
     /// Under the route's last station only: a change station's buses aren't the rider's
@@ -419,7 +426,6 @@ private struct RouteDetailsPreview: View {
                 stopStates: route.rideProgress(at: .now, enabled: riding).stations
             ) {
                 HStack(spacing: Spacing[3]) {
-                    TrainInfoButton(hasWagonData: false) {}
                     StartRideButton(isLoading: false, isDisabled: false, onStart: {}, onDisabledTap: {})
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
