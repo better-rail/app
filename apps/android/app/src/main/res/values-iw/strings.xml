@@ -48,8 +48,8 @@
     <string name="history_onTimeDay">בזמן</string>
     <string name="history_today">היום</string>
     <string name="history_yesterday">אתמול</string>
-    <string name="history_usuallyOnTime">מגיעה בדרך כלל בזמן</string>
-    <string name="history_usually">מגיעה בדרך כלל ב־%s</string>
+    <string name="history_usuallyOnTime">מגיעה בזמן בדרך כלל</string>
+    <string name="history_usually">מגיעה ב־%s בדרך כלל</string>
     <string name="history_train">הרכבת של %s</string>
     <string name="history_cancelled">בוטלה</string>
     <string name="history_lateBy">%1$s, איחור של %2$d דק׳</string>

@@ -1056,7 +1056,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מגיעה בדרך כלל ב־%@"
+            "value" : "מגיעה ב־%@ בדרך כלל"
           }
         },
         "ar" : {
@@ -1085,7 +1085,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מגיעה בדרך כלל בזמן"
+            "value" : "מגיעה בזמן בדרך כלל"
           }
         },
         "ar" : {
