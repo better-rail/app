@@ -32,9 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -144,7 +146,7 @@ fun RouteCard(
                 TimeColumn(
                     stringResource(R.string.routes_departure),
                     DateFormatting.time(departure, twelveHour),
-                    departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel,
+                    departure = true, cancelled = route.isCancelled, twelveHour, voucherLabel, trimBottom = showHeader,
                 )
                 DashedMiddle(showDashedLine, Modifier.weight(1f).padding(horizontal = timeSpacing)) {
                     Column(Modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -164,7 +166,7 @@ fun RouteCard(
                 TimeColumn(
                     stringResource(R.string.routes_arrival),
                     DateFormatting.time(arrival, twelveHour),
-                    departure = false, cancelled = route.isCancelled, twelveHour,
+                    departure = false, cancelled = route.isCancelled, twelveHour, trimBottom = showHeader,
                 )
             }
         }
@@ -185,9 +187,19 @@ private fun DefaultFontScaleAtMost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), content = content)
 }
 
+/**
+ * Leaves some of the empty room under the digits (their line box is taller than they are) out of the layout, so the
+ * train info header's card gets even gaps around the hairline and at the bottom without growing.
+ */
+private fun Modifier.trimBottom(amount: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height - amount.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+}
+
 @Composable
 private fun TimeColumn(
     label: String, time: String, departure: Boolean, cancelled: Boolean, twelveHour: Boolean, voucherLabel: String? = null,
+    trimBottom: Boolean = false,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
@@ -202,7 +214,10 @@ private fun TimeColumn(
         lineHeight = if (twelveHour) 29.sp else 35.sp,
         textDecoration = if (cancelled) TextDecoration.LineThrough else null,
     )
-    Column(horizontalAlignment = if (departure) Alignment.Start else Alignment.End) {
+    Column(
+        if (trimBottom) Modifier.trimBottom(4.dp) else Modifier,
+        horizontalAlignment = if (departure) Alignment.Start else Alignment.End,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -271,7 +286,7 @@ private fun TrainInfoHeader(route: RouteItem) {
     val train = route.trains.first()
     val changed = if (train.originPlatformChanged) colors.destroy else colors.text
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -290,7 +305,7 @@ private fun TrainInfoHeader(route: RouteItem) {
             Text(" ${train.trainNumber}", style = skin.label(12f, FontWeight.Bold), color = colors.text)
         }
     }
-    Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+    Box(Modifier.padding(bottom = 3.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
 }
 
 /** Stops count, delay, cancellation and the short-route / better-to-wait badge (route-indicators.tsx). */
