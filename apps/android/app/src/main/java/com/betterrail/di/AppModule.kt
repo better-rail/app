@@ -90,7 +90,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun railApi(client: OkHttpClient): RailApiService = retrofit(client).create(RailApiService::class.java)
+    fun railApi(client: OkHttpClient): RailApiService =
+        // OkHttp's default of 10 seconds cuts off searches the rail API hasn't cached (up to 15 seconds)
+        retrofit(client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build()).create(RailApiService::class.java)
 
     @Provides
     @Singleton
