@@ -176,10 +176,10 @@ public struct RouteStation: Sendable, Codable, Hashable {
     }
 }
 
-/// The train's cars (Israel Rail's `visaWagonData`), for the train info sheet. Coded with the API's keys.
+/// The train's cars (Israel Rail's `visaWagonData`), for the train's picture and info. Coded with the API's keys.
 public struct VisaWagonData: Sendable, Codable, Hashable {
     public var totalCars: Int?
-    /// Train type, e.g. "DD", "EMU", "SIM"
+    /// The classes of the vehicles at the front and the back: a locomotive, which isn't in `wagons`, or one of its cars
     public var trainType: String?
     public var lastCarType: String?
     public var seats: Int?
@@ -199,6 +199,9 @@ public struct VisaWagonData: Sendable, Codable, Hashable {
         self.updateTime = updateTime
         self.wagons = wagons
     }
+
+    /// The locomotive's class, e.g. "KT20"; it's at either end of the train
+    public var locomotive: String? { [trainType, lastCarType].compactMap { $0 }.first { $0.hasPrefix("KT") } }
 
     enum CodingKeys: String, CodingKey {
         case totalCars = "totkr"
@@ -224,15 +227,18 @@ public struct Wagon: Sendable, Codable, Hashable {
     public var id: Int
     /// The car's place in the train; 1 is the front
     public var position: Int
+    /// The train's model, e.g. "DD", "EMU", "SIM"
     public var type: String?
     public var typeDisplay: String?
     public var model: String?
     public var handicapped: Bool
     public var bicycle: Bool
+    /// Has a driver's cab
+    public var driving: Bool
 
     public init(
         id: Int, position: Int, type: String? = nil, typeDisplay: String? = nil, model: String? = nil,
-        handicapped: Bool = false, bicycle: Bool = false
+        handicapped: Bool = false, bicycle: Bool = false, driving: Bool = false
     ) {
         self.id = id
         self.position = position
@@ -241,6 +247,7 @@ public struct Wagon: Sendable, Codable, Hashable {
         self.model = model
         self.handicapped = handicapped
         self.bicycle = bicycle
+        self.driving = driving
     }
 
     enum CodingKeys: String, CodingKey {
@@ -249,7 +256,7 @@ public struct Wagon: Sendable, Codable, Hashable {
         case type = "krsG3"
         case typeDisplay = "wagoN_TEUR_DISPLAY"
         case model = "kvsgkr"
-        case handicapped, bicycle
+        case handicapped, bicycle, driving
     }
 
     public init(from decoder: any Decoder) throws {
@@ -261,6 +268,7 @@ public struct Wagon: Sendable, Codable, Hashable {
         model = try container.decodeIfPresent(String.self, forKey: .model)
         handicapped = try container.decodeIfPresent(Bool.self, forKey: .handicapped) ?? false
         bicycle = try container.decodeIfPresent(Bool.self, forKey: .bicycle) ?? false
+        driving = try container.decodeIfPresent(Bool.self, forKey: .driving) ?? false
     }
 }
 

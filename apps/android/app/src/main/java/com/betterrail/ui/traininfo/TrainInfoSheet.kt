@@ -1,7 +1,5 @@
 package com.betterrail.ui.traininfo
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,21 +17,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -49,8 +42,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -58,24 +49,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.betterrail.R
-import com.betterrail.data.routes.arrivalDelay
-import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.Wagon
 import com.betterrail.data.stations.StationsRepository
-import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.formSheet
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-
-/** The train the rider is on or boards next: the first whose (delayed) arrival is still ahead (RN getCurrentTrainIndex). */
-fun currentTrainIndex(route: RouteItem, now: LocalDateTime): Int {
-    val index = route.trains.indexOfFirst { it.arrivalTime.plusMinutes(arrivalDelay(it).toLong()).isAfter(now) }
-    return if (index == -1) route.trains.lastIndex else index
-}
 
 /** Whether the train runs north or south, judged by its whole route rather than the boarding stop (RN getTrainHeading). */
 fun trainHeading(train: Train, stations: StationsRepository): Char? {
@@ -83,38 +64,6 @@ fun trainHeading(train: Train, stations: StationsRepository): Char? {
     val to = stations[train.routeStations.lastOrNull()?.stationId?.toString()]?.lat ?: return null
     if (train.routeStations.first().stationId == train.routeStations.last().stationId) return null
     return if (to > from) 'N' else 'S'
-}
-
-/** Opens the cars (accessible, bike) of the route's trains (train-info-button.tsx). */
-@Composable
-fun TrainInfoButton(route: RouteItem, onOpen: () -> Unit) {
-    val colors = BetterRailTheme.colors
-    val haptics = rememberHaptics()
-    val hasWagonData = route.trains.any { it.composition?.wagons?.isNotEmpty() == true }
-    var showNoData by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.routeDetails_trainInformation)
-    FloatingActionButton(
-        onClick = {
-            if (hasWagonData) {
-                haptics.perform(HapticFeedbackType.ContextClick)
-                onOpen()
-            } else {
-                showNoData = true
-            }
-        },
-        containerColor = colors.inputBackground,
-        modifier = Modifier.semantics { contentDescription = title },
-    ) {
-        TintedIcon(Icons.Outlined.Info, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
-    }
-    if (showNoData) {
-        AlertDialog(
-            onDismissRequest = { showNoData = false },
-            title = { Text(title) },
-            text = { Text(stringResource(R.string.routeDetails_noTrainDetails)) },
-            confirmButton = { TextButton(onClick = { showNoData = false }) { Text(stringResource(R.string.common_ok)) } },
-        )
-    }
 }
 
 /** The composition of the route's trains, one at a time (route-details-train-info.tsx). */

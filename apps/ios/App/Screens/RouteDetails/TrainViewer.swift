@@ -1,0 +1,675 @@
+import BetterRailKit
+import BetterRailUI
+import SwiftUI
+
+/// The train a rider opened from its station's row, and its way there and back. The Android app's is in
+/// `ui/traininfo/TrainViewer.kt`.
+@MainActor @Observable
+final class TrainViewerState {
+    /// A train as it was when the rider opened it: a refresh may drop its cars, or a download change its pictures
+    struct Opened {
+        let train: Train
+        let cars: [TrainCar]
+        let pictures: [String: TrainPicture]
+        /// The car on the row, which the train opens at
+        let car: Int
+    }
+
+    fileprivate(set) var opened: Opened?
+    /// The viewer draws the train, so its row doesn't
+    fileprivate var covers = false
+    /// Where the trains' pictures are on their rows, by train number, in the window
+    @ObservationIgnored var cards: [Int: CGRect] = [:]
+    /// The car each train was left at, by train number: the row has that one, and the train opens at it
+    private var cars: [Int: Int] = [:]
+
+    func isShowing(_ number: Int) -> Bool { covers && opened?.train.trainNumber == number }
+
+    /// - Parameter pictures: ones the train `isIn`
+    func open(_ train: Train, pictures: [String: TrainPicture]) {
+        let cars = train.cars
+        guard opened == nil, cars.isIn(pictures) else { return }
+        show(Opened(train: train, cars: cars, pictures: pictures, car: car(in: cars, of: train.trainNumber)))
+    }
+
+    fileprivate func lookAt(_ car: Int) {
+        if let opened { cars[opened.train.trainNumber] = car }
+    }
+
+    /// Back to the trip at once. The row has its train back before the viewer lets go of it.
+    fileprivate func drop() {
+        covers = false
+        Task { show(nil) }
+    }
+
+    /// The viewer comes and goes without the system's slide: the train makes its own way
+    private func show(_ opened: Opened?) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { self.opened = opened }
+    }
+
+    /// The place in `cars` of the one on the train's row: the car the rider last looked at, at first the front one with
+    /// passengers
+    func car(in cars: [TrainCar], of number: Int) -> Int {
+        if let car = self.cars[number], cars.indices.contains(car) { return car }
+        return cars.firstIndex { $0.wagon != nil } ?? 0
+    }
+}
+
+extension View {
+    /// Opens the train of `state` over the whole screen, or over the card in the map layout
+    func trainViewer(_ state: TrainViewerState, language: AppLanguage) -> some View {
+        modifier(TrainViewerCover(state: state, language: language))
+    }
+}
+
+private struct TrainViewerCover: ViewModifier {
+    let state: TrainViewerState
+    let language: AppLanguage
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(
+            isPresented: Binding(get: { state.opened != nil && !router.isSplit }, set: { if !$0 { state.drop() } })
+        ) {
+            if let opened = state.opened {
+                TrainViewer(state: state, opened: opened)
+                    // A presented controller takes its layout direction from UIKit, not the presenter's environment
+                    .appLanguage(language)
+                    // Not `preferredColorScheme`, which turns the status bar dark and leaves it so over the trip's photo
+                    .environment(\.colorScheme, colorScheme)
+                    .presentationBackground(.clear)
+            }
+        }
+        .onChange(of: state.opened != nil) { _, isOpen in
+            guard router.isSplit else { return }
+            if isOpen { router.openInCard(state) } else { router.closeInCard(state) }
+        }
+        // The map beside the card may take it to another screen
+        .onDisappear {
+            guard router.openTrain?.viewer === state else { return }
+            router.closeInCard(state)
+            state.drop()
+        }
+    }
+}
+
+/// The open train of `state` over the card its trip is in, in the map layout
+struct TrainViewerInCard: View {
+    let state: TrainViewerState
+
+    var body: some View {
+        if let opened = state.opened {
+            TrainViewer(state: state, opened: opened)
+                .environment(\.isInCard, true)
+                .transition(.identity)
+        }
+    }
+}
+
+/// Where the rider is along the train: 0 at its first car, 1.5 halfway between the second and the third
+@MainActor @Observable
+private final class TrainPager {
+    var page: CGFloat
+
+    init(page: Int) { self.page = CGFloat(page) }
+}
+
+/// The open train over the whole screen or card, to look through car by car. The car on the station's row grows into place, the
+/// others rolling in and coupling to it, and the car the rider closes it at goes back to the row.
+private struct TrainViewer: View {
+    let state: TrainViewerState
+    let opened: TrainViewerState.Opened
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isInCard) private var isInCard
+    /// 0 on the row, 1 open
+    @State private var progress: CGFloat = 0
+    /// With Reduce Motion the open train fades in and out in place
+    @State private var fade: CGFloat = 1
+    @State private var isClosing = false
+    @State private var pager: TrainPager
+    @State private var position: ScrollPosition
+    /// The car the train goes back to its row at
+    @State private var current: Int
+    @State private var settled: Int
+    @State private var images: [CarArt: UIImage] = [:]
+    /// The top of the rails, in the window
+    @State private var rails: CGFloat = 0
+    /// Whether the drag under way closes the train, once it's clear which way it goes
+    @State private var dragCloses: Bool?
+
+    init(state: TrainViewerState, opened: TrainViewerState.Opened) {
+        self.state = state
+        self.opened = opened
+        let car = opened.car
+        _pager = State(initialValue: TrainPager(page: car))
+        _position = State(initialValue: ScrollPosition(idType: Int.self))
+        _current = State(initialValue: car)
+        _settled = State(initialValue: car)
+        let art = CarArt(opened.cars[car])
+        // The row has it on screen; the others are read on the way
+        _images = State(initialValue: opened.pictures[art.rawValue].flatMap(TrainImages.image).map { [art: $0] } ?? [:])
+    }
+
+    private var cars: [TrainCar] { opened.cars }
+    /// It travels the way the text reads, as on the row and in the header
+    private var runsLeft: Bool { layoutDirection == .rightToLeft }
+
+    var body: some View {
+        GeometryReader { screen in
+            // A car fits the screen with the ends of its neighbours
+            let metre = min(screen.size.width * 0.88 / 26, 20)
+            VStack(alignment: .leading, spacing: 0) {
+                closeButton
+                TrainTitle(train: opened.train)
+                GeometryReader { area in
+                    let height = metre * CarArt.top
+                    // The train stands above the middle, with its car's details under it
+                    let above = min(max((area.size.height - height - 240) / 2, 20), 140)
+                    carPages(width: area.size.width, top: above + height + 12)
+                        .modifier(ComesWithTrain(progress: progress, distance: rowDistance))
+                        .onChange(of: area.frame(in: .global).minY + above + height, initial: true) { rails = $1 }
+                }
+                WholeTrain(cars: cars, pager: pager, settled: settled, heading: heading, runsLeft: runsLeft, onSelect: travel)
+            }
+            .modifier(FadesInLate(progress: progress))
+            .background {
+                TrainScene(
+                    progress: progress, cars: cars, pictures: opened.pictures, images: images, pager: pager,
+                    onRow: current, card: { state.cards[opened.train.trainNumber] }, metre: metre, rails: rails,
+                    runsLeft: runsLeft
+                )
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            }
+        }
+        .opacity(fade)
+        .contentShape(.rect)
+        // In the card, a pull is the card's own
+        .simultaneousGesture(dragToClose, isEnabled: !isInCard)
+        .haptic(.selection, trigger: settled)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, close)
+        .accessibilityIdentifier("train-viewer")
+        .onAppear(perform: open)
+        .task {
+            for art in cars.art where images[art] == nil {
+                guard let picture = opened.pictures[art.rawValue] else { continue }
+                if let image = await TrainImages.load(picture) { images[art] = image }
+            }
+        }
+    }
+
+    // MARK: There and back
+
+    private func open() {
+        if reduceMotion {
+            progress = 1
+            fade = 0
+            withAnimation(.easeOut(duration: 0.25)) { fade = 1 }
+        } else {
+            state.covers = true
+            withAnimation(.timingCurve(0.3, 0, 0.1, 1, duration: 0.65)) { progress = 1 }
+        }
+    }
+
+    private func close() {
+        guard !isClosing else { return }
+        isClosing = true
+        if reduceMotion {
+            withAnimation(.easeOut(duration: 0.25)) { fade = 0 } completion: { state.drop() }
+        } else {
+            withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.48)) { progress = 0 } completion: { state.drop() }
+        }
+    }
+
+    /// A pull down takes the train part of the way back to its row, and lets go of it
+    private var dragToClose: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { drag in
+                if dragCloses == nil { dragCloses = drag.translation.height > abs(drag.translation.width) * 1.5 }
+                guard dragCloses == true, !isClosing, !reduceMotion else { return }
+                progress = 1 - min(max(drag.translation.height, 0) / 900, 0.3)
+            }
+            .onEnded { drag in
+                defer { dragCloses = nil }
+                guard dragCloses == true, !isClosing else { return }
+                if drag.translation.height > 110 || drag.predictedEndTranslation.height > 300 {
+                    close()
+                } else {
+                    withAnimation(.snappy(duration: 0.25)) { progress = 1 }
+                }
+            }
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 30, height: 30)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .accessibilityLabel(Localized.string("common.close"))
+        .accessibilityIdentifier("train-viewer-close")
+        .padding(.horizontal, 16)
+        // Clear of the card's round corner
+        .padding(.top, isInCard ? 16 : 8)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: The cars
+
+    /// The cars as they stand on the screen from left to right, whichever way the text reads: the train's back is ahead of
+    /// a swipe
+    private var order: [Int] { runsLeft ? Array(cars.indices) : cars.indices.reversed() }
+
+    private func carPages(width: CGFloat, top: CGFloat) -> some View {
+        let last = CGFloat(cars.count - 1)
+        let first = runsLeft ? CGFloat(opened.car) : last - CGFloat(opened.car)
+        return ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(order, id: \.self) { index in
+                    ScrollView {
+                        CarDetails(cars: cars, index: index)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    .environment(\.layoutDirection, layoutDirection)
+                    .padding(.top, top)
+                    .frame(width: width)
+                    .accessibilityHidden(index != settled)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        // The car's own page: a scroll position's first id is ignored here
+        .defaultScrollAnchor(UnitPoint(x: first / max(last, 1), y: 0), for: .initialOffset)
+        .scrollPosition($position)
+        .scrollTargetBehavior(.paging)
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: CGFloat?.self) {
+            $0.containerSize.width > 0 && $0.contentSize.width > 0 ? $0.contentOffset.x / $0.containerSize.width : nil
+        } action: { _, offset in
+            guard let offset, !isClosing else { return }
+            pager.page = runsLeft ? offset : last - offset
+            let car = Int(min(max(pager.page, 0), last).rounded())
+            if car != current {
+                current = car
+                state.lookAt(car)
+            }
+        }
+        .onScrollPhaseChange { _, phase in if phase == .idle { settled = current } }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    /// How far under their place on the screen the rails are on the row
+    private func rowDistance() -> CGFloat {
+        guard let card = state.cards[opened.train.trainNumber] else { return 0 }
+        return card.minY + CarArt.top * card.width / CarArt(cars[current]).cardWidth - rails
+    }
+
+    private func travel(to car: Int) {
+        let distance = abs(CGFloat(car) - pager.page)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32 + 0.06 * distance)) { position.scrollTo(id: car) }
+    }
+
+    private var heading: TrainHeading? { Stations.app.heading(ofRun: opened.train.routeStations.map(\.stationId)) }
+}
+
+/// The screen's text comes in as the train arrives
+@Animatable
+private struct FadesInLate: ViewModifier {
+    var progress: CGFloat
+
+    func body(content: Content) -> some View { content.opacity(min(max((progress - 0.45) / 0.55, 0), 1)) }
+}
+
+/// The car's details keep under it on the way, or it would run over them
+@Animatable
+private struct ComesWithTrain: ViewModifier {
+    var progress: CGFloat
+    @AnimatableIgnored let distance: () -> CGFloat
+
+    func body(content: Content) -> some View { content.offset(y: progress < 1 ? (1 - progress) * distance() : 0) }
+}
+
+/// The train between its row and its place on the screen, with what's behind it
+@Animatable
+private struct TrainScene: View {
+    /// 0 on the row, 1 open
+    var progress: CGFloat
+    @AnimatableIgnored let cars: [TrainCar]
+    @AnimatableIgnored let pictures: [String: TrainPicture]
+    @AnimatableIgnored let images: [CarArt: UIImage]
+    @AnimatableIgnored let pager: TrainPager
+    /// The car the row has
+    @AnimatableIgnored let onRow: Int
+    /// The picture's place on the row, in the window
+    @AnimatableIgnored let card: () -> CGRect?
+    /// Points to the metre
+    @AnimatableIgnored let metre: CGFloat
+    @AnimatableIgnored let rails: CGFloat
+    @AnimatableIgnored let runsLeft: Bool
+
+    @AnimatableIgnored @Environment(\.appTheme) private var theme
+    @AnimatableIgnored @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            let page = pager.page
+            Canvas { context, size in
+                draw(in: &context, size: size, origin: origin, page: page)
+            }
+        }
+        // Drawn in the window's own directions
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize, origin: CGPoint, page: CGFloat) {
+        let focus = cars.focus(at: page) * metre
+        let open = TrainPlace(
+            scale: metre, front: size.width / 2 + (runsLeft ? -focus : focus), rails: rails - origin.y)
+        let rowArt = CarArt(cars[onRow])
+        var place = open
+        var isFromRow = false
+        if let card = card(), card.width > 0, let picture = pictures[rowArt.rawValue] {
+            let bounds = card.offsetBy(dx: -origin.x, dy: -origin.y)
+            place = TrainPlace.onCard(bounds, art: rowArt, picture: picture, start: cars[onRow].start, runsLeft: runsLeft)
+                .towards(open, progress)
+            isFromRow = true
+        }
+
+        var behind = context
+        behind.opacity = min(progress * 2.5, 1)
+        if colorScheme == .dark {
+            behind.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.colors.secondaryBackground.color))
+            context.opacity = progress * progress
+            context.fill(
+                Path(CGRect(x: 0, y: place.rails, width: size.width, height: 2)),
+                with: .color(RouteColors.line(.idle, theme: theme).color))
+        } else {
+            Daylight.draw(in: &behind, size: size, rails: place.rails)
+        }
+
+        let joined = min(max((progress - 0.1) / 0.4, 0), 1)
+        // From the last car, as each one's end hides behind the car ahead
+        for index in cars.indices.reversed() {
+            let art = CarArt(cars[index])
+            // The others close up on the row's car on the way
+            let start = cars[index].start + (1 - progress) * (1 - progress) * CGFloat(index - onRow) * 9
+            draw(art, at: place, start: start, opacity: index == onRow && isFromRow ? 1 : joined, in: &context, size: size)
+            if index > 0, art.hasBellows {
+                draw(.desiroBellows, at: place, start: start, opacity: joined, in: &context, size: size)
+            }
+        }
+    }
+
+    /// Nothing when it's out of view, or not read yet
+    private func draw(
+        _ art: CarArt, at place: TrainPlace, start: CGFloat, opacity: CGFloat, in context: inout GraphicsContext,
+        size: CGSize
+    ) {
+        guard opacity > 0, let picture = pictures[art.rawValue], let image = images[art] else { return }
+        let rect = place.rect(of: picture, start: start, runsLeft: runsLeft)
+        guard rect.maxX > 0, rect.minX < size.width else { return }
+        context.opacity = opacity
+        context.draw(Image(uiImage: image).interpolation(.high), in: rect)
+    }
+}
+
+/// Light mode's setting: a white train is lost on a white page, so it stands on the ground under a daytime sky.
+private enum Daylight {
+    // Darkest at the top as a sky is, and still dark enough behind the train for its white roof to stand out
+    static let sky: [(CGFloat, UInt32)] = [(0, 0xFF7E_A9D6), (0.46, 0xFF96_BCE0), (0.84, 0xFFA9_CAE7), (1, 0xFFB3_D1EB)]
+    static let ground: [(CGFloat, UInt32)] = [(0, 0xFFE7_ECF2), (0.18, 0xFFEE_F1F6), (1, 0xFFF1_F4F8)]
+    static let rail: UInt32 = 0xFF67_7B93
+    static let shadow: UInt32 = 0x0018_2A42
+    static let labelOnSky = DynamicColor(.argb(0xFF26_3A4F))
+    static let labelOnGround = DynamicColor(.argb(0xFF52_606F))
+
+    /// The sky down to the `rails`, the ground under them and the train's shadow on both
+    static func draw(in context: inout GraphicsContext, size: CGSize, rails: CGFloat) {
+        func color(_ argb: UInt32) -> Color { DynamicColor(.argb(argb)).color }
+        func band(_ top: CGFloat, _ bottom: CGFloat, _ stops: [(CGFloat, UInt32)]) {
+            guard bottom > top else { return }
+            let gradient = Gradient(stops: stops.map { .init(color: color($0.1), location: $0.0) })
+            context.fill(
+                Path(CGRect(x: 0, y: top, width: size.width, height: bottom - top)),
+                with: .linearGradient(gradient, startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: bottom)))
+        }
+        func shade(_ opacity: Double) -> UInt32 { shadow | UInt32(opacity * 255) << 24 }
+        band(0, rails, sky)
+        band(rails, size.height, ground)
+        // Under the cars, behind their wheels
+        band(rails - 9, rails, [(0, shade(0)), (1, shade(0.15))])
+        context.fill(Path(CGRect(x: 0, y: rails, width: size.width, height: 2)), with: .color(color(rail)))
+        band(rails + 2, rails + 7, [(0, shade(0.2)), (1, shade(0.05))])
+        band(rails + 2, rails + 24, [(0, shade(0.09)), (0.45, shade(0.03)), (1, shade(0))])
+    }
+}
+
+private struct TrainTitle: View {
+    let train: Train
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.appLanguage) private var language
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let lastStop = Stations.app.name(train.lastStopStationId, language)
+        let counts = [
+            train.visaWagonData?.totalCars.flatMap { $0 > 0 ? Localized.string("routeDetails.carsCount", $0) : nil },
+            train.visaWagonData?.seats.flatMap { $0 > 0 ? Localized.string("routeDetails.seatsCount", $0) : nil },
+        ].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(Localized.string("serviceStatus.trainNumber", String(train.trainNumber)))
+                .font(theme.headingFont(size: 28))
+            if !lastStop.isEmpty {
+                Text(Localized.string("common.toStationName", lastStop)).font(theme.subheadingFont(size: 17, weight: .medium))
+            }
+            if !counts.isEmpty {
+                Text(counts.joined(separator: " · "))
+                    .font(theme.labelFont(size: 15))
+                    // The app's label grey is for white pages: it's too faint on the sky
+                    .foregroundStyle(colorScheme == .dark ? theme.colors.label : Daylight.labelOnSky)
+                    .padding(.top, 4)
+            }
+        }
+        .foregroundStyle(theme.colors.text)
+        .maxFontScale(1.4)
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The car's name, where it is on the train and what a passenger finds on it
+private struct CarDetails: View {
+    let cars: [TrainCar]
+    let index: Int
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let car = cars[index]
+        VStack(alignment: .leading, spacing: 0) {
+            Text(cars.name(of: index)).font(theme.subheadingFont(size: 22)).foregroundStyle(theme.colors.text)
+            if let place {
+                Text(NativeStrings.string(place))
+                    .font(theme.labelFont(size: 15))
+                    .foregroundStyle(colorScheme == .dark ? theme.colors.label : Daylight.labelOnGround)
+            }
+            // The rest is about a car's passengers
+            if let wagon = car.wagon {
+                VStack(alignment: .leading, spacing: 12) {
+                    if wagon.handicapped {
+                        fact("figure.roll", Localized.string("routeDetails.wheelchairAccessible"), standsOut: true)
+                    }
+                    if wagon.bicycle {
+                        fact("bicycle", Localized.string("routeDetails.bicyclesAllowed"), standsOut: true)
+                    }
+                    fact("stairs", NativeStrings.string(car.shape.isSingleDeck ? "trainViewer.singleDeck" : "trainViewer.doubleDeck"))
+                    if let closedTo { fact("nosign", NativeStrings.string("trainViewer.noWayThrough", closedTo)) }
+                }
+                .padding(.top, 18)
+            }
+        }
+        .maxFontScale(1.6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var place: String? {
+        if index == 0 { return "trainViewer.front" }
+        if index == cars.count - 1 { return "trainViewer.end" }
+        return cars[index - 1].wagon == nil || cars[index + 1].wagon == nil ? "trainViewer.nextToLocomotive" : nil
+    }
+
+    /// The number of the car across the couplers, between two sets coupled nose to nose
+    private var closedTo: Int? {
+        guard cars[index].shape == .desiroCab else { return nil }
+        if cars[index].turned { return index + 2 <= cars.count ? index + 2 : nil }
+        return index > 0 ? index : nil
+    }
+
+    private func fact(_ symbol: String, _ text: String, standsOut: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(standsOut ? DynamicColor(.argb(0xFFFF_FFFF)) : theme.colors.text)
+                .frame(width: 36, height: 36)
+                .background(standsOut ? theme.colors.primary.color : theme.colors.text.color.opacity(0.08), in: .circle)
+                .accessibilityHidden(true)
+            Text(text).font(theme.labelFont(size: 16)).foregroundStyle(theme.colors.text)
+        }
+    }
+}
+
+/// All the cars in a strip, with where the wheelchair and bicycle ones are and which ends point north and south; a tap
+/// goes to a car.
+private struct WholeTrain: View {
+    let cars: [TrainCar]
+    let pager: TrainPager
+    let settled: Int
+    let heading: TrainHeading?
+    let runsLeft: Bool
+    let onSelect: (Int) -> Void
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FlexRow {
+                ForEach(runsLeft ? Array(cars.indices) : cars.indices.reversed(), id: \.self) { index in
+                    // The gap is on the car's left: ahead of it, or behind it
+                    if index != (runsLeft ? 0 : cars.count - 1) {
+                        Color.clear.frame(width: isBetweenSets(runsLeft ? index : index + 1) ? 6 : 2, height: 1)
+                    }
+                    WholeTrainCar(car: cars[index], index: index, pager: pager, runsLeft: runsLeft)
+                        .frame(height: 48)
+                        .contentShape(.rect)
+                        .onTapGesture { onSelect(index) }
+                        .accessibilityElement()
+                        .accessibilityLabel(facts(index))
+                        .accessibilityAddTraits(index == settled ? [.isButton, .isSelected] : .isButton)
+                        .accessibilitySortPriority(Double(-index))
+                        .accessibilityIdentifier("train-viewer-car-\(index)")
+                        .flex(cars[index].wagon == nil ? 0.67 : 1)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            if let heading {
+                // The front points where the train is going
+                let north = Text(NativeStrings.string("trainViewer.northEnd"))
+                let south = Text(NativeStrings.string("trainViewer.southEnd"))
+                let isNorthOnLeft = (heading == .north) == runsLeft
+                HStack {
+                    isNorthOnLeft ? north : south
+                    Spacer()
+                    isNorthOnLeft ? south : north
+                }
+                .font(theme.labelFont(size: 13))
+                .foregroundStyle(colorScheme == .dark ? theme.colors.label : Daylight.labelOnGround)
+                .maxFontScale(1.4)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    /// Whether the car's front end is coupled to the set ahead
+    private func isBetweenSets(_ index: Int) -> Bool { cars[index].shape == .desiroCab && !cars[index].turned }
+
+    private func facts(_ index: Int) -> String {
+        [
+            cars.name(of: index),
+            cars[index].wagon?.handicapped == true ? Localized.string("routeDetails.wheelchairAccessible") : nil,
+            cars[index].wagon?.bicycle == true ? Localized.string("routeDetails.bicyclesAllowed") : nil,
+        ].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+private struct WholeTrainCar: View {
+    let car: TrainCar
+    let index: Int
+    let pager: TrainPager
+    let runsLeft: Bool
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        // How much of the screen the car has
+        let near = min(max(1 - abs(pager.page - CGFloat(index)), 0), 1)
+        let left: CGFloat = (runsLeft ? car.cabAhead : car.cabBehind) ? 14 : 3
+        let right: CGFloat = (runsLeft ? car.cabBehind : car.cabAhead) ? 14 : 3
+        HStack(spacing: 2) {
+            if car.wagon?.handicapped == true { Image(systemName: "figure.roll") }
+            if car.wagon?.bicycle == true { Image(systemName: "bicycle") }
+        }
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(near > 0.5 ? DynamicColor(.argb(0xFFFF_FFFF)) : theme.colors.text)
+        .accessibilityHidden(true)
+        .frame(maxWidth: .infinity)
+        .frame(height: 26)
+        .background {
+            ZStack {
+                theme.colors.text.color.opacity(0.14 * (1 - near))
+                theme.colors.primary.color.opacity(near)
+            }
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: left, bottomLeadingRadius: 3, bottomTrailingRadius: 3, topTrailingRadius: right,
+                    style: .continuous))
+        }
+    }
+}
+
+extension [TrainCar] {
+    /// "Car 2 of 8", as counted from the front without the locomotive
+    fileprivate func name(of index: Int) -> String {
+        guard self[index].wagon != nil else { return NativeStrings.string("trainViewer.locomotive") }
+        let coaches = indices.filter { self[$0].wagon != nil }
+        return NativeStrings.string("trainViewer.carOfCars", (coaches.firstIndex(of: index) ?? 0) + 1, coaches.count)
+    }
+
+    /// Metres from the train's front to the middle of the car at `page`, or between two of them mid-swipe
+    fileprivate func focus(at page: CGFloat) -> CGFloat {
+        let index = Swift.min(Swift.max(Int(page.rounded(.down)), 0), count - 1)
+        let next = Swift.min(index + 1, count - 1)
+        let part = Swift.min(Swift.max(page - CGFloat(index), 0), 1)
+        return self[index].center + (self[next].center - self[index].center) * part
+    }
+}

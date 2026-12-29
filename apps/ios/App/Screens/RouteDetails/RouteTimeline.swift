@@ -2,145 +2,129 @@ import BetterRailKit
 import BetterRailUI
 import SwiftUI
 
-/// `route-station-card.tsx`: a station the rider boards or leaves a train at, with its time (struck through above the
-/// delayed one), platform, and on boarding the train number and its last stop. Live changes show in red.
-struct RouteStationCard: View {
-    let stationName: String
-    let time: String
-    var delayedTime: String?
-    let platform: Int
-    var platformChanged = false
-    /// Set on boarding: the train number and its last stop
-    var trainNumber: Int?
-    var lastStop: String?
-    var lastStopChanged = false
+/// The timeline's columns, shared by every row so the times, the line and the names line up: the time, the line's track,
+/// then the names. The Android app's is in `ui/routedetails/Timeline.kt`.
+enum TimelineGrid {
+    static let inset: CGFloat = 16
+    static let track: CGFloat = 24
+    static let gap: CGFloat = 10
+    static let line: CGFloat = 3
 
-    @Environment(\.appTheme) private var theme
+    /// Fits "12:09", or "12:09 PM"
+    static func timeWidth(uses12HourClock: Bool, dynamicTypeSize: DynamicTypeSize) -> CGFloat {
+        (uses12HourClock ? 72 : 58) * min(max(Typography.fontScale(dynamicTypeSize), 1), 1.15)
+    }
+}
+
+/// A row on the timeline's grid without a time or a stop: something on the line's track, the row's full height, beside
+/// the content.
+struct TimelineTrackRow<Track: View, Content: View>: View {
+    @ViewBuilder var track: Track
+    @ViewBuilder var content: Content
+
+    @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isSplitDetail) private var isSplitDetail
-    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
-        if isSplitDetail { splitBody } else { phoneBody }
-    }
-
-    /// The split layout's fixed grid: the time, the glyph on the line's track, then the details, on the card's fill
-    private var splitBody: some View {
-        HStack(alignment: .center, spacing: SplitTimelineGrid.gap) {
-            splitTime
-                .frame(width: splitTimeWidth, alignment: .trailing)
-            Image.railwayStation
-                .resizable()
-                .scaledToFit()
-                .frame(width: 36, height: 36)
-                .foregroundStyle(theme.hasOwnColors ? theme.colors.primary : DynamicColor(.argb(0xFF55_5555)))
-                .frame(width: SplitTimelineGrid.trackWidth)
-                .accessibilityHidden(true)
-            details
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, SplitTimelineGrid.inset)
-        .padding(.vertical, Spacing[3])
-        .accessibilityElement(children: .combine)
-    }
-
-    private var splitTime: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            if let delayedTime {
-                timeText(time, size: 12).strikethrough().opacity(0.6).accessibilityHidden(true)
-                timeText(delayedTime, size: 18)
-            } else {
-                timeText(time, size: 18)
+        let start =
+            TimelineGrid.inset + TimelineGrid.gap
+            + TimelineGrid.timeWidth(uses12HourClock: uses12HourClock, dynamicTypeSize: dynamicTypeSize)
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, start + TimelineGrid.track + TimelineGrid.gap)
+            .background(alignment: .leading) {
+                track.frame(width: TimelineGrid.track).padding(.leading, start)
             }
-        }
-        .maxFontScale(1.1)
+    }
+}
+
+/// A row on the timeline's grid, with the line running through its full height so rows join up seamlessly.
+struct TimelineRow<Time: View, Content: View>: View {
+    enum Node {
+        /// The rider boards or leaves a train there
+        case station
+        /// The train passes it
+        case stop
+
+        var radius: CGFloat { self == .station ? 8 : 9 }
     }
 
-    private var phoneBody: some View {
-        let fontScale = Typography.fontScale(dynamicTypeSize)
-        return FlexRow {
-            timeColumn(fontScale: fontScale)
-                .frame(maxWidth: .infinity, alignment: fontScale > 1.2 ? .leading : .trailing)
-                .flex(0.4)
-            Image.railwayStation
-                .resizable()
-                .scaledToFit()
-                .frame(width: 42.5, height: 42.5)
-                // RN's icon grey for the system look; themes with their own colors tint it
-                .foregroundStyle(theme.hasOwnColors ? theme.colors.primary : DynamicColor(.argb(0xFF55_5555)))
+    let top: RouteElementState
+    let bottom: RouteElementState
+    let node: Node
+    @ViewBuilder var time: Time
+    @ViewBuilder var content: Content
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.uses12HourClock) private var uses12HourClock
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        // As far as the row's texts grow
+        let scale = min(max(Typography.fontScale(dynamicTypeSize), 1), 1.25)
+        // Half the height of a station's time, which grows less: its circle's middle is that far above the baseline
+        let digitCenter = 7 * min(scale, 1.1)
+        let timeWidth = TimelineGrid.timeWidth(uses12HourClock: uses12HourClock, dynamicTypeSize: dynamicTypeSize)
+        HStack(alignment: node == .station ? .firstTextBaseline : .center, spacing: TimelineGrid.gap) {
+            time.frame(width: timeWidth, alignment: .trailing)
+            circle
+                .anchorPreference(key: NodeCenter.self, value: .center) { $0 }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + digitCenter }
+                .frame(width: TimelineGrid.track)
                 .accessibilityHidden(true)
-            details
-                .padding(.leading, Spacing[4])
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .flex(1)
+            content.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, Spacing[3])
-        .padding(.leading, Spacing[5] + 8)
-        .padding(.trailing, Spacing[2])
-        .background(theme.colors.secondaryBackground)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func timeColumn(fontScale: CGFloat) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            if let delayedTime {
-                timeText(time, size: 12)
-                    .strikethrough()
-                    .opacity(0.6)
-                    .accessibilityHidden(true)
-                timeText(delayedTime, size: 18)
-            } else {
-                timeText(time, size: 18)
-            }
-        }
-        .frame(minWidth: 52 * fontScale, alignment: .trailing)
-        .padding(.trailing, Spacing[4])
-        .maxFontScale(1.1)
-    }
-
-    @ViewBuilder private func timeText(_ text: String, size: CGFloat) -> some View {
-        // "12:09 PM" is wider than the column, so the text scales down instead of wrapping
-        let label = Text(text).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(theme.colors.text)
-        if let timeFont = theme.timeFont {
-            // Route card times are 24 where these are 18
-            label.font(theme.routeTimeFont(size: size == 18 ? 18 : size * 24 / timeFont.size))
-                .tracking(timeFont.letterSpacing)
-        } else {
-            label.systemFont(size: size, weight: .bold)
-        }
-    }
-
-    private var details: some View {
-        let detailSize: CGFloat = theme.hasFont(.subheading) ? 13 : 14
-        return VStack(alignment: .leading, spacing: 0) {
-            // Wide theme fonts have short caps, so they get more size and room to head the details
-            Text(stationName)
-                .font(theme.subheadingFont(size: theme.hasFont(.subheading) ? 19 : 17))
-                .foregroundStyle(theme.colors.text)
-                .padding(.bottom, theme.hasFont(.subheading) ? 3 : -1)
-                .padding(.trailing, Spacing[3])
-                .maxFontScale(1.25)
-            Group {
-                let platform = Text(platformText)
-                    .foregroundStyle(platformChanged ? theme.colors.destroy : theme.colors.text)
-                    .fontWeight(platformChanged ? .bold : nil)
-                let train = trainNumber.map { " · \(Localized.string("routeDetails.trainNo")) \($0)" } ?? ""
-                Text("\(platform)\(Text(verbatim: train))").foregroundStyle(theme.colors.text)
-                if trainNumber != nil {
-                    let stop = Text(lastStop ?? "")
-                        .foregroundStyle(lastStopChanged ? theme.colors.destroy : theme.colors.label)
-                        .fontWeight(lastStopChanged ? .bold : nil)
-                    Text("\(Text(verbatim: Localized.string("routeDetails.lastStop") + ": "))\(stop)").foregroundStyle(theme.colors.label)
+        .padding(.leading, TimelineGrid.inset)
+        .padding(.vertical, node == .station ? 14 : 0)
+        .frame(minHeight: node == .stop ? 56 * scale : nil)
+        .backgroundPreferenceValue(NodeCenter.self) { center in
+            GeometryReader { proxy in
+                let y = center.map { proxy[$0].y } ?? 0
+                VStack(spacing: node.radius * 2) {
+                    line(top).frame(height: max(y - node.radius, 0))
+                    line(bottom)
                 }
+                .frame(width: TimelineGrid.track)
+                .padding(.leading, TimelineGrid.inset + timeWidth + TimelineGrid.gap)
             }
-            .font(theme.labelFont(size: detailSize))
-            .maxFontScale(1.2)
+            .accessibilityHidden(true)
         }
     }
 
-    private var platformText: String {
-        platform == 0
-            ? Localized.string("routeDetails.noPlatformSet") : "\(Localized.string("routeDetails.platform")) \(platform)"
+    private func line(_ state: RouteElementState) -> some View {
+        Rectangle()
+            .fill(RouteColors.line(state, theme: theme))
+            .frame(width: TimelineGrid.line)
+            .animation(.default, value: state)
+    }
+
+    /// The circle takes the state of the leg that reaches it; a boarding station is behind once the train has left it
+    private var state: RouteElementState {
+        if top != .hidden, top != .idle || node == .stop { return top }
+        return node == .station && bottom != .hidden && bottom != .idle ? .passed : .idle
+    }
+
+    @ViewBuilder private var circle: some View {
+        let ring = RouteColors.line(state, theme: theme)
+        Group {
+            if node == .station {
+                Circle().fill(state != .idle ? ring : theme.hasOwnColors ? theme.colors.primary : theme.colors.text)
+            } else {
+                Circle()
+                    .fill(RouteColors.circle(state, theme: theme))
+                    .strokeBorder(ring, lineWidth: TimelineGrid.line)
+            }
+        }
+        .frame(width: node.radius * 2, height: node.radius * 2)
+        .animation(.default, value: state)
+    }
+}
+
+private struct NodeCenter: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = value ?? nextValue()
     }
 }
 
@@ -156,56 +140,20 @@ struct RouteStopCard: View {
     var isCancelled = false
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.isSplitDetail) private var isSplitDetail
-    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
-        if isSplitDetail { splitBody } else { phoneBody }
-    }
-
-    private var splitBody: some View {
-        HStack(alignment: .center, spacing: SplitTimelineGrid.gap) {
-            times.frame(width: splitTimeWidth, alignment: .trailing)
-            VStack(spacing: 0) {
-                RouteLine(state: topLine)
-                RouteStationCircle(state: topLine == .hidden ? .idle : topLine)
-                RouteLine(state: bottomLine)
-            }
-            .frame(width: SplitTimelineGrid.trackWidth)
+        TimelineRow(top: topLine, bottom: bottomLine, node: .stop) {
+            times.maxFontScale(1.2)
+        } content: {
             Text(stationName)
-                .font(theme.stopNameFont(size: 15))
+                .font(theme.stopNameFont(size: 15, weight: .regular))
                 .foregroundStyle(nameColor)
                 .strikethrough(isCancelled)
                 .opacity(isCancelled ? 0.5 : 1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+                .padding(.trailing, TimelineGrid.inset)
+                .maxFontScale(1.2)
         }
-        .padding(.horizontal, SplitTimelineGrid.inset)
-        .maxFontScale(1.2)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var phoneBody: some View {
-        FlexRow {
-            times.frame(maxWidth: .infinity, alignment: .trailing).flex(0.265)
-            VStack(spacing: 0) {
-                RouteLine(state: topLine)
-                RouteStationCircle(state: topLine == .hidden ? .idle : topLine)
-                RouteLine(state: bottomLine)
-            }
-            .frame(maxWidth: .infinity)
-            .flex(0.2)
-            Text(stationName)
-                .font(theme.stopNameFont(size: 15))
-                .foregroundStyle(nameColor)
-                .strikethrough(isCancelled)
-                .opacity(isCancelled ? 0.5 : 1)
-                .padding(.leading, Spacing[3])
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // RN: `right: 15`, toward the line
-                .offset(x: -15)
-                .flex(0.55)
-        }
-        .maxFontScale(1.2)
         .accessibilityElement(children: .combine)
     }
 
@@ -229,7 +177,7 @@ struct RouteStopCard: View {
 
     /// `size` overrides the time's own (the scheduled time above a delayed one)
     @ViewBuilder private func timeText(_ text: String, struck: Bool = false, size: CGFloat? = nil) -> some View {
-        let label = Text(text).strikethrough(struck)
+        let label = Text(text).strikethrough(struck).lineLimit(1).minimumScaleFactor(0.5)
         // Passing stops use the theme's time font a step below the station times
         if let timeFont = theme.timeFont {
             label
@@ -238,8 +186,8 @@ struct RouteStopCard: View {
                 .foregroundStyle(isOutsideJourney ? theme.colors.dim : theme.colors.label)
         } else {
             label
-                .systemFont(size: size ?? 16, weight: .semibold)
-                .foregroundStyle(isOutsideJourney ? theme.colors.dim : theme.colors.text)
+                .systemFont(size: size ?? 15, weight: .medium)
+                .foregroundStyle(isOutsideJourney ? theme.colors.dim : theme.colors.label)
         }
     }
 }
@@ -276,28 +224,14 @@ private struct LaterStopsToggleLabel: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isSplitDetail) private var isSplitDetail
-    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
         // The stop rows' columns, with no time
-        if isSplitDetail {
-            HStack(spacing: SplitTimelineGrid.gap) {
-                Color.clear.frame(width: splitTimeWidth, height: 0)
-                track.frame(width: SplitTimelineGrid.trackWidth)
-                title.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, SplitTimelineGrid.inset)
-        } else {
-            FlexRow {
-                Color.clear.frame(height: 0).flex(0.265)
-                track.frame(maxWidth: .infinity).flex(0.2)
-                title
-                    .padding(.leading, Spacing[3])
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .offset(x: -15)
-                    .flex(0.55)
-            }
+        TimelineTrackRow {
+            track
+        } content: {
+            title.padding(.trailing, TimelineGrid.inset)
+                .frame(minHeight: 48 * max(Typography.fontScale(dynamicTypeSize), 1))
         }
     }
 
@@ -314,67 +248,20 @@ private struct LaterStopsToggleLabel: View {
 
     /// Folded, the line leaves the station's card and breaks into fading dots; open, it runs on to the stops
     private var track: some View {
-        let height = 44 * max(Typography.fontScale(dynamicTypeSize), 1)
-        let width: CGFloat = isSplitDetail ? 3 : 4
+        let width = TimelineGrid.line
         let color = RouteColors.line(.idle, theme: theme)
         return ZStack {
             Rectangle()
                 .fill(color)
-                .frame(width: width, height: height)
+                .frame(width: width)
                 .opacity(isExpanded ? 0.7 : 0)
             VStack(spacing: width) {
                 Rectangle().fill(color).frame(width: width)
                 ForEach([0.85, 0.6, 0.35], id: \.self) { Circle().fill(color).frame(width: width, height: width).opacity($0) }
             }
             .padding(.bottom, 6)
-            .frame(height: height)
             .opacity(isExpanded ? 0 : 1)
         }
-    }
-}
-
-/// The split layout's timeline grid, shared by every row so the times, the line and the names line up
-enum SplitTimelineGrid {
-    /// The card's inner margin
-    static let inset: CGFloat = 14
-    static let timeWidth: CGFloat = 58
-    /// The line's track, under the station glyph
-    static let trackWidth: CGFloat = 40
-    static let gap: CGFloat = 12
-}
-
-/// `route-line.tsx`: a segment of the timeline, colored by the ride's progress.
-struct RouteLine: View {
-    var state: RouteElementState = .idle
-    var height: CGFloat?
-
-    @Environment(\.appTheme) private var theme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isSplitDetail) private var isSplitDetail
-
-    var body: some View {
-        Rectangle()
-            .fill(RouteColors.line(state, theme: theme))
-            .frame(
-                width: isSplitDetail ? 3 : 4,
-                height: height ?? (isSplitDetail ? 16 : 18) * Typography.fontScale(dynamicTypeSize))
-            .animation(.default, value: state)
-    }
-}
-
-/// `route-station-circle.tsx`: a stop's dot, filled and ringed by the ride's progress.
-struct RouteStationCircle: View {
-    let state: RouteElementState
-
-    @Environment(\.appTheme) private var theme
-    @Environment(\.isSplitDetail) private var isSplitDetail
-
-    var body: some View {
-        Circle()
-            .fill(RouteColors.circle(state, theme: theme))
-            .strokeBorder(RouteColors.line(state, theme: theme), lineWidth: isSplitDetail ? 2.5 : 3.5)
-            .frame(width: isSplitDetail ? 18 : 30, height: isSplitDetail ? 18 : 30)
-            .animation(.default, value: state)
     }
 }
 

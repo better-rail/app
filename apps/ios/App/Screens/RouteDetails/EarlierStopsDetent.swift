@@ -22,6 +22,8 @@ final class EarlierStopsDetent {
     @ObservationIgnored var pullsWithoutStops = false
     private(set) var ticks = 0
     @ObservationIgnored var isDragging = false
+    /// Where the timeline is on its way to as the stops are laid out: until it's there, being above the station isn't a pull
+    @ObservationIgnored private var destination: CGFloat?
     /// How far down the content shows while held
     @ObservationIgnored private var shown: CGFloat = 0
     @ObservationIgnored private var isSettling = false
@@ -36,28 +38,40 @@ final class EarlierStopsDetent {
     }
     private static let resistance: CGFloat = 0.35
 
-    /// The stops were laid out at another height, or are gone (0)
-    func rests(at height: CGFloat) {
+    /// The stops were laid out at another height, or are gone (0). Returns where the timeline goes: from the top to the
+    /// station at first; later, whatever the rider is reading stays put.
+    func rests(at height: CGFloat) -> CGFloat {
+        let place = max((destination ?? offset) + height - rest, 0)
+        destination = height > 0 ? place : nil
         rest = height
-        guard height == 0 else { return }
-        isOpen = false
-        isSettling = false
-        shown = 0
-        lag = 0
-        showsStops = false
+        if height == 0 {
+            isOpen = false
+            isSettling = false
+            shown = 0
+            lag = 0
+            showsStops = false
+        }
+        return place
     }
 
-    func scrolled(to offset: CGFloat) {
+    /// Returns where the timeline still has to go, as the scroll view may skip a place it's given while it's laid out
+    func scrolled(to offset: CGFloat) -> CGFloat? {
         self.offset = offset
+        if let destination, !isDragging, abs(offset - destination) > 1 { return destination }
+        destination = nil
+        pulled(by: rest - offset)
+        return nil
+    }
+
+    private func pulled(by pull: CGFloat) {
         guard rest > 0 else {
             // The scroll view's own bounce resists it, at about half the finger's speed
-            if pullsWithoutStops, !showsConnectingStops, isDragging, offset < -Self.pullLength / 2 {
+            if pullsWithoutStops, !showsConnectingStops, isDragging, pull > Self.pullLength / 2 {
                 ticks += 1
                 showConnectingStops(true)
             }
             return
         }
-        let pull = rest - offset
         if (pull > 1) != showsStops { showsStops = pull > 1 }
         if isOpen {
             if pull <= 0 { isOpen = false }
@@ -145,21 +159,19 @@ struct EarlierStopsHint: View {
 
     var body: some View {
         let color = RouteColors.line(.idle, theme: theme)
-        FlexRow {
-            Color.clear.frame(height: 0).flex(0.265)
+        let width = TimelineGrid.line
+        TimelineTrackRow {
             ZStack {
-                Rectangle().fill(color).frame(width: 4).opacity(showsStops ? 0.7 : 0)
-                VStack(spacing: 3) {
-                    Circle().fill(color).frame(width: 4, height: 4).opacity(0.4)
-                    Circle().fill(color).frame(width: 4, height: 4).opacity(0.7)
-                    Rectangle().fill(color).frame(width: 4)
+                Rectangle().fill(color).frame(width: width).opacity(showsStops ? 0.7 : 0)
+                VStack(spacing: width) {
+                    Circle().fill(color).frame(width: width, height: width).opacity(0.4)
+                    Circle().fill(color).frame(width: width, height: width).opacity(0.7)
+                    Rectangle().fill(color).frame(width: width)
                 }
                 .opacity(showsStops ? 0 : 1)
             }
-            .frame(height: Spacing[4])
-            .frame(maxWidth: .infinity)
-            .flex(0.2)
-            Color.clear.frame(height: 0).flex(0.55)
+        } content: {
+            Color.clear.frame(height: Spacing[4])
         }
         .animation(.easeOut(duration: 0.15), value: showsStops)
     }

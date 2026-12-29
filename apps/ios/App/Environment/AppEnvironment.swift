@@ -51,6 +51,7 @@ final class AppEnvironment {
     let stationAlerts: StationAlertsSyncer
     @ObservationIgnored let router = Router()
     @ObservationIgnored let watch = WatchSync()
+    @ObservationIgnored let trainPictures = TrainPictures()
 
     /// The app's language, which the root view's locale, layout direction and string lookups follow
     private(set) var language = AppLanguage.launched
@@ -256,7 +257,12 @@ final class AppEnvironment {
                 [weak self] _ in MainActor.assumeIsolated { self?.willEnterForeground() }
             },
             center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
-                [weak self] _ in MainActor.assumeIsolated { self?.queryFocus(true) }
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.queryFocus(true)
+                    // Not at launch, which a push may do with no one looking
+                    self?.refreshTrainPictures()
+                }
             },
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
                 [weak self] _ in MainActor.assumeIsolated { self?.queryFocus(false) }
@@ -415,6 +421,12 @@ final class AppEnvironment {
         try? settings.update { $0.stationAlerts = inForce }
     }
 
+    /// Downloads the pictures of the trains the app draws, for the way they run in the app's language
+    private func refreshTrainPictures() {
+        let runsLeft = language.layoutDirection == .rightToLeft
+        Task { await trainPictures.refresh(names: CarArt.pictures, runsLeft: runsLeft) }
+    }
+
     /// Back online: a sync that failed for want of a network goes through now
     private func followNetwork() async {
         var wasReachable = networkMonitor.isReachable
@@ -497,6 +509,7 @@ final class AppEnvironment {
             guard let language, language != self.language || Localized.language != language else { continue }
             Localized.language = language
             self.language = language
+            refreshTrainPictures()
             // The alerts are written in the subscription's language
             if stationAlertsStarted { stationAlerts.syncIfWanted() }
             // RN restarts into the planner; presented modals wouldn't rebuild in the new language

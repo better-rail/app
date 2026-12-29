@@ -153,7 +153,6 @@ import com.betterrail.ui.buses.DestinationBuses
 import com.betterrail.ui.fares.FaresSheet
 import com.betterrail.ui.navigation.VoucherOrderKey
 import com.betterrail.ui.navigation.VoucherTicketKey
-import com.betterrail.ui.traininfo.TrainInfoButton
 import com.betterrail.ui.voucher.VoucherButton
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -189,7 +188,6 @@ import com.betterrail.data.trainpictures.TrainPicture
 import com.betterrail.ui.traininfo.TrainViewer
 import com.betterrail.ui.traininfo.TrainViewerState
 import com.betterrail.ui.traininfo.rememberTrainViewerState
-import com.betterrail.ui.traininfo.currentTrainIndex
 import com.betterrail.ui.traininfo.isIn
 
 @Composable
@@ -267,21 +265,12 @@ fun RouteDetailsScreen(
     // live ride, opened over them, keeps its own buttons.
     val mapLayout = LocalMapLayout.current
     val inStrip = !activeRide && mapLayout?.showsStrip == true
-    var showTrainInfo by rememberSaveable { mutableStateOf(false) }
+    // The train whose cars are in the sheet, as the app has no picture of it
+    var shownTrain by rememberSaveable { mutableStateOf<Int?>(null) }
     val trainViewer = rememberTrainViewerState()
     // Ones that finish downloading while the rider looks wait for the next time, so the page doesn't move
     val runsLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val trainPictures = remember(runsLeft) { viewModel.trainPictures.current(runsLeft) }
-    // The current train up close where every train of the route has a picture, and the sheet with all of them otherwise
-    val openTrainInfo = {
-        val current = route?.let { it.trains[currentTrainIndex(it, IsraelTime.now())].trainNumber }
-        if (current != null && route.trains.all { trainViewer.hasCard(it.trainNumber) }) {
-            trainViewer.open(current)
-        } else {
-            Analytics.track("train_info_sheet_opened")
-            showTrainInfo = true
-        }
-    }
     if (mapLayout != null) {
         DisposableEffect(mapLayout, key) { onDispose { mapLayout.routes.remove(key) } }
         LaunchedEffect(mapLayout, key, route) { if (route != null) mapLayout.routes[key] = route }
@@ -330,12 +319,10 @@ fun RouteDetailsScreen(
     if (mapLayout != null) {
         val owner = remember { Any() }
         val begin by rememberUpdatedState(beginRide)
-        val openInfo by rememberUpdatedState(openTrainInfo)
         val blocked = route?.let { startBlockedReason(it, epochToIsrael(now)) }
         val permitted = canStartRide(ride.permissions)
         val titles = listOf(
             stringResource(R.string.menu_share),
-            stringResource(R.string.routeDetails_trainInformation),
             stringResource(R.string.routes_routeActions),
             stringResource(R.string.routeDetails_addToCalendar),
             stringResource(R.string.fares_title),
@@ -346,24 +333,19 @@ fun RouteDetailsScreen(
                 mapLayout.clearActions(owner)
                 return@DisposableEffect onDispose { }
             }
-            val hasWagonData = route?.trains?.any { it.composition?.wagons?.isNotEmpty() == true } == true
-            val actions = listOfNotNull(
+            val actions = listOf(
                 BarAction("share", titles[0], Icons.Outlined.Share, enabled = route != null) {
                     shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
                 },
-                BarAction("trainInfo", titles[1], Icons.Outlined.Info) {
-                    haptics.perform(HapticFeedbackType.ContextClick)
-                    openInfo()
-                }.takeIf { hasWagonData },
                 BarAction(
-                    "more", titles[2], Icons.Filled.MoreVert,
+                    "more", titles[1], Icons.Filled.MoreVert,
                     menu = listOf(
-                        BarAction("calendar", titles[3], Icons.Filled.DateRange, enabled = route != null) { route?.let { ExternalActions.addRouteToCalendar(context, it, stations) } },
-                        BarAction("fares", titles[4], iconRes = R.drawable.symbol_shekel) {
+                        BarAction("calendar", titles[2], Icons.Filled.DateRange, enabled = route != null) { route?.let { ExternalActions.addRouteToCalendar(context, it, stations) } },
+                        BarAction("fares", titles[3], iconRes = R.drawable.symbol_shekel) {
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
                         },
-                        BarAction("recurring", titles[5], iconRes = R.drawable.symbol_repeat, enabled = route != null) {
+                        BarAction("recurring", titles[4], iconRes = R.drawable.symbol_repeat, enabled = route != null) {
                             Analytics.track("recurring_ride_sheet_opened")
                             showRecurringRide = true
                         },
@@ -533,6 +515,10 @@ fun RouteDetailsScreen(
                         isLast = isLast,
                         showsLaterStops = showsLaterStops,
                         laterFold = laterFold,
+                        onOpenInfo = {
+                            Analytics.track("train_info_sheet_opened")
+                            shownTrain = train.trainNumber
+                        },
                         onOpenHistory = {
                             haptics.perform(HapticFeedbackType.ContextClick)
                             openHistory = it
@@ -598,14 +584,10 @@ fun RouteDetailsScreen(
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { rideSheetHeight = with(density) { it.height.toDp() } },
         ) {
           Column {
-            // Train composition and vouchers matter most while riding, so their actions ride above the sheet
-            if (shown != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                ) {
-                    voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
-                    if (!inStrip) TrainInfoButton(shown, onOpen = openTrainInfo)
+            // Vouchers matter most while riding, so their button rides above the sheet
+            shown?.let(::voucherTrainOf)?.let {
+                Row(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.End) {
+                    VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) })
                 }
             }
             LiveRideSheet(
@@ -638,9 +620,8 @@ fun RouteDetailsScreen(
             val permitted = canStartRide(ride.permissions)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
-                // In the map layout train information is in the strip, and Start Ride floats over the map
+                // In the map layout Start Ride floats over the map
                 if (inStrip) return@Row
-                TrainInfoButton(shown, onOpen = openTrainInfo)
                 StartRideButton(
                     loading = ride.loading,
                     enabled = blocked == null && permitted,
@@ -684,7 +665,9 @@ fun RouteDetailsScreen(
     }
     openHistory?.let { TrainHistorySheet(it, twelveHour, onDismiss = { openHistory = null }) }
     if (showFares) FaresSheet(key.originId, key.destinationId) { showFares = false }
-    if (showTrainInfo && route != null) TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showTrainInfo = false }
+    if (route != null && shownTrain != null) {
+        TrainInfoSheet(route.trains, route.trains.indexOfFirst { it.trainNumber == shownTrain }, stations) { shownTrain = null }
+    }
     shareLink?.let { link -> RouteShareSheet(link, origin?.imageUri) { shareLink = null } }
     if (showRecurringRide && route != null) {
         RecurringRideSheet(
@@ -776,6 +759,7 @@ private fun TrainLeg(
     isLast: Boolean,
     showsLaterStops: Boolean,
     laterFold: LaterStopsFold,
+    onOpenInfo: () -> Unit,
     onOpenHistory: (TrainHistoryKey) -> Unit,
     onToggleLaterStops: () -> Unit,
 ) {
@@ -814,6 +798,7 @@ private fun TrainLeg(
                 model = train.model.takeIf { !train.originCancelled && remember(train, pictures) { train.isIn(pictures) } },
                 cars = remember(train) { train.cars },
                 pictures = pictures,
+                onOpenInfo = onOpenInfo.takeIf { !train.composition?.wagons.isNullOrEmpty() },
             ),
             viewer = viewer,
         )

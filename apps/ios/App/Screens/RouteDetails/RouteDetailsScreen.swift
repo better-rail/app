@@ -25,7 +25,9 @@ struct RouteDetailsScreen: View {
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.sideStrip) private var sideStrip
     @Environment(\.appTheme) private var theme
+    @Environment(\.layoutDirection) private var layoutDirection
 
+    @State private var viewer = TrainViewerState()
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
     @State private var lastMinutesLeft = 0
@@ -138,6 +140,7 @@ struct RouteDetailsScreen: View {
                     favorites: environment.busFavorites.lines(stationId: $0.stationId), failed: busesFailed)
             } ?? .hidden,
             busesActions: busesActions(busesKey),
+            trainPictures: trainPictures, viewer: viewer, onOpenTrainInfo: { openTrainInfo(route, $0) },
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
@@ -176,6 +179,12 @@ struct RouteDetailsScreen: View {
             CalendarEventEditor(draft: request.draft) { _ in calendarRequest = nil }.ignoresSafeArea()
         }
         .routeShareSheet($shareRequest)
+        .trainViewer(viewer, language: language)
+        .onChange(of: viewer.opened != nil) { _, isOpen in
+            guard isOpen else { return }
+            environment.telemetry.track("train_viewer_opened")
+            haptics.impactLight += 1
+        }
         .haptics(haptics)
         .userActivity(WebsiteActivity.activityType, isActive: true) { activity in
             guard
@@ -293,17 +302,13 @@ struct RouteDetailsScreen: View {
         let voucherState = voucherTrain.flatMap { voucher.state(for: $0, vouchers: environment.vouchers.vouchers) }
         if isRide {
             VStack(spacing: 0) {
-                // Train composition and vouchers matter most while riding, so their actions ride above the panel
-                GlassEffectContainer {
-                    HStack(spacing: Spacing[3]) {
-                        if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
-                        // The split layout shows the cars under the timeline; the map layout has it in the side strip
-                        if !isSplitDetail, !showsActionsInStrip { trainInfoButton(route) }
-                    }
+                // Vouchers matter most while riding, so their button rides above the panel
+                if let voucherTrain, let voucherState {
+                    voucherButton(voucherTrain, voucherState)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 18)
+                        .padding(.bottom, Spacing[3])
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 18)
-                .padding(.bottom, Spacing[3])
                 livePanel(route: route, progress: progress)
             }
             .transition(.move(edge: .bottom))
@@ -314,11 +319,8 @@ struct RouteDetailsScreen: View {
             GlassEffectContainer {
                 HStack(spacing: Spacing[3]) {
                     if let voucherTrain, let voucherState { voucherButton(voucherTrain, voucherState) }
-                    // The map layout floats these over the map and the side strip
-                    if ride.canRunLiveActivities, !showsActionsInStrip {
-                        if !isSplitDetail { trainInfoButton(route) }
-                        startRideButton(route)
-                    }
+                    // The map layout floats it over the map
+                    if ride.canRunLiveActivities, !showsActionsInStrip { startRideButton(route) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -418,24 +420,17 @@ struct RouteDetailsScreen: View {
 
     // MARK: Buttons
 
-    private func trainInfoButton(_ route: RouteItem) -> some View {
-        TrainInfoButton(hasWagonData: hasWagonData(route)) { openTrainInfo(route) }
+    /// The downloaded ones, for the way the trains on the screen run: the way the text reads
+    private var trainPictures: [String: TrainPicture] {
+        environment.trainPictures.current(runsLeft: layoutDirection == .rightToLeft)
     }
 
-    private func hasWagonData(_ route: RouteItem) -> Bool {
-        route.trains.contains { !($0.visaWagonData?.wagons.isEmpty ?? true) }
-    }
-
-    private func openTrainInfo(_ route: RouteItem) {
-        guard hasWagonData(route) else {
-            alert = ScreenAlert(
-                title: Localized.string("routeDetails.trainInformation"),
-                message: Localized.string("routeDetails.noTrainDetails"))
-            return
-        }
+    /// The sheet with the cars of the route's trains, at one the app has no picture of
+    private func openTrainInfo(_ route: RouteItem, _ train: Train) {
         environment.telemetry.track("train_info_sheet_opened")
         haptics.impactLight += 1
-        environment.navigationParams.setTrainInfo(route.trains, initialIndex: route.currentTrainIndex(at: .now))
+        environment.navigationParams.setTrainInfo(
+            route.trains, initialIndex: route.trains.firstIndex { $0.trainNumber == train.trainNumber } ?? 0)
         router.open(.trainInfo)
     }
 
@@ -588,18 +583,14 @@ struct RouteDetailsScreen: View {
         }
     }
 
-    /// The unfolded Duo's side strip: share and train info as their own buttons, and the rest in a menu
-    /// Train info only when there's a composition to show, rather than a button that explains there isn't
+    /// The unfolded Duo's side strip: share as its own button, and the rest in a menu
     private func stripActions(_ route: RouteItem, _ params: Params) -> [BarAction] {
-        let trainInfo = BarAction(
-            id: "trainInfo", title: Localized.string("routeDetails.trainInformation"), systemImage: "info.circle"
-        ) { openTrainInfo(route) }
-        return [shareAction(route, params)] + (hasWagonData(route) ? [trainInfo] : [])
-            + [
-                BarAction(
-                    id: "more", title: Localized.string("routes.routeActions"), systemImage: "ellipsis",
-                    menu: menuActions(route, params, inStrip: true))
-            ]
+        [
+            shareAction(route, params),
+            BarAction(
+                id: "more", title: Localized.string("routes.routeActions"), systemImage: "ellipsis",
+                menu: menuActions(route, params, inStrip: true)),
+        ]
     }
 
     private func menuActions(_ route: RouteItem, _ params: Params, inStrip: Bool) -> [BarAction] {
