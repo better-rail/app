@@ -10,6 +10,7 @@ import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.RouteRepository
 import com.betterrail.data.routes.findSelectedRoute
 import com.betterrail.data.routes.refreshRoute
+import com.betterrail.data.trainpictures.TrainPictures
 import com.betterrail.ui.navigation.RouteDetailsKey
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -31,6 +32,7 @@ class RouteDetailsViewModel @AssistedInject constructor(
     private val rides: RideRepository,
     recurring: RecurringRidesRepository,
     private val userData: UserDataRepository,
+    val trainPictures: TrainPictures,
 ) : ViewModel() {
 
     @AssistedFactory

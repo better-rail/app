@@ -39,11 +39,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
@@ -65,6 +64,7 @@ import com.betterrail.R
 import com.betterrail.data.ride.LineState
 import com.betterrail.data.routes.TrainCar
 import com.betterrail.data.routes.TrainModel
+import com.betterrail.data.trainpictures.TrainPicture
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.Heebo
@@ -72,10 +72,18 @@ import com.betterrail.ui.traininfo.CarArt
 import com.betterrail.ui.traininfo.TrainPlace
 import com.betterrail.ui.traininfo.TrainViewerState
 import com.betterrail.ui.traininfo.carIn
+import com.betterrail.ui.traininfo.decode
 import com.betterrail.ui.traininfo.drawCar
 
-/** The train the rider boards at a station: its number and last stop, and its cars for its picture once the model is known. */
-data class BoardedTrain(val number: Int, val lastStop: String?, val lastStopChanged: Boolean, val model: TrainModel?, val cars: List<TrainCar> = emptyList())
+/** The train the rider boards at a station: its number and last stop, and with a [model] its picture, of one of its cars. */
+data class BoardedTrain(
+    val number: Int,
+    val lastStop: String?,
+    val lastStopChanged: Boolean,
+    val model: TrainModel?,
+    val cars: List<TrainCar> = emptyList(),
+    val pictures: Map<String, TrainPicture> = emptyMap(),
+)
 
 /**
  * A station the rider boards or leaves a train at, on the timeline's grid: the time, the line, then where and which platform.
@@ -177,9 +185,11 @@ private fun Boarded(train: BoardedTrain, viewer: TrainViewerState?) {
                 if (it == EnterExitState.PreEnter) 1f else 0f
             }
             train.model?.let { model ->
-                TrainPicture(
-                    // The front car, or the one the rider last looked at
-                    train.cars.getOrNull(viewer.carIn(train.cars, train.number))?.let(CarArt::of) ?: CarArt.front(model),
+                // The front car, or the one the rider last looked at
+                val art = train.cars.getOrNull(viewer.carIn(train.cars, train.number))?.let(CarArt::of) ?: CarArt.front(model)
+                CarOnCard(
+                    art,
+                    train.pictures.getValue(art.picture),
                     Modifier
                         .padding(top = 16.dp, end = TimelineGrid.Inset, bottom = 8.dp)
                         .widthIn(max = 400.dp)
@@ -226,19 +236,20 @@ private fun TrainLine(train: BoardedTrain, modifier: Modifier) {
  * [away] is how far it still has to pull in, 0 to 1.
  */
 @Composable
-private fun TrainPicture(art: CarArt, modifier: Modifier, visible: () -> Boolean, away: () -> Float) {
+private fun CarOnCard(art: CarArt, picture: TrainPicture, modifier: Modifier, visible: () -> Boolean, away: () -> Float) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val picture = ImageBitmap.imageResource(art.drawable(runsLeft = rtl))
+    val density = LocalResources.current.displayMetrics.densityDpi
+    val image = remember(picture, density) { picture.decode(density) }
     Spacer(
         modifier
             .fillMaxWidth()
-            .aspectRatio(art.frontWidth / CarArt.Height)
+            .aspectRatio(art.cardWidth / CarArt.Height)
             .clipToBounds()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
-                if (!visible()) return@drawWithContent
+                if (!visible() || image == null) return@drawWithContent
                 val bounds = Rect(Offset(away() * size.width * if (rtl) 1 else -1, 0f), size)
-                drawCar(art, picture, TrainPlace.onCard(bounds, art, start = 0f, runsLeft = rtl), start = 0f, runsLeft = rtl)
+                drawCar(picture, image, TrainPlace.onCard(bounds, art, picture, start = 0f, runsLeft = rtl), start = 0f, runsLeft = rtl)
                 // While it pulls in, it comes out of a soft edge beside the line
                 val edge = minOf(1f, away() * 4) * 32.dp.toPx()
                 if (edge > 0) {

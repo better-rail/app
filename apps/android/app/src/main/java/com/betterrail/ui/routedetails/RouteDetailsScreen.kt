@@ -156,6 +156,7 @@ import com.betterrail.ui.navigation.VoucherTicketKey
 import com.betterrail.ui.traininfo.TrainInfoButton
 import com.betterrail.ui.voucher.VoucherButton
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.roundToInt
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.width
@@ -184,10 +185,12 @@ import com.betterrail.ui.map.BarAction
 import com.betterrail.ui.map.LocalMapLayout
 import com.betterrail.ui.map.StripStartRide
 import com.betterrail.ui.traininfo.TrainInfoSheet
+import com.betterrail.data.trainpictures.TrainPicture
 import com.betterrail.ui.traininfo.TrainViewer
 import com.betterrail.ui.traininfo.TrainViewerState
 import com.betterrail.ui.traininfo.rememberTrainViewerState
 import com.betterrail.ui.traininfo.currentTrainIndex
+import com.betterrail.ui.traininfo.isIn
 
 @Composable
 fun RouteDetailsScreen(
@@ -266,6 +269,9 @@ fun RouteDetailsScreen(
     val inStrip = !activeRide && mapLayout?.showsStrip == true
     var showTrainInfo by rememberSaveable { mutableStateOf(false) }
     val trainViewer = rememberTrainViewerState()
+    // Ones that finish downloading while the rider looks wait for the next time, so the page doesn't move
+    val runsLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val trainPictures = remember(runsLeft) { viewModel.trainPictures.current(runsLeft) }
     // The current train up close where every train of the route has a picture, and the sheet with all of them otherwise
     val openTrainInfo = {
         val current = route?.let { it.trains[currentTrainIndex(it, IsraelTime.now())].trainNumber }
@@ -520,7 +526,7 @@ fun RouteDetailsScreen(
                 route.trains.forEachIndexed { index, train ->
                     val isLast = index == route.trains.lastIndex
                     TrainLeg(
-                        train, twelveHour, name, lineStates, trainViewer,
+                        train, twelveHour, name, lineStates, trainViewer, trainPictures,
                         isFirst = index == 0,
                         showsEarlierStops = showsConnectingStops,
                         onToggleEarlierStops = { showsConnectingStops = !showsConnectingStops },
@@ -653,7 +659,7 @@ fun RouteDetailsScreen(
             }
         }
     }
-    if (route != null) TrainViewer(trainViewer, route.trains, stations)
+    if (route != null) TrainViewer(trainViewer, route.trains, stations, trainPictures)
 
     if (showPermissions && route != null) {
         LivePermissionsSheet(
@@ -761,6 +767,7 @@ private fun TrainLeg(
     name: (Int) -> String,
     lineStates: Map<Int, StopLineState>?,
     viewer: TrainViewerState,
+    pictures: Map<String, TrainPicture>,
     /** The first train's earlier stops wait above the timeline ([EarlierStops]); a later train's unfold in it */
     isFirst: Boolean,
     showsEarlierStops: Boolean,
@@ -804,8 +811,9 @@ private fun TrainLeg(
                 number = train.trainNumber,
                 lastStop = train.lastStopStationId?.let(name),
                 lastStopChanged = train.isLastStopChanged,
-                model = train.model.takeUnless { train.originCancelled },
+                model = train.model.takeIf { !train.originCancelled && remember(train, pictures) { train.isIn(pictures) } },
                 cars = remember(train) { train.cars },
+                pictures = pictures,
             ),
             viewer = viewer,
         )

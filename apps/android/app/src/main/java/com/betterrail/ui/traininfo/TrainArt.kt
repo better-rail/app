@@ -1,53 +1,53 @@
 package com.betterrail.ui.traininfo
 
-import androidx.annotation.DrawableRes
+import android.graphics.BitmapFactory
+import android.util.DisplayMetrics
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import com.betterrail.R
 import com.betterrail.data.routes.CarShape
+import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.TrainCar
 import com.betterrail.data.routes.TrainModel
+import com.betterrail.data.routes.cars
+import com.betterrail.data.routes.model
+import com.betterrail.data.trainpictures.TrainPicture
 import kotlin.math.roundToInt
 
-/**
- * The renders of the trains' parts, all to one scale, so they line up into a whole train. Each has one for a train that runs left
- * and one for right, as mirroring would flip the lettering. In metres.
- */
-internal enum class CarArt(@DrawableRes val left: Int, @DrawableRes val right: Int, /** What sticks out ahead of the car's front end */ val ahead: Float, val width: Float) {
-    DesiroFront(R.drawable.train_desiro_hc_front_left, R.drawable.train_desiro_hc_front_right, ahead = 0.739f, width = 27.081f),
-    DesiroMiddle(R.drawable.train_desiro_hc_middle_left, R.drawable.train_desiro_hc_middle_right, ahead = 0.378f, width = 26.034f),
-    DesiroRear(R.drawable.train_desiro_hc_rear_left, R.drawable.train_desiro_hc_rear_right, ahead = 0.378f, width = 27.055f),
+/** The trains' parts, by the names of their pictures on the server, all to one scale, so they line up into a whole train. In metres. */
+internal enum class CarArt(val picture: String) {
+    DesiroFront("desiro-hc-front"),
+    DesiroMiddle("desiro-hc-middle"),
+    DesiroRear("desiro-hc-rear"),
 
     /** The way through from the car ahead, over the front end of a car that [hasBellows] */
-    DesiroBellows(R.drawable.train_desiro_hc_bellows_left, R.drawable.train_desiro_hc_bellows_right, ahead = 1.161f, width = 1.637f),
+    DesiroBellows("desiro-hc-bellows"),
 
     // The push-pull trains' sides differ, so a turned car isn't the same one from its other end
-    CabCar(R.drawable.train_double_deck_cab_left, R.drawable.train_double_deck_cab_right, ahead = 0.738f, width = 27.899f),
-    CabCarTurned(R.drawable.train_double_deck_cab_turned_left, R.drawable.train_double_deck_cab_turned_right, ahead = 0.483f, width = 27.917f),
-    Coach(R.drawable.train_double_deck_coach_left, R.drawable.train_double_deck_coach_right, ahead = 0.481f, width = 27.380f),
-    CoachTurned(R.drawable.train_double_deck_coach_turned_left, R.drawable.train_double_deck_coach_turned_right, ahead = 0.481f, width = 27.380f),
-    AccessibleCoach(R.drawable.train_double_deck_accessible_left, R.drawable.train_double_deck_accessible_right, ahead = 0.481f, width = 27.380f),
-    AccessibleCoachTurned(R.drawable.train_double_deck_accessible_turned_left, R.drawable.train_double_deck_accessible_turned_right, ahead = 0.481f, width = 27.380f),
-    BicycleCoach(R.drawable.train_double_deck_bicycle_left, R.drawable.train_double_deck_bicycle_right, ahead = 0.481f, width = 27.380f),
-    BicycleCoachTurned(R.drawable.train_double_deck_bicycle_turned_left, R.drawable.train_double_deck_bicycle_turned_right, ahead = 0.481f, width = 27.380f),
-    SingleDeckCab(R.drawable.train_single_deck_cab_left, R.drawable.train_single_deck_cab_right, ahead = 0.969f, width = 27.055f),
-    SingleDeckCabTurned(R.drawable.train_single_deck_cab_turned_left, R.drawable.train_single_deck_cab_turned_right, ahead = 0.450f, width = 27.055f),
-    SingleDeckCoach(R.drawable.train_single_deck_coach_left, R.drawable.train_single_deck_coach_right, ahead = 0.455f, width = 27.046f),
-    SingleDeckCoachTurned(R.drawable.train_single_deck_coach_turned_left, R.drawable.train_single_deck_coach_turned_right, ahead = 0.446f, width = 27.037f),
-    ElectricLocomotive(R.drawable.train_double_deck_locomotive_left, R.drawable.train_double_deck_locomotive_right, ahead = 0.896f, width = 19.567f),
-    DieselLocomotive(R.drawable.train_diesel_locomotive_left, R.drawable.train_diesel_locomotive_right, ahead = 0.608f, width = 21.151f),
+    CabCar("double-deck-cab"),
+    CabCarTurned("double-deck-cab-turned"),
+    Coach("double-deck-coach"),
+    CoachTurned("double-deck-coach-turned"),
+    AccessibleCoach("double-deck-accessible"),
+    AccessibleCoachTurned("double-deck-accessible-turned"),
+    BicycleCoach("double-deck-bicycle"),
+    BicycleCoachTurned("double-deck-bicycle-turned"),
+    SingleDeckCab("single-deck-cab"),
+    SingleDeckCabTurned("single-deck-cab-turned"),
+    SingleDeckCoach("single-deck-coach"),
+    SingleDeckCoachTurned("single-deck-coach-turned"),
+    ElectricLocomotive("traxx"),
+    DieselLocomotive("jt42bw"),
     ;
 
     val hasBellows: Boolean get() = this == DesiroMiddle || this == DesiroRear
 
-    /** Of the longest picture of its train, or of the double-decker for all the push-pull ones, which fills the card */
-    val frontWidth: Float get() = if (this <= DesiroBellows) DesiroFront.width else CabCar.width
-
-    fun drawable(runsLeft: Boolean) = if (runsLeft) left else right
+    /** What the card has room for: the longest picture of its train, or of the double-decker for all the push-pull ones */
+    val cardWidth: Float get() = if (this <= DesiroBellows) 27.081f else 27.899f
 
     companion object {
         /** From the top of every picture to the rails, and to its bottom */
@@ -75,6 +75,28 @@ internal enum class CarArt(@DrawableRes val left: Int, @DrawableRes val right: I
     }
 }
 
+/** The parts of the train's picture: its cars, or the front one while the rail API only says the model. */
+internal fun Train.art(): Set<CarArt> {
+    val arts = cars.map(CarArt::of).ifEmpty { listOfNotNull(model?.let(CarArt::front)) }.toSet()
+    return if (arts.any(CarArt::hasBellows)) arts + CarArt.DesiroBellows else arts
+}
+
+/** Whether all of the train's picture is among the downloaded [pictures] */
+internal fun Train.isIn(pictures: Map<String, TrainPicture>) = art().all { it.picture in pictures }
+
+/**
+ * Null when it doesn't read. At its full size unless there's a [density], the screen's, which it's scaled to as resources are: a card
+ * on a coarse screen draws it much smaller, which would leave jagged edges.
+ */
+internal fun TrainPicture.decode(density: Int? = null): ImageBitmap? {
+    val options = BitmapFactory.Options()
+    if (density != null) {
+        options.inDensity = DisplayMetrics.DENSITY_XXXHIGH
+        options.inTargetDensity = density
+    }
+    return BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+}
+
 /** Where a train stands: [scale] pixels to the metre, its front end at [front] and the rails at [rails]. */
 internal data class TrainPlace(val scale: Float, val front: Float, val rails: Float) {
     fun towards(other: TrainPlace, fraction: Float) = TrainPlace(
@@ -88,22 +110,22 @@ internal data class TrainPlace(val scale: Float, val front: Float, val rails: Fl
          * The place of a train with one of its cars, [start] metres behind its front, on a card: the car's back is at the end
          * of [bounds], which a car with a cab fills.
          */
-        fun onCard(bounds: Rect, art: CarArt, start: Float, runsLeft: Boolean): TrainPlace {
-            val scale = bounds.width / art.frontWidth
-            val back = (start - art.ahead + art.width) * scale
+        fun onCard(bounds: Rect, art: CarArt, picture: TrainPicture, start: Float, runsLeft: Boolean): TrainPlace {
+            val scale = bounds.width / art.cardWidth
+            val back = (start - picture.ahead + picture.width) * scale
             return TrainPlace(scale, if (runsLeft) bounds.right - back else bounds.left + back, bounds.top + CarArt.Top * scale)
         }
     }
 }
 
 /** Draws a car whose front end is [start] metres behind the train's; nothing when it's out of view. */
-internal fun DrawScope.drawCar(art: CarArt, picture: ImageBitmap, place: TrainPlace, start: Float, runsLeft: Boolean, alpha: Float = 1f) {
-    val width = art.width * place.scale
-    val ahead = (start - art.ahead) * place.scale
+internal fun DrawScope.drawCar(picture: TrainPicture, image: ImageBitmap, place: TrainPlace, start: Float, runsLeft: Boolean, alpha: Float = 1f) {
+    val width = picture.width * place.scale
+    val ahead = (start - picture.ahead) * place.scale
     val left = if (runsLeft) place.front + ahead else place.front - ahead - width
     if (alpha <= 0f || left > size.width || left + width < 0) return
     drawImage(
-        picture,
+        image,
         dstOffset = IntOffset(left.roundToInt(), (place.rails - CarArt.Top * place.scale).roundToInt()),
         dstSize = IntSize(width.roundToInt(), (CarArt.Height * place.scale).roundToInt()),
         alpha = alpha,
