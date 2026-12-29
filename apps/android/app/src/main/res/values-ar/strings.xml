@@ -47,4 +47,21 @@
     <!-- Native-only: the route list while Israel Railways' API is down -->
     <string name="routes_fallbackTitle">معلومات قطارات إسرائيل غير متاحة حاليًا</string>
     <string name="routes_fallbackMessage">المواعيد من وزارة المواصلات وقد لا تكون دقيقة</string>
+    <!-- Native-only: how trains ran on past days -->
+    <string name="history_headline">وصل في الموعد في %s</string>
+    <string name="history_count">%1$d من آخر %2$d رحلات</string>
+    <string name="history_legendOnTime">في الموعد، حتى %d دق تأخير</string>
+    <string name="history_legendLate">دقائق التأخير</string>
+    <string name="history_all">جميع الرحلات الـ%d الأخيرة</string>
+    <string name="history_headlineLate">تأخر في %s</string>
+    <string name="history_headlineCancelled">أُلغي في %s</string>
+    <string name="history_onlyCancelled">أُلغي في جميع الرحلات الأخيرة</string>
+    <string name="history_onTimeDay">في الموعد</string>
+    <string name="history_today">اليوم</string>
+    <string name="history_yesterday">أمس</string>
+    <string name="history_usuallyOnTime">يصل عادةً في الموعد</string>
+    <string name="history_usually">يصل عادةً في %s</string>
+    <string name="history_train">قطار %s</string>
+    <string name="history_cancelled">أُلغي</string>
+    <string name="history_lateBy">%1$s، تأخر %2$d دق</string>
 </resources>
