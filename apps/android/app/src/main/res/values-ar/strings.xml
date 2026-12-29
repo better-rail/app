@@ -64,4 +64,13 @@
     <string name="history_train">قطار %s</string>
     <string name="history_cancelled">أُلغي</string>
     <string name="history_lateBy">%1$s، تأخر %2$d دق</string>
+    <!-- Native-only: the train up close, car by car -->
+    <string name="trainViewer_carOfCars">العربة %1$d من %2$d</string>
+    <string name="trainViewer_front">في مقدمة القطار</string>
+    <string name="trainViewer_end">في مؤخرة القطار</string>
+    <string name="trainViewer_singleDeck">طابق واحد</string>
+    <string name="trainViewer_doubleDeck">طابقان</string>
+    <string name="trainViewer_northEnd">الطرف الشمالي</string>
+    <string name="trainViewer_southEnd">الطرف الجنوبي</string>
+    <string name="trainViewer_noWayThrough">لا يوجد ممر إلى العربة %1$d</string>
 </resources>

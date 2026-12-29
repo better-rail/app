@@ -153,7 +153,7 @@ object StoredRoute {
         stationDelays = stationDelays(etaDiffTimes),
         carType = carType,
         composition = visaWagonData?.let { data ->
-            TrainComposition(data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle) }, data.totkr, data.seatplaces)
+            TrainComposition(data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle, it.driving) }, data.totkr, data.seatplaces)
         },
     )
 
@@ -196,7 +196,7 @@ object StoredRoute {
                 etaDiffTimes = train.stationDelays.map { (stationId, minutes) -> ApiEtaDiffTime(stationId, minutes.toDouble()) },
                 carType = train.carType,
                 visaWagonData = train.composition?.let { c ->
-                    ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle) })
+                    ApiWagonData(c.cars, c.seats, c.wagons.map { ApiWagon(krsid = it.id, shurA2 = it.position, handicapped = it.accessible, bicycle = it.bicycle, driving = it.driving) })
                 },
             )
         },

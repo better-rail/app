@@ -63,8 +63,6 @@ import com.betterrail.data.routes.RouteItem
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.Wagon
 import com.betterrail.data.stations.StationsRepository
-import com.betterrail.data.telemetry.Analytics
-import com.betterrail.data.time.IsraelTime
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics
@@ -87,21 +85,19 @@ fun trainHeading(train: Train, stations: StationsRepository): Char? {
     return if (to > from) 'N' else 'S'
 }
 
-/** Opens the train composition sheet (accessible, bike cars) for the route's current train (train-info-button.tsx). */
+/** Opens the cars (accessible, bike) of the route's trains (train-info-button.tsx). */
 @Composable
-fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
+fun TrainInfoButton(route: RouteItem, onOpen: () -> Unit) {
     val colors = BetterRailTheme.colors
     val haptics = rememberHaptics()
     val hasWagonData = route.trains.any { it.composition?.wagons?.isNotEmpty() == true }
-    var showSheet by rememberSaveable { mutableStateOf(false) }
     var showNoData by remember { mutableStateOf(false) }
     val title = stringResource(R.string.routeDetails_trainInformation)
     FloatingActionButton(
         onClick = {
             if (hasWagonData) {
-                Analytics.track("train_info_sheet_opened")
                 haptics.perform(HapticFeedbackType.ContextClick)
-                showSheet = true
+                onOpen()
             } else {
                 showNoData = true
             }
@@ -110,9 +106,6 @@ fun TrainInfoButton(route: RouteItem, stations: StationsRepository) {
         modifier = Modifier.semantics { contentDescription = title },
     ) {
         TintedIcon(Icons.Outlined.Info, colors.text, 24.dp, Modifier.alpha(if (hasWagonData) 1f else 0.4f))
-    }
-    if (showSheet) {
-        TrainInfoSheet(route.trains, currentTrainIndex(route, IsraelTime.now()), stations) { showSheet = false }
     }
     if (showNoData) {
         AlertDialog(
