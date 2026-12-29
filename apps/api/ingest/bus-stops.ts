@@ -6,8 +6,8 @@
  * December 2026 feed:
  * - `stop_code` is the number on the sign and SIRI's `MonitoringRef`. A terminal has one row per platform plus a
  *   parent, all with the same code, name and place: 30,230 codes in all.
- * - `translations.txt` is keyed by the Hebrew name itself (`trans_id`, `lang`, `translation`) and has HE, EN and
- *   AR, no Russian. It writes a gershayim as `"` where stops.txt writes `''`, so both sides are tidied first.
+ * - `translations.txt` is GTFS's own table, keyed by the stop's id: `stops,stop_name,EN,<name>,<stop_id>`. It has EN and
+ *   AR, no Russian. (The older israel-public-transportation.zip, which nothing loads, keys it by the Hebrew name.)
  */
 import type { RailFeed } from "./parse"
 import { haversineMeters, type MatchResult } from "./station-match"
@@ -22,17 +22,17 @@ export const BUS_STOP_RADIUS_M = 550
 /** A name as written on the sign: one space between words, and a real gershayim for the feed's `''`. */
 export const tidyName = (name: string | undefined): string => (name ?? "").replace(/''/g, '"').replace(/\s+/g, " ").trim()
 
-/** Hebrew name -> its translations. */
+/** Stop id -> its name in the other languages. */
 export type NameTranslations = Map<string, { en?: string; ar?: string }>
 
 export const addTranslation = (translations: NameTranslations, row: Record<string, string>) => {
-  const lang = row.lang === "EN" ? "en" : row.lang === "AR" ? "ar" : null
-  const he = tidyName(row.trans_id)
+  if (row.table_name !== "stops" || row.field_name !== "stop_name") return
+  const lang = row.language === "EN" ? "en" : row.language === "AR" ? "ar" : null
   const translation = tidyName(row.translation)
-  if (!lang || !he || !translation) return
-  const names = translations.get(he) ?? {}
+  if (!lang || !row.record_id || !translation) return
+  const names = translations.get(row.record_id) ?? {}
   names[lang] = translation
-  translations.set(he, names)
+  translations.set(row.record_id, names)
 }
 
 /** Every stop once, by the code on its sign. */
@@ -45,11 +45,10 @@ export const buildBusStops = ({
   const byCode = new Map<string, PayloadBusStop>()
   for (const stop of stops.values()) {
     if (!stop.stopCode || byCode.has(stop.stopCode)) continue
-    const he = tidyName(stop.stopName)
-    const names = translations.get(he)
+    const names = translations.get(stop.stopId)
     byCode.set(stop.stopCode, {
       code: stop.stopCode,
-      he,
+      he: tidyName(stop.stopName),
       en: names?.en ?? null,
       ar: names?.ar ?? null,
       lat: stop.lat,
