@@ -112,10 +112,10 @@ describe("a station's alert state", () => {
   test("a suspension naming the station is the story, even when the line is fine elsewhere", () => {
     const suspended = disruption("suspension:3500-3700", "suspension", "suspended", [HERZLIYA, SAVIDOR])
     const state = derive(snapshot([line("2", "suspended", [suspended]), line("1", "goodService")]), departures({}))
-    expect(state.kind).toBe("cancellations")
+    expect(state.kind).toBe("closure")
     expect(state.level).toBe("suspended")
     expect(state.headline?.lineId).toBe("2")
-    expect(state.signature).toBe("cancellations:suspension:3500-3700")
+    expect(state.signature).toBe("closure:suspension:3500-3700")
   })
 
   test("a disruption elsewhere on the line is not the station's news", () => {
@@ -124,26 +124,14 @@ describe("a station's alert state", () => {
     expect(state.kind).toBe("good")
   })
 
-  test("the station's own next trains decide delays and cancellations", () => {
-    const delays = disruption("delays", "delays", "minorDelays", [])
-    const snap = snapshot([line("2", "minorDelays", [delays])])
-    // One train a few minutes late is nothing.
-    expect(derive(snap, departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30")] })).kind).toBe("good")
-    // Nor are two under seven minutes late: that is not late enough to count.
-    expect(
-      derive(snap, departures({ "2": [train("09:10", { delayMinutes: 6 }), train("09:30", { delayMinutes: 6 })] })).kind,
-    ).toBe("good")
-    // Two late trains are delays.
-    const late = derive(snap, departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30", { delayMinutes: 8 })] }))
-    expect(late.kind).toBe("delays")
-    expect(late.level).toBe("minorDelays")
-    expect(late.trains.maxDelayMinutes).toBe(8)
-    // A cancelled train is severe, two leave the station part suspended.
-    const one = derive(snap, departures({ "2": [train("09:10", { cancelled: true }), train("09:30")] }))
-    expect(one.kind).toBe("cancellations")
-    expect(one.level).toBe("severeDelays")
-    const two = derive(snap, departures({ "2": [train("09:10", { cancelled: true }), train("09:30", { cancelled: true })] }))
-    expect(two.level).toBe("partSuspended")
+  test("a skipped stop affects the train, not the whole line", () => {
+    const skipping = disruption("skipped:3500", "skippedStops", "severeDelays", [HERZLIYA])
+    const snap = snapshot([line("2", "severeDelays", [skipping])])
+    const skipped = train("09:10", { cancelled: true, partlyCancelled: true })
+    const state = derive(snap, departures({ "2": [skipped] }))
+    const { memory } = decideAlert(undefined, state, 0)
+    const { push } = decideAlert(memory, state, CONFIRM_MS)
+    expect(alertMessage(push!, state, HERZLIYA, "en", false).body).toBe("The 09:10 to Ashkelon won't run from this station")
     // Trains beyond the horizon do not count.
     expect(derive(snap, departures({ "2": [train("11:10", { cancelled: true })] })).kind).toBe("good")
   })
@@ -152,8 +140,8 @@ describe("a station's alert state", () => {
     const suspended = disruption("suspension:3500-3700", "suspension", "suspended", [HERZLIYA, SAVIDOR])
     const snap = snapshot([line("2", "suspended", [suspended]), line("1", "goodService")])
     const deps = departures({ "1": [train("09:05", { cancelled: true }), train("09:15", { cancelled: true })], "2": [] })
-    expect(derive(snap, deps, ["1"]).signature).toBe("cancellations:trains")
-    expect(derive(snap, deps, ["2"]).signature).toBe("cancellations:suspension:3500-3700")
+    expect(derive(snap, deps, ["1"]).signature).toBe("trains")
+    expect(derive(snap, deps, ["2"]).signature).toBe("closure:suspension:3500-3700")
     expect(derive(snap, deps, ["7"]).kind).toBe("noService")
   })
 
@@ -168,28 +156,39 @@ describe("a station's alert state", () => {
   })
 })
 
-const state = (kind: StationAlertState["kind"], level: ServiceStatusLevel, signature: string): StationAlertState => ({
+const state = (kind: StationAlertState["kind"], level: ServiceStatusLevel, extra: Partial<StationAlertState> = {}) => ({
   kind,
   level,
-  signature,
-  trains: { maxDelayMinutes: 0, cancelled: 0, late: 0, lineIds: [] },
+  signature: kind,
+  closedLineIds: [],
+  trains: [],
+  ...extra,
 })
 
-const GOOD = state("good", "goodService", "good")
-const DELAYS = state("delays", "minorDelays", "delays:trains")
-const SEVERE = state("delays", "severeDelays", "delays:trains")
-const SUSPENDED = state("cancellations", "suspended", "cancellations:suspension:3500-3700")
-const NO_SERVICE = state("noService", "noService", "noService")
-const UNKNOWN = state("unknown", "unknown", "unknown")
+const closure = (id: string, level: ServiceStatusLevel = "suspended"): StationAlertState =>
+  state("closure", level, {
+    signature: `closure:${id}`,
+    headline: { id, lineId: "2", kind: "suspension", source: "realtime", section: null },
+    closedLineIds: ["2"],
+  })
+
+const delayed = (delayMinutes: number) =>
+  derive(snapshot([line("2", "severeDelays")]), departures({ "2": [train("09:30", { delayMinutes })] }))
+
+const GOOD: StationAlertState = state("good", "goodService")
+const SEVERE = closure("3500-3700", "severeDelays")
+const SUSPENDED = closure("3500-3700")
+const NO_SERVICE: StationAlertState = state("noService", "noService")
+const UNKNOWN: StationAlertState = state("unknown", "unknown", { trains: null })
 
 /** Walk the decision through a series of (state, time) observations, returning the pushes. */
-const walk = (steps: [StationAlertState, number][], start?: AlertMemory) => {
-  let memory = start
+const walk = (steps: [StationAlertState, number][]) => {
+  let memory: AlertMemory | undefined
   const pushes: string[] = []
   for (const [s, at] of steps) {
     const decision = decideAlert(memory, s, at)
     memory = decision.memory
-    if (decision.push) pushes.push(`${decision.push}@${at}`)
+    if (decision.push) pushes.push(`${decision.push.type}@${at}`)
   }
   return { pushes, memory: memory ?? {} }
 }
@@ -220,8 +219,8 @@ describe("whether to push", () => {
     const { pushes } = walk([
       [SEVERE, 0],
       [SEVERE, CONFIRM_MS],
-      [{ ...SUSPENDED, signature: "cancellations:trains" }, CONFIRM_MS + 60_000],
-      [{ ...SUSPENDED, signature: "cancellations:trains" }, CONFIRM_MS + 60_000 + CONFIRM_MS],
+      [SUSPENDED, CONFIRM_MS + 60_000],
+      [SUSPENDED, CONFIRM_MS + 60_000 + CONFIRM_MS],
       [SEVERE, CONFIRM_MS + 60_000 + CONFIRM_MS + 60_000],
       [SEVERE, CONFIRM_MS + 60_000 + CONFIRM_MS + 60_000 + CONFIRM_MS],
     ])
@@ -233,9 +232,9 @@ describe("whether to push", () => {
     const { pushes } = walk([
       [SUSPENDED, 0],
       [SUSPENDED, t1],
-      [{ ...SUSPENDED, signature: "cancellations:suspension:3500-4900" }, t1 + 60_000],
-      [{ ...SUSPENDED, signature: "cancellations:suspension:3500-4900" }, t1 + 60_000 + CONFIRM_MS],
-      [{ ...SUSPENDED, signature: "cancellations:suspension:3500-4900" }, t1 + MIN_GAP_MS],
+      [closure("3500-4900"), t1 + 60_000],
+      [closure("3500-4900"), t1 + 60_000 + CONFIRM_MS],
+      [closure("3500-4900"), t1 + MIN_GAP_MS],
     ])
     expect(pushes).toEqual([`disruption@${t1}`, `disruption@${t1 + MIN_GAP_MS}`])
   })
@@ -274,33 +273,16 @@ describe("whether to push", () => {
     expect(memory.notified?.signature).toBe(SUSPENDED.signature)
   })
 
-  test("minor delays are never pushed, and hold off the all-clear while they last", () => {
-    const quiet = walk([
-      [DELAYS, 0],
-      [DELAYS, CONFIRM_MS],
-      [DELAYS, 10 * CONFIRM_MS],
-    ])
-    expect(quiet.pushes).toEqual([])
-    expect(quiet.memory).toEqual({})
-
-    const easing = walk([
+  test("trains still late or cancelled hold off the all-clear", () => {
+    const { pushes } = walk([
       [SEVERE, 0],
       [SEVERE, CONFIRM_MS],
-      [DELAYS, CONFIRM_MS + 60_000],
-      [DELAYS, CONFIRM_MS + 120_000],
+      [delayed(8), CONFIRM_MS + 60_000],
+      [delayed(8), CONFIRM_MS + 120_000],
       [GOOD, CONFIRM_MS + 180_000],
       [GOOD, CONFIRM_MS + 180_000 + CONFIRM_MS],
     ])
-    expect(easing.pushes).toEqual([`disruption@${CONFIRM_MS}`, `cleared@${CONFIRM_MS + 180_000 + CONFIRM_MS}`])
-
-    // Minor delays that turn severe are pushed as severe, from when they became severe.
-    const worsening = walk([
-      [DELAYS, 0],
-      [DELAYS, CONFIRM_MS],
-      [SEVERE, 2 * CONFIRM_MS],
-      [SEVERE, 3 * CONFIRM_MS],
-    ])
-    expect(worsening.pushes).toEqual([`disruption@${3 * CONFIRM_MS}`])
+    expect(pushes).toEqual([`disruption@${CONFIRM_MS}`, `cleared@${CONFIRM_MS + 180_000 + CONFIRM_MS}`])
   })
 
   test("good service with nothing reported is quiet", () => {
@@ -314,32 +296,50 @@ describe("whether to push", () => {
   })
 })
 
+test("a single late train is announced once after confirmation, without an all-clear", () => {
+  const late = delayed(20)
+  const { pushes } = walk([
+    [late, 0],
+    [late, CONFIRM_MS],
+    [late, CONFIRM_MS + MIN_GAP_MS],
+    [GOOD, CONFIRM_MS + MIN_GAP_MS + 60_000],
+    [GOOD, 2 * CONFIRM_MS + MIN_GAP_MS + 60_000],
+  ])
+  expect(pushes).toEqual([`trains@${CONFIRM_MS}`])
+})
+
+test("a cancelled train is only said to run again once the timetable confirms it", () => {
+  const at = (extra: Partial<StationDeparture>) =>
+    derive(snapshot([line("2", "goodService")]), departures({ "2": [train("09:30", extra)] }))
+  const { pushes } = walk([
+    [at({ cancelled: true }), 0],
+    [at({ cancelled: true }), CONFIRM_MS],
+    [at({}), 2 * CONFIRM_MS],
+    [at({}), 3 * CONFIRM_MS],
+    [at({ confirmed: true }), 4 * CONFIRM_MS],
+    [at({ confirmed: true }), 5 * CONFIRM_MS],
+  ])
+  expect(pushes).toEqual([`trains@${CONFIRM_MS}`, `trains@${5 * CONFIRM_MS}`])
+})
+
 describe("the alert's words", () => {
   const suspended = disruption("suspension:3500-3700", "suspension", "suspended", [HERZLIYA, SAVIDOR])
 
   test("names the station and the stretch, in the device's language", () => {
     const s = derive(snapshot([line("2", "suspended", [suspended])]), departures({}))
-    expect(alertMessage("disruption", s, HERZLIYA, "en", false)).toEqual({
+    expect(alertMessage({ type: "disruption" }, s, HERZLIYA, "en", false)).toEqual({
       title: "Herzliya",
       body: "No service between Herzliya and Tel Aviv - Savidor Center",
     })
-    expect(alertMessage("disruption", s, HERZLIYA, "he", false).title).toBe("הרצליה")
-    expect(alertMessage("cleared", s, HERZLIYA, "en", false).body).toBe("Good service has resumed")
+    expect(alertMessage({ type: "disruption" }, s, HERZLIYA, "he", false).title).toBe("הרצליה")
+    expect(alertMessage({ type: "cleared" }, s, HERZLIYA, "en", false).body).toBe("Good service has resumed")
   })
 
   test("leads with the line when the device asked about particular lines", () => {
     const s = derive(snapshot([line("2", "suspended", [suspended])]), departures({}), ["2"])
-    expect(alertMessage("disruption", s, HERZLIYA, "en", true).body).toBe(
+    expect(alertMessage({ type: "disruption" }, s, HERZLIYA, "en", true).body).toBe(
       "Binyamina – Ashkelon: No service between Herzliya and Tel Aviv - Savidor Center",
     )
-  })
-
-  test("says how late the station's own trains are", () => {
-    const deps = departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30", { delayMinutes: 12 })] })
-    const s = derive(snapshot([line("2", "minorDelays")]), deps)
-    expect(alertMessage("disruption", s, HERZLIYA, "en", false).body).toBe("Trains are running up to 12 minutes late")
-    const cancelled = derive(snapshot([line("2", "severeDelays")]), departures({ "2": [train("09:10", { cancelled: true })] }))
-    expect(alertMessage("disruption", cancelled, HERZLIYA, "en", false).body).toBe("One of the next trains is cancelled")
   })
 
   test("planned works carry Israel Railways' reason", () => {
@@ -348,7 +348,7 @@ describe("the alert's words", () => {
       reason: { he: "עבודות תשתית", en: "Infrastructure works", ru: "", ar: "" },
     })
     const s = derive(snapshot([line("2", "suspended", [works])]), departures({}))
-    expect(alertMessage("disruption", s, HERZLIYA, "ru", false).body).toBe(
+    expect(alertMessage({ type: "disruption" }, s, HERZLIYA, "ru", false).body).toBe(
       "Плановые работы: Движение между Герцлия и Тель-Авив - Мерказ - Центральная не осуществляется – Infrastructure works",
     )
   })

@@ -402,7 +402,14 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onSelectStation = { push(StationKey(it)) },
                             )
                         }
-                        entry<StationKey>(metadata = { stationOverMap(it.stationId) }) { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
+                        entry<StationKey>(metadata = { stationOverMap(it.stationId) }) { key ->
+                            StationScreen(
+                                key.stationId,
+                                onClose = { popFrom(key) },
+                                onOpenLine = { push(LineStatusKey(it)) },
+                                onOpenTrain = { lineId, trainNumber -> push(LineTrainKey(lineId, trainNumber)) },
+                            )
+                        }
                         entry<NotificationsKey> {
                             NotificationsScreen(
                                 onBack = { popFrom(NotificationsKey) },

@@ -34,6 +34,7 @@ import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
 import com.betterrail.data.status.stationStatusKind
 import com.betterrail.data.status.statusMapLines
+import com.betterrail.data.status.suggestedAlertLineIds
 import com.betterrail.data.status.trainList
 import com.betterrail.data.status.userDisruptions
 import com.betterrail.data.status.userLineIds
@@ -61,6 +62,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -270,8 +272,14 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch { userData.updateSettings(transform) }
     }
 
-    /** Follows the station on every line, always (or leaves its choice as it is). */
-    fun followStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withStationAlert(stationId)) }
+    fun followStation(stationId: String) {
+        viewModelScope.launch {
+            val plan = userData.routePlan.first()
+            val routes = userRoutes(plan.origin?.id, plan.destination?.id, userData.favorites.first().routes.map { it.originId to it.destinationId })
+            val lineIds = rail.value.suggestedAlertLineIds(stationId, routes)
+            userData.updateSettings { it.copy(stationAlerts = it.stationAlerts.withStationAlert(stationId, lineIds)) }
+        }
+    }
 
     fun unfollowStation(stationId: String) = update { it.copy(stationAlerts = it.stationAlerts.withoutStationAlert(stationId)) }
 

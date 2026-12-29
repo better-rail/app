@@ -1,18 +1,15 @@
 /**
  * message.ts — the words of a station alert, in the device's language.
  *
- * The title is the station; the body says what is wrong there (or that it no
- * longer is), the way the station card on the app's status screen puts it. A
- * device that asked about particular lines gets the line named first, so a
- * rider who only cares about one of them knows at a glance.
+ * A train's destination already identifies its route, so only station-wide alerts need a line label.
  */
 import { stationNameIn } from "../data/stations"
 import { LanguageCode, translate } from "../locales/i18n"
 import { railLineById, type RailLineId } from "../status/lines"
-import type { LocalizedText } from "../types/service-status"
+import { type LocalizedText, MINOR_DELAY_MINUTES } from "../types/service-status"
 import type { AlertLocale } from "../types/station-alerts"
 import { NIGHT_UNTIL_MINUTES } from "./day-type"
-import type { AlertHeadline, StationAlertState } from "./derive"
+import type { AlertHeadline, AlertPush, AlertTrain, StationAlertState } from "./derive"
 import type { UpcomingNotice } from "./upcoming"
 
 export type AlertMessage = { title: string; body: string }
@@ -41,40 +38,42 @@ const announcedWhat = (headline: AlertHeadline, stationId: string, locale: Alert
   })
 }
 
-/** What is wrong, without the line. */
-const trouble = (state: StationAlertState, stationId: string, locale: AlertLocale): string => {
-  const { headline, trains } = state
+const closure = (headline: AlertHeadline, stationId: string, locale: AlertLocale): string => {
+  if (headline.source === "announcement") {
+    const what = announcedWhat(headline, stationId, locale)
+    return headline.reason
+      ? t("plannedWithReason", locale, { what, reason: localized(headline.reason, locale) })
+      : t("planned", locale, { what })
+  }
   const station = stationNameIn(stationId, locale)
-  if (headline) {
-    const from = headline.section ? stationNameIn(headline.section.fromStationId, locale) : ""
-    const to = headline.section ? stationNameIn(headline.section.toStationId, locale) : ""
-    const stretch = headline.section && headline.section.fromStationId !== headline.section.toStationId
-    if (headline.source === "announcement") {
-      const what = announcedWhat(headline, stationId, locale)
-      return headline.reason
-        ? t("plannedWithReason", locale, { what, reason: localized(headline.reason, locale) })
-        : t("planned", locale, { what })
-    }
-    switch (headline.kind) {
-      case "suspension":
-        return stretch ? t("noServiceBetween", locale, { from, to }) : t("noServiceAt", locale, { station })
-      case "curtailment":
-        return stretch ? t("terminatingEarly", locale, { from, to }) : t("terminatingEarlyAt", locale, { station })
-      case "cancellations":
-        return stretch ? t("cancellationsBetween", locale, { from, to }) : t("cancellationsAt", locale, { station })
-      case "skippedStops":
-        return t("notStopping", locale, { station })
-      default:
-        break
-    }
+  const early = headline.kind === "curtailment"
+  if (!headline.section || headline.section.fromStationId === headline.section.toStationId) {
+    return t(early ? "terminatingEarlyAt" : "noServiceAt", locale, { station })
   }
-  if (trains.cancelled >= 2) return t("cancelledTrains", locale, { count: trains.cancelled })
-  if (trains.cancelled === 1) return t("cancelledTrain", locale)
-  if (trains.late > 0) {
-    const key = state.level === "severeDelays" ? "severeDelays" : "delays"
-    return t(key, locale, { minutes: trains.maxDelayMinutes })
+  return t(early ? "terminatingEarly" : "noServiceBetween", locale, {
+    from: stationNameIn(headline.section.fromStationId, locale),
+    to: stationNameIn(headline.section.toStationId, locale),
+  })
+}
+
+const MAX_TRAIN_SENTENCES = 2
+/** Longer lists get cut off on the lock screen. */
+const MAX_TRAINS_LISTED = 4
+
+const trainWords = (train: AlertTrain, locale: AlertLocale) => ({
+  time: train.time.slice(11, 16),
+  destination: stationNameIn(train.destinationStationId, locale),
+})
+
+const cancelledTrains = (trains: AlertTrain[], locale: AlertLocale): string[] => {
+  if (trains.length <= MAX_TRAIN_SENTENCES) {
+    return trains.map((train) =>
+      t(train.partlyCancelled ? "trainNotFromHere" : "trainCancelled", locale, trainWords(train, locale)),
+    )
   }
-  return t("disruption", locale)
+  const listed = trains.slice(0, MAX_TRAINS_LISTED).map((train) => t("trainInList", locale, trainWords(train, locale)))
+  if (trains.length > listed.length) listed.push("…")
+  return [t("trainsCancelled", locale, { count: trains.length, trains: listed.join(", ") })]
 }
 
 /**
@@ -82,20 +81,37 @@ const trouble = (state: StationAlertState, stationId: string, locale: AlertLocal
  * case the line the trouble is on leads the body.
  */
 export const alertMessage = (
-  push: "disruption" | "cleared",
+  push: AlertPush,
   state: StationAlertState,
   stationId: string,
   locale: AlertLocale,
   specificLines: boolean,
 ): AlertMessage => {
   const title = stationNameIn(stationId, locale)
-  if (push === "cleared") return { title, body: t("resumed", locale) }
-
-  let body = trouble(state, stationId, locale)
-  const lineId = state.headline?.lineId ?? (state.trains.lineIds.length === 1 ? state.trains.lineIds[0] : undefined)
-  const line = specificLines && lineId ? lineNameIn(lineId, locale) : undefined
-  if (line) body = t("onLine", locale, { line, text: body })
-  return { title, body }
+  const onLine = (text: string, lineId: string | undefined): string => {
+    const line = specificLines && lineId ? lineNameIn(lineId, locale) : undefined
+    return line ? t("onLine", locale, { line, text }) : text
+  }
+  if (push.type === "trains") {
+    const { cancelled, running, late, severeDelays } = push
+    const back = running.map((train) =>
+      t(train.delayMinutes >= MINOR_DELAY_MINUTES ? "trainRunningLate" : "trainRunning", locale, {
+        ...trainWords(train, locale),
+        minutes: train.delayMinutes,
+      }),
+    )
+    const delays = severeDelays
+      ? [
+          onLine(
+            t("severeDelays", locale, { minutes: severeDelays.maxDelayMinutes }),
+            severeDelays.lineIds.length === 1 ? severeDelays.lineIds[0] : undefined,
+          ),
+        ]
+      : late.map((train) => t("trainLate", locale, { ...trainWords(train, locale), minutes: train.delayMinutes }))
+    return { title, body: [...cancelledTrains(cancelled, locale), ...back, ...delays].join("\n") }
+  }
+  if (push.type === "cleared" || !state.headline) return { title, body: t("resumed", locale) }
+  return { title, body: onLine(closure(state.headline, stationId, locale), state.headline.lineId) }
 }
 
 /**

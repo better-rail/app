@@ -17,6 +17,7 @@ export const logNames = {
     subscribed: "Registered a station alerts subscription",
     unsubscribed: "Removed a station alerts subscription",
     storeFailed: "Failed to store a station alerts subscription",
+    recordFailed: "Failed to record the station alerts sent",
     corruptSubscription: "Skipped a station alerts subscription that could not be read",
   },
   redis: {

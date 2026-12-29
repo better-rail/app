@@ -14,7 +14,7 @@ import type { DayTrips, TripData } from "../requests/gtfs-route-api"
 import { loadTripsAround, serviceDateOf } from "../requests/gtfs-route-api"
 import { naiveNowMs } from "../siri/correlate"
 import { getTimetableCheck } from "../service-status/state"
-import { type TimetableCheck, lostStops, usableTimetableCheck } from "../service-status/timetable"
+import { type TimetableCheck, lostStops, usableTimetableCheck, wasLookedUp } from "../service-status/timetable"
 import { getRealtimeSnapshot, isSnapshotFresh, makeRealtimeLookup } from "../siri/snapshot"
 import type { SiriSnapshot } from "../siri/types"
 import type { StationDeparture, StationDepartures, StationLineDepartures } from "../types/station-departures"
@@ -88,8 +88,9 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
     const tripCheck = check?.trains[trip.tripKey]
     // Its replacement calls here, and is on the board itself
     if (tripCheck?.replacement?.stops.slice(0, -1).some((s) => s.railId === railId)) continue
+    const wholeTrain = rt.trainCancelled === true || tripCheck?.cancelled === true
     const cancelled =
-      rt.trainCancelled === true ||
+      wholeTrain ||
       rt.status === "cancelled" ||
       // The last station it still reaches included: it takes nobody on from there
       (tripCheck !== undefined && (tripCheck.curtailedTo === railId || lostStops(trip, tripCheck).includes(railId)))
@@ -101,6 +102,9 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
       platform: rt.platform ?? stop.platform,
       destinationStationId: String(rt.liveDestRailId ?? (cancelled ? lastStop : (tripCheck?.curtailedTo ?? lastStop))),
       cancelled,
+      ...(cancelled && !wholeTrain && { partlyCancelled: true as const }),
+      // Extra trains come directly from the timetable.
+      ...(!cancelled && check && (!trips.has(trip.tripKey) || wasLookedUp(check, trip)) && { confirmed: true as const }),
       live: realtimeAvailable && snapshot?.trains[`${serviceDate}#${trip.trainNumber}`] !== undefined,
       expectedTs,
       lineId,

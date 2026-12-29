@@ -30,6 +30,39 @@ fun RailLines.linesServing(route: UserRoute, dayType: DayType? = null): List<Rai
     return lines.filter { it.stationIds.containsAll(ends) && it.id !in skipping }
 }
 
+/** Prefer direct lines, then routes with the fewest transfers. */
+fun RailLines.linesConnecting(route: UserRoute, dayType: DayType): List<RailLine> {
+    for (type in listOf(dayType) + DAY_TYPES) {
+        val pattern = pattern(type)
+        val skipped = pattern.skipped.groupBy({ it.lineId }, { it.stationId })
+        val running = lines.filter { it.id in pattern.lines }.map { it to it.stationIds.toSet() - skipped[it.id].orEmpty().toSet() }
+        val found = fewestChanges(route, running)
+        if (found.isNotEmpty()) return found
+    }
+    return emptyList()
+}
+
+private fun fewestChanges(route: UserRoute, lines: List<Pair<RailLine, Set<String>>>): List<RailLine> {
+    fun changesFrom(stationId: String): Map<Int, Int> {
+        val changes = HashMap<Int, Int>()
+        val reached = hashSetOf(stationId)
+        for (count in lines.indices) {
+            val next = lines.indices.filter { it !in changes && lines[it].second.any(reached::contains) }
+            if (next.isEmpty()) break
+            for (index in next) {
+                changes[index] = count
+                reached += lines[index].second
+            }
+        }
+        return changes
+    }
+    val there = changesFrom(route.originId)
+    val back = changesFrom(route.destinationId)
+    val totals = lines.indices.map { index -> there[index]?.let { out -> back[index]?.let { out + it } } }
+    val fewest = totals.filterNotNull().minOrNull() ?: return emptyList()
+    return lines.indices.filter { totals[it] == fewest }.map { lines[it].first }
+}
+
 /** The rider's lines, in the order of their routes, each once. */
 fun RailLines.userLineIds(routes: List<UserRoute>, dayType: DayType? = null): List<String> {
     val ids = LinkedHashSet<String>()
@@ -143,6 +176,16 @@ fun trafficLight(level: ServiceStatusLevel?): ServiceStatusLevel? = when (level)
 fun RailLines.alertLinesFor(stationId: String): List<RailLine> {
     val ids = DAY_TYPES.flatMap { day -> linesCallingAt(stationId, day).map { it.id } }.toSet()
     return lines.filter { it.id in ids }
+}
+
+/** Null follows all lines, including future timetable changes. */
+fun RailLines.suggestedAlertLineIds(stationId: String, routes: List<UserRoute>): List<String>? {
+    val calling = alertLinesFor(stationId).map { it.id }
+    val theirs = routes.filter { it.originId == stationId || it.destinationId == stationId }.flatMap { route ->
+        val direct = DAY_TYPES.flatMap { day -> linesServing(route, day).filter { it.id in pattern(day).lines } }
+        direct.ifEmpty { linesConnecting(route, DayType.Weekday) }.map { it.id }
+    }
+    return calling.filter { it in theirs }.takeIf { it.isNotEmpty() && it != calling }
 }
 
 /**

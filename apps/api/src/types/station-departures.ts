@@ -17,6 +17,10 @@ export type StationDeparture = {
   /** Where the train ends, as a "3700"-style station id; the live destination when it was curtailed. */
   destinationStationId: string
   cancelled: boolean
+  /** The train still runs elsewhere. */
+  partlyCancelled?: true
+  /** Live predictions alone cannot confirm that a cancelled train is running again. */
+  confirmed?: true
   /** The live feed has seen this train. */
   live: boolean
 }

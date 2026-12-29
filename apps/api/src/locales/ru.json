@@ -37,16 +37,18 @@
   },
   "stationAlerts": {
     "onLine": "%{line}: %{text}",
-    "delays": "Поезда опаздывают до %{minutes} минут",
+    "trainCancelled": "Поезд в %{time} до станции %{destination} отменён",
+    "trainNotFromHere": "Поезд в %{time} до станции %{destination} не отправится с этой станции",
+    "trainRunning": "Поезд в %{time} до станции %{destination} всё же отправится",
+    "trainRunningLate": "Поезд в %{time} до станции %{destination} всё же отправится, с опозданием на %{minutes} мин.",
+    "trainLate": "Поезд в %{time} до станции %{destination} опаздывает на %{minutes} мин.",
+    "trainInList": "%{time} до станции %{destination}",
+    "trainsCancelled": "Отменено ближайших поездов: %{count} – %{trains}",
     "severeDelays": "Серьёзные задержки – поезда опаздывают до %{minutes} минут",
-    "cancelledTrain": "Один из ближайших поездов отменён",
-    "cancelledTrains": "Отменено ближайших поездов: %{count}",
     "noServiceBetween": "Движение между %{from} и %{to} не осуществляется",
     "noServiceAt": "Движение на станции %{station} не осуществляется",
     "terminatingEarly": "Поезда следуют по укороченному маршруту – нет движения между %{from} и %{to}",
     "terminatingEarlyAt": "Поезда завершают маршрут на станции %{station}",
-    "cancellationsBetween": "Поезда между %{from} и %{to} отменены",
-    "cancellationsAt": "Поезда на станции %{station} отменены",
     "notStopping": "Некоторые поезда не останавливаются на станции %{station}",
     "planned": "Плановые работы: %{what}",
     "plannedWithReason": "Плановые работы: %{what} – %{reason}",
@@ -55,7 +57,6 @@
     "dayFrom": "%{day} (с %{from})",
     "dayUntil": "%{day} (до %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})",
-    "disruption": "Движение нарушено",
     "resumed": "Движение восстановлено"
   }
 }

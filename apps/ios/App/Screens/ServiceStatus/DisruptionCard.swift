@@ -19,6 +19,7 @@ struct DisruptionCard: View {
     var showsTrains = true
     /// Whether to embed a map in the card. The line's page already shows the line on Apple Maps at the top.
     var showsMap = true
+    var onSelectTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -34,9 +35,35 @@ struct DisruptionCard: View {
 
     private var line: RailLine? { lineId.flatMap(RailLines.line) }
 
+    private var opensTrains: Bool { onSelectTrain != nil && lineId != nil && disruption.isPartlyCancelled }
+
+    private var rowAction: ((Int) -> Void)? {
+        guard opensTrains, disruption.trains.count > 1 else { return nil }
+        return { selectTrain($0) }
+    }
+
+    private var openTrain: (() -> Void)? {
+        guard opensTrains, disruption.trains.count == 1, let train = disruption.trains.first else { return nil }
+        return { selectTrain(train.trainNumber) }
+    }
+
+    private func selectTrain(_ trainNumber: Int) {
+        if let lineId { onSelectTrain?(lineId, trainNumber) }
+    }
+
     var body: some View {
+        if let openTrain {
+            Button(action: openTrain) { card.contentShape(.rect) }
+                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+                .accessibilityIdentifier("disruption-card")
+        } else {
+            card.accessibilityIdentifier("disruption-card")
+        }
+    }
+
+    private var card: some View {
         let palette = StatusPalette(theme: theme, density: density)
-        Group {
+        return Group {
             if inGroup {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing[2]) {
                     Image(systemName: disruption.kind.symbol)
@@ -57,7 +84,6 @@ struct DisruptionCard: View {
         }
         .multilineTextAlignment(.leading)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
-        .accessibilityIdentifier("disruption-card")
     }
 
     private func content(_ palette: StatusPalette) -> some View {
@@ -129,7 +155,8 @@ struct DisruptionCard: View {
                 blockTitle(trainsTitle, palette: palette)
                 ForEach(Array(disruption.trains.prefix(Self.maxTrainsShown).enumerated()), id: \.offset) { _, train in
                     TrainListRow(
-                        entry: LineTrains.Entry(train: train, in: disruption), line: line, text: text, palette: palette)
+                        entry: LineTrains.Entry(train: train, in: disruption), line: line, text: text, palette: palette,
+                        onSelect: rowAction, showsDisclosure: openTrain != nil)
                 }
                 if disruption.trains.count > Self.maxTrainsShown {
                     Text(verbatim: "+\(disruption.trains.count - Self.maxTrainsShown)")
@@ -257,6 +284,7 @@ struct DisruptionCards: View {
     let lineId: (Disruption) -> String?
     var showsTrains = true
     var showsMap = true
+    var onSelectTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(\.appTheme) private var theme
 
@@ -293,7 +321,7 @@ struct DisruptionCards: View {
     private func card(_ disruption: Disruption, inGroup: Bool = false) -> some View {
         DisruptionCard(
             inGroup: inGroup, disruption: disruption, lineId: lineId(disruption), showsTrains: showsTrains,
-            showsMap: showsMap)
+            showsMap: showsMap, onSelectTrain: onSelectTrain)
     }
 
     /// Where they came from, each source once

@@ -259,15 +259,23 @@ struct NotificationsSetupScreen: View {
 
     private func suggestionRow(_ stationId: String) -> some View {
         let title = name(stationId)
+        let alert = StationAlert(stationId: stationId, lineIds: environment.suggestedAlertLines(at: stationId))
+        let lines = StationAlertSummary(alert: alert, language: language).linesLabel
         return Button {
             quickAdd(stationId)
         } label: {
             HStack(spacing: Spacing[3]) {
-                Text(title)
-                    .font(.heebo(16))
-                    .foregroundStyle(theme.colors.text)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.heebo(16))
+                        .foregroundStyle(theme.colors.text)
+                        .lineLimit(1)
+                    Text(lines)
+                        .font(.heebo(14))
+                        .foregroundStyle(theme.colors.label)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(theme.colors.primary)
@@ -277,7 +285,7 @@ struct NotificationsSetupScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Localized.string("common.add")), \(title)")
+        .accessibilityLabel("\(Localized.string("common.add")), \(title), \(lines)")
         .accessibilityIdentifier("station-alert-suggested-\(stationId)")
     }
 

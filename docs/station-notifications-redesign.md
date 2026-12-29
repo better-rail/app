@@ -36,7 +36,11 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
   - Followed stations as native list rows: leading line-color bars (every calling line when watching all lines), station name, `<lines>` supporting text (`All lines`, `<Line>`, `2 lines`), plus `· <schedule>` only when limited, trailing chevron. Swipe to remove with Undo; tap to open `StationAlertSheet`.
   - Persistent `+ Add station` row at the end of the section (hidden when at the 30-station limit, replaced by the limit label).
 - **Section 2 — `From your routes` (when unfollowed stations exist from planned route or favorites):**
-  - Standard native list rows with station name and trailing `+` icon button for 1-tap add.
+  - Each row shows the station, suggested lines and a trailing `+` button for one-tap follow.
+
+### Which lines a station starts with
+
+Suggestions, the picker, bell and switch all default to lines connecting the station to the other end of a favorite or current planner route. For transfers, only the leg at this station counts (`UserLines.alertLineIds` on iOS, `suggestedAlertLineIds` on Android). Other stations default to all lines. Existing choices stay unchanged and can be edited in `StationAlertSheet`.
 
 ### `AddStationsSheet` (Modal sheet)
 
@@ -52,6 +56,17 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
 - **Lines (hidden for 1-line stations):** `All lines` + each calling line with its color bar and native checkbox/checkmark.
 - **Your travel days:** 3-way segmented control (`Every day` | `Sun–Thu` | `Fri–Sat`). The days are the ones the rider travels on, so they choose which disruptions count, not when a notification may arrive: planned works are told of the evening before (20:30–22:30), by the day of the works (`apps/api/src/station-alerts/upcoming.ts`).
 - **Actions:** `Station details` row (when opened from Hub) and destructive `Remove` button (unfollows, dismisses immediately, and triggers Undo on the Hub).
+
+---
+
+## What the alerts say
+
+Rules in `apps/api/src/station-alerts/derive.ts` apply to these alerts.
+
+- **Single train** alerts name the time and destination for cancellations or delays of at least 15 minutes. Skip delay warnings near arrival. Repeat only for a much longer delay, cancellation or reinstatement.
+- **Severe delays** group three or more such delays and give the longest delay.
+- **Closures and planned works** name the affected stretch.
+- **Good service has resumed** follows only closures or severe delays, once no trains at the station are delayed or cancelled.
 
 ---
 

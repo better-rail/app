@@ -37,16 +37,18 @@
   },
   "stationAlerts": {
     "onLine": "%{line}: %{text}",
-    "delays": "הרכבות מאחרות עד %{minutes} דקות",
+    "trainCancelled": "הרכבת של %{time} ל%{destination} בוטלה",
+    "trainNotFromHere": "הרכבת של %{time} ל%{destination} לא תצא מהתחנה הזו",
+    "trainRunning": "הרכבת של %{time} ל%{destination} תצא בכל זאת",
+    "trainRunningLate": "הרכבת של %{time} ל%{destination} תצא בכל זאת, באיחור של %{minutes} דקות",
+    "trainLate": "הרכבת של %{time} ל%{destination} מאחרת ב־%{minutes} דקות",
+    "trainInList": "%{time} ל%{destination}",
+    "trainsCancelled": "%{count} מהרכבות הקרובות בוטלו: %{trains}",
     "severeDelays": "עיכובים משמעותיים – הרכבות מאחרות עד %{minutes} דקות",
-    "cancelledTrain": "אחת הרכבות הקרובות בוטלה",
-    "cancelledTrains": "%{count} מהרכבות הקרובות בוטלו",
     "noServiceBetween": "אין שירות בין %{from} ל%{to}",
     "noServiceAt": "אין שירות ב%{station}",
     "terminatingEarly": "הרכבות מסיימות את נסיעתן מוקדם – אין שירות בין %{from} ל%{to}",
     "terminatingEarlyAt": "הרכבות מסיימות את נסיעתן ב%{station}",
-    "cancellationsBetween": "רכבות מבוטלות בין %{from} ל%{to}",
-    "cancellationsAt": "רכבות מבוטלות ב%{station}",
     "notStopping": "חלק מהרכבות לא עוצרות ב%{station}",
     "planned": "עבודות מתוכננות: %{what}",
     "plannedWithReason": "עבודות מתוכננות: %{what} – %{reason}",
@@ -55,7 +57,6 @@
     "dayFrom": "%{day} (מ־%{from})",
     "dayUntil": "%{day} (עד %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})",
-    "disruption": "יש שיבושים בשירות",
     "resumed": "השירות חזר לסדרו"
   }
 }

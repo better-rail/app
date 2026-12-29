@@ -266,6 +266,13 @@ class UserLinesTest {
     }
 
     @Test
+    fun stationAlertsCombinePlannerAndFavoriteLines() {
+        val routes = userRoutes("680", "3600", listOf("3600" to "1600"))
+        assertEquals(listOf("1", "3", "7"), rail.suggestedAlertLineIds("3600", routes))
+        assertNull(rail.suggestedAlertLineIds("3700", routes))
+    }
+
+    @Test
     fun suggestedStationsPrioritizePlannedRouteThenFavoritesWithoutDuplicatesOrFollowed() {
         val known = setOf("3700", "2100", "680", "2800")
         val favorites = listOf("2100" to "680", "2800" to "9999")

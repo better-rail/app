@@ -53,7 +53,6 @@ public enum UserLines {
 
     /// The lines that take a rider from the one station to the other: the ones calling at both, or else every line of
     /// the ways there with the fewest changes. By the day's timetable, or by the first with a way where that has none.
-    /// Only iOS draws the lines on a map, so only it has this.
     public static func linesConnecting(_ route: UserRoute, on dayType: DayType) -> [RailLine] {
         for type in [dayType] + DayType.allCases {
             let pattern = ServicePatterns.pattern(for: type)
@@ -85,6 +84,21 @@ public enum UserLines {
         let totals = lines.indices.map { index in there[index].flatMap { out in back[index].map { out + $0 } } }
         guard let fewest = totals.compactMap(\.self).min() else { return [] }
         return lines.indices.filter { totals[$0] == fewest }.map { lines[$0].line }
+    }
+
+    /// Nil follows all lines, including future timetable changes.
+    public static func alertLineIds(at stationId: String, for routes: [UserRoute]) -> [String]? {
+        let calling = RailLines.callingOnAnyDay(at: stationId).map(\.id)
+        let theirs = Set(
+            routes.filter { $0.originId == stationId || $0.destinationId == stationId }.flatMap { route -> [String] in
+                let direct = DayType.allCases.flatMap { dayType in
+                    let running = ServicePatterns.pattern(for: dayType).lines
+                    return linesServing(route, on: dayType).filter { running.contains($0.id) }
+                }
+                return (direct.isEmpty ? linesConnecting(route, on: .weekday) : direct).map(\.id)
+            })
+        let ids = calling.filter(theirs.contains)
+        return ids.isEmpty || ids == calling ? nil : ids
     }
 
     /// The lines a train calling at these stations runs on: the ones calling at all of them, or else the ones serving

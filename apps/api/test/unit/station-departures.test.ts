@@ -154,6 +154,8 @@ describe("station departures", () => {
       [104, true],
       [106, false],
     ])
+    expect(north.trains[0].partlyCancelled).toBe(true)
+    expect(south.trains[1].confirmed).toBe(true)
   })
 
   test("Savidor lists departures, not arrivals, and a station nothing calls at has no lines", () => {

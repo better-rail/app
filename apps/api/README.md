@@ -290,8 +290,11 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
 
 - **Station alerts**: the alerts object checks every subscription each
   `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and the SIRI snapshot and pushes (a plain
-  APNs alert, a data-only FCM message) when a station's state changes in a way the rider would want to know; what each device was told is kept beside its subscription. A token the push
-  service rejects drops the subscription.
+  APNs alert, a data-only FCM message) for closures on followed lines and upcoming trains cancelled or delayed
+  by at least 15 minutes. Alerts identify trains by time and destination. Only closures and severe delays affecting
+  several trains get an all-clear (`src/station-alerts/derive.ts`). Each subscription tracks past alerts and is
+  removed if the push service rejects its token. D1 `alert_history` stores device counts per message, station and
+  check without device identifiers.
 - **Logs and errors**: Workers Logs (observability is on) and Sentry (`SENTRY_DSN`); push tokens are scrubbed as before.
 
 ## Behaviour notes

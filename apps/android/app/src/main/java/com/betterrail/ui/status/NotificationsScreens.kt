@@ -105,7 +105,9 @@ import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.alertLinesFor
 import com.betterrail.data.status.knownDayTypes
 import com.betterrail.data.status.linesOnlyAtNight
+import com.betterrail.data.status.suggestedAlertLineIds
 import com.betterrail.data.status.suggestedAlertStationIds
+import com.betterrail.data.status.userRoutes
 import com.betterrail.data.status.toggleChoice
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
@@ -642,11 +644,24 @@ fun NotificationsScreen(
                 itemsIndexed(suggested, key = { _, id -> "suggested-$id" }) { index, stationId ->
                     val station = viewModel.stations[stationId] ?: return@itemsIndexed
                     val name = station.name(texts.language)
+                    val lineIds = remember(rail, stationId, planned, favorites) {
+                        rail.suggestedAlertLineIds(stationId, userRoutes(planned.first, planned.second, favorites.map { it.originId to it.destinationId }))
+                    }
+                    val summary = rememberAlertSummary(StationAlert(stationId, lineIds), rail, texts)
                     Column(Modifier.animateItem()) {
                         ListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(role = Role.Button) { quickAdd(stationId) },
+                            supportingContent = {
+                                Text(
+                                    summary.linesLabel,
+                                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = ListItemDefaults.colors(containerColor = scheme.surface),
                             headlineContent = {
                                 Text(

@@ -37,16 +37,18 @@
   },
   "stationAlerts": {
     "onLine": "%{line}: %{text}",
-    "delays": "القطارات متأخرة حتى %{minutes} دقيقة",
+    "trainCancelled": "أُلغي قطار %{time} إلى %{destination}",
+    "trainNotFromHere": "قطار %{time} إلى %{destination} لن ينطلق من هذه المحطة",
+    "trainRunning": "قطار %{time} إلى %{destination} سينطلق رغم ذلك",
+    "trainRunningLate": "قطار %{time} إلى %{destination} سينطلق رغم ذلك، متأخرًا %{minutes} دقيقة",
+    "trainLate": "قطار %{time} إلى %{destination} متأخر %{minutes} دقيقة",
+    "trainInList": "%{time} إلى %{destination}",
+    "trainsCancelled": "أُلغيت %{count} من القطارات القادمة: %{trains}",
     "severeDelays": "تأخيرات كبيرة – القطارات متأخرة حتى %{minutes} دقيقة",
-    "cancelledTrain": "أُلغي أحد القطارات القادمة",
-    "cancelledTrains": "أُلغيت %{count} من القطارات القادمة",
     "noServiceBetween": "لا توجد خدمة بين %{from} و%{to}",
     "noServiceAt": "لا توجد خدمة في %{station}",
     "terminatingEarly": "القطارات تنهي رحلتها مبكرًا – لا توجد خدمة بين %{from} و%{to}",
     "terminatingEarlyAt": "القطارات تنهي رحلتها في %{station}",
-    "cancellationsBetween": "القطارات ملغاة بين %{from} و%{to}",
-    "cancellationsAt": "القطارات ملغاة في %{station}",
     "notStopping": "بعض القطارات لا تتوقف في %{station}",
     "planned": "أعمال مخططة: %{what}",
     "plannedWithReason": "أعمال مخططة: %{what} – %{reason}",
@@ -55,7 +57,6 @@
     "dayFrom": "%{day} (من %{from})",
     "dayUntil": "%{day} (حتى %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})",
-    "disruption": "الخدمة متعطلة",
     "resumed": "عادت الخدمة إلى طبيعتها"
   }
 }

@@ -299,6 +299,12 @@ export const lostStops = (trip: TripData, check: { cancelled?: boolean; skipped?
   return ids.filter((id, at) => check.skipped?.includes(id) || (end >= 0 && at > end))
 }
 
+/** A delayed train can still be tracked after it leaves the timetable check window. */
+export const wasLookedUp = (check: TimetableCheck, trip: TripData, startTs = trip.stops[0].depTs): boolean =>
+  !check.unchecked.includes(trip.tripKey) &&
+  toIsoString(trip.stops[trip.stops.length - 1].arrTs) >= check.window.from &&
+  toIsoString(startTs) <= check.window.to
+
 /** A replacement keeps to the times of the train it stands in for within this. */
 const REPLACEMENT_TOLERANCE_MS = 10 * 60_000
 

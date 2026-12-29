@@ -99,6 +99,14 @@ struct UserLinesTests {
         #expect(ids("3600", "0").isEmpty)
     }
 
+    @Test func stationAlertsCombinePlannerAndFavoriteLines() {
+        let routes = UserLines.routes(
+            plan: RoutePlan(originId: "680", destinationId: "3600"),
+            favorites: [FavoriteRoute(originId: "3600", destinationId: "1600")])
+        #expect(UserLines.alertLineIds(at: "3600", for: routes) == ["1", "3", "7"])
+        #expect(UserLines.alertLineIds(at: "3700", for: routes) == nil)
+    }
+
     @Test func theRidersLinesInTheOrderOfTheRoutesEachLineOnce() {
         let ids = UserLines.lineIds(for: [route("1600", "2100"), route("3600", "3700")])
         #expect(ids.first == "1")
