@@ -29,9 +29,14 @@
  * a period never spans time nobody was recording: after a gap the open periods
  * are closed at the last record. Trains that ran wholly within a gap have no row.
  *
+ * Every followed train is sent to D1 each minute, and the statements themselves leave alone what is on record
+ * already: D1 bills the rows written. The recorder remembers nothing of what it wrote: in production its memory does
+ * not last from one minute to the next, and it could differ from the tables (a failed batch, a restore) and skip a write.
+ *
  * `trainRecords`, `stopRecords`, `trainFacts` and `periodChanges` are pure.
  */
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
+import { sumBy, uniqBy } from "lodash"
 
 import { config } from "../config"
 import { applySchema, db, query } from "../db"
@@ -408,6 +413,16 @@ const upserts = (database: D1Database, table: string, columns: string[], onConfl
   return statements
 }
 
+/**
+ * An upsert's update to `values` (SQL, by column), of only the rows it changes anything about. SET and WHERE are made
+ * from the same expressions, so a row passed over is one the update would have left as it is.
+ */
+const updateChanged = (values: Record<string, string>) => {
+  const columns = Object.entries(values)
+  return `DO UPDATE SET ${columns.map(([column, value]) => `${column} = ${value}`).join(", ")}
+          WHERE ${columns.map(([column, value]) => `${column} IS NOT (${value})`).join(" OR ")}`
+}
+
 const upsertTrains = (database: D1Database, records: TrainRecord[]) =>
   upserts(
     database,
@@ -428,14 +443,14 @@ const upsertTrains = (database: D1Database, records: TrainRecord[]) =>
       "cars",
       "seats",
     ],
-    `(service_date, train_number, extra) DO UPDATE SET
-       max_delay_min = max(coalesce(max_delay_min, excluded.max_delay_min),
-                           coalesce(excluded.max_delay_min, max_delay_min)),
-       arrival_delay_min = coalesce(excluded.arrival_delay_min, arrival_delay_min),
-       cancelled = coalesce(excluded.cancelled, cancelled),
-       car_type = coalesce(excluded.car_type, car_type),
-       cars = coalesce(excluded.cars, cars),
-       seats = coalesce(excluded.seats, seats)`,
+    `(service_date, train_number, extra) ${updateChanged({
+      max_delay_min: `max(coalesce(max_delay_min, excluded.max_delay_min), coalesce(excluded.max_delay_min, max_delay_min))`,
+      arrival_delay_min: `coalesce(excluded.arrival_delay_min, arrival_delay_min)`,
+      cancelled: `coalesce(excluded.cancelled, cancelled)`,
+      car_type: `coalesce(excluded.car_type, car_type)`,
+      cars: `coalesce(excluded.cars, cars)`,
+      seats: `coalesce(excluded.seats, seats)`,
+    })}`,
     records.map((r) => [
       r.serviceDate,
       r.trainNumber,
@@ -456,20 +471,30 @@ const upsertTrains = (database: D1Database, records: TrainRecord[]) =>
 
 type CarsRecord = { serviceDate: string; trainNumber: number; extra: boolean; cars: TrainCar[] }
 
-/** A train's cars are written as a whole, so a changed make-up leaves none of the old ones behind. */
+/** A train's cars are on record as a whole: a changed make-up leaves none of the old ones behind. */
 const replaceCars = (database: D1Database, records: CarsRecord[]) => [
   ...records.map((r) =>
     database
-      .prepare(`DELETE FROM train_car_history WHERE service_date = ? AND train_number = ? AND extra = ?`)
-      .bind(r.serviceDate, r.trainNumber, Number(r.extra)),
+      .prepare(
+        `DELETE FROM train_car_history WHERE service_date = ? AND train_number = ? AND extra = ?
+         AND position NOT IN (SELECT value FROM json_each(?))`,
+      )
+      .bind(r.serviceDate, r.trainNumber, Number(r.extra), JSON.stringify(r.cars.map((car) => car.position))),
   ),
   ...upserts(
     database,
     "train_car_history",
     ["service_date", "train_number", "extra", "position", "car_id", "type", "model", "accessible", "bicycle"],
-    `DO NOTHING`,
+    `(service_date, train_number, extra, position) ${updateChanged({
+      car_id: `excluded.car_id`,
+      type: `excluded.type`,
+      model: `excluded.model`,
+      accessible: `excluded.accessible`,
+      bicycle: `excluded.bicycle`,
+    })}`,
     records.flatMap((r) =>
-      r.cars.map((car) => [
+      // Of two cars listed at one position the first counts; both would overwrite each other every time.
+      uniqBy(r.cars, (car) => car.position).map((car) => [
         r.serviceDate,
         r.trainNumber,
         Number(r.extra),
@@ -509,12 +534,11 @@ const upsertStops = (database: D1Database, records: StopRecord[]) =>
       "platform",
       "scheduled_platform",
     ],
-    `(service_date, train_number, extra, rail_id) DO UPDATE SET
-       outcome = ${STOP_OUTCOME},
-       delay_min = CASE WHEN coalesce(${STOP_OUTCOME}, 'called') = 'called'
-                        THEN coalesce(excluded.delay_min, delay_min) END,
-       platform = CASE WHEN coalesce(${STOP_OUTCOME}, 'called') = 'called'
-                       THEN coalesce(excluded.platform, platform) END`,
+    `(service_date, train_number, extra, rail_id) ${updateChanged({
+      outcome: STOP_OUTCOME,
+      delay_min: `CASE WHEN coalesce(${STOP_OUTCOME}, 'called') = 'called' THEN coalesce(excluded.delay_min, delay_min) END`,
+      platform: `CASE WHEN coalesce(${STOP_OUTCOME}, 'called') = 'called' THEN coalesce(excluded.platform, platform) END`,
+    })}`,
     records.map((r) => [
       r.serviceDate,
       r.trainNumber,
@@ -569,18 +593,12 @@ const lastChanges = async (database: D1Database, since: string): Promise<Map<str
   )
 }
 
-/** The records that differ from what was last written, and what to remember as written once they are. */
-const changedSince = <T>(written: Map<string, string>, records: T[], keyOf: (record: T) => string) => {
-  const following = new Map(records.map((record) => [keyOf(record), JSON.stringify(record)]))
-  return { following, changed: records.filter((r) => written.get(keyOf(r)) !== following.get(keyOf(r))) }
-}
-
 export type HistorySummary = {
   lines: { opened: number; closed: number }
   disruptions: { opened: number; closed: number }
+  /** Rows added or changed, of trains, their stops and their cars (those taken off the record too). */
   trains: number
   stops: number
-  /** Trains whose cars were written. */
   cars: number
   /** Things that became known about a train, or changed. */
   changes: number
@@ -590,12 +608,6 @@ export type HistorySources = GathererSources & { details: () => Promise<Timetabl
 
 export const createHistoryRecorder = (sources: HistorySources) => {
   let schemaApplied = false
-  // What was last written per train still being followed and its stops, so what is unchanged costs no write.
-  let writtenTrains = new Map<string, string>()
-  let writtenStops = new Map<string, string>()
-  let writtenCars = new Map<string, string>()
-  // The changes on record, read back when starting and after a failed write.
-  let recordedChanges: Map<string, number> | null = null
 
   /** Write what `input` changes about the record: one transaction, so a failed one is simply done again. */
   const write = async (
@@ -651,25 +663,22 @@ export const createHistoryRecorder = (sources: HistorySources) => {
       ),
     }
     const trainsNow = trainRecords(input, context)
-    const trains = changedSince(writtenTrains, trainsNow, trainKey)
-    const madeUp = changedSince(
-      writtenCars,
+    const trains = upsertTrains(database, trainsNow)
+    const stops = upsertStops(database, stopRecords(input, context))
+    const cars = replaceCars(
+      database,
       trainsNow.flatMap(({ serviceDate, trainNumber, extra }): CarsRecord[] => {
         const known = details?.trains[trainKey({ serviceDate, trainNumber, extra })]?.cars
         return known ? [{ serviceDate, trainNumber, extra, cars: known.cars }] : []
       }),
-      trainKey,
     )
-    const stops = changedSince(writtenStops, stopRecords(input, context), (r) => `${trainKey(r)}#${r.railId}`)
 
-    const since = addDays(input.serviceDate, -1)
-    const known = recordedChanges ?? (await lastChanges(database, since))
+    const known = await lastChanges(database, addDays(input.serviceDate, -1))
     const changes = trainFacts(input, context, config.timetableWindowMinutes * 60_000).filter(
       (fact) => fact.value !== (known.get(factKey(fact)) ?? fact.scheduled),
     )
 
-    recordedChanges = null
-    await database.batch([
+    const statements = [
       ...lines.close.map((p) =>
         database.prepare(`UPDATE line_status_history SET ended_at = ? WHERE id = ?`).bind(lines.endedAt, p.id),
       ),
@@ -702,9 +711,9 @@ export const createHistoryRecorder = (sources: HistorySources) => {
             now,
           ),
       ),
-      ...upsertTrains(database, trains.changed),
-      ...upsertStops(database, stops.changed),
-      ...replaceCars(database, madeUp.changed),
+      ...trains,
+      ...stops,
+      ...cars,
       ...insertChanges(database, changes, now),
       database
         .prepare(
@@ -712,20 +721,18 @@ export const createHistoryRecorder = (sources: HistorySources) => {
            ON CONFLICT (id) DO UPDATE SET recorded_at = excluded.recorded_at`,
         )
         .bind(now),
-    ])
-    writtenTrains = trains.following
-    writtenStops = stops.following
-    writtenCars = madeUp.following
-    for (const change of changes) known.set(factKey(change), change.value)
-    // The keys begin with the service date.
-    for (const key of known.keys()) if (key < since) known.delete(key)
-    recordedChanges = known
+    ]
+    const results = await database.batch(statements)
+    const rowsChanged = (of: D1PreparedStatement[]) => {
+      const first = statements.indexOf(of[0])
+      return sumBy(results.slice(first, first + of.length), (result) => result.meta.changes)
+    }
     return {
       lines: { opened: lines.open.length, closed: lines.close.length },
       disruptions: { opened: disruptions.open.length, closed: disruptions.close.length },
-      trains: trains.changed.length,
-      stops: stops.changed.length,
-      cars: madeUp.changed.length,
+      trains: rowsChanged(trains),
+      stops: rowsChanged(stops),
+      cars: rowsChanged(cars),
       changes: changes.length,
     }
   }

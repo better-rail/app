@@ -259,7 +259,8 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   schedule lacks is extra, and the result is trusted for `TIMETABLE_STALE_SECONDS` (default 900).
   `GET /siri/announcements`, `GET /siri/timetable` and `GET /siri/tasks` show the stored states and the schedules.
 - **Service status history**: those states only hold the latest, so every `STATUS_HISTORY_SECONDS` (default 60) the
-  gatherer also derives the status and writes what changed to D1 (`src/service-status/history.ts`):
+  gatherer also derives the status and writes what changed to D1 (`src/service-status/history.ts`). It sends every train
+  under way each time, and the SQL passes over the rows it would leave as they are, so they are not billed as written:
   - `line_status_history`: a row per stretch of time a line spent at one level.
   - `disruption_history`: a row per disruption per line, overlapping ones included (kind, stations, reason, worst level).
   - `train_history`: a row per train per service day (worst delay, delay at the destination, cancelled, train type, cars,
