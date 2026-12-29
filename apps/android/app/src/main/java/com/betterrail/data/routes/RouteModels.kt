@@ -58,7 +58,14 @@ data class Train(
     val composition: TrainComposition? = null,
 )
 
-data class Wagon(val id: Long, val position: Int, val accessible: Boolean, val bicycle: Boolean)
+data class Wagon(
+    val id: Long,
+    val position: Int,
+    val accessible: Boolean,
+    val bicycle: Boolean,
+    /** Has a driver's cab */
+    val driving: Boolean = false,
+)
 
 /** The train's cars (Israel Rail's `visaWagonData`), for the train info sheet. */
 data class TrainComposition(val wagons: List<Wagon>, val cars: Int?, val seats: Int?)

@@ -117,6 +117,8 @@ data class ApiWagon(
     val krsG3: String? = null,
     val handicapped: Boolean = false,
     val bicycle: Boolean = false,
+    /** Has a driver's cab */
+    val driving: Boolean = false,
     val extra: JsonElement? = null,
 )
 

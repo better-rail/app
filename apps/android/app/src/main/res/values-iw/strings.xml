@@ -55,4 +55,13 @@
     <string name="history_train">הרכבת של %s</string>
     <string name="history_cancelled">בוטלה</string>
     <string name="history_lateBy">%1$s, איחור של %2$d דק׳</string>
+    <!-- Native-only: the train up close, car by car -->
+    <string name="trainViewer_carOfCars">קרון %1$d מתוך %2$d</string>
+    <string name="trainViewer_front">בקדמת הרכבת</string>
+    <string name="trainViewer_end">בסוף הרכבת</string>
+    <string name="trainViewer_singleDeck">קומה אחת</string>
+    <string name="trainViewer_doubleDeck">שתי קומות</string>
+    <string name="trainViewer_northEnd">קצה צפוני</string>
+    <string name="trainViewer_southEnd">קצה דרומי</string>
+    <string name="trainViewer_noWayThrough">אין מעבר לקרון %1$d</string>
 </resources>

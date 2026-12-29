@@ -58,4 +58,13 @@
     <string name="history_train">Поезд в %s</string>
     <string name="history_cancelled">Отменён</string>
     <string name="history_lateBy">%1$s, опоздание %2$d мин</string>
+    <!-- Native-only: the train up close, car by car -->
+    <string name="trainViewer_carOfCars">Вагон %1$d из %2$d</string>
+    <string name="trainViewer_front">В голове поезда</string>
+    <string name="trainViewer_end">В хвосте поезда</string>
+    <string name="trainViewer_singleDeck">Одноэтажный</string>
+    <string name="trainViewer_doubleDeck">Двухэтажный</string>
+    <string name="trainViewer_northEnd">Северный конец</string>
+    <string name="trainViewer_southEnd">Южный конец</string>
+    <string name="trainViewer_noWayThrough">Нет прохода в вагон %1$d</string>
 </resources>

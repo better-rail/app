@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.betterrail.ui.rememberHaptics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +66,8 @@ import com.betterrail.data.routes.AlternativeStations
 import com.betterrail.data.routes.alternativeChangeStations
 import com.betterrail.data.routes.connectionStatus
 import com.betterrail.data.routes.displayedStationDelay
+import com.betterrail.data.routes.desiroCars
+import com.betterrail.data.routes.model
 import com.betterrail.data.routes.stationDelay
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
@@ -181,6 +184,9 @@ import com.betterrail.ui.map.BarAction
 import com.betterrail.ui.map.LocalMapLayout
 import com.betterrail.ui.map.StripStartRide
 import com.betterrail.ui.traininfo.TrainInfoSheet
+import com.betterrail.ui.traininfo.TrainViewer
+import com.betterrail.ui.traininfo.TrainViewerState
+import com.betterrail.ui.traininfo.rememberTrainViewerState
 import com.betterrail.ui.traininfo.currentTrainIndex
 
 @Composable
@@ -259,6 +265,17 @@ fun RouteDetailsScreen(
     val mapLayout = LocalMapLayout.current
     val inStrip = !activeRide && mapLayout?.showsStrip == true
     var showTrainInfo by rememberSaveable { mutableStateOf(false) }
+    val trainViewer = rememberTrainViewerState()
+    // The current train up close where every train of the route has a picture, and the sheet with all of them otherwise
+    val openTrainInfo = {
+        val current = route?.let { it.trains[currentTrainIndex(it, IsraelTime.now())].trainNumber }
+        if (current != null && route.trains.all { trainViewer.hasCard(it.trainNumber) }) {
+            trainViewer.open(current)
+        } else {
+            Analytics.track("train_info_sheet_opened")
+            showTrainInfo = true
+        }
+    }
     if (mapLayout != null) {
         DisposableEffect(mapLayout, key) { onDispose { mapLayout.routes.remove(key) } }
         LaunchedEffect(mapLayout, key, route) { if (route != null) mapLayout.routes[key] = route }
@@ -307,6 +324,7 @@ fun RouteDetailsScreen(
     if (mapLayout != null) {
         val owner = remember { Any() }
         val begin by rememberUpdatedState(beginRide)
+        val openInfo by rememberUpdatedState(openTrainInfo)
         val blocked = route?.let { startBlockedReason(it, epochToIsrael(now)) }
         val permitted = canStartRide(ride.permissions)
         val titles = listOf(
@@ -328,9 +346,8 @@ fun RouteDetailsScreen(
                     shareLink = route?.let { RouteShareLink.make(it, key.originId, key.destinationId, language, stations::get) }
                 },
                 BarAction("trainInfo", titles[1], Icons.Outlined.Info) {
-                    Analytics.track("train_info_sheet_opened")
                     haptics.perform(HapticFeedbackType.ContextClick)
-                    showTrainInfo = true
+                    openInfo()
                 }.takeIf { hasWagonData },
                 BarAction(
                     "more", titles[2], Icons.Filled.MoreVert,
@@ -370,7 +387,9 @@ fun RouteDetailsScreen(
         DisposableEffect(mapLayout) { onDispose { mapLayout.clearActions(owner) } }
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    // The open train covers it all, for TalkBack too
+    val covered = if (trainViewer.trainNumber != null) Modifier.clearAndSetSemantics {} else Modifier
+    Box(Modifier.fillMaxSize().then(covered).background(colors.background)) {
         ThemeBackground(fade = ThemeBackgroundFade.Uniform)
         val headerScroll = rememberRouteHeaderScrollBehavior { contentScroll.canScrollForward || contentScroll.canScrollBackward }
         Column(Modifier.fillMaxSize().nestedScroll(headerScroll.nestedScrollConnection)) {
@@ -501,7 +520,7 @@ fun RouteDetailsScreen(
                 route.trains.forEachIndexed { index, train ->
                     val isLast = index == route.trains.lastIndex
                     TrainLeg(
-                        train, twelveHour, name, lineStates,
+                        train, twelveHour, name, lineStates, trainViewer,
                         isFirst = index == 0,
                         showsEarlierStops = showsConnectingStops,
                         onToggleEarlierStops = { showsConnectingStops = !showsConnectingStops },
@@ -580,7 +599,7 @@ fun RouteDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 ) {
                     voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
-                    if (!inStrip) TrainInfoButton(shown, stations)
+                    if (!inStrip) TrainInfoButton(shown, onOpen = openTrainInfo)
                 }
             }
             LiveRideSheet(
@@ -615,7 +634,7 @@ fun RouteDetailsScreen(
                 voucherTrainOf(shown)?.let { VoucherButton(VoucherTrain.of(it), onOrder = { t -> onOpen(VoucherOrderKey(t)) }, onShow = { c -> onOpen(VoucherTicketKey(c)) }) }
                 // In the map layout train information is in the strip, and Start Ride floats over the map
                 if (inStrip) return@Row
-                TrainInfoButton(shown, stations)
+                TrainInfoButton(shown, onOpen = openTrainInfo)
                 StartRideButton(
                     loading = ride.loading,
                     enabled = blocked == null && permitted,
@@ -634,6 +653,7 @@ fun RouteDetailsScreen(
             }
         }
     }
+    if (route != null) TrainViewer(trainViewer, route.trains, stations)
 
     if (showPermissions && route != null) {
         LivePermissionsSheet(
@@ -740,6 +760,7 @@ private fun TrainLeg(
     twelveHour: Boolean,
     name: (Int) -> String,
     lineStates: Map<Int, StopLineState>?,
+    viewer: TrainViewerState,
     /** The first train's earlier stops wait above the timeline ([EarlierStops]); a later train's unfold in it */
     isFirst: Boolean,
     showsEarlierStops: Boolean,
@@ -771,17 +792,23 @@ private fun TrainLeg(
             }
             EarlierStopsHint(earlierStations.size, showsEarlierStops, onToggle = onToggleEarlierStops)
         }
-        RouteStationRow(
+        StationRow(
             stationName = name(train.originStationId),
             time = DateFormatting.time(train.departureTime, twelveHour),
+            delayedTime = DateFormatting.delayedTime(train.departureTime, displayedStationDelay(train, train.originStationId), twelveHour),
             platform = train.originPlatform,
             platformChanged = train.originPlatformChanged,
-            delayedTime = DateFormatting.delayedTime(train.departureTime, displayedStationDelay(train, train.originStationId), twelveHour),
-            trainNumber = train.trainNumber,
-            lastStop = train.lastStopStationId?.let(name),
-            lastStopChanged = train.isLastStopChanged,
+            top = if (earlierStations.isEmpty()) LineState.Hidden else LineState.Idle,
+            bottom = train.stopStations.firstOrNull()?.let { top(it.stationId) } ?: bottom(train.destinationStationId),
+            boards = BoardedTrain(
+                number = train.trainNumber,
+                lastStop = train.lastStopStationId?.let(name),
+                lastStopChanged = train.isLastStopChanged,
+                model = train.model.takeUnless { train.originCancelled },
+                cars = remember(train.composition) { desiroCars(train.composition?.wagons.orEmpty()) },
+            ),
+            viewer = viewer,
         )
-        if (train.stopStations.isEmpty()) RouteLine(bottom(train.destinationStationId))
         train.stopStations.forEach { stop ->
             RouteStopRow(
                 name(stop.stationId), DateFormatting.time(stop.departureTime, twelveHour),
@@ -789,14 +816,15 @@ private fun TrainLeg(
                 top = top(stop.stationId), bottom = bottom(stop.stationId),
             )
         }
-        RouteStationRow(
+        StationRow(
             stationName = name(train.destinationStationId),
             time = DateFormatting.time(train.arrivalTime, twelveHour),
             delayedTime = DateFormatting.delayedTime(train.arrivalTime, displayedStationDelay(train, train.destinationStationId), twelveHour),
             platform = train.destinationPlatform,
             platformChanged = train.destinationPlatformChanged,
-        )
-        TrainHistoryLine(train, twelveHour, onOpenHistory)
+            top = bottom(train.stopStations.lastOrNull()?.stationId ?: train.destinationStationId),
+            bottom = if (isLast && laterStations.isNotEmpty()) LineState.Idle else LineState.Hidden,
+        ) { TrainHistoryLine(train, twelveHour, onOpenHistory) }
         if (isLast && laterStations.isNotEmpty()) {
             LaterStopsToggle(
                 laterStations.size, expanded = showsLaterStops,

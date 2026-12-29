@@ -53,4 +53,13 @@
     <string name="history_train">%s train</string>
     <string name="history_cancelled">Cancelled</string>
     <string name="history_lateBy">%1$s, %2$d min late</string>
+    <!-- Native-only: the train up close, car by car -->
+    <string name="trainViewer_carOfCars">Car %1$d of %2$d</string>
+    <string name="trainViewer_front">At the front of the train</string>
+    <string name="trainViewer_end">At the end of the train</string>
+    <string name="trainViewer_singleDeck">Single deck</string>
+    <string name="trainViewer_doubleDeck">Double deck</string>
+    <string name="trainViewer_northEnd">North end</string>
+    <string name="trainViewer_southEnd">South end</string>
+    <string name="trainViewer_noWayThrough">No way through to car %1$d</string>
 </resources>

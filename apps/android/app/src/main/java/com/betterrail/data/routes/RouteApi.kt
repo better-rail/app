@@ -135,7 +135,7 @@ class RouteApi @Inject constructor(
                 carType = train.visaWagonData?.wagons?.firstOrNull()?.krsG3,
                 composition = train.visaWagonData?.let { data ->
                     TrainComposition(
-                        wagons = data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle) },
+                        wagons = data.wagons.map { Wagon(it.krsid, it.shurA2, it.handicapped, it.bicycle, it.driving) },
                         cars = data.totkr,
                         seats = data.seatplaces,
                     )
