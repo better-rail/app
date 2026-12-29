@@ -20,7 +20,15 @@ import { linesInForce } from "../status/lines"
 import { getServiceStatus } from "../status/service-status"
 import type { StationDepartures } from "../types/station-departures"
 import { currentDayType } from "./day-type"
-import { type AlertMemory, type AlertPush, decideAlert, deriveStationAlertState, standingMemory, trainsOf } from "./derive"
+import {
+  type AlertMemory,
+  type AlertPush,
+  type StationAlertState,
+  decideAlert,
+  deriveStationAlertState,
+  standingMemory,
+  trainsOf,
+} from "./derive"
 import { type SentAlert, recordAlerts } from "./history"
 import { alertMessage, upcomingMessage } from "./message"
 import { sendStationAlert, sendUpcomingNotice } from "./notify"
@@ -72,10 +80,24 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
     let changed = false
     let unregistered = false
 
-    for (const choice of subscription.stations) {
-      let before = memory[choice.stationId]
+    const stations = subscription.stations.map((choice) => {
       // A line the device chose may have left the catalogue since it registered.
       const lineIds = linesInForce(choice.lineIds, choice.stationId)
+      const watched = !choice.dayTypes || choice.dayTypes.includes(dayType)
+      const state: StationAlertState | undefined = watched
+        ? deriveStationAlertState({
+            snapshot,
+            departures: departures.get(choice.stationId) ?? null,
+            stationId: choice.stationId,
+            lineIds,
+            nowNaiveMs: nowNaive,
+          })
+        : undefined
+      return { choice, lineIds, state }
+    })
+
+    for (const { choice, lineIds, state } of stations) {
+      let before = memory[choice.stationId]
 
       // Tomorrow's works, once an evening. They go by the day of the works, so today need not be a day asked for.
       if (evening && works.length > 0 && !unregistered && before?.upcoming?.evening !== evening) {
@@ -105,19 +127,15 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
       }
 
       // Outside the days asked for: nothing is said, and what was said stands until the station is watched again.
-      if (choice.dayTypes && !choice.dayTypes.includes(dayType)) {
+      if (!state) {
         next[choice.stationId] = standingMemory(before)
         if (JSON.stringify(before ?? {}) !== JSON.stringify(next[choice.stationId])) changed = true
         continue
       }
-      const state = deriveStationAlertState({
-        snapshot,
-        departures: departures.get(choice.stationId) ?? null,
-        stationId: choice.stationId,
-        lineIds,
-        nowNaiveMs: nowNaive,
-      })
-      const decision = decideAlert(before, state, nowMs)
+      const others = stations
+        .filter((s) => s.choice.stationId !== choice.stationId)
+        .map((s) => ({ memory: next[s.choice.stationId] ?? memory[s.choice.stationId] ?? {}, state: s.state }))
+      const decision = decideAlert(before, state, nowMs, others)
       next[choice.stationId] = decision.memory
       if (JSON.stringify(before ?? {}) !== JSON.stringify(decision.memory)) changed = true
       if (!decision.push || unregistered) continue
