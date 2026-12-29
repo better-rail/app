@@ -25,7 +25,7 @@ import { matchStations } from "./station-match"
 import { downloadFeed, extractFeed } from "./download"
 import { buildPayload } from "./build-payload"
 import { API_PREFIX, internalUrl, normalizeBaseUrl } from "./target"
-import { encodePayload, toWire, type RailFeedPayload } from "../src/ingest/payload"
+import { encodePayload, feedChecksum, toWire, type RailFeedPayload } from "../src/ingest/payload"
 
 const log = (message: string, meta?: unknown) => console.log(`[ingest] ${message}${meta ? " " + JSON.stringify(meta) : ""}`)
 
@@ -115,13 +115,13 @@ const ingest = async (workDir: string) => {
   if (gtfsDir) {
     log(`using existing feed at ${gtfsDir}`)
     // Hash stop_times so re-runs on the same extract are idempotent.
-    checksum = sha256(path.join(gtfsDir, "stop_times.txt"))
+    checksum = feedChecksum(sha256(path.join(gtfsDir, "stop_times.txt")))
   } else {
     const zipPath = path.join(workDir, "feed.zip")
     log("downloading feed…")
     stage = "downloading the feed"
     await downloadFeed(zipPath)
-    checksum = sha256(zipPath)
+    checksum = feedChecksum(sha256(zipPath))
     gtfsDir = path.join(workDir, "extracted")
   }
 
@@ -151,6 +151,7 @@ const ingest = async (workDir: string) => {
   stage = "matching stations"
   const match = matchStations([...feed.stationNodes.values()])
   const payload = buildPayload(feed, match, checksum)
+  log("bus stops", { stops: payload.busStops.length, nearStations: payload.stationBusStops.length })
   for (const warning of payload.warnings) log(`⚠️ ${warning}`)
 
   if (outFile) {

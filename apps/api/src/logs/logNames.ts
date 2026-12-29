@@ -149,7 +149,7 @@ export const logNames = {
     },
   },
   stationBuses: {
-    unavailable: "Failed to fetch a station's buses from the Israel Railways API",
+    unavailable: "Failed to fetch a station's buses from SIRI",
     cacheFailed: "Failed to read or store a station's buses in the cache",
   },
   fares: {

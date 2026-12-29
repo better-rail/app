@@ -62,6 +62,14 @@ public struct BusStopSection: Sendable, Hashable, Identifiable {
     public var id: String { stop.code }
 }
 
+/// The buses sheet's stops: the ones it lists right away, and the farther ones it keeps behind a button.
+public struct BusStopList: Sendable, Hashable {
+    public var near: [BusStopSection]
+    public var more: [BusStopSection]
+
+    public var all: [BusStopSection] { near + more }
+}
+
 /// What route details says under the destination station.
 public enum BusSummary: Sendable, Hashable {
     /// Nothing worth a row: the train arrived long ago
@@ -85,24 +93,47 @@ public enum BusSummary: Sendable, Hashable {
 public enum BusLines {
     /// A train that arrived longer ago than this has no buses worth showing
     public static let pastLimit: TimeInterval = 30 * 60
-    /// The server has nothing further ahead than this
-    public static let horizon: TimeInterval = 24 * 60 * 60
+    /// The server has nothing further ahead than this (apps/api `BUSES_HORIZON_MS`)
+    public static let horizon: TimeInterval = 6 * 60 * 60
     /// SIRI, the live feed behind the times, sees a few hours ahead: an empty answer for an arrival further than this
     /// says the times aren't out yet, not that no bus runs
     public static let liveHorizon: TimeInterval = 90 * 60
 
     /// The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
-    /// is listed at each. `query` narrows them to the lines whose number starts with it, or whose destination or
-    /// operator has it; a stop left without lines goes too.
+    /// is listed at each. `query` narrows them to the stops whose name has it or whose code it is, with all their lines,
+    /// and to the lines whose number starts with it, or whose destination or operator has it.
     public static func stopSections(_ buses: StationBuses, query: String = "") -> [BusStopSection] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let byStop = Dictionary(grouping: buses.departures, by: \.stopCode)
         // One the server didn't list comes last, known by its code
         let unlisted = Set(byStop.keys).subtracting(buses.stops.map(\.code)).sorted().map { BusStop(code: $0, name: "") }
         return (buses.stops + unlisted).compactMap { stop in
-            let rows = rows(byStop[stop.code] ?? [], buses).filter { matches($0.line, query) }
+            let isStop = matches(stop, query)
+            let rows = rows(byStop[stop.code] ?? [], buses).filter { isStop || matches($0.line, query) }
             return rows.isEmpty ? nil : BusStopSection(stop: stop, rows: rows)
         }
+    }
+
+    /// Metres from the station within which the sheet lists a stop right away
+    public static let nearDistance = 300
+
+    /// The sheet's stops: up front the near ones, and light rail however far, since a rider picks it over a closer bus.
+    /// The rest wait behind a button, unless there's nothing near, or a search, which looks through all of them.
+    public static func stopList(_ buses: StationBuses, query: String = "") -> BusStopList {
+        let sections = stopSections(buses, query: query)
+        let isNear = { (section: BusStopSection) in
+            section.stop.lightRail || (section.stop.distance ?? 0) <= nearDistance
+        }
+        let near = sections.filter(isNear)
+        let isSearch = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if isSearch || near.isEmpty { return BusStopList(near: sections, more: []) }
+        return BusStopList(near: near, more: sections.filter { !isNear($0) })
+    }
+
+    /// A number alone is a line's or a whole stop code: stop names have numbers of their own (a floor, a street)
+    private static func matches(_ stop: BusStop, _ query: String) -> Bool {
+        if query.isEmpty || query == stop.code { return true }
+        return !query.allSatisfy(\.isNumber) && stop.name.range(of: query, options: .caseInsensitive) != nil
     }
 
     private static func matches(_ line: BusLine, _ query: String) -> Bool {
@@ -145,13 +176,19 @@ public enum BusLines {
     /// A destination without its drop-off suffix; the name as it was when that's all it is. The server cleans them too
     /// (apps/api `busDestination`); this keeps the names short against a server that doesn't yet.
     public static func destination(_ name: String) -> String {
-        // A terminal's drop-off-only stop, which the MOT names after the terminal with "/הורדה" ("/Alight", "/Drop-Off",
-        // …): where a line ends, but noise for a rider reading where it goes. "/Metronit Alight" says more, and stays.
-        // (A Regex isn't Sendable, so it can't be a static.)
-        let dropOffSuffix = #/\s*/\s*(?:alight|disembark|drop[\s-]?off|הורדה|إنزال|نزول|تنزيل|высадка)\s*$/#.ignoresCase()
-        let cleaned = name.replacing(dropOffSuffix, with: "")
-        return cleaned.isEmpty ? name : cleaned
+        // Plain string work: this runs for every line on every keystroke, and a Regex took most of the list's time
+        guard let slash = name.lastIndex(of: "/") else { return name }
+        let suffix = name[name.index(after: slash)...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard dropOffSuffixes.contains(suffix) else { return name }
+        let cleaned = name[..<slash].replacing(/\s+$/, with: "")
+        return cleaned.isEmpty ? name : String(cleaned)
     }
+
+    /// A terminal's drop-off-only stop, which the MOT names after the terminal with "/הורדה" ("/Alight", "/Drop-Off", …):
+    /// where a line ends, but noise for a rider reading where it goes. "/Metronit Alight" says more, and stays.
+    private static let dropOffSuffixes: Set<String> = [
+        "alight", "disembark", "dropoff", "drop off", "drop-off", "הורדה", "إنزال", "نزول", "تنزيل", "высадка",
+    ]
 
     /// Each line's departures from the nearest stop it calls at: the same bus passes the station's stops minutes apart, and
     /// would otherwise count twice.

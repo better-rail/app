@@ -611,6 +611,7 @@
     <string name="buses_laterTimes">Позже: %1$s</string>
     <string name="buses_line">Маршрут %1$s</string>
     <string name="buses_live" formatted="false">В реальном времени</string>
+    <string name="buses_moreStops">Ещё остановки (%1$s)</string>
     <string name="buses_noBuses" formatted="false">В это время автобусов от станции нет</string>
     <string name="buses_noLater" formatted="false">В ближайший час рейсов нет</string>
     <string name="buses_noResults" formatted="false">Маршруты не найдены</string>
@@ -623,7 +624,7 @@
     <string name="buses_row_loading" formatted="false">Загрузка расписания автобусов</string>
     <string name="buses_row_none" formatted="false">Нет автобусов в течение часа после прибытия</string>
     <string name="buses_row_quiet" formatted="false">Нет рейсов в течение часа после прибытия</string>
-    <string name="buses_search" formatted="false">Поиск маршрута</string>
+    <string name="buses_search" formatted="false">Поиск маршрута или остановки</string>
     <string name="buses_stopCode">Остановка № %1$s</string>
     <string name="buses_title" formatted="false">Автобусы от станции</string>
     <string name="buses_unavailable" formatted="false">Расписание автобусов сейчас недоступно</string>

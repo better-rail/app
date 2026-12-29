@@ -37,7 +37,7 @@ export class UnchangedFeedError extends Error {
   }
 }
 
-const FEED_TABLES = ["stops", "station_map", "routes", "trips", "calendar_dates", "stop_times"] as const
+const FEED_TABLES = ["stops", "station_map", "routes", "trips", "calendar_dates", "stop_times", "bus_stops", "station_bus_stops"] as const
 
 const MAX_PARAMS_PER_STATEMENT = 100
 const STATEMENTS_PER_BATCH = 200
@@ -230,6 +230,20 @@ export const loadFeed = async (database: D1Database, payload: RailFeedPayload, l
         return [feedId, st.tripId, st.stopSequence, st.stopId, st.arrOffsetSec, st.depOffsetSec, platformCode, st.railId]
       },
     ),
+    ...insertStatements(
+      database,
+      "bus_stops",
+      ["feed_id", "stop_code", "name_he", "name_en", "name_ar", "lat", "lon", "light_rail"],
+      payload.busStops,
+      (s) => [feedId, s.code, s.he, s.en, s.ar, s.lat, s.lon, s.lightRail ? 1 : 0],
+    ),
+    ...insertStatements(
+      database,
+      "station_bus_stops",
+      ["feed_id", "rail_id", "stop_code", "distance"],
+      payload.stationBusStops,
+      (s) => [feedId, s.railId, s.stopCode, s.distance],
+    ),
   ]
   await runBatched(database, statements)
 
@@ -258,6 +272,8 @@ export const loadFeed = async (database: D1Database, payload: RailFeedPayload, l
       trips: payload.trips.length,
       calendar_dates: payload.calendarDates.length,
       stop_times: payload.stopTimes.length,
+      bus_stops: payload.busStops.length,
+      station_bus_stops: payload.stationBusStops.length,
     },
     pruned,
     warnings,

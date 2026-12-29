@@ -9,7 +9,7 @@ public struct BusesAPI: Sendable {
         self.client.timeout = 15
     }
 
-    /// The buses leaving the station's stops in the 30 minutes from `time` (from now, once it has passed), with names
+    /// The buses leaving the station's stops in the hour from `time` (from now, once it has passed), with names
     /// in `language`. No buses is an empty answer, not an error.
     public func getBuses(stationId: Int, time: Date, language: AppLanguage) async throws(APIError) -> StationBuses {
         let millis = Int64((time.timeIntervalSince1970 * 1000).rounded())

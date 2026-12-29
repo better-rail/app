@@ -4,9 +4,9 @@
  *   GET /stations/3100/buses?time=1797598980000&locale=he  ->  { stationId, time, stops: [...], departures: [...] }
  *
  * The buses leaving the station's stops in the hour from `time` (epoch ms, a train's arrival; now when missing
- * or past), from Israel Railways' onward-transport endpoint (requests/station-buses.ts). It reads the rail API
- * whatever RAIL_DATA_SOURCE is, so it needs RAIL_URL / RAIL_API_KEY: 503 without them. An unknown station is a 404,
- * and a rail API that fails or times out a 502 / 504. No buses is a 200 with empty lists.
+ * or past), from the Ministry of Transport's SIRI and GTFS (requests/station-buses.ts). It needs SIRI_URL / SIRI_KEY
+ * and a loaded GTFS feed: 503 without them. An unknown station is a 404, and a SIRI that fails or times out a
+ * 502 / 504. No buses is a 200 with empty lists.
  */
 import { Elysia } from "elysia"
 import { z } from "zod"
@@ -38,7 +38,7 @@ export const stationRoutes = new Elysia({ prefix: "/stations" })
     } catch (error) {
       if (error instanceof StationBusesUnavailable) {
         logger.warn(logNames.stationBuses.unavailable, { error, stationId })
-        return json(ctx, error.status, { error: "Bus departures are not available", message: error.message })
+        return json(ctx, error.status, { error: "Bus departures are not available" })
       }
       throw error
     }

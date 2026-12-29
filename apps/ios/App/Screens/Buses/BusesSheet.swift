@@ -3,7 +3,7 @@ import BetterRailUI
 import SwiftUI
 
 /// The buses leaving a train station's stops in the hour after a train's arrival there, from the server's
-/// `/stations/:id/buses` (Israel Railways' onward transport): every line by the stop it leaves from, with a line search.
+/// `/stations/:id/buses` (the Ministry of Transport's live data): every line by the stop it leaves from, with a line search.
 /// Lines the rider stars here are the ones route details shows. RN has no such screen; the Android app's is
 /// `ui/buses/BusesSheet.kt`.
 struct BusesSheet: View {
@@ -145,6 +145,9 @@ struct BusesSheetContent: View {
     @State private var expandedRow: String?
     @State private var didOpenLine = false
     @State private var query = ""
+    private static let top = "top"
+    /// The farther stops, once the rider asks for them
+    @State private var showsMore = false
     /// Each stop's header, by the stop's code: a long name wraps
     @State private var headerHeights: [String: CGFloat] = [:]
 
@@ -162,6 +165,8 @@ struct BusesSheetContent: View {
                     guard !Task.isCancelled else { return }
                     withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(RevealTarget(row: row)) }
                 }
+                // A new search starts at its first result
+                .onChange(of: query) { proxy.scrollTo(Self.top, anchor: .top) }
                 // The line route details opened the sheet for, open once its departures are in
                 .task(id: buses?.time) { openRequestedLine() }
         }
@@ -197,6 +202,7 @@ struct BusesSheetContent: View {
             }
             .padding(.horizontal, Spacing[4])
             .padding(.bottom, Spacing[5])
+            .id(Self.top)
         }
         .background(theme.colors.background.color.ignoresSafeArea())
         .scrollDismissesKeyboard(.immediately)
@@ -228,12 +234,12 @@ struct BusesSheetContent: View {
 
     /// Each stop with its lines, narrowed by the search. The stop stays pinned while its lines scroll.
     @ViewBuilder private func stops(_ buses: StationBuses) -> some View {
-        let sections = BusLines.stopSections(buses, query: query)
-        if sections.isEmpty {
+        let list = BusLines.stopList(buses, query: query)
+        if list.near.isEmpty {
             message(buses.departures.isEmpty ? "buses.noBuses" : "buses.noResults")
         } else {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                ForEach(sections) { section in
+                ForEach(showsMore ? list.all : list.near) { section in
                     Section {
                         lines(section.rows, under: headerHeights[section.id] ?? 0)
                             .padding(.bottom, Spacing[2])
@@ -242,8 +248,20 @@ struct BusesSheetContent: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeights[section.id] = $0 }
                     }
                 }
+                if !showsMore, !list.more.isEmpty { moreStops(list.more.count) }
             }
         }
+    }
+
+    private func moreStops(_ count: Int) -> some View {
+        Button { showsMore = true } label: {
+            Text(NativeStrings.string("buses.moreStops", String(count)))
+                .font(theme.labelFont(size: 16, weight: .medium))
+                .foregroundStyle(theme.colors.accentText)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.unstyled)
     }
 
     private func lines(_ rows: [BoardRow], under headerHeight: CGFloat) -> some View {
@@ -268,9 +286,10 @@ struct BusesSheetContent: View {
 
     private func openRequestedLine() {
         guard let openLine, !didOpenLine, let buses else { return }
-        let rows = BusLines.stopSections(buses).flatMap(\.rows)
-        guard let row = rows.first(where: { $0.line.id == openLine }) else { return }
+        let list = BusLines.stopList(buses)
+        guard let row = list.all.flatMap(\.rows).first(where: { $0.line.id == openLine }) else { return }
         didOpenLine = true
+        if list.more.contains(where: { $0.stop.code == row.line.stopCode }) { showsMore = true }
         expandedRow = row.id
     }
 

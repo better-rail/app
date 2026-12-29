@@ -8,6 +8,7 @@
  * loaded at all live here too (an unmapped traversed station aborts before any
  * byte is sent; a known station absent from the feed is just a warning).
  */
+import { buildBusStops, stationBusStops } from "./bus-stops"
 import type { RailFeed } from "./parse"
 import type { MatchResult } from "./station-match"
 import type { RailFeedPayload } from "../src/ingest/payload"
@@ -41,6 +42,8 @@ export const buildPayload = (feed: RailFeed, match: MatchResult, checksum: strin
   // Stops to load: every called platform stop plus its station node.
   const stopIdsToLoad = new Set<string>([...feed.platformToStationNode.keys(), ...feed.stationNodes.keys()])
   const stops = [...stopIdsToLoad].map((id) => feed.stops.get(id)).filter((s): s is NonNullable<typeof s> => Boolean(s))
+
+  const busStops = buildBusStops(feed)
 
   return {
     checksum,
@@ -79,6 +82,8 @@ export const buildPayload = (feed: RailFeed, match: MatchResult, checksum: strin
         gtfsPlatformCode: feed.stops.get(st.stopId)?.platformCode ?? null,
       }
     }),
+    busStops,
+    stationBusStops: stationBusStops(feed, match, busStops),
     warnings,
   }
 }

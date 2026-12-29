@@ -1,7 +1,7 @@
 import Foundation
 
 // The server's `/stations/:id/buses` (apps/api `requests/station-buses.ts`): the buses leaving a train station's stops
-// in the hour from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. RN has no such screen.
+// in the hour from a time, from the Ministry of Transport's live data (SIRI) and stops (GTFS). RN has no such screen.
 
 /// A bus stop by the station.
 public struct BusStop: Sendable, Codable, Hashable, Identifiable {
@@ -12,15 +12,31 @@ public struct BusStop: Sendable, Codable, Hashable, Identifiable {
     public var distance: Int?
     public var lat: Double
     public var lon: Double
+    /// Light rail calls here
+    public var lightRail: Bool
 
     public var id: String { code }
 
-    public init(code: String, name: String, distance: Int? = nil, lat: Double = 0, lon: Double = 0) {
+    public init(code: String, name: String, distance: Int? = nil, lat: Double = 0, lon: Double = 0, lightRail: Bool = false) {
         self.code = code
         self.name = name
         self.distance = distance
         self.lat = lat
         self.lon = lon
+        self.lightRail = lightRail
+    }
+
+    private enum CodingKeys: String, CodingKey { case code, name, distance, lat, lon, lightRail }
+
+    // A server from before the light rail doesn't send it
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decode(String.self, forKey: .code)
+        name = try container.decode(String.self, forKey: .name)
+        distance = try container.decodeIfPresent(Int.self, forKey: .distance)
+        lat = try container.decode(Double.self, forKey: .lat)
+        lon = try container.decode(Double.self, forKey: .lon)
+        lightRail = try container.decodeIfPresent(Bool.self, forKey: .lightRail) ?? false
     }
 
     /// The server sends 0, 0 for a stop it couldn't place

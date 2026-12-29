@@ -60,9 +60,32 @@ struct BusLinesTests {
         #expect(lines("0") == [])
         #expect(lines("חריש") == [["63"]])
         #expect(lines("קווים") == [["60א", "52", "63"]])
-        // The drop-off suffix isn't shown, so it isn't found
-        #expect(lines("הורדה") == [])
+        // The drop-off suffix isn't shown on a destination, so only the stop named with it is found
+        #expect(lines("הורדה") == [["20"]])
+        // A stop by its name or its whole code, with all its lines
+        #expect(lines("רציפים").first?.count == 8)
+        #expect(lines("42221") == [["20"]])
+        #expect(lines("4222") == [])
         #expect(lines("  ") == lines(""))
+    }
+
+    @Test func theSheetKeepsFarStopsBehindAButtonButNotLightRail() throws {
+        var buses = try fixture()
+        func codes(_ query: String = "") -> [[String]] {
+            let list = BusLines.stopList(buses, query: query)
+            return [list.near.map(\.stop.code), list.more.map(\.stop.code)]
+        }
+        #expect(codes() == [["42220", "42221"], []])
+        buses.stops[1].distance = 432
+        #expect(codes() == [["42220"], ["42221"]])
+        // A search looks through all of them
+        #expect(codes("20") == [["42220", "42221"], []])
+        buses.stops[1].lightRail = true
+        #expect(codes() == [["42220", "42221"], []])
+        // Nothing near: they're all listed
+        buses.stops[1].lightRail = false
+        buses.stops[0].distance = 400
+        #expect(codes() == [["42220", "42221"], []])
     }
 
     @Test func aRowStartsAtTheFirstDepartureTheRiderCanWalkTo() throws {
@@ -128,8 +151,8 @@ struct BusLinesTests {
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(20 * 60), now: now) == now.addingTimeInterval(20 * 60))
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(-30 * 60), now: now) == now.addingTimeInterval(-30 * 60))
         #expect(BusLines.askTime(arrival: now.addingTimeInterval(-31 * 60), now: now) == nil)
-        #expect(BusLines.askTime(arrival: now.addingTimeInterval(24 * 3600), now: now) != nil)
-        #expect(BusLines.askTime(arrival: now.addingTimeInterval(24 * 3600 + 1), now: now) == nil)
+        #expect(BusLines.askTime(arrival: now.addingTimeInterval(6 * 3600), now: now) != nil)
+        #expect(BusLines.askTime(arrival: now.addingTimeInterval(6 * 3600 + 1), now: now) == nil)
     }
 
     @Test func theSummaryShowsOnlyTheStarredLinesByTime() throws {
@@ -162,7 +185,7 @@ struct BusLinesTests {
         // Too far ahead for the live times
         #expect(summary(empty, aheadMinutes: 120) == .later)
         // Too far ahead to ask at all
-        #expect(summary(nil, aheadMinutes: 25 * 60) == .later)
+        #expect(summary(nil, aheadMinutes: 7 * 60) == .later)
         // Long arrived
         #expect(summary(empty, aheadMinutes: -31) == .hidden)
     }

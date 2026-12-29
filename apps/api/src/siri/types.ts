@@ -22,6 +22,8 @@ export type NormalizedVisit = {
   datedVehicleJourneyRef?: string
   /** For rail this may carry the train number — only production data can tell. */
   publishedLineName?: string
+  /** = GTFS agency_id. */
+  operatorRef?: string
   /** Origin / destination stop codes. */
   originRef?: string
   destinationRef?: string
@@ -34,6 +36,8 @@ export type NormalizedVisit = {
   aimedArrival?: string
   arrivalStatus?: string
   arrivalPlatform?: string
+  /** The monitored stop's place on the journey, the first stop being 1. */
+  order?: number
 }
 
 /** A journey we couldn't correlate to a GTFS trip — captured for remote debugging. */

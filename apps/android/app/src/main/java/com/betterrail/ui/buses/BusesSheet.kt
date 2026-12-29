@@ -215,7 +215,10 @@ private fun Stops(
     onFavorite: (BoardRow) -> Unit,
     actions: BusActions,
 ) {
-    val sections = remember(buses, query) { BusLines.stopSections(buses, query) }
+    val stops = remember(buses, query) { BusLines.stopList(buses, query) }
+    // The farther stops, once the rider asks for them
+    var showsMore by rememberSaveable { mutableStateOf(false) }
+    val sections = if (showsMore) stops.all else stops.near
     if (sections.isEmpty()) {
         Message(stringResource(if (buses.departures.isEmpty()) R.string.buses_noBuses else R.string.buses_noResults))
         return
@@ -257,6 +260,17 @@ private fun Stops(
                         onToggle = { onToggle(row) },
                         onFavorite = { onFavorite(row) },
                         actions = actions,
+                    )
+                }
+            }
+        }
+        if (!showsMore && stops.more.isNotEmpty()) {
+            item(key = "moreStops", contentType = "moreStops") {
+                TextButton(onClick = { showsMore = true }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text(
+                        stringResource(R.string.buses_moreStops, stops.more.size.toString()),
+                        style = BetterRailTheme.skin.label(16f, FontWeight.Medium),
+                        color = BetterRailTheme.colors.accentText,
                     )
                 }
             }
