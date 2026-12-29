@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -162,6 +163,8 @@ fun ChangeDirectionButton(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    /** Between stations side by side, rather than one over the other */
+    sideways: Boolean = false,
 ) {
     val h = screenHeightDp()
     val (button, icon) = when {
@@ -178,7 +181,7 @@ fun ChangeDirectionButton(
         modifier = modifier.size(button).semantics { if (contentDescription != null) this.contentDescription = contentDescription },
     ) {
         Box(contentAlignment = Alignment.Center) {
-            TintedIcon(R.drawable.ic_up_down_arrow, Color.White, icon + 2.5.dp)
+            TintedIcon(R.drawable.ic_up_down_arrow, Color.White, icon + 2.5.dp, Modifier.rotate(if (sideways) 90f else 0f))
         }
     }
 }

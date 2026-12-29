@@ -12,18 +12,18 @@ import android.icu.text.RelativeDateTimeFormatter
 import android.icu.text.DisplayContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerLayoutType
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberDatePickerState
@@ -38,7 +39,6 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,18 +48,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.betterrail.R
 import com.betterrail.data.routes.DateType
-import com.betterrail.data.time.DateFormatting
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.DateDialog
+import com.betterrail.ui.components.isPhoneInLandscape
+import com.betterrail.ui.components.utcMillis
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.use12HourClock
-import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 /**
@@ -89,100 +90,118 @@ fun DateTimeDialog(
     val opened = rememberSaveable { initial }
     val picked = { LocalDateTime.of(date, LocalTime.of(timeState.hour, timeState.minute)) }
 
-    BasicAlertDialog(onDismissRequest = { onDismiss(dismissedDate(opened, picked()), type) }) {
-        Surface(shape = RoundedCornerShape(28.dp), color = colors.secondaryBackground, tonalElevation = 6.dp) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    val typeToggle: @Composable (Modifier) -> Unit = { modifier ->
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            DateType.entries.forEachIndexed { index, option ->
+                ToggleButton(
+                    checked = type == option,
+                    onCheckedChange = { type = option },
+                    shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                    colors = ToggleButtonDefaults.colors(
+                        checkedContainerColor = colors.primary,
+                        checkedContentColor = colors.whiteText,
+                        containerColor = colors.inputPlaceholderBackground,
+                        contentColor = colors.text,
+                    ),
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
                 ) {
-                    DateType.entries.forEachIndexed { index, option ->
-                        ToggleButton(
-                            checked = type == option,
-                            onCheckedChange = { type = option },
-                            shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            colors = ToggleButtonDefaults.colors(
-                                checkedContainerColor = colors.primary,
-                                checkedContentColor = colors.whiteText,
-                                containerColor = colors.inputPlaceholderBackground,
-                                contentColor = colors.text,
-                            ),
-                            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                        ) {
-                            Text(
-                                stringResource(if (option == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt),
-                                style = BetterRailTheme.skin.button(15f, androidx.compose.ui.text.font.FontWeight.Medium),
-                            )
-                        }
+                    Text(
+                        stringResource(if (option == DateType.Departure) R.string.plan_leaveAt else R.string.plan_arriveAt),
+                        style = BetterRailTheme.skin.button(15f, androidx.compose.ui.text.font.FontWeight.Medium),
+                    )
+                }
+            }
+        }
+    }
+    val dayChips: @Composable (Modifier) -> Unit = { modifier ->
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val tomorrow = today.plusDays(1)
+            // Today and Tomorrow share the row's free width; the calendar chip keeps its own
+            FilterChip(
+                selected = date == today,
+                onClick = { date = today },
+                label = { Text(relativeDay(0, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = date == tomorrow,
+                onClick = { date = tomorrow },
+                label = { Text(relativeDay(1, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                modifier = Modifier.weight(1f),
+            )
+            val picked = date != today && date != tomorrow
+            FilterChip(
+                selected = picked,
+                onClick = { showDatePicker = true },
+                label = {
+                    if (picked) Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM", language.locale())))
+                    else Icon(Icons.Default.DateRange, contentDescription = stringResource(androidx.compose.material3.R.string.m3c_date_picker_headline), modifier = Modifier.size(18.dp))
+                },
+            )
+        }
+    }
+    val cancel = @Composable {
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel), color = colors.accentText) }
+    }
+    val set = @Composable {
+        TextButton(onClick = { onConfirm(picked(), type) }) { Text(stringResource(R.string.common_set), color = colors.accentText, style = MaterialTheme.typography.labelLarge) }
+    }
+    val dismiss = { onDismiss(dismissedDate(opened, picked()), type) }
+    val surface: @Composable (Modifier, @Composable ColumnScope.() -> Unit) -> Unit = { modifier, content ->
+        Surface(modifier, shape = RoundedCornerShape(28.dp), color = colors.secondaryBackground, tonalElevation = 6.dp) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
+        }
+    }
+
+    if (isPhoneInLandscape()) {
+        // Wider than a dialog is by default, for the clock and the buttons to fit without scrolling
+        Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+            surface(Modifier.padding(horizontal = 16.dp).widthIn(max = 640.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    typeToggle(Modifier.weight(1f))
+                    dayChips(Modifier.weight(1f))
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    // The clock picks its smaller face from the height it may take
+                    TimePicker(state = timeState, modifier = Modifier.heightIn(max = 300.dp), layoutType = TimePickerLayoutType.Horizontal)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        set()
+                        cancel()
                     }
                 }
-
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val tomorrow = today.plusDays(1)
-                    // Today and Tomorrow share the row's free width; the calendar chip keeps its own
-                    FilterChip(
-                        selected = date == today,
-                        onClick = { date = today },
-                        label = { Text(relativeDay(0, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilterChip(
-                        selected = date == tomorrow,
-                        onClick = { date = tomorrow },
-                        label = { Text(relativeDay(1, language), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    val picked = date != today && date != tomorrow
-                    FilterChip(
-                        selected = picked,
-                        onClick = { showDatePicker = true },
-                        label = {
-                            if (picked) Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM", language.locale())))
-                            else Icon(Icons.Default.DateRange, contentDescription = stringResource(androidx.compose.material3.R.string.m3c_date_picker_headline), modifier = Modifier.size(18.dp))
-                        },
-                    )
-                }
-
+            }
+        }
+    } else {
+        BasicAlertDialog(onDismissRequest = dismiss) {
+            surface(Modifier) {
+                typeToggle(Modifier.fillMaxWidth())
+                dayChips(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp))
                 TimePicker(state = timeState, modifier = Modifier.padding(top = 8.dp))
-
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel), color = colors.accentText) }
-                    TextButton(onClick = { onConfirm(picked(), type) }) { Text(stringResource(R.string.common_set), color = colors.accentText, style = MaterialTheme.typography.labelLarge) }
+                    cancel()
+                    set()
                 }
             }
         }
     }
 
     if (showDatePicker) {
-        val todayUtc = today.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+        val todayUtc = today.utcMillis()
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+            initialSelectedDateMillis = date.utcMillis(),
             selectableDates = object : SelectableDates {
                 // The RN picker's minimumDate is now; past days can't be picked
                 override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= todayUtc
                 override fun isSelectableYear(year: Int) = year >= today.year
             },
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let {
-                        date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                    }
-                    showDatePicker = false
-                }) { Text(stringResource(R.string.common_ok)) }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.common_cancel)) } },
-        ) {
-            DatePicker(state = pickerState, modifier = Modifier.width(360.dp))
-        }
+        DateDialog(pickerState, onPick = { date = it }, onDismiss = { showDatePicker = false })
     }
 }
 

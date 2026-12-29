@@ -2,6 +2,7 @@ package com.betterrail
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import com.betterrail.data.links.WebLinks
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.telemetry.FeatureFlags
@@ -16,6 +17,7 @@ import android.window.SplashScreenView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.core.view.WindowCompat
 import androidx.annotation.RequiresApi
 import com.betterrail.ui.theme.SplashThemes
 import kotlinx.coroutines.CompletableDeferred
@@ -108,7 +110,14 @@ class MainActivity : AppCompatActivity() {
             // The first frame is the loaded planner: show it at once instead of fading the splash out over it
             setOnExitAnimationListener { it.remove() }
         }
-        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
+        // Applied again on every configuration change, where the icons stay as the open screen has them (SystemBarIcons)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        var started = false
+        fun barStyle(darkIcons: () -> Boolean) = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) {
+            if (started) !darkIcons() else it.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+        enableEdgeToEdge(barStyle { bars.isAppearanceLightStatusBars }, barStyle { bars.isAppearanceLightNavigationBars })
+        started = true
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             if (ReminderActivity.pending.value == null) ReminderActivity.restore(this@MainActivity)?.let { ReminderActivity.pending.value = it }

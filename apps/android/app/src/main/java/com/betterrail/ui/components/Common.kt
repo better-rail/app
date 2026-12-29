@@ -156,6 +156,13 @@ fun screenHeightDp(): Float {
     return with(density) { info.containerSize.height.toDp().value }
 }
 
+/** A phone in landscape: room for two columns, but not for the height a phone in portrait has */
+@Composable
+fun isPhoneInLandscape(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    return with(LocalDensity.current) { size.width.toDp() >= 600.dp && size.height.toDp() < 480.dp }
+}
+
 /** The app-wide snackbar for confirmations and errors (RN used Burnt toasts / Alerts). */
 val LocalSnackbarHostState = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.material3.SnackbarHostState() }
 
