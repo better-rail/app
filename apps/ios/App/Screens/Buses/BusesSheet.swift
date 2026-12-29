@@ -218,14 +218,13 @@ struct BusesSheetContent: View {
                     .minimumScaleFactor(0.75)
                     .accessibilityAddTraits(.isHeader)
             }
+            // Within the thumb's reach, where it rises with the keyboard
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
         }
         // The sheet's own color, so the lines don't show above the stop pinned under the bar
         .toolbarBackground(theme.colors.background.color, for: .navigationBar)
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
-        .searchable(
-            text: $query, placement: .navigationBarDrawer(displayMode: .always),
-            prompt: NativeStrings.string("buses.search")
-        )
+        .searchable(text: $query, prompt: NativeStrings.string("buses.search"))
         .autocorrectionDisabled()
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
     }
