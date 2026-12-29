@@ -132,6 +132,7 @@ struct RouteBusesRow: View {
     private func header(opensBoard: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(stationName.map { NativeStrings.string("buses.titleFrom", $0) } ?? NativeStrings.string("buses.title"))
+                .contentTransition(.identity)
                 .font(theme.subheadingFont(size: 17))
                 .foregroundStyle(theme.colors.text)
                 .accessibilityAddTraits(.isHeader)
