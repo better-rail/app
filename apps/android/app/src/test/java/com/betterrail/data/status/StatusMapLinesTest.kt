@@ -1,6 +1,8 @@
 package com.betterrail.data.status
 
+import com.betterrail.data.tracks.RailwayNetwork
 import com.betterrail.data.tracks.TrackCoordinate
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,6 +25,15 @@ class StatusMapLinesTest {
     @Test
     fun linesThatNeverMeetTakeTheSameLaneBesideTheOneTheyBothMeet() {
         assertEquals(listOf(-0.5, 0.5, 0.5), lanes(3, 0 to 1, 0 to 2))
+    }
+
+    @Test
+    fun aLineHasAPlaceForEachOfItsStations() {
+        val network = RailwayNetwork(File("src/main/assets/railway-network.json").readText())
+        val line = TestRailLines.line("6")
+        val drawn = statusMapLines(listOf(line), emptyMap(), null, network, TestRailLines.catalog).single()
+        assertEquals(line.stationIds, drawn.stations.map { it.stationId })
+        assertEquals(listOf(line.stationIds.first(), line.stationIds.last()), drawn.ends.map { it.stationId })
     }
 
     private fun line(id: String, longitude: Double) = StatusMapLine(

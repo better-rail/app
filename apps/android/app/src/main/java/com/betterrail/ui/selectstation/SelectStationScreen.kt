@@ -109,6 +109,7 @@ import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.ui.theme.BetterRailTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -177,7 +178,13 @@ fun SelectStationScreen(
                     onClose(); return@launch
                 }
                 if (replacing != null) return@launch
-                val replacement = viewModel.routeVia(id)
+                val replacement = try {
+                    viewModel.routeVia(id)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    snackbar.showSnackbar(context.getString(R.string.routeDetails_changeStationSearchFailed))
+                    return@launch
+                }
                 if (replacement != null) onRouteReplaced(replacement)
                 else snackbar.showSnackbar(context.getString(R.string.routeDetails_noRouteViaStation))
             }

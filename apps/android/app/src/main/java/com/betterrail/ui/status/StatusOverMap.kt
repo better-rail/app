@@ -14,17 +14,23 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,26 +60,36 @@ internal val LocalStatusOverMap = staticCompositionLocalOf { false }
 internal fun statusOverMap(lineId: String? = null, trainNumber: Int? = null): Map<String, Any> =
     listOfNotNull(PAGE to true, lineId?.let { LINE to it }, trainNumber?.let { TRAIN to it }).toMap()
 
+/** Marks a station's card, which is on the sheet too when it is opened from one of those pages */
+internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION to stationId)
+
+/** What a page on the sheet leaves free at its top for the drag handle; a station's photo runs under it */
+internal val StatusSheetHandleRoom = 14.dp
+
 private const val PAGE = "betterrail.statusOverMap"
 private const val LINE = "betterrail.statusLine"
 private const val TRAIN = "betterrail.statusTrain"
+private const val STATION = "betterrail.statusStation"
 
 internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntry<NavKey>>.(forward: Boolean) -> ContentTransform
 
 /**
- * The list of lines, a line and a train as pages of one sheet over a map, as Google Maps has its places (iOS
+ * The list of lines, a line, a train and a station as pages of one sheet over a map, as Google Maps has its places (iOS
  * ServiceStatusOverMap): all of them are the same scene to NavDisplay, so the map stays while the pages change on the
- * sheet, and goes to the line of the page that is open.
+ * sheet, and goes to the line or the station of the page that is open.
  */
 internal class StatusOverMapStrategy(private val onOpenLine: (String) -> Unit, private val transition: StatusPageTransition) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
-        val entry = entries.lastOrNull()?.takeIf { PAGE in it.metadata } ?: return null
-        return StatusOverMapScene(entry, entries.dropLast(1), onOpenLine, transition)
+        val entry = entries.lastOrNull() ?: return null
+        // Behind a station's card the map keeps the lines of the page it was opened from
+        val page = (if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry)?.takeIf { PAGE in it.metadata } ?: return null
+        return StatusOverMapScene(entry, page, entries.dropLast(1), onOpenLine, transition)
     }
 }
 
 private class StatusOverMapScene(
     private val entry: NavEntry<NavKey>,
+    private val page: NavEntry<NavKey>,
     override val previousEntries: List<NavEntry<NavKey>>,
     private val onOpenLine: (String) -> Unit,
     private val transition: StatusPageTransition,
@@ -81,7 +97,7 @@ private class StatusOverMapScene(
     override val key: Any = PAGE
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
-        StatusOverMap(entry.metadata[LINE] as? String, entry.metadata[TRAIN] as? Int, onOpenLine) {
+        StatusOverMap(page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String, onOpenLine) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
                 contentKey = { it.first.contentKey },
@@ -90,7 +106,9 @@ private class StatusOverMapScene(
                     transition(this as AnimatedContentTransitionScope<NavEntry<NavKey>>, targetState.second >= initialState.second)
                 },
                 label = "Status page",
-            ) { (page, _) -> page.Content() }
+            ) { (shown, _) ->
+                Box(Modifier.fillMaxSize().padding(top = if (STATION in shown.metadata) 0.dp else StatusSheetHandleRoom)) { shown.Content() }
+            }
         }
     }
 
@@ -100,8 +118,29 @@ private class StatusOverMapScene(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatusOverMap(lineId: String?, trainNumber: Int?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(), page: @Composable () -> Unit) {
-    val map = rememberStatusMap(lineId, trainNumber, onOpenLine, viewModel)
+private fun StatusOverMap(
+    lineId: String?, trainNumber: Int?, stationId: String?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(), page: @Composable () -> Unit,
+) {
+    val map = rememberStatusMap(lineId, trainNumber, stationId, onOpenLine, viewModel)
+    val scaffold = rememberBottomSheetScaffoldState()
+    // Drawn up, the sheet would hide the map that goes to the station: it comes down for the card, and goes back to the
+    // height it had when that closes on the page it was opened from. The line, the train and whether it was drawn up.
+    var beforeStation by rememberSaveable { mutableStateOf<Triple<String?, Int?, Boolean>?>(null) }
+    LaunchedEffect(stationId) {
+        val sheet = scaffold.bottomSheetState
+        if (stationId != null) {
+            // Another station in the card's place, or the card after a rotation, is still over the same page
+            if (beforeStation != null) return@LaunchedEffect
+            val isRaised = sheet.targetValue == SheetValue.Expanded
+            beforeStation = Triple(lineId, trainNumber, isRaised)
+            if (isRaised) sheet.partialExpand()
+        } else {
+            val before = beforeStation ?: return@LaunchedEffect
+            beforeStation = null
+            if (before.first != lineId || before.second != trainNumber) return@LaunchedEffect
+            if (before.third) sheet.expand() else sheet.partialExpand()
+        }
+    }
     val density = LocalDensity.current
     val statusBar = WindowInsets.statusBars.getTop(density)
     val scheme = MaterialTheme.colorScheme
@@ -110,7 +149,7 @@ private fun StatusOverMap(lineId: String?, trainNumber: Int?, onOpenLine: (Strin
         // Drawn up, the sheet stops under the status bar
         val sheetHeight = maxHeight - with(density) { statusBar.toDp() } - 8.dp
         BottomSheetScaffold(
-            scaffoldState = rememberBottomSheetScaffoldState(),
+            scaffoldState = scaffold,
             sheetPeekHeight = peek,
             sheetMaxWidth = maxWidth,
             sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -121,7 +160,8 @@ private fun StatusOverMap(lineId: String?, trainNumber: Int?, onOpenLine: (Strin
                 Box(Modifier.padding(top = 10.dp).size(width = 32.dp, height = 4.dp).background(scheme.outlineVariant, CircleShape))
             },
             sheetContent = {
-                Box(Modifier.fillMaxWidth().height(sheetHeight - 14.dp)) {
+                // Up under the handle, which the pages leave room for
+                Box(Modifier.fillMaxWidth().height(sheetHeight - StatusSheetHandleRoom).wrapContentHeight(Alignment.Bottom, unbounded = true).height(sheetHeight)) {
                     CompositionLocalProvider(LocalStatusOverMap provides true, content = page)
                 }
             },
@@ -130,9 +170,14 @@ private fun StatusOverMap(lineId: String?, trainNumber: Int?, onOpenLine: (Strin
                 ServiceStatusMap(
                     lineIds = map.lineIds,
                     trainNumber = trainNumber,
+                    stationId = stationId,
                     viewModel = viewModel,
                     insets = with(density) { MapInsets(top = statusBar, bottom = (peek + 20.dp).roundToPx()) },
-                    onTap = map.onTap,
+                    onTap = { lines ->
+                        // The sheet doesn't go back up over the map in use
+                        if (lines.isNotEmpty()) beforeStation = null
+                        map.onTap(lines)
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
                 MapCredit(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = peek + 8.dp))
@@ -145,14 +190,14 @@ private fun StatusOverMap(lineId: String?, trainNumber: Int?, onOpenLine: (Strin
 private class StatusMapState(val lineIds: List<String>, val onTap: (List<String>) -> Unit)
 
 @Composable
-private fun rememberStatusMap(lineId: String?, trainNumber: Int?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel): StatusMapState {
+private fun rememberStatusMap(lineId: String?, trainNumber: Int?, stationId: String?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel): StatusMapState {
     val rail by viewModel.rail.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
     val shown = remember(rail, lineId, userLineIds) { lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: userLineIds }
     val haptics = rememberHaptics()
     val select = { there: List<String> ->
-        // The rider's own lines before the others. A train's line is not open: its page is.
-        val open = if (lineId != null && trainNumber == null) shown.singleOrNull() else null
+        // The rider's own lines before the others. A train's line is not open: its page is. Nor is one under a station's card.
+        val open = if (lineId != null && trainNumber == null && stationId == null) shown.singleOrNull() else null
         lineToOpen(there, open, userLineIds + rail.ids)?.let {
             haptics.perform(HapticFeedbackType.ContextClick)
             Analytics.track("service_status_line_pressed", mapOf("lineId" to it, "source" to "map"))
@@ -163,13 +208,13 @@ private fun rememberStatusMap(lineId: String?, trainNumber: Int?, onOpenLine: (S
     return StatusMapState(shown, select)
 }
 
-/** The map beside the card of the map layout, while the card has the page of [key]: the list of lines, a line or a train. */
+/** The map beside the card of the map layout, while the card has the page of [key]: the list of lines, a line or a train, or over it a station's. */
 @Composable
-internal fun StatusMapBesideCard(key: NavKey, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
+internal fun StatusMapBesideCard(key: NavKey, stationId: String?, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
     val lineId = (key as? LineStatusKey)?.lineId ?: (key as? LineTrainKey)?.lineId
     val trainNumber = (key as? LineTrainKey)?.trainNumber
-    val map = rememberStatusMap(lineId, trainNumber, onOpenLine, viewModel)
-    ServiceStatusMap(map.lineIds, trainNumber, viewModel, insets, map.onTap, Modifier.fillMaxSize(), fadesIn = true)
+    val map = rememberStatusMap(lineId, trainNumber, stationId, onOpenLine, viewModel)
+    ServiceStatusMap(map.lineIds, trainNumber, stationId, viewModel, insets, map.onTap, Modifier.fillMaxSize(), fadesIn = true)
 }
 
 /** A map beside or behind the page shows its line, which then needs no map of its own */

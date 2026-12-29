@@ -76,6 +76,7 @@ import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.status.StatusMapBesideCard
 import com.betterrail.ui.status.StatusOverMapStrategy
+import com.betterrail.ui.status.stationOverMap
 import com.betterrail.ui.status.statusOverMap
 import com.betterrail.ui.navigation.PendingNavigation
 import com.betterrail.ui.map.MapLayout
@@ -135,6 +136,9 @@ private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || 
     this is AppearanceKey || this is LiveSettingsKey || this is AlarmSoundKey || this is AboutKey || this is PrivacyKey || isStatusKey()
 
 /** The Service Status screens and the notifications hub, a modal stack of their own in RN. */
+/** The pages on the sheet over the status map */
+private fun NavKey?.isStatusMapKey() = this is ServiceStatusKey || this is LineStatusKey || this is LineTrainKey
+
 private fun NavKey.isStatusKey() = this is ServiceStatusKey || this is LineStatusKey || this is LineTrainKey || this is StationKey || this is NotificationsKey
 
 private fun NavKey.isVoucherKey() = this is VoucherOrderKey || this is VoucherCodeKey || this is VoucherPassengersKey || this is VoucherTicketKey
@@ -215,15 +219,17 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val placement = remember { RouteListPlacement() }
     val pinned = remember { PinnedHeaderState() }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    SystemBarIcons(backStack.lastOrNull(), isMapWindow(), stations)
+    // A station's card opened from a page of the service status is on the sheet over its map (StatusOverMapStrategy)
+    val stationOnSheet = backStack.lastOrNull() is StationKey && backStack.getOrNull(backStack.size - 2).isStatusMapKey()
+    SystemBarIcons(backStack.lastOrNull(), isMapWindow() || stationOnSheet, stations)
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
     val mapLayout = remember { MapLayoutState() }
     // or the lines of the service status, when that is what the card has
     val mapStatus = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey || it is ServiceStatusKey || it is LineStatusKey || it is LineTrainKey }
         ?.takeIf { it.isStatusKey() }
-    // A line tapped on the status map takes the place of the line or train that is open
+    // A line tapped on the status map takes the place of the line or train that is open, and of a station's card
     val openLine: (String) -> Unit = { lineId ->
-        while (backStack.last() is LineStatusKey || backStack.last() is LineTrainKey) backStack.removeAt(backStack.lastIndex)
+        while (backStack.last() is LineStatusKey || backStack.last() is LineTrainKey || backStack.last() is StationKey) backStack.removeAt(backStack.lastIndex)
         push(LineStatusKey(lineId))
     }
     val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
@@ -262,8 +268,13 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
             is PendingNavigation.ActiveRide -> backStack.openActiveRide(target.key)
             // A card already open on top is kept rather than stacked again
             is PendingNavigation.Station -> if (backStack.last() != target.key) {
-                if (backStack.last() !is ServiceStatusKey && backStack.last() !is LineStatusKey && backStack.last() !is LineTrainKey) backStack.add(ServiceStatusKey)
-                backStack.add(target.key)
+                if (backStack.last() is StationKey && backStack.getOrNull(backStack.size - 2).isStatusMapKey()) {
+                    // One card at a time over the status page, which stays
+                    backStack[backStack.lastIndex] = target.key
+                } else {
+                    if (!backStack.last().isStatusMapKey()) backStack.add(ServiceStatusKey)
+                    backStack.add(target.key)
+                }
             }
         }
     }
@@ -271,7 +282,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     MapLayout(
         mapLayout,
         mapTop,
-        statusMap = mapStatus?.let { key -> { insets -> StatusMapBesideCard(key, insets, openLine) } },
+        statusMap = mapStatus?.let { key -> { insets -> StatusMapBesideCard(key, (backStack.lastOrNull() as? StationKey)?.stationId, insets, openLine) } },
     ) {
         CompositionLocalProvider(LocalSnackbarHostState provides snackbar, LocalPinnedHeaderState provides pinned) {
             Box(Modifier.fillMaxSize()) {
@@ -391,7 +402,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onSelectStation = { push(StationKey(it)) },
                             )
                         }
-                        entry<StationKey> { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
+                        entry<StationKey>(metadata = { stationOverMap(it.stationId) }) { key -> StationScreen(key.stationId, onClose = { popFrom(key) }, onOpenLine = { push(LineStatusKey(it)) }) }
                         entry<NotificationsKey> {
                             NotificationsScreen(
                                 onBack = { popFrom(NotificationsKey) },

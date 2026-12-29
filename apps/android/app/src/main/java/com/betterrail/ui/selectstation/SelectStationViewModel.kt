@@ -120,7 +120,7 @@ class SelectStationViewModel @AssistedInject constructor(
         userData.reorderFavorites(ids)
     }
 
-    /** The route re-planned through `stationId`, as a key for route details; null when no train goes that way. */
+    /** The route re-planned through `stationId`, as a key for route details; null when no train goes that way; throws if the search fails. */
     suspend fun routeVia(stationId: String): RouteDetailsKey? {
         val current = key.replacing ?: return null
         _replacing.value = stationId
@@ -128,9 +128,6 @@ class SelectStationViewModel @AssistedInject constructor(
             routes.routeVia(current.originId, current.destinationId, LocalDateTime.parse(current.departureTime), stationId)?.let {
                 current.copy(departureTime = it.departureTime.toString(), trainNumbers = it.trainNumbers, viaStationId = stationId)
             }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            null
         } finally {
             _replacing.value = null
         }

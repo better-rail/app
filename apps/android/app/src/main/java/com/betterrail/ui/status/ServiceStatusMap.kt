@@ -49,14 +49,18 @@ class StatusMapPicture(
     val trainNumber: Int?,
     val lines: List<StatusMapLine>,
     val network: List<StatusMapLine>,
-)
+    /** The station the map is on, rather than on all of the lines */
+    val station: StatusMapLine.End? = null,
+) {
+    fun at(station: StatusMapLine.End?) = StatusMapPicture(lineIds, trainNumber, lines, network, station)
+}
 
 /**
  * The rider's lines in their colours over the rest of the network in grey, or every line when [lineIds] is empty (iOS
- * ServiceStatusMap.swift). It glides to other lines when they change.
+ * ServiceStatusMap.swift). It glides to other lines when they change, and to the station with [stationId] while its card is open.
  */
 @Composable
-internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, viewModel: ServiceStatusViewModel, insets: MapInsets, onTap: (List<String>) -> Unit, modifier: Modifier = Modifier, fadesIn: Boolean = false) {
+internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, stationId: String?, viewModel: ServiceStatusViewModel, insets: MapInsets, onTap: (List<String>) -> Unit, modifier: Modifier = Modifier, fadesIn: Boolean = false) {
     val controller = rememberMapController(::ServiceStatusMapController)
     val isDark = BetterRailTheme.colors.isDark
     val language = currentLanguage()
@@ -65,7 +69,11 @@ internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, viewMode
     LaunchedEffect(insets) { controller.setInsets(insets) }
     val tapped by rememberUpdatedState(onTap)
     LaunchedEffect(controller) { controller.onTap = { tapped(it) } }
-    LaunchedEffect(picture) { picture?.let(controller::setPicture) }
+    val station = remember(stationId) { stationId?.let(viewModel::stationOnMap) }
+    LaunchedEffect(picture, station, lineIds) {
+        // A line opened from the station: the map goes from the one right to the other, once that is laid out
+        picture?.takeIf { it.lineIds == lineIds }?.let { controller.setPicture(it.at(station)) }
+    }
     // Over another map it comes in once there is a map to see, not as a blank
     var isLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(controller) { controller.onLoaded = { isLoaded = true } }
@@ -76,7 +84,7 @@ internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, viewMode
 
 private class ServiceStatusMapController(context: Context) : MapLibreController(context, overlaid = true) {
     private var picture: StatusMapPicture? = null
-    /** The picture before the lines in front last changed, while the ones no longer there fade out */
+    /** The picture before the lines in front or the station last changed, while what is no longer there fades out */
     private var before: StatusMapPicture? = null
     /** The lines and the ends that weren't in it, which fade in */
     private var entering = emptySet<String>()
@@ -89,7 +97,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     /** The lines under a finger, the nearest first */
     var onTap: (List<String>) -> Unit = {}
 
-    override val framedPoints get() = picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
+    override val framedPoints get() = picture?.station?.let { around(it.coordinate) } ?: picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
 
     fun setLook(isDark: Boolean, language: AppLanguage, stations: StationsRepository) {
         this.isDark = isDark
@@ -98,20 +106,21 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     }
 
     fun setPicture(picture: StatusMapPicture) {
-        val changed = picture.lineIds != this.picture?.lineIds || picture.trainNumber != this.picture?.trainNumber
         val last = this.picture
+        val changesStation = picture.station?.stationId != last?.station?.stationId
+        val changed = picture.lineIds != last?.lineIds || picture.trainNumber != last?.trainNumber || changesStation
         this.picture = picture
-        val changesLines = last != null && last.lineSet != picture.lineSet
-        if (last != null && changesLines) {
+        val fades = last != null && (last.lineSet != picture.lineSet || changesStation)
+        if (last != null && fades) {
             before = last
             entering = picture.lineSet - last.lineSet
             enteringEnds = picture.endSet - last.endSet
             fade = 0f
         }
         redraw()
-        if (changesLines) startFade()
+        if (fades) startFade()
         if (changed) {
-            // Other lines are gone to whatever the map was moved to before
+            // Other lines or a station are gone to whatever the map was moved to before
             movedByUser = false
             frame(animated = true)
         }
@@ -120,7 +129,10 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     private val StatusMapPicture.lineSet get() = lines.mapTo(HashSet()) { it.lineId }
 
     /** The stations ringed and named, the ones a train passes too; every line's would crowd the map */
-    private val StatusMapPicture.endSet get() = if (lineIds.isEmpty()) emptySet() else lines.flatMapTo(HashSet()) { line -> (line.ends + line.passed).map { it.stationId } }
+    private val StatusMapPicture.endSet: Set<String> get() {
+        val ends = if (lineIds.isEmpty()) emptyList() else lines.flatMap { line -> (line.ends + line.passed).map { it.stationId } }
+        return (ends + listOfNotNull(station?.stationId)).toSet()
+    }
 
     private fun startFade() {
         fading?.cancel()
@@ -183,8 +195,8 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         for (group in GROUPS) {
             style.addLayer(
                 CircleLayer(ENDS + group, ENDS + group).withProperties(
-                    PropertyFactory.circleRadius(ifPassed(2.8f, 3.5f)),
-                    PropertyFactory.circleStrokeWidth(ifPassed(2.5f, 3f)),
+                    PropertyFactory.circleRadius(ifPassed(2.8f, 3.5f, focused = 5.5f)),
+                    PropertyFactory.circleStrokeWidth(ifPassed(2.5f, 3f, focused = 4.5f)),
                     PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get("color"))),
                     // Under the ends they are close to
                     PropertyFactory.circleSortKey(ifPassed(0f, 1f)),
@@ -275,25 +287,37 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         fun mark(id: String, at: TrackCoordinate, color: String, lane: Double, passed: Boolean): String {
             // MapLibre's tiles are 512 dp; a degree of longitude is as many dp wide everywhere on its projection
             val longitude = at.longitude + lane * pitch(zoom.toFloat(), picture.lines.size) * 360 / (512 * 2.0.pow(zoom))
-            return """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(id))},"color":"$color","passed":$passed},"geometry":{"type":"Point","coordinates":[$longitude,${at.latitude}]}}"""
+            return """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(id))},"color":"$color","passed":$passed,"focused":${id == picture.station?.stationId}},"geometry":{"type":"Point","coordinates":[$longitude,${at.latitude}]}}"""
         }
-        val ends = picture.lines.flatMap { line -> line.ends.map { line to it } }.groupBy { it.second.stationId }.filterKeys { it in stations }.map { (id, here) ->
+        val station = picture.station?.takeIf { it.stationId in stations }
+        // The station the map is on is marked as an end is, unless the train passes it
+        val focus = picture.lines.mapNotNull { line ->
+            line.stations.firstOrNull { it.stationId == station?.stationId && line.passed.none { passed -> passed.stationId == it.stationId } }?.let { line to it }
+        }
+        val lineEnds = picture.lines.flatMap { line -> line.ends.filter { it.stationId != station?.stationId }.map { line to it } }
+        val ends = (focus + lineEnds).groupBy { it.second.stationId }.filterKeys { it in stations }.map { (id, here) ->
             val lane = here.map { it.first.lane }.average()
             val at = here.first().second.coordinate
             val running = here.filter { it.second.isRunning }
             val color = when (running.size) {
                 0 -> hex(closed)
                 1 -> running.single().first.color
-                else -> if (isDark) "#FFFFFF" else "#1A1A1A"
+                else -> shared
             }
             mark(id, at, color, lane, passed = false)
         }
         // The stations a train runs through without calling: smaller, and in grey
         val passed = picture.lines.flatMap { line -> line.passed.filter { it.stationId in stations }.map { mark(it.stationId, it.coordinate, hex(closed), line.lane, passed = true) } }
+        // On none of the lines in front
+        val alone = station?.takeIf { here -> picture.lines.none { line -> line.stations.any { it.stationId == here.stationId } } }
+            ?.let { mark(it.stationId, it.coordinate, shared, 0.0, passed = false) }
         // The ends' names go first where there is no room for all. Not by a sort key: MapLibre would fade in every name after
         // the first key's, so in a fade the passed stations' would be gone at once.
-        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(ends + passed))
+        style.getSourceAs<GeoJsonSource>(ENDS + group)?.setGeoJson(collection(listOfNotNull(alone) + ends + passed))
     }
+
+    /** Of a station of several lines */
+    private val shared get() = if (isDark) "#FFFFFF" else "#1A1A1A"
 
     private val closed get() = grey(0.45f, 0.68f)
 
@@ -337,9 +361,18 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         /** With more lines than this, the ribbon through Tel Aviv would be wider than the city */
         const val CROWD = 5
 
-        /** For the mark of a station the train runs through, or of an end */
-        fun ifPassed(passed: Float, end: Float): Expression =
-            Expression.switchCase(Expression.toBool(Expression.get("passed")), Expression.literal(passed), Expression.literal(end))
+        /** For the mark of a station the train runs through, or of an end, or larger for the [focused] one, to show on a line drawn broad up close */
+        fun ifPassed(passed: Float, end: Float, focused: Float? = null): Expression {
+            val mark = Expression.switchCase(Expression.toBool(Expression.get("passed")), Expression.literal(passed), Expression.literal(end))
+            return focused?.let { Expression.switchCase(Expression.toBool(Expression.get("focused")), Expression.literal(it), mark) } ?: mark
+        }
+
+        /** A station's surroundings, as much of them as iOS shows: some of the way to the next ones */
+        fun around(place: TrackCoordinate): List<TrackCoordinate> {
+            val latitude = 1_600 / 111_320.0
+            val longitude = latitude / cos(Math.toRadians(place.latitude))
+            return listOf(-1, 1).map { TrackCoordinate(place.latitude + it * latitude, place.longitude + it * longitude) }
+        }
 
         fun byZoom(value: (Float) -> Expression): Expression = Expression.interpolate(
             Expression.linear(), Expression.zoom(), *WIDTHS.map { (zoom, _) -> Expression.stop(zoom, value(zoom)) }.toTypedArray(),
