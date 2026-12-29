@@ -7,7 +7,7 @@
  *
  * Two sources: the service updates, which announcements.ts also has a model read
  * for the status, and the messages its timetable search puts on trains. Neither
- * needs a model here, so the record does not depend on ANTHROPIC_API_KEY.
+ * needs a model here, so the record does not depend on Claude.
  *
  * One task of the gatherer Durable Object (status-do.ts), on its alarm.
  */

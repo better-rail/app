@@ -55,6 +55,15 @@
       "id": "f83137af34aa41d295d394b431cdeb27",
     },
   ],
+  // Claude without an API key (Claude Console → Workload identity). The rule refuses Previews.
+  "federated_credentials": [
+    {
+      "binding": "CLAUDE",
+      "provider": "anthropic",
+      "organization_id": "5e4606ba-3fa1-4725-b764-c566c407a621",
+      "federation_rule_id": "fdrl_01AU4Qj2ZhxbG6LST8n7Tard",
+    },
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "RIDES", "class_name": "RideDO" },

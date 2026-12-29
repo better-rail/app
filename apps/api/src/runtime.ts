@@ -33,6 +33,8 @@ export interface Env {
   DEVICES: DurableObjectNamespace<DeviceDO>
   /** The GTFS ingest container (a Durable Object that owns one container instance). */
   INGEST: DurableObjectNamespace
+  /** Claude without an API key; absent on Previews. */
+  CLAUDE?: { fetch: typeof fetch }
   [variable: string]: unknown
 }
 
@@ -57,6 +59,8 @@ export const bindDataCentre = (colo: unknown) => {
 
 /** Its airport code, like `TLV`. Unknown in an isolate that has only run a Durable Object or a cron. */
 export const dataCentre = () => currentDataCentre ?? "unknown data centre"
+
+export const claudeBinding = () => current?.CLAUDE
 
 export const isRuntimeBound = () => current !== undefined
 

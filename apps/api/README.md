@@ -126,9 +126,11 @@ One-time, from `apps/api` with `wrangler login` done:
    back to it. Secrets (`bunx wrangler secret put <NAME>`): `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY_CONTENT`,
    `APN_ENV`, `FIREBASE_ADMIN_AUTH` (both key files may be given base64-encoded: `base64 -w0 AuthKey.p8 | bunx wrangler
    secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
-   `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN`, `INGEST_TOKEN` (`openssl rand -hex 32`), `SENTRY_DSN`,
-   `ANTHROPIC_API_KEY` (optionally `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`). The values are the
+   `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN`, `INGEST_TOKEN` (`openssl rand -hex 32`), `SENTRY_DSN`
+   (optionally `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`). The values are the
    Railway variables of the same names; `SIRI_CA_PEM` / `SIRI_TLS_INSECURE` (and `PROXY_URL`, if the rail API is ever relayed) move to the egress proxy.
+   Claude needs no key: the `CLAUDE` binding signs in by the rule `cloudflare-api` in the Claude Console (Workload
+   identity), which names this Worker's id. An `ANTHROPIC_API_KEY` secret would win over it.
 4. Deploy the egress proxy (its README) and set `EGRESS_PROXY_URL`/`EGRESS_PROXY_TOKEN` accordingly.
 5. `bunx wrangler deploy` — needs Docker for the ingest container image (Workers Builds has it), or
    `--containers-rollout=none` to deploy the Worker alone first. Containers and Durable Objects need the Workers Paid plan.
@@ -276,7 +278,7 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
     far ahead as the timetable check looks (`TIMETABLE_WINDOW_MINUTES`, default 120), so notice longer than that shows as that.
   - `notice_history`: Israel Railways' service updates and the messages on its trains, word for word, every
     `NOTICES_POLL_SECONDS` (default 900; `src/service-status/notices.ts`). It gives causes nowhere else, and not for every
-    delay. It needs no `ANTHROPIC_API_KEY`; the `reason` of an announced disruption does.
+    delay. It needs no Claude; the `reason` of an announced disruption does.
 
   `actual_arrival_time`, of a train and of each stop, is the scheduled time plus the delay there.
 

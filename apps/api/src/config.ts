@@ -187,7 +187,7 @@ export const config = {
   /**
    * Israel Railways' published service updates → announced disruptions on the status screens,
    * read by a Claude model whenever the feed changes (src/service-status/announcements.ts).
-   * Idle without ANTHROPIC_API_KEY.
+   * Not needed where there is a CLAUDE binding, and wins over it.
    */
   get anthropicApiKey() {
     return variable("ANTHROPIC_API_KEY") ?? ""

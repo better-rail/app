@@ -6,7 +6,7 @@
  * through sentry.ts, throttled per log site so one broken dependency doesn't
  * flood the quota. Workers Logs capture console output as structured events.
  */
-import { isDeviceIdentityKey, reportError, scrubDeviceIdentity } from "../sentry"
+import { describeError, isDeviceIdentityKey, reportError, scrubDeviceIdentity } from "../sentry"
 
 type Meta = Record<string, unknown>
 
@@ -24,7 +24,10 @@ const FILTERED = "[Filtered]"
 const serialize = (key: string, value: unknown) => {
   if (key && isDeviceIdentityKey(key)) return FILTERED
   if (typeof value === "string") return scrubDeviceIdentity(value)
-  return value instanceof Error ? { name: value.name, message: value.message, stack: value.stack } : value
+  if (!(value instanceof Error)) return value
+  // Some errors only say why in their cause, like the Anthropic SDK's "Connection error."
+  const cause = value.cause === undefined ? undefined : describeError(value.cause)
+  return { name: value.name, message: value.message, cause, stack: value.stack }
 }
 
 const format = (level: string, message: string, meta: Meta) => {
