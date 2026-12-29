@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 
 import type { DayTrips, TripData } from "../../src/requests/gtfs-route-api"
 import type { SiriSnapshot, TrainRealtime } from "../../src/siri/types"
@@ -7,6 +7,7 @@ import {
   type AnnouncementItem,
   type Extraction,
   announcedDisruptionsForLine,
+  claudeClient,
   normalizeExtraction,
 } from "../../src/service-status/extraction"
 import { fingerprintOf, pollAnnouncements } from "../../src/service-status/announcements"
@@ -365,4 +366,20 @@ describe("pollAnnouncements", () => {
     expect(extractCalls).toBe(2)
     expect(written).toHaveLength(3)
   })
+})
+
+test("claudeClient goes through the binding only when there is no key", async () => {
+  const reply = async () => Response.json({ data: [], has_more: false })
+  const direct = spyOn(globalThis, "fetch").mockImplementation(reply as unknown as typeof fetch)
+  const binding = { fetch: reply as unknown as typeof fetch }
+  const bound = spyOn(binding, "fetch")
+  try {
+    await claudeClient("", binding).models.list()
+    expect([bound.mock.calls.length, direct.mock.calls.length]).toEqual([1, 0])
+
+    await claudeClient("test-key", binding).models.list()
+    expect([bound.mock.calls.length, direct.mock.calls.length]).toEqual([1, 1])
+  } finally {
+    direct.mockRestore()
+  }
 })

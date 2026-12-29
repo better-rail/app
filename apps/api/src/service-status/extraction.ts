@@ -23,6 +23,7 @@ import { z } from "zod/v4"
 import { config } from "../config"
 import { stations } from "../data/stations"
 import { logNames, logger } from "../logs"
+import { claudeBinding } from "../runtime"
 import {
   type Disruption,
   type DisruptionSection,
@@ -435,17 +436,20 @@ export const userPrompt = (items: AnnouncementItem[]): string => {
 
 export type Extractor = (items: AnnouncementItem[], nowNaiveMs: number) => Promise<Extraction>
 
-let client: { apiKey: string; value: Anthropic } | undefined
+export const claudeClient = (apiKey = config.anthropicApiKey, binding = claudeBinding()): Anthropic => {
+  // The SDK insists on a key; the binding replaces it.
+  const auth = !apiKey && binding ? { apiKey: "binding", fetch: binding.fetch.bind(binding) } : { apiKey }
+  return new Anthropic({ ...auth, maxRetries: 2, timeout: 300_000 })
+}
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
 type Effort = (typeof EFFORTS)[number]
 
 /** The disruptions the model reads out of the updates, before validation. */
 export const extractDisruptions: Extractor = async (items, nowNaiveMs) => {
-  const { anthropicApiKey: apiKey, anthropicModel: model, anthropicEffort } = config
+  const { anthropicModel: model, anthropicEffort } = config
   const effort = EFFORTS.find((e) => e === anthropicEffort) as Effort | undefined
-  if (client?.apiKey !== apiKey) client = { apiKey, value: new Anthropic({ apiKey, maxRetries: 2, timeout: 300_000 }) }
-  const response = await client.value.beta.messages.parse({
+  const response = await claudeClient().beta.messages.parse({
     model,
     max_tokens: 16000,
     // A request a safety classifier declines is re-run server-side on Anthropic's recommended fallback model.

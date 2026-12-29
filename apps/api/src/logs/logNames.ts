@@ -194,8 +194,7 @@ export const logNames = {
   },
   announcements: {
     started: "Announcements poller started",
-    skipped: "Announcements poll skipped (ANTHROPIC_API_KEY not set)",
-    disabled: "Announcements poller idle (ANTHROPIC_API_KEY / RAIL_URL / RAIL_API_KEY not set)",
+    skipped: "Announcements poll skipped: Claude is not set up",
     fetchFailed: "Failed to fetch Israel Railways service updates",
     extractFailed: "Failed to extract disruptions from Israel Railways service updates",
     extracted: "Extracted disruptions from Israel Railways service updates",

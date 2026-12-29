@@ -17,7 +17,7 @@
  *
  * All are tasks on one alarm (utils/alarm-tasks.ts); the minute cron re-arms
  * it if it was ever lost. The gathering needs the rail API (RAIL_URL, RAIL_API_KEY),
- * the announcements a model too (ANTHROPIC_API_KEY).
+ * the announcements Claude too.
  */
 import { DurableObject } from "cloudflare:workers"
 
@@ -60,7 +60,8 @@ export class ServiceStatusDO extends DurableObject<Env> {
         const configured = isAnnouncementsConfigured()
         if (!configured && !announcedIdle) {
           announcedIdle = true
-          logger.info(logNames.announcements.skipped)
+          if (config.env === "production") logger.error(logNames.announcements.skipped)
+          else logger.info(logNames.announcements.skipped)
         }
         return configured
       },

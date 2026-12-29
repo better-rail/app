@@ -14,12 +14,13 @@
 import { config } from "../config"
 import { logNames, logger } from "../logs"
 import { isRailApiConfigured, railApiFetch } from "../requests/rail-api"
+import { claudeBinding } from "../runtime"
 import { naiveNowMs } from "../siri/correlate"
 import { type AnnouncementItem, type Extractor, extractDisruptions, normalizeExtraction } from "./extraction"
 import type { AnnouncementsState } from "./state"
 
 /** Whether there is a model and a rail API to read the updates with. */
-export const isAnnouncementsConfigured = () => Boolean(config.anthropicApiKey) && isRailApiConfigured()
+export const isAnnouncementsConfigured = () => Boolean(config.anthropicApiKey || claudeBinding()) && isRailApiConfigured()
 
 // --- the feed ------------------------------------------------------------------------
 
