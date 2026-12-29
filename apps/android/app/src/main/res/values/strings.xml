@@ -62,4 +62,6 @@
     <string name="trainViewer_northEnd">North end</string>
     <string name="trainViewer_southEnd">South end</string>
     <string name="trainViewer_noWayThrough">No way through to car %1$d</string>
+    <string name="trainViewer_locomotive">Locomotive</string>
+    <string name="trainViewer_nextToLocomotive">Next to the locomotive</string>
 </resources>

@@ -64,4 +64,6 @@
     <string name="trainViewer_northEnd">קצה צפוני</string>
     <string name="trainViewer_southEnd">קצה דרומי</string>
     <string name="trainViewer_noWayThrough">אין מעבר לקרון %1$d</string>
+    <string name="trainViewer_locomotive">קטר</string>
+    <string name="trainViewer_nextToLocomotive">צמוד לקטר</string>
 </resources>

@@ -96,7 +96,7 @@ import com.betterrail.R
 import com.betterrail.data.routes.CarShape
 import com.betterrail.data.routes.Train
 import com.betterrail.data.routes.TrainCar
-import com.betterrail.data.routes.desiroCars
+import com.betterrail.data.routes.cars
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.isPhoneInLandscape
@@ -129,7 +129,7 @@ class TrainViewerState internal constructor(open: Int?, cars: Map<Int, Int>, pri
     private val cars = mutableStateMapOf<Int, Int>().apply { putAll(cars) }
     private var closing = false
 
-    fun car(number: Int): Int = cars[number] ?: 0
+    internal fun car(number: Int): Int? = cars[number]
 
     internal fun lookAt(car: Int) {
         val number = trainNumber ?: return
@@ -182,6 +182,10 @@ class TrainViewerState internal constructor(open: Int?, cars: Map<Int, Int>, pri
     }
 }
 
+/** The place in [cars] of the one on the train's card: the car the rider last looked at, at first the front one with passengers */
+internal fun TrainViewerState?.carIn(cars: List<TrainCar>, number: Int): Int =
+    this?.car(number)?.takeIf { it in cars.indices } ?: cars.indexOfFirst { it.wagon != null }.coerceAtLeast(0)
+
 @Composable
 fun rememberTrainViewerState(): TrainViewerState {
     val scope = rememberCoroutineScope()
@@ -197,18 +201,18 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
     val number = state.trainNumber ?: return
     // Kept as it was, should a refresh drop its cars
     var shown by remember(number) { mutableStateOf<Train?>(null) }
-    val latest = trains.firstOrNull { it.trainNumber == number && it.composition?.wagons?.isNotEmpty() == true }
+    val latest = trains.firstOrNull { it.trainNumber == number && it.cars.isNotEmpty() }
     if (latest != null && latest != shown) shown = latest
     val train = shown ?: return
-    val cars = remember(train.composition) { desiroCars(train.composition?.wagons.orEmpty()) }
+    val cars = remember(train) { train.cars }
 
     val colors = BetterRailTheme.colors
     val haptics = rememberHaptics()
     val direction = LocalLayoutDirection.current
     // It travels the way the text reads, as on the card and in the header
     val runsLeft = direction == LayoutDirection.Rtl
-    val pager = rememberPagerState(remember(number) { state.car(number).coerceIn(cars.indices) }) { cars.size }
-    val pictures = rememberPictures(remember(number) { CarArt.of(cars[pager.currentPage].shape) }, runsLeft)
+    val pager = rememberPagerState(remember(number) { state.carIn(cars, number) }) { cars.size }
+    val pictures = rememberPictures(cars, remember(number) { CarArt.of(cars[pager.currentPage]) }, runsLeft)
     var viewer by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var rails by remember { mutableFloatStateOf(0f) }
 
@@ -253,8 +257,8 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
             val scale = metre.toPx()
             val focus = cars.focus(pager.currentPage + pager.currentPageOffsetFraction) * scale
             val open = TrainPlace(scale, if (runsLeft) size.width / 2 - focus else size.width / 2 + focus, rails)
-            val onCard = state.car(number).coerceIn(cars.indices)
-            val card = state.cardIn(viewer, number)?.let { TrainPlace.onCard(it, CarArt.of(cars[onCard].shape), cars[onCard].start, runsLeft) }
+            val onCard = state.carIn(cars, number)
+            val card = state.cardIn(viewer, number)?.let { TrainPlace.onCard(it, CarArt.of(cars[onCard]), cars[onCard].start, runsLeft) }
             val place = card?.towards(open, progress) ?: open
             val shown = (progress * 2.5f).coerceAtMost(1f)
             if (colors.isDark) {
@@ -266,12 +270,12 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
             // From the last car, as each one's end hides behind the car ahead
             val joined = ((progress - 0.1f) / 0.4f).coerceIn(0f, 1f)
             for (index in cars.indices.reversed()) {
-                val art = CarArt.of(cars[index].shape)
+                val art = CarArt.of(cars[index])
                 val picture = pictures[art] ?: continue
                 // The others close up on the card's car on the way
                 val start = cars[index].start + (1f - progress) * (1f - progress) * (index - onCard) * 9f
                 drawCar(art, picture, place, start, runsLeft, if (index == onCard && card != null) 1f else joined)
-                if (index > 0 && art != CarArt.Front) pictures[CarArt.Bellows]?.let { drawCar(CarArt.Bellows, it, place, start, runsLeft, joined) }
+                if (index > 0 && art.hasBellows) pictures[CarArt.DesiroBellows]?.let { drawCar(CarArt.DesiroBellows, it, place, start, runsLeft, joined) }
             }
         }
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = ((state.progress.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }.safeDrawingPadding()) {
@@ -287,7 +291,7 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
                 Spacer(Modifier.padding(top = above + height).onGloballyPositioned { spot -> viewer?.takeIf { it.isAttached }?.let { rails = it.localPositionOf(spot, Offset.Zero).y } })
                 // The train's back is ahead of a swipe, against the way the text reads
                 CompositionLocalProvider(LocalLayoutDirection provides direction.opposite) {
-                    HorizontalPager(pager, Modifier.fillMaxSize(), key = { cars[it].wagon.position }) { page ->
+                    HorizontalPager(pager, Modifier.fillMaxSize(), key = { cars[it].wagon?.position ?: 0 }) { page ->
                         CompositionLocalProvider(LocalLayoutDirection provides direction) {
                             val place = if (beside) {
                                 Modifier.fadesInPlace(pager, page, runsLeft).fillMaxSize().padding(start = titleWidth, bottom = height + 8.dp)
@@ -374,27 +378,37 @@ private fun CarDetails(cars: List<TrainCar>, page: Int, factsInRows: Boolean, la
     val skin = BetterRailTheme.skin
     // Between two sets coupled nose to nose
     val closedTo = when {
-        car.shape == CarShape.Rear && cars.getOrNull(page + 1)?.shape == CarShape.Front -> page + 2
-        car.shape == CarShape.Front && cars.getOrNull(page - 1)?.shape == CarShape.Rear -> page
-        else -> null
+        car.shape != CarShape.DesiroCab -> null
+        car.turned -> (page + 2).takeIf { it <= cars.size }
+        else -> page.takeIf { it > 0 }
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}) {
-        Text(stringResource(R.string.trainViewer_carOfCars, page + 1, cars.size), style = skin.subheading(22f), color = colors.text)
-        val end = when (page) {
-            0 -> R.string.trainViewer_front
-            cars.lastIndex -> R.string.trainViewer_end
+        Text(carName(car, cars), style = skin.subheading(22f), color = colors.text)
+        val end = when {
+            page == 0 -> R.string.trainViewer_front
+            page == cars.lastIndex -> R.string.trainViewer_end
+            cars[page - 1].wagon == null || cars[page + 1].wagon == null -> R.string.trainViewer_nextToLocomotive
             else -> null
         }
         if (end != null) Text(stringResource(end), style = skin.label(15f), color = label)
+        // The rest is about a car's passengers
+        val wagon = car.wagon ?: return@Column
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), maxItemsInEachRow = if (factsInRows) Int.MAX_VALUE else 1) {
-            if (car.wagon.accessible) Fact(R.drawable.symbol_accessible, stringResource(R.string.routeDetails_wheelchairAccessible), stands = true)
-            if (car.wagon.bicycle) Fact(R.drawable.symbol_bike, stringResource(R.string.routeDetails_bicyclesAllowed), stands = true)
-            val decks = if (car.shape == CarShape.Middle) R.string.trainViewer_doubleDeck else R.string.trainViewer_singleDeck
-            Fact(R.drawable.symbol_stairs, stringResource(decks))
+            if (wagon.accessible) Fact(R.drawable.symbol_accessible, stringResource(R.string.routeDetails_wheelchairAccessible), stands = true)
+            if (wagon.bicycle) Fact(R.drawable.symbol_bike, stringResource(R.string.routeDetails_bicyclesAllowed), stands = true)
+            Fact(R.drawable.symbol_stairs, stringResource(if (car.shape == CarShape.DesiroCab) R.string.trainViewer_singleDeck else R.string.trainViewer_doubleDeck))
             if (closedTo != null) Fact(R.drawable.symbol_block, stringResource(R.string.trainViewer_noWayThrough, closedTo))
         }
     }
+}
+
+/** "Car 2 of 8", as counted from the front without the locomotive */
+@Composable
+private fun carName(car: TrainCar, cars: List<TrainCar>): String {
+    if (car.wagon == null) return stringResource(R.string.trainViewer_locomotive)
+    val coaches = cars.filter { it.wagon != null }
+    return stringResource(R.string.trainViewer_carOfCars, coaches.indexOf(car) + 1, coaches.size)
 }
 
 @Composable
@@ -417,16 +431,16 @@ private fun WholeTrain(cars: List<TrainCar>, pager: PagerState, heading: Char?, 
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 cars.forEachIndexed { index, car ->
-                    if (index > 0) Spacer(Modifier.width(if (car.shape == CarShape.Front) 6.dp else 2.dp))
+                    if (index > 0) Spacer(Modifier.width(if (car.shape == CarShape.DesiroCab && !car.turned) 6.dp else 2.dp))
                     val near = { (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f) }
                     val facts = listOfNotNull(
-                        stringResource(R.string.trainViewer_carOfCars, index + 1, cars.size),
-                        stringResource(R.string.routeDetails_wheelchairAccessible).takeIf { car.wagon.accessible },
-                        stringResource(R.string.routeDetails_bicyclesAllowed).takeIf { car.wagon.bicycle },
+                        carName(car, cars),
+                        stringResource(R.string.routeDetails_wheelchairAccessible).takeIf { car.wagon?.accessible == true },
+                        stringResource(R.string.routeDetails_bicyclesAllowed).takeIf { car.wagon?.bicycle == true },
                     )
                     Box(
                         Modifier
-                            .weight(1f)
+                            .weight(if (car.wagon == null) 0.67f else 1f)
                             .height(48.dp)
                             .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { scope.launch { pager.travelTo(index) } }
                             .semantics {
@@ -437,8 +451,8 @@ private fun WholeTrain(cars: List<TrainCar>, pager: PagerState, heading: Char?, 
                     ) {
                         val nose = 14.dp
                         val shape = RoundedCornerShape(
-                            topStart = if (car.shape == CarShape.Front) nose else 3.dp,
-                            topEnd = if (car.shape == CarShape.Rear) nose else 3.dp,
+                            topStart = if (car.cabAhead) nose else 3.dp,
+                            topEnd = if (car.cabBehind) nose else 3.dp,
                             bottomStart = 3.dp,
                             bottomEnd = 3.dp,
                         )
@@ -449,8 +463,8 @@ private fun WholeTrain(cars: List<TrainCar>, pager: PagerState, heading: Char?, 
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val tint = if (near() > 0.5f) Color.White else colors.text
-                            if (car.wagon.accessible) Icon(painterResource(R.drawable.symbol_accessible), null, Modifier.size(16.dp), tint)
-                            if (car.wagon.bicycle) Icon(painterResource(R.drawable.symbol_bike), null, Modifier.size(16.dp), tint)
+                            if (car.wagon?.accessible == true) Icon(painterResource(R.drawable.symbol_accessible), null, Modifier.size(16.dp), tint)
+                            if (car.wagon?.bicycle == true) Icon(painterResource(R.drawable.symbol_bike), null, Modifier.size(16.dp), tint)
                         }
                     }
                 }
@@ -486,11 +500,12 @@ private fun List<TrainCar>.focus(page: Float): Float {
 
 /** The cars' pictures: [first], which the card has on screen, right away and the others once decoded. */
 @Composable
-private fun rememberPictures(first: CarArt, runsLeft: Boolean): Map<CarArt, ImageBitmap> {
+private fun rememberPictures(cars: List<TrainCar>, first: CarArt, runsLeft: Boolean): Map<CarArt, ImageBitmap> {
     val resources = LocalContext.current.resources
     val pictures = remember(runsLeft) { mutableStateMapOf(first to decode(resources, first.drawable(runsLeft))) }
-    LaunchedEffect(pictures) {
-        for (art in CarArt.entries - first) pictures[art] = withContext(Dispatchers.Default) { decode(resources, art.drawable(runsLeft)) }
+    LaunchedEffect(pictures, cars) {
+        val arts = cars.map(CarArt::of)
+        for (art in arts.toSet() + arts.filter { it.hasBellows }.take(1).map { CarArt.DesiroBellows } - pictures.keys) pictures[art] = withContext(Dispatchers.Default) { decode(resources, art.drawable(runsLeft)) }
     }
     return pictures
 }
