@@ -33,6 +33,8 @@ data class BusStop(
     val lon: Double = 0.0,
     /** Light rail calls here */
     val lightRail: Boolean = false,
+    /** As on its sign, which a search finds in every language; null from a server that doesn't send it */
+    val hebrewName: String? = null,
 ) {
     /** The server sends 0, 0 for a stop it couldn't place */
     val hasLocation: Boolean get() = lat != 0.0 || lon != 0.0
@@ -182,8 +184,8 @@ object BusLines {
 
     /**
      * The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
-     * is listed at each. [query] narrows them to the stops whose name has it or whose code it is, with all their
-     * lines, and to the lines whose number starts with it, or whose destination or operator has it.
+     * is listed at each. [query] narrows them to the stops whose name, here or in Hebrew, has it or whose code it is, with
+     * all their lines, and to the lines whose number starts with it, or whose destination or operator has it.
      */
     fun stopSections(buses: StationBuses, query: String = ""): List<BusStopSection> {
         val trimmed = query.trim()
@@ -212,7 +214,8 @@ object BusLines {
 
     /** A number alone is a line's or a whole stop code: stop names have numbers of their own (a floor, a street) */
     private fun matches(stop: BusStop, query: String): Boolean =
-        query.isEmpty() || query == stop.code || (!query.all { it.isDigit() } && stop.name.contains(query, ignoreCase = true))
+        query.isEmpty() || query == stop.code ||
+            (!query.all { it.isDigit() } && listOfNotNull(stop.name, stop.hebrewName).any { it.contains(query, ignoreCase = true) })
 
     private fun matches(line: BusLine, query: String): Boolean =
         line.line.startsWith(query, ignoreCase = true) ||

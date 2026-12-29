@@ -109,6 +109,11 @@ class BusLinesTest {
         assertEquals(listOf(listOf("20")), lines("42221"))
         assertEquals(emptyList<List<String>>(), lines("4222"))
         assertEquals(lines(""), lines("  "))
+        // In another language, still by its Hebrew name
+        val translated = buses.copy(stops = listOf(buses.stops[0], buses.stops[1].copy(name = "Abba Hillel", hebrewName = "אבא הלל")))
+        for (query in listOf("אבא הלל", "abba")) {
+            assertEquals(listOf("42221"), BusLines.stopSections(translated, query).map { it.stop.code })
+        }
     }
 
     @Test

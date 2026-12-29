@@ -52,7 +52,7 @@ struct BusLinesTests {
     }
 
     @Test func aSearchFindsLinesByNumberDestinationAndOperator() throws {
-        let buses = try fixture()
+        var buses = try fixture()
         func lines(_ query: String) -> [[String]] { BusLines.stopSections(buses, query: query).map { $0.rows.map(\.line.line) } }
         // The number from its start: 8 isn't 18 or 28. A stop without a match goes
         #expect(lines("8") == [["8א", "8"]])
@@ -67,6 +67,11 @@ struct BusLinesTests {
         #expect(lines("42221") == [["20"]])
         #expect(lines("4222") == [])
         #expect(lines("  ") == lines(""))
+        // In another language, still by its Hebrew name
+        buses.stops[1].name = "Abba Hillel"
+        buses.stops[1].hebrewName = "אבא הלל"
+        #expect(lines("אבא הלל") == [["20"]])
+        #expect(lines("abba") == [["20"]])
     }
 
     @Test func theSheetKeepsFarStopsBehindAButtonButNotLightRail() throws {
