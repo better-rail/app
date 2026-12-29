@@ -59,11 +59,12 @@ const openDatabase = ({ rewriting = false } = {}) => {
       prepare: (sql: string) => {
         schemaOnly = sql.startsWith("CREATE ")
         if (!rewriting) return env.DB.prepare(sql)
-        return env.DB.prepare(
-          sql
-            .replace(/(DO UPDATE SET [\s\S]*?)\s+WHERE \w+ IS NOT [\s\S]*$/, "$1")
-            .replace(/position NOT IN \(SELECT value FROM json_each\(\?\)\)/, "? IS NOT NULL"),
-        )
+        const unconditional = sql
+          .replace(/(DO UPDATE SET [\s\S]*?)\s+WHERE \w+ IS NOT [\s\S]*$/, "$1")
+          .replace(/position NOT IN \(SELECT value FROM json_each\(\?\)\)/, "? IS NOT NULL")
+        // A condition left in would make this the same as what it is compared with.
+        if (/\bIS NOT \(|\bNOT IN\b/.test(unconditional)) throw new Error(`Still conditional: ${unconditional}`)
+        return env.DB.prepare(unconditional)
       },
       batch: async (statements: D1PreparedStatement[]) => {
         // Left alone is the schema, which a new recorder applies first.
@@ -207,7 +208,7 @@ describe("the rows the service status history writes", () => {
     await clear()
   })
 
-  /** The record `story` leaves. The recorder starts anew before each of the minutes `restarts` picks. */
+  /** The record after each minute of `story`. The recorder starts anew before each of the minutes `restarts` picks. */
   const play = async (
     opened: ReturnType<typeof openDatabase>,
     restarts: (minute: number) => boolean,
@@ -215,6 +216,7 @@ describe("the rows the service status history writes", () => {
   ) => {
     await clear()
     let recorder = createHistoryRecorder(nothing)
+    const records: Awaited<ReturnType<typeof record>>[] = []
     for (const minute of MINUTES) {
       if (restarts(minute)) recorder = createHistoryRecorder(nothing)
       const { input, details } = statusAt(minute, story(minute))
@@ -222,8 +224,9 @@ describe("the rows the service status history writes", () => {
       const written = recorder.write(input, details, opened.database)
       if (failures[minute]) await expect(written).rejects.toThrow("D1_ERROR")
       else await written
+      records.push(await record())
     }
-    return record()
+    return records
   }
   const everyMinute = () => true
   const once = (minute: number) => minute === 0
@@ -257,18 +260,19 @@ describe("the rows the service status history writes", () => {
     const rewriting = openDatabase({ rewriting: true })
     const expected = await play(rewriting, everyMinute)
     // The story is worth comparing: everything there is to record is in it.
-    const seen = (table: Table, column: string) => new Set(expected[table].map((row) => row[column]))
+    const last = expected[expected.length - 1]
+    const seen = (table: Table, column: string) => new Set(last[table].map((row) => row[column]))
     expect(seen("train_stop_history", "outcome")).toEqual(new Set(["called", "skipped", "cutOff", "cancelled"]))
     expect(seen("train_change_history", "kind")).toEqual(
       new Set(["cancelled", "added", "skipped", "endsAt", "platform", "delay"]),
     )
-    expect(expected.train_history.map((t) => [t.train_number, t.extra, t.max_delay_min, t.cancelled])).toEqual([
+    expect(last.train_history.map((t) => [t.train_number, t.extra, t.max_delay_min, t.cancelled])).toEqual([
       [100, 0, 6, 0],
       [102, 0, 2, 0],
       [104, 0, 0, 1],
       [9100, 1, 5, 0],
     ])
-    expect(expected.train_car_history.map((c) => c.car_id)).toEqual([34, 151, 212, 41, 42, 61])
+    expect(last.train_car_history.map((c) => c.car_id)).toEqual([34, 151, 212, 41, 42, 61])
 
     const sparing = openDatabase()
     expect(await play(sparing, everyMinute)).toEqual(expected)
@@ -319,6 +323,73 @@ describe("the rows the service status history writes", () => {
     expect(await record()).not.toEqual(expected)
     await write()
     expect(await record()).toEqual(expected)
+  })
+
+  it("fill in what becomes known of a train and its stop one by one, and keep it", async () => {
+    const opened = openDatabase()
+    const recorder = createHistoryRecorder(nothing)
+    const train = { max_delay_min: null, arrival_delay_min: null, cancelled: null, car_type: null, cars: null, seats: null }
+    const stop = { outcome: null, delay_min: null, platform: null }
+    /** What `minute` brings, and nothing more once it is on record. */
+    const learn = async (minute: Minute, trainNow: Partial<Record<keyof typeof train, unknown>>, stopNow: object) => {
+      const { input, details } = statusAt(4, minute)
+      Object.assign(train, trainNow)
+      Object.assign(stop, stopNow)
+      for (let again = 0; again < 2; again++) {
+        const summary = await recorder.write(input, details, opened.database)
+        if (again) expect(summary).toMatchObject({ trains: 0, stops: 0, cars: 0 })
+        expect((await rowsOf("train_history"))[0]).toMatchObject({ train_number: 100, ...train })
+        expect((await rowsOf("train_stop_history"))[0]).toMatchObject({ train_number: 100, rail_id: 3700, ...stop })
+      }
+    }
+    const live = (latestDelayMin: number, stations: TrainRealtime["stations"]) => ({ 100: { latestDelayMin, stations } })
+    await learn({}, {}, {})
+    await learn({ details: { "100": { platforms: { 3700: 5 } } } }, {}, { platform: 5 })
+    await learn({ live: live(1, { 3700: { delayMin: 1 } }) }, { max_delay_min: 1 }, { delay_min: 1 })
+    await learn({ live: live(1, { 3500: { delayMin: 2 } }) }, { arrival_delay_min: 2 }, {})
+    await learn({ check: {} }, { cancelled: 0 }, { outcome: "called" })
+    await learn({ details: { "100": { cars: cars(34, 151) } } }, { car_type: "DD", cars: 2, seats: 250 }, {})
+    await learn({}, {}, {})
+  })
+
+  it("follow every field of a car, to and from not known", async () => {
+    const opened = openDatabase()
+    const recorder = createHistoryRecorder(nothing)
+    const first = { id: 34, position: 2, type: "DD", model: "NS81", accessible: false, bicycle: false }
+    const write = async (car: { [K in keyof typeof first]: (typeof first)[K] | null }) => {
+      const { input, details } = statusAt(1, {
+        check: {},
+        details: { "100": { cars: { ...cars(34), cars: [car as typeof first] } } },
+      })
+      const { cars: written } = await recorder.write(input, details, opened.database)
+      const [row, ...others] = await rowsOf("train_car_history")
+      expect(others).toEqual([])
+      expect(row).toEqual({
+        service_date: DATE,
+        train_number: 100,
+        extra: 0,
+        position: car.position,
+        car_id: car.id,
+        type: car.type,
+        model: car.model,
+        accessible: Number(car.accessible),
+        bicycle: Number(car.bicycle),
+      })
+      return written
+    }
+    expect(await write(first)).toBe(1)
+    for (const change of [
+      { id: 35 },
+      { type: "EMU" },
+      { type: null },
+      { model: null },
+      { accessible: true },
+      { bicycle: true },
+    ]) {
+      expect(await write({ ...first, ...change })).toBe(1)
+      expect(await write(first)).toBe(1)
+      expect(await write(first)).toBe(0)
+    }
   })
 
   it("count the first of two cars listed at one position, once", async () => {
