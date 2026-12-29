@@ -58,6 +58,8 @@ export type StationBuses = {
     /** The stop's public code, as printed on its sign */
     code: string
     name: string
+    /** As on its sign, so that a search in Hebrew finds it in every language */
+    hebrewName: string
     /** Metres from the train station in a straight line; null when the stop has no coordinates */
     distance: number | null
     lat: number
@@ -253,7 +255,7 @@ export const busDestination = (name: string): string => name.replace(DROP_OFF_SU
 export const localizeStationBuses = (source: StationBusesSource, locale: BusLocale): StationBuses => ({
   stationId: source.stationId,
   time: source.time,
-  stops: source.stops.map(({ names, ...stop }) => ({ ...stop, name: names[locale] })),
+  stops: source.stops.map(({ names, ...stop }) => ({ ...stop, name: names[locale], hebrewName: names.he })),
   departures: source.departures.map(({ operatorId, destination, ...departure }) => ({
     ...departure,
     operator: operatorName(operatorId, locale),

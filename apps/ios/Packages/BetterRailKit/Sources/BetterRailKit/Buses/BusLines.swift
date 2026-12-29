@@ -100,8 +100,8 @@ public enum BusLines {
     public static let liveHorizon: TimeInterval = 90 * 60
 
     /// The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
-    /// is listed at each. `query` narrows them to the stops whose name has it or whose code it is, with all their lines,
-    /// and to the lines whose number starts with it, or whose destination or operator has it.
+    /// is listed at each. `query` narrows them to the stops whose name, here or in Hebrew, has it or whose code it is, with
+    /// all their lines, and to the lines whose number starts with it, or whose destination or operator has it.
     public static func stopSections(_ buses: StationBuses, query: String = "") -> [BusStopSection] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let byStop = Dictionary(grouping: buses.departures, by: \.stopCode)
@@ -133,7 +133,8 @@ public enum BusLines {
     /// A number alone is a line's or a whole stop code: stop names have numbers of their own (a floor, a street)
     private static func matches(_ stop: BusStop, _ query: String) -> Bool {
         if query.isEmpty || query == stop.code { return true }
-        return !query.allSatisfy(\.isNumber) && stop.name.range(of: query, options: .caseInsensitive) != nil
+        return !query.allSatisfy(\.isNumber)
+            && [stop.name, stop.hebrewName ?? ""].contains { $0.range(of: query, options: .caseInsensitive) != nil }
     }
 
     private static func matches(_ line: BusLine, _ query: String) -> Bool {
