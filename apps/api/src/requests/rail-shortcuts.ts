@@ -162,7 +162,7 @@ const SHORTCUT_BUDGET_MS = 3_000
 // these changes can only be found in the extra search, so giving up on it fails
 // the ride. There it gets more than a rail API request's own 10-second deadline.
 // Starting a ride caps it further, to what the main search left of the lookup's
-// budget (requests/route-api.ts `RIDE_START_BUDGET`), so both fit inside the 30
+// budget (requests/route-api.ts `RIDE_START_BUDGET`), so both fit inside the 20
 // seconds the app waits.
 export const RIDE_LOOKUP_SHORTCUT_BUDGET_MS = 15_000
 

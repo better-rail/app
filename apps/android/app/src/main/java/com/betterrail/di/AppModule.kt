@@ -97,10 +97,10 @@ object AppModule {
     @Provides
     @Singleton
     fun rideApi(client: OkHttpClient): RideApiService {
-        // Starting a ride (the only POST) waits on the server's route lookup, which may take 25 seconds
+        // Starting a ride (the only POST) waits on the server's route lookup, which may take 18 seconds
         val patient = client.newBuilder().addInterceptor { chain ->
             val request = chain.request()
-            (if (request.method == "POST") chain.withReadTimeout(30, TimeUnit.SECONDS) else chain).proceed(request)
+            (if (request.method == "POST") chain.withReadTimeout(20, TimeUnit.SECONDS) else chain).proceed(request)
         }.build()
         return retrofit(patient).create(RideApiService::class.java)
     }

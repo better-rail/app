@@ -58,11 +58,11 @@ export type LookupBudget = {
 }
 
 /**
- * Starting a ride (`POST /ride`): the app waits 30 seconds for it. An uncached rail API search takes up to 13
+ * Starting a ride (`POST /ride`): the apps wait 20 seconds for it. An uncached rail API search takes up to 13
  * seconds out of the Tel Aviv stations (requests/rail-api.ts `INTERACTIVE_SEARCH_TIMING`), so each request gets 15,
- * and the change-station search, which follows the main one, only what is left of 25.
+ * and the change-station search, which follows the main one, only what is left of 18.
  */
-export const RIDE_START_BUDGET: LookupBudget = { timing: { timeoutMs: 15_000 }, totalMs: 25_000 }
+export const RIDE_START_BUDGET: LookupBudget = { timing: { timeoutMs: 15_000 }, totalMs: 18_000 }
 
 /**
  * A live ride's minute-by-minute refresh and an auto-started ride: no one waits on a screen, so a hung request is
