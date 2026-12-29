@@ -189,7 +189,7 @@ describe("the service status history", () => {
       },
       extras: [],
     })
-    expect(await recorder.write(at(0), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 1 })
+    expect(await recorder.write(at(0), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 3 })
     expect(await recorder.write(at(1), madeUpOf(car(2, 34), car(3, 151), car(4, 212)))).toMatchObject({ cars: 0, trains: 0 })
     await recorder.write(at(2), madeUpOf(car(2, 34), car(3, 99)))
     await recorder.write(at(3)) // not listed any more
