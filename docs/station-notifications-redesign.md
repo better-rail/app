@@ -63,7 +63,7 @@ Suggestions, the picker, bell and switch all default to lines connecting the sta
 
 Rules in `apps/api/src/station-alerts/derive.ts` apply to these alerts.
 
-- **Single train** alerts name the time and destination for cancellations or delays of at least 15 minutes. Skip delay warnings near arrival. Repeat only for a much longer delay, cancellation or reinstatement.
+- **Single train** alerts name the time and destination for cancellations or delays of at least 15 minutes. Skip delay warnings near arrival. Repeat only for a much longer delay, cancellation or reinstatement. A train calling at several followed stations is told of once, at the first one it reaches.
 - **Severe delays** group three or more such delays and give the longest delay.
 - **Closures and planned works** name the affected stretch.
 - **Good service has resumed** follows only closures or severe delays, once no trains at the station are delayed or cancelled.

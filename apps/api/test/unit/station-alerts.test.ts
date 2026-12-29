@@ -322,6 +322,121 @@ test("a cancelled train is only said to run again once the timetable confirms it
   expect(pushes).toEqual([`trains@${CONFIRM_MS}`, `trains@${5 * CONFIRM_MS}`])
 })
 
+describe("a train calling at two followed stations", () => {
+  type Stop = Partial<StationDeparture> | null
+  /** Walk both stations through a check a minute, the later stop first, returning who told what. */
+  const ride = (checks: [first: Stop, second: Stop][]) => {
+    const memory: Record<string, AlertMemory> = {}
+    const told: string[] = []
+    checks.forEach((stops, minute) => {
+      const [first, second] = [
+        ["first", "09:30"],
+        ["second", "09:50"],
+      ].map(([name, clock], i) => ({
+        name,
+        state: derive(snapshot([line("2", "goodService")]), departures({ "2": stops[i] ? [train(clock, stops[i])] : [] })),
+      }))
+      for (const [here, other] of [
+        [second, first],
+        [first, second],
+      ]) {
+        const others = [{ memory: memory[other.name] ?? {}, state: other.state }]
+        const decision = decideAlert(memory[here.name], here.state, minute * CONFIRM_MS, others)
+        memory[here.name] = decision.memory
+        if (decision.push) told.push(`${here.name}@${minute}`)
+      }
+    })
+    return told
+  }
+  const late = (delayMinutes: number) => ({ delayMinutes })
+  const cancelled = { cancelled: true }
+
+  test("is told of once, at the station it reaches first", () => {
+    expect(
+      ride([
+        [late(16), late(16)],
+        [late(16), late(16)],
+        [late(16), late(16)],
+        [null, late(16)],
+        [null, late(16)],
+      ]),
+    ).toEqual(["first@1"])
+    expect(
+      ride([
+        [cancelled, cancelled],
+        [cancelled, cancelled],
+        [cancelled, cancelled],
+      ]),
+    ).toEqual(["first@1"])
+  })
+
+  test("is told of at the later station when it is only news there", () => {
+    expect(
+      ride([
+        [late(10), late(16)],
+        [late(10), late(16)],
+        [late(16), late(16)],
+        [late(16), late(16)],
+      ]),
+    ).toEqual(["second@1"])
+    expect(
+      ride([
+        [null, late(16)],
+        [null, late(16)],
+      ]),
+    ).toEqual(["second@1"])
+  })
+
+  test("is told of again when it gets much later or is cancelled", () => {
+    expect(
+      ride([
+        [late(16), late(16)],
+        [late(16), late(16)],
+        [null, late(31)],
+        [null, late(31)],
+      ]),
+    ).toEqual(["first@1", "second@3"])
+    expect(
+      ride([
+        [late(16), late(16)],
+        [late(16), late(16)],
+        [cancelled, cancelled],
+        [cancelled, cancelled],
+      ]),
+    ).toEqual(["first@1", "first@3"])
+  })
+
+  test("is told of at the later station when the first has already said all it will", () => {
+    const skipped = { cancelled: true, partlyCancelled: true } as const
+    expect(
+      ride([
+        [skipped, {}],
+        [skipped, {}],
+        [cancelled, cancelled],
+        [cancelled, cancelled],
+      ]),
+    ).toEqual(["first@1", "second@3"])
+  })
+
+  test("is told of at each station whose stop alone was cancelled", () => {
+    const skipped = { cancelled: true, partlyCancelled: true } as const
+    expect(
+      ride([
+        [skipped, skipped],
+        [skipped, skipped],
+      ]),
+    ).toEqual(["second@1", "first@1"])
+    expect(
+      ride([
+        [skipped, {}],
+        [skipped, {}],
+        [skipped, { confirmed: true }],
+        [skipped, { confirmed: true }],
+      ]),
+    ).toEqual(["first@1"])
+  })
+})
+
 describe("the alert's words", () => {
   const suspended = disruption("suspension:3500-3700", "suspension", "suspended", [HERZLIYA, SAVIDOR])
 
