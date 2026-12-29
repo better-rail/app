@@ -7,6 +7,8 @@ import SwiftUI
 /// Android app's is `ui/history/TrainHistoryLine.kt`.
 struct TrainHistoryRow: View {
     let train: Train
+    /// The line goes on past it, to the train's later stops
+    var runsOn = false
 
     /// Previews have none
     @Environment(AppEnvironment.self) private var environment: AppEnvironment?
@@ -21,7 +23,7 @@ struct TrainHistoryRow: View {
         // A container the task can run in while there is no row
         VStack(spacing: 0) {
             if let loaded, loaded.key == key, loaded.history.counted >= 2 {
-                TrainHistoryRowContent(train: train, history: loaded.history) {
+                TrainHistoryRowContent(train: train, history: loaded.history, runsOn: runsOn) {
                     taps += 1
                     isOpen = true
                 }
@@ -60,17 +62,25 @@ struct TrainHistoryRow: View {
 private struct TrainHistoryRowContent: View {
     let train: Train
     let history: TrainHistory
+    let runsOn: Bool
     let onOpen: () -> Void
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.isSplitDetail) private var isSplitDetail
-    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
 
     var body: some View {
         if let text {
             Button(action: onOpen) {
-                row(text).frame(minHeight: 44).contentShape(.rect)
+                // The station's columns, as one block with its row
+                TimelineTrackRow {
+                    if runsOn {
+                        Rectangle().fill(RouteColors.line(.idle, theme: theme)).frame(width: TimelineGrid.line)
+                    }
+                } content: {
+                    label(text).padding(.bottom, Spacing[2]).frame(minHeight: 44)
+                }
+                .contentShape(.rect)
             }
             .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
             .background {
@@ -94,28 +104,6 @@ private struct TrainHistoryRowContent: View {
         return time.map { NativeStrings.string("history.usually", $0) }
     }
 
-    /// The station card's columns, as one block with it
-    @ViewBuilder private func row(_ text: String) -> some View {
-        if isSplitDetail {
-            HStack(spacing: SplitTimelineGrid.gap) {
-                Color.clear.frame(width: splitTimeWidth, height: 0)
-                Color.clear.frame(width: SplitTimelineGrid.trackWidth, height: 0)
-                label(text)
-            }
-            .padding(.horizontal, SplitTimelineGrid.inset)
-            .padding(.bottom, Spacing[2])
-        } else {
-            FlexRow {
-                Color.clear.frame(height: 0).flex(0.4)
-                Color.clear.frame(width: 42.5, height: 0)
-                label(text).padding(.leading, Spacing[4]).flex(1)
-            }
-            .padding(.leading, Spacing[5] + 8)
-            .padding(.trailing, Spacing[2])
-            .padding(.bottom, Spacing[2])
-        }
-    }
-
     private func label(_ text: String) -> some View {
         HStack(spacing: Spacing[2]) {
             Text(text)
@@ -126,7 +114,7 @@ private struct TrainHistoryRowContent: View {
             Image(systemName: "chevron.forward")
                 .systemFont(size: 12, weight: .semibold)
                 .foregroundStyle(theme.colors.label)
-                .padding(.trailing, Spacing[2])
+                .padding(.trailing, TimelineGrid.inset)
         }
         .maxFontScale(1.2)
     }

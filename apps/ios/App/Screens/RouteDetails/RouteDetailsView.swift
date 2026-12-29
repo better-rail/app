@@ -23,6 +23,9 @@ struct RouteDetailsView<BottomBar: View>: View {
     var buses = BusSummary.hidden
     /// What the buses section opens: the board, and a line in another app
     var busesActions = RouteBusesActions()
+    /// The pictures of the trains' cars, by name
+    var trainPictures: [String: TrainPicture] = [:]
+    var viewer = TrainViewerState()
     var onOpenOvertaking: () -> Void = {}
     /// Picks another change station after the train at this index; also gets whether `ChangeStationTip` showed
     var onChangeStation: (_ index: Int, _ tipShown: Bool) -> Void = { _, _ in }
@@ -33,7 +36,6 @@ struct RouteDetailsView<BottomBar: View>: View {
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var splitTimeWidth = SplitTimelineGrid.timeWidth
     /// This screen already counted toward `ChangeStationTip`; coming back from the picker isn't another open
     @State private var countedTipOpen = false
     @State private var showsLaterStops = false
@@ -78,13 +80,14 @@ struct RouteDetailsView<BottomBar: View>: View {
             }
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
                 laterFold.geometry = geometry
-                detent.scrolled(to: geometry.contentOffset.y + geometry.contentInsets.top)
+                if let place = detent.scrolled(to: geometry.contentOffset.y + geometry.contentInsets.top) {
+                    position.scrollTo(y: place)
+                }
             }
             .onChange(of: pullsEarlierStops) { _, pulls in
                 // The route shown changed to one without any
                 guard !pulls else { return }
-                position.scrollTo(y: max(detent.offset - detent.rest, 0))
-                detent.rests(at: 0)
+                position.scrollTo(y: detent.rests(at: 0))
             }
             .onChange(of: pullsConnectingStops, initial: true) { _, pulls in detent.pullsWithoutStops = pulls }
             .onChange(of: reduceMotion, initial: true) { _, reduces in detent.reducesMotion = reduces }
@@ -124,6 +127,8 @@ struct RouteDetailsView<BottomBar: View>: View {
             if isSplitDetail { inlineTrainInfo }
         }
         .padding(.bottom, Spacing[4])
+        // A row grows for a train's picture, and the rest moves down with it
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: route.trains.map { pictured($0) == nil })
     }
 
     /// The first train's stops before the rider's, above where the timeline rests
@@ -137,9 +142,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             }
             .padding(.top, Spacing[4])
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                // From the top to the station at first; later, whatever the rider is reading stays put
-                position.scrollTo(y: detent.offset + height - detent.rest)
-                detent.rests(at: height)
+                position.scrollTo(y: detent.rests(at: height))
             }
         }
     }
@@ -173,7 +176,7 @@ struct RouteDetailsView<BottomBar: View>: View {
         originCard(train)
         journeyStops(train)
         destinationCard(train)
-        TrainHistoryRow(train: train)
+        TrainHistoryRow(train: train, runsOn: runsOn(train))
         laterStops(after: index)
         busesBlock(after: index)
         if route.isExchange, index < route.trains.count - 1 {
@@ -187,18 +190,14 @@ struct RouteDetailsView<BottomBar: View>: View {
 
     /// The rider's stops on the train, between the two station cards
     @ViewBuilder private func journeyStops(_ train: Train) -> some View {
-        if train.stopStations.isEmpty {
-            lineBetweenStations(train)
-        } else {
-            ForEach(train.stopStations, id: \.stationId) { stop in
-                let state = rideState(stop.stationId)
-                RouteStopCard(
-                    stationName: Stations.app.name(stop.stationId, language), time: time(stop.departureTime),
-                    delayedTime: ClockFormat.delayedTime(
-                        stop.departureTime, delayMinutes: train.displayedStationDelay(at: stop.stationId),
-                        use12Hour: uses12HourClock),
-                    topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
-            }
+        ForEach(train.stopStations, id: \.stationId) { stop in
+            let state = rideState(stop.stationId)
+            RouteStopCard(
+                stationName: Stations.app.name(stop.stationId, language), time: time(stop.departureTime),
+                delayedTime: ClockFormat.delayedTime(
+                    stop.departureTime, delayMinutes: train.displayedStationDelay(at: stop.stationId),
+                    use12Hour: uses12HourClock),
+                topLine: state.top, bottomLine: state.bottom, isCancelled: stop.cancelled)
         }
     }
 
@@ -262,7 +261,7 @@ struct RouteDetailsView<BottomBar: View>: View {
             // The stops sit in a recessed well between the two stations, as the phone's grey between its white bands
             .background(theme.colors.background.color.opacity(0.55))
             destinationCard(train)
-            TrainHistoryRow(train: train)
+            TrainHistoryRow(train: train, runsOn: runsOn(train))
         }
         .background(theme.colors.secondaryBackground)
         .clipShape(.rect(cornerRadius: 20, style: .continuous))
@@ -310,15 +309,29 @@ struct RouteDetailsView<BottomBar: View>: View {
         }
     }
 
+    /// The car on the train's row, the one the rider last looked at or the front one with passengers, and its picture
+    private func pictured(_ train: Train) -> (art: CarArt, picture: TrainPicture)? {
+        let cars = train.originCancelled ? [] : train.cars
+        guard cars.isIn(trainPictures) else { return nil }
+        let art = CarArt(cars[viewer.car(in: cars, of: train.trainNumber)])
+        return trainPictures[art.rawValue].map { (art, $0) }
+    }
+
     private func originCard(_ train: Train) -> some View {
-        RouteStationCard(
+        StationRow(
             stationName: Stations.app.name(train.originStationId, language), time: time(train.departureTime),
             delayedTime: ClockFormat.delayedTime(
                 train.departureTime, delayMinutes: train.displayedStationDelay(at: train.originStationId),
                 use12Hour: uses12HourClock),
             platform: train.originPlatform, platformChanged: train.originPlatformChanged,
-            trainNumber: train.trainNumber, lastStop: Stations.app.name(train.lastStopStationId, language),
-            lastStopChanged: train.isLastStopChanged)
+            // The split layout leaves the earlier stops out
+            top: isSplitDetail || train.stationsOutsideJourney.before.isEmpty ? .hidden : .idle,
+            bottom: train.stopStations.first.map { rideState($0.stationId).top }
+                ?? rideState(train.destinationStationId).bottom,
+            boards: BoardedTrain(
+                number: train.trainNumber, lastStop: Stations.app.name(train.lastStopStationId, language),
+                lastStopChanged: train.isLastStopChanged, car: pictured(train)),
+            viewer: viewer, onOpenTrain: { viewer.open(train, pictures: trainPictures) })
     }
 
     /// Under the route's last station only: a change station's buses aren't the rider's
@@ -333,13 +346,20 @@ struct RouteDetailsView<BottomBar: View>: View {
         }
     }
 
+    /// The last train's later stops go on below its row
+    private func runsOn(_ train: Train) -> Bool {
+        train.trainNumber == route.trains.last?.trainNumber && !train.stationsOutsideJourney.after.isEmpty
+    }
+
     private func destinationCard(_ train: Train) -> some View {
-        RouteStationCard(
+        StationRow(
             stationName: Stations.app.name(train.destinationStationId, language), time: time(train.arrivalTime),
             delayedTime: ClockFormat.delayedTime(
                 train.arrivalTime, delayMinutes: train.displayedStationDelay(at: train.destinationStationId),
                 use12Hour: uses12HourClock),
-            platform: train.destinationPlatform, platformChanged: train.destinationPlatformChanged)
+            platform: train.destinationPlatform, platformChanged: train.destinationPlatformChanged,
+            top: rideState(train.stopStations.last?.stationId ?? train.destinationStationId).bottom,
+            bottom: runsOn(train) ? .idle : .hidden)
     }
 
     /// A station of the train's run outside the rider's part, which has a bare clock time
@@ -355,28 +375,6 @@ struct RouteDetailsView<BottomBar: View>: View {
             topLine: top, bottomLine: bottom, isOutsideJourney: true, isCancelled: station.cancelled
         )
         .opacity(0.7)
-    }
-
-    /// Without stops, a line joins the two station cards, under their icons (RN: `start: 35.44%`)
-    @ViewBuilder private func lineBetweenStations(_ train: Train) -> some View {
-        let state = isRideOnThisRoute ? (stopStates[train.destinationStationId]?.bottom ?? .idle) : .idle
-        if isSplitDetail {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: SplitTimelineGrid.inset + splitTimeWidth + SplitTimelineGrid.gap, height: 0)
-                RouteLine(state: state, height: 30).frame(width: SplitTimelineGrid.trackWidth)
-                Spacer(minLength: 0)
-            }
-        } else {
-            phoneLineBetweenStations(train)
-        }
-    }
-
-    private func phoneLineBetweenStations(_ train: Train) -> some View {
-        FlexRow {
-            Color.clear.frame(height: 0).flex(0.3544)
-            RouteLine(state: isRideOnThisRoute ? (stopStates[train.destinationStationId]?.bottom ?? .idle) : .idle, height: 30)
-            Color.clear.frame(height: 0).flex(1 - 0.3544)
-        }
     }
 
     private func rideState(_ stationId: Int) -> StopLineState {

@@ -25,7 +25,9 @@ struct RouteDetailsScreen: View {
     @Environment(\.isSplitDetail) private var isSplitDetail
     @Environment(\.sideStrip) private var sideStrip
     @Environment(\.appTheme) private var theme
+    @Environment(\.layoutDirection) private var layoutDirection
 
+    @State private var viewer = TrainViewerState()
     @State private var fresh: (key: PollKey, details: RouteDetails)?
     @State private var now = Date.now
     @State private var lastMinutesLeft = 0
@@ -138,6 +140,7 @@ struct RouteDetailsScreen: View {
                     favorites: environment.busFavorites.lines(stationId: $0.stationId), failed: busesFailed)
             } ?? .hidden,
             busesActions: busesActions(busesKey),
+            trainPictures: trainPictures, viewer: viewer,
             onOpenOvertaking: { Task { await openOvertakingRoute(route, params) } },
             onChangeStation: { changeStation(route, after: $0, tipShown: $1, params: params, isRide: isRide) }
         ) {
@@ -176,6 +179,12 @@ struct RouteDetailsScreen: View {
             CalendarEventEditor(draft: request.draft) { _ in calendarRequest = nil }.ignoresSafeArea()
         }
         .routeShareSheet($shareRequest)
+        .trainViewer(viewer, language: language)
+        .onChange(of: viewer.opened != nil) { _, isOpen in
+            guard isOpen else { return }
+            environment.telemetry.track("train_viewer_opened")
+            haptics.impactLight += 1
+        }
         .haptics(haptics)
         .userActivity(WebsiteActivity.activityType, isActive: true) { activity in
             guard
@@ -426,11 +435,21 @@ struct RouteDetailsScreen: View {
         route.trains.contains { !($0.visaWagonData?.wagons.isEmpty ?? true) }
     }
 
+    /// The downloaded ones, for the way the trains on the screen run: the way the text reads
+    private var trainPictures: [String: TrainPicture] {
+        environment.trainPictures.current(runsLeft: layoutDirection == .rightToLeft)
+    }
+
+    /// The current train up close where every train of the route has a picture, and the sheet with all of them otherwise
     private func openTrainInfo(_ route: RouteItem) {
         guard hasWagonData(route) else {
             alert = ScreenAlert(
                 title: Localized.string("routeDetails.trainInformation"),
                 message: Localized.string("routeDetails.noTrainDetails"))
+            return
+        }
+        if route.trains.allSatisfy({ viewer.cards[$0.trainNumber] != nil }) {
+            viewer.open(route.trains[route.currentTrainIndex(at: .now)], pictures: trainPictures)
             return
         }
         environment.telemetry.track("train_info_sheet_opened")
