@@ -437,6 +437,91 @@ describe("a train calling at two followed stations", () => {
   })
 })
 
+describe("trains shared by several followed stations", () => {
+  type Stops = Record<string, StationDeparture[]>
+  /** A check a minute over every station, in the given order, returning the trains each push named and where. */
+  const follow = (order: string[], checks: Stops[], memory: Record<string, AlertMemory> = {}) => {
+    const told: string[] = []
+    checks.forEach((stops, minute) => {
+      const states = Object.fromEntries(
+        order.map((name) => [name, derive(snapshot([line("2", "goodService")]), departures({ "2": stops[name] ?? [] }))]),
+      )
+      for (const name of order) {
+        const others = order.filter((o) => o !== name).map((o) => ({ memory: memory[o] ?? {}, state: states[o] }))
+        const { memory: after, push } = decideAlert(memory[name], states[name], minute * CONFIRM_MS, others)
+        memory[name] = after
+        if (push?.type !== "trains") continue
+        const what = push.severeDelays
+          ? "severe"
+          : [...push.cancelled, ...push.running, ...push.late].map((t) => t.trainNumber).join(",")
+        told.push(`${name}:${what}@${minute}`)
+      }
+    })
+    return told
+  }
+  const at = (trainNumber: number, clock: string, extra: Partial<StationDeparture> = {}) =>
+    train(clock, { trainNumber, ...extra })
+  const late = (trainNumber: number, clock: string, delayMinutes = 16) => at(trainNumber, clock, { delayMinutes })
+  const times = <T>(n: number, value: T): T[] => Array.from({ length: n }, () => value)
+  const orders = [
+    ["a", "b"],
+    ["b", "a"],
+  ]
+
+  test.each(orders)("an earlier station that comes and goes does not hold back the later one (%s, %s)", (...order) => {
+    const checks = times(10, 0).map((_, i): Stops => ({ a: i % 2 ? [] : [late(1, "09:30")], b: [late(1, "09:50")] }))
+    expect(follow(order, checks)).toEqual(["b:1@1"])
+  })
+
+  test.each(orders)("an earlier station that cannot push yet is not waited for long (%s, %s)", (...order) => {
+    const memory = { a: { trainsAt: 1 } }
+    expect(follow(order, times(10, { a: [late(1, "09:30")], b: [late(1, "09:50")] }), memory)).toEqual(["b:1@3"])
+  })
+
+  test.each(orders)("a train a station keeps quiet about is still told of at the next (%s, %s)", (...order) => {
+    const memory = { a: { severe: { maxDelayMinutes: 25, at: 0 } } }
+    const a = [late(1, "09:30"), late(2, "09:35"), late(3, "09:40")]
+    const told = follow(order, times(6, { a, b: [late(1, "09:50")] }), memory)
+    expect(told).toHaveLength(1)
+    expect(told[0]).toStartWith("b:1@")
+  })
+
+  test.each(orders)("a grouped alert leaves the shared train to the station it reaches first (%s, %s)", (...order) => {
+    const b = [late(1, "09:50"), late(2, "09:35"), late(3, "09:40")]
+    expect(follow(order, times(8, { a: [late(1, "09:30")], b })).sort()).toEqual(["a:1@1", "b:severe@1"])
+  })
+
+  test.each(orders)("a grouped alert covers its trains at the later stations (%s, %s)", (...order) => {
+    const a = [late(1, "09:20"), late(2, "09:25"), late(3, "09:30")]
+    const b = [late(1, "09:40"), late(2, "09:45"), late(3, "09:50")]
+    expect(follow(order, times(8, { a, b }))).toEqual(["a:severe@1"])
+  })
+
+  test.each(orders)("a skipped stop is said to be served again despite news of the train elsewhere (%s, %s)", (...order) => {
+    const skipped = at(1, "09:30", { cancelled: true, partlyCancelled: true })
+    const checks: Stops[] = [
+      ...times(2, { a: [skipped], b: [at(1, "09:50")] }),
+      ...times(2, { a: [skipped], b: [late(1, "09:50")] }),
+      ...times(4, { a: [at(1, "09:30", { confirmed: true })], b: [late(1, "09:50")] }),
+    ]
+    expect(follow(order, checks)).toEqual(["a:1@1", "b:1@3", "a:1@5"])
+  })
+
+  test.each(orders)("a cancellation stored before trains were shared stays its station's own (%s, %s)", (...order) => {
+    const memory: Record<string, AlertMemory> = {
+      a: { trains: { "1@2026-09-10T09:30:00": { told: { cancelled: true, delayMinutes: 0, at: 0 } } } },
+    }
+    const a = [at(1, "09:30", { cancelled: true, partlyCancelled: true })]
+    expect(follow(order, times(6, { a, b: [at(1, "09:50", { confirmed: true })] }), memory)).toEqual([])
+  })
+
+  test("an unavailable station in between is passed over", () => {
+    const checks = times(6, { a: [], b: [late(1, "09:40")], c: [late(1, "09:50")] })
+    expect(follow(["c", "a", "b"], checks)).toEqual(["b:1@1"])
+    expect(follow(["c", "b", "a"], times(6, { a: [late(1, "09:30")], b: [], c: [late(1, "09:50")] }))).toEqual(["a:1@1"])
+  })
+})
+
 describe("the alert's words", () => {
   const suspended = disruption("suspension:3500-3700", "suspension", "suspended", [HERZLIYA, SAVIDOR])
 

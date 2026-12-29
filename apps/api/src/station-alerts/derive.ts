@@ -129,20 +129,24 @@ export const SEVERAL_LATE_TRAINS = 3
 export const MUCH_LATER_MINUTES = 15
 /** A delay warning is too late to help when the train is about to arrive. */
 export const LATE_NEWS_MIN_MINUTES_AWAY = 5
+/** How long a station leaves a train's news to one the train reaches earlier, before telling it itself. */
+export const EARLIER_STATION_MS = 3 * 60_000
 const TRAIN_MEMORY_MS = 6 * 60 * 60_000
 
 type TrainNews = "cancelled" | "late" | "running"
 
+type TrainNote = { cancelled: boolean; delayMinutes: number; at: number }
+
 export type TrainMemory = {
-  told?: {
-    cancelled: boolean
+  /** What this station is done with, pushed or not. */
+  told?: TrainNote & {
     /** The closure alert already covered this cancellation. */
     withLine?: true
     /** Only this station's stop was cancelled, which says nothing about the train elsewhere. */
     partly?: true
-    delayMinutes: number
-    at: number
   }
+  /** What the rider heard here that holds wherever the train calls, so the device's other stations need not repeat it. */
+  shared?: TrainNote
   pending?: { news: TrainNews; since: number }
 }
 
@@ -187,7 +191,9 @@ export type AlertDecision = {
 /** Time outside the subscription schedule cannot count toward confirmation. */
 export const standingMemory = (memory: AlertMemory | undefined): AlertMemory => {
   const { candidate: _candidate, trains, ...standing } = memory ?? {}
-  const told = Object.entries(trains ?? {}).flatMap(([key, { told }]) => (told ? [[key, { told }] as const] : []))
+  const told = Object.entries(trains ?? {}).flatMap(([key, { pending: _pending, ...kept }]) =>
+    kept.told ? [[key, kept] as const] : [],
+  )
   return told.length > 0 ? { ...standing, trains: Object.fromEntries(told) } : standing
 }
 
@@ -246,26 +252,30 @@ const newsOf = (train: AlertTrain, told: TrainMemory["told"]): TrainNews | undef
   return !told || train.delayMinutes >= told.delayMinutes + MUCH_LATER_MINUTES ? "late" : undefined
 }
 
-/** The last thing the device was told of a train at its other stations. A number names one train within the memory's hours. */
-const toldElsewhere = (trainNumber: number, others: OtherStation[], nowMs: number): TrainMemory["told"] =>
-  others
-    .flatMap(({ memory }) => Object.entries(memory.trains ?? {}))
-    .flatMap(([key, { told }]) => (told && key.startsWith(`${trainNumber}@`) ? [told] : []))
-    .filter((told) => !told.withLine && !told.partly && nowMs - told.at < TRAIN_MEMORY_MS)
-    .reduce<TrainMemory["told"]>((last, told) => (last && last.at >= told.at ? last : told), undefined)
+/** The last thing the device heard of a train at any station. A number names one train within the memory's hours. */
+const lastShared = (trainNumber: number, memories: AlertMemory[], nowMs: number): TrainNote | undefined =>
+  memories
+    .flatMap(({ trains }) => Object.entries(trains ?? {}))
+    .flatMap(([key, { shared }]) => (shared && key.startsWith(`${trainNumber}@`) ? [shared] : []))
+    .filter((shared) => nowMs - shared.at < TRAIN_MEMORY_MS)
+    .sort((a, b) => b.at - a.at)[0]
 
-const latest = (a: TrainMemory["told"], b: TrainMemory["told"]): TrainMemory["told"] =>
-  a && b ? (b.at > a.at ? b : a) : (a ?? b)
+/** What a station's news of a train is measured against. A stop it skipped is that station's own story until served again. */
+const knownOf = (train: AlertTrain, told: TrainMemory["told"], shared: TrainNote | undefined): TrainMemory["told"] => {
+  if (train.partlyCancelled || told?.partly) return told
+  return shared && (!told || shared.at > told.at) ? shared : told
+}
 
-/** Whether the train has the same news at another station it reaches first, which is then the one to tell it. */
-const isToldFirstElsewhere = (train: AlertTrain, news: TrainNews, told: TrainMemory["told"], others: OtherStation[]): boolean =>
+/** Whether another station the train reaches earlier has the same news to tell. */
+const isNewsEarlier = (train: AlertTrain, news: TrainNews, shared: TrainNote | undefined, others: OtherStation[]): boolean =>
+  !train.partlyCancelled &&
   others.some(({ memory, state }) =>
     state?.trains?.some(
       (t) =>
         t.trainNumber === train.trainNumber &&
         t.time < train.time &&
         !t.partlyCancelled &&
-        newsOf(t, latest(told, memory.trains?.[trainKey(t)]?.told)) === news &&
+        newsOf(t, knownOf(t, memory.trains?.[trainKey(t)]?.told, shared)) === news &&
         !(news === "cancelled" && state.closedLineIds.includes(t.lineId)),
     ),
   )
@@ -280,32 +290,44 @@ const decideTrains = (
   if (!state.trains) return undefined
   const before = memory.trains ?? {}
   const next: Record<string, TrainMemory> = {}
-  for (const [key, { told }] of Object.entries(before)) {
-    if (told && nowMs - told.at < TRAIN_MEMORY_MS) next[key] = { told }
+  for (const [key, { pending: _pending, ...kept }] of Object.entries(before)) {
+    if (kept.told && nowMs - kept.told.at < TRAIN_MEMORY_MS) next[key] = kept
   }
-  const tell = (train: AlertTrain, withLine = false) => {
+  /** Done with a train at this station, whether or not the rider heard of it. */
+  const settle = (train: AlertTrain, withLine = false) => {
     const { cancelled, partlyCancelled: partly, delayMinutes } = train
     next[trainKey(train)] = {
+      ...next[trainKey(train)],
       told: { cancelled, ...(withLine && { withLine }), ...(partly && { partly }), delayMinutes, at: nowMs },
+      pending: undefined,
     }
+  }
+  /** The rider hears of a train, which counts at the other stations too unless it is about this stop alone. */
+  const tell = (train: AlertTrain) => {
+    const { cancelled, partlyCancelled, delayMinutes } = train
+    const key = trainKey(train)
+    const wasSkipped = next[key]?.told?.partly
+    settle(train)
+    if (!partlyCancelled && !wasSkipped) next[key].shared = { cancelled, delayMinutes, at: nowMs }
   }
 
   const ready: { train: AlertTrain; news: TrainNews }[] = []
   for (const train of state.trains) {
     const key = trainKey(train)
-    const told = next[key]?.told
-    // A stop the train skips is news of this station alone
-    const known = train.partlyCancelled ? told : latest(told, toldElsewhere(train.trainNumber, others, nowMs))
+    const shared = lastShared(train.trainNumber, [memory, ...others.map((o) => o.memory)], nowMs)
+    const known = knownOf(train, next[key]?.told, shared)
     const news = newsOf(train, known)
     if (!news) continue
     if (news === "cancelled" && state.closedLineIds.includes(train.lineId)) {
-      if (memory.notified?.signature === state.signature) tell(train, true)
+      if (memory.notified?.signature === state.signature) settle(train, true)
       continue
     }
-    if (!train.partlyCancelled && isToldFirstElsewhere(train, news, known, others)) continue
     const pending = before[key]?.pending
-    const since = pending?.news === news ? pending.since : nowMs
-    next[key] = { ...(told && { told }), pending: { news, since } }
+    // What was seen before the rider last heard of the train does not confirm what is new since
+    const since = pending?.news === news && pending.since > (known?.at ?? -1) ? pending.since : nowMs
+    next[key] = { ...next[key], pending: { news, since } }
+    // Its confirmation runs on meanwhile, so that the news goes out at once if the earlier station drops it
+    if (nowMs - since < EARLIER_STATION_MS && isNewsEarlier(train, news, shared, others)) continue
     if (nowMs - since >= CONFIRM_MS) ready.push({ train, news })
   }
 
@@ -319,7 +341,7 @@ const decideTrains = (
     const maxDelayMinutes = Math.max(0, ...allLate.map((t) => t.delayMinutes))
     const several = allLate.length >= SEVERAL_LATE_TRAINS
     if (several && memory.severe && maxDelayMinutes < memory.severe.maxDelayMinutes + MUCH_LATER_MINUTES) {
-      for (const train of late) tell(train)
+      for (const train of late) settle(train)
       late = []
     }
     const lastAt = Math.max(memory.notified?.at ?? 0, memory.trainsAt ?? 0)
@@ -332,7 +354,10 @@ const decideTrains = (
       for (const train of late) tell(train)
       return { type: "trains", cancelled, running, late }
     }
-    for (const train of allLate) tell(train)
+    for (const train of allLate) {
+      if (late.includes(train)) tell(train)
+      else settle(train)
+    }
     memory.severe = { maxDelayMinutes, at: nowMs }
     const lineIds = [...new Set(allLate.map((t) => t.lineId))]
     return { type: "trains", cancelled, running, late: allLate, severeDelays: { maxDelayMinutes, lineIds } }

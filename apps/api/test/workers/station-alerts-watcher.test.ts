@@ -156,22 +156,33 @@ it("retries a failed cancellation and keeps push tokens out of history", async (
   expect(JSON.stringify(results)).not.toContain("a".repeat(64))
 })
 
-it("tells of a late train once to a rider following two of its stations", async () => {
-  bindRuntime(env as never)
-  vi.mocked(getStationDepartures).mockImplementation(async (stationId) => {
-    const time = stationId === "3700" ? "2026-09-13T16:48:00" : "2026-09-13T17:10:00"
-    const train = { trainNumber: 230, time, delayMinutes: 16, destinationStationId: "5900", cancelled: false }
-    return {
-      realtime: { available: true },
-      lines: [{ lineId: "2", directions: [{ towardsStationId: "5900", trains: [train] }] }],
-    } as never
-  })
-  const alerts = store({})
-  const [subscription] = await alerts.readSubscriptions()
-  subscription.stations.unshift({ stationId: "5000", lineIds: null } as StationAlertChoice)
-  for (const time of ["16:20:00", "16:21:00", "16:22:00", "17:06:00", "17:07:00"]) {
-    at(`2026-09-13T${time}`)
-    await runStationAlertsCheck(alerts)
+describe("a late train calling at two followed stations", () => {
+  const follow = async (times: string[]) => {
+    bindRuntime(env as never)
+    vi.mocked(getStationDepartures).mockImplementation(async (stationId) => {
+      const time = stationId === "3700" ? "2026-09-13T16:48:00" : "2026-09-13T17:10:00"
+      const train = { trainNumber: 230, time, delayMinutes: 16, destinationStationId: "5900", cancelled: false }
+      return {
+        realtime: { available: true },
+        lines: [{ lineId: "2", directions: [{ towardsStationId: "5900", trains: [train] }] }],
+      } as never
+    })
+    const alerts = store({})
+    const [subscription] = await alerts.readSubscriptions()
+    subscription.stations.unshift({ stationId: "5000", lineIds: null } as StationAlertChoice)
+    for (const time of times) {
+      at(`2026-09-13T${time}`)
+      await runStationAlertsCheck(alerts)
+    }
+    return vi.mocked(sendStationAlert).mock.calls.map((call) => call[2])
   }
-  expect(vi.mocked(sendStationAlert).mock.calls.map((call) => call[2])).toEqual(["3700"])
+
+  it("is told of once", async () => {
+    expect(await follow(["16:20:00", "16:21:00", "16:22:00", "17:06:00", "17:07:00"])).toEqual(["3700"])
+  })
+
+  it("is tried again after a failed push, and then not repeated", async () => {
+    vi.mocked(sendStationAlert).mockResolvedValueOnce("failed")
+    expect(await follow(["16:20:00", "16:21:00", "16:22:00", "16:23:00", "16:24:00"])).toEqual(["3700", "3700"])
+  })
 })
