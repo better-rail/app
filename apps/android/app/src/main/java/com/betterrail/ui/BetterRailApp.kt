@@ -19,6 +19,7 @@ import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import com.betterrail.ui.theme.BetterRailTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,6 +73,7 @@ import com.betterrail.ui.navigation.StationKey
 import com.betterrail.ui.status.LineScreen
 import com.betterrail.ui.status.LineTrainScreen
 import com.betterrail.ui.status.NotificationsScreen
+import com.betterrail.ui.status.PhoneStatusMap
 import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.status.StatusMapBesideCard
@@ -279,6 +281,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
         }
     }
 
+    val isWideMap = isMapWindow()
     MapLayout(
         mapLayout,
         mapTop,
@@ -286,6 +289,16 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     ) {
         CompositionLocalProvider(LocalSnackbarHostState provides snackbar, LocalPinnedHeaderState provides pinned) {
             Box(Modifier.fillMaxSize()) {
+                if (!isWideMap) {
+                    PhoneStatusMap(
+                        key = mapStatus,
+                        stationId = (backStack.lastOrNull() as? StationKey)?.takeIf { stationOnSheet }?.stationId,
+                        interactive = backStack.lastOrNull().isStatusMapKey() || stationOnSheet,
+                        warm = backStack.lastOrNull() == PlannerKey,
+                        onOpenLine = openLine,
+                        modifier = Modifier.zIndex(-2f),
+                    )
+                }
                 val entries = rememberDecoratedNavEntries<NavKey>(
                     backStack = if (preload == null) backStack else backStack + preload,
                     entryDecorators = listOf(
@@ -472,7 +485,6 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 val overMap = LocalMapLayout.current == null
                 val strategies = remember(overMap) {
                     val pages = StatusOverMapStrategy(
-                        onOpenLine = openLine,
                         transition = { forward -> sharedAxis(if (forward) SlideDirection.Start else SlideDirection.End) },
                     )
                     listOfNotNull<SceneStrategy<NavKey>>(pages.takeIf { overMap }, SinglePaneSceneStrategy())

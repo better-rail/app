@@ -3,6 +3,9 @@ package com.betterrail.ui.status
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -34,27 +36,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.status.lineToOpen
 import com.betterrail.data.telemetry.Analytics
+import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.LocalMapLayout
 import com.betterrail.ui.map.MapCredit
 import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.navigation.LineStatusKey
 import com.betterrail.ui.navigation.LineTrainKey
 import com.betterrail.ui.rememberHaptics
+import com.betterrail.ui.theme.BetterRailTheme
+import kotlinx.coroutines.delay
 
 /** The page is on the sheet over the status map, which shows its line: it needs no map or window insets of its own */
 internal val LocalStatusOverMap = staticCompositionLocalOf { false }
+
+private const val STATUS_SHEET_PEEK_FRACTION = 0.52f
+private const val WARMUP_DELAY_MS = 450L
 
 /** Marks a page of the service status, with the line it is about, and the train on it */
 internal fun statusOverMap(lineId: String? = null, trainNumber: Int? = null): Map<String, Any> =
@@ -75,15 +90,15 @@ internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntr
 
 /**
  * The list of lines, a line, a train and a station as pages of one sheet over a map, as Google Maps has its places (iOS
- * ServiceStatusOverMap): all of them are the same scene to NavDisplay, so the map stays while the pages change on the
- * sheet, and goes to the line or the station of the page that is open.
+ * ServiceStatusOverMap): all of them are the same scene to NavDisplay, so the sheet stays while the pages change on it.
+ * The map itself lives behind NavDisplay ([PhoneStatusMap]) so it warms once and survives pushing Notifications.
  */
-internal class StatusOverMapStrategy(private val onOpenLine: (String) -> Unit, private val transition: StatusPageTransition) : SceneStrategy<NavKey> {
+internal class StatusOverMapStrategy(private val transition: StatusPageTransition) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         val entry = entries.lastOrNull() ?: return null
         // Behind a station's card the map keeps the lines of the page it was opened from
         val page = (if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry)?.takeIf { PAGE in it.metadata } ?: return null
-        return StatusOverMapScene(entry, page, entries.dropLast(1), onOpenLine, transition)
+        return StatusOverMapScene(entry, page, entries.dropLast(1), transition)
     }
 }
 
@@ -91,13 +106,12 @@ private class StatusOverMapScene(
     private val entry: NavEntry<NavKey>,
     private val page: NavEntry<NavKey>,
     override val previousEntries: List<NavEntry<NavKey>>,
-    private val onOpenLine: (String) -> Unit,
     private val transition: StatusPageTransition,
 ) : Scene<NavKey> {
     override val key: Any = PAGE
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
-        StatusOverMap(page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String, onOpenLine) {
+        StatusOverMap(page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
                 contentKey = { it.first.contentKey },
@@ -119,9 +133,8 @@ private class StatusOverMapScene(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StatusOverMap(
-    lineId: String?, trainNumber: Int?, stationId: String?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(), page: @Composable () -> Unit,
+    lineId: String?, trainNumber: Int?, stationId: String?, page: @Composable () -> Unit,
 ) {
-    val map = rememberStatusMap(lineId, trainNumber, stationId, onOpenLine, viewModel)
     val scaffold = rememberBottomSheetScaffoldState()
     // Drawn up, the sheet would hide the map that goes to the station: it comes down for the card, and goes back to the
     // height it had when that closes on the page it was opened from. The line, the train and whether it was drawn up.
@@ -145,7 +158,7 @@ private fun StatusOverMap(
     val statusBar = WindowInsets.statusBars.getTop(density)
     val scheme = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = maxHeight * 0.52f
+        val peek = maxHeight * STATUS_SHEET_PEEK_FRACTION
         // Drawn up, the sheet stops under the status bar
         val sheetHeight = maxHeight - with(density) { statusBar.toDp() } - 8.dp
         BottomSheetScaffold(
@@ -156,6 +169,7 @@ private fun StatusOverMap(
             sheetContainerColor = scheme.surface,
             sheetTonalElevation = 0.dp,
             sheetShadowElevation = 6.dp,
+            containerColor = Color.Transparent,
             sheetDragHandle = {
                 Box(Modifier.padding(top = 10.dp).size(width = 32.dp, height = 4.dp).background(scheme.outlineVariant, CircleShape))
             },
@@ -167,21 +181,89 @@ private fun StatusOverMap(
             },
         ) {
             Box(Modifier.fillMaxSize()) {
-                ServiceStatusMap(
-                    lineIds = map.lineIds,
-                    trainNumber = trainNumber,
-                    stationId = stationId,
-                    viewModel = viewModel,
-                    insets = with(density) { MapInsets(top = statusBar, bottom = (peek + 20.dp).roundToPx()) },
-                    onTap = { lines ->
-                        // The sheet doesn't go back up over the map in use
-                        if (lines.isNotEmpty()) beforeStation = null
-                        map.onTap(lines)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
                 MapCredit(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = peek + 8.dp))
             }
+        }
+    }
+}
+
+/**
+ * Phone-only host for the status map behind NavDisplay: warms once behind the planner after launch settles, stays alive
+ * while Notifications is pushed over Service Status, and stops MapLibre whenever it is completely hidden.
+ */
+@Composable
+internal fun PhoneStatusMap(
+    key: NavKey?,
+    stationId: String?,
+    interactive: Boolean,
+    warm: Boolean,
+    onOpenLine: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ServiceStatusViewModel = hiltViewModel(),
+) {
+    val isShown = key != null
+    var mounted by remember { mutableStateOf(isShown) }
+    LaunchedEffect(isShown, warm) {
+        if (isShown) {
+            mounted = true
+        } else if (!mounted && warm) {
+            delay(WARMUP_DELAY_MS)
+            mounted = true
+        }
+    }
+    if (!mounted) return
+
+    // Keep the last destination while fading out on pop back to the planner
+    var activeKey by remember { mutableStateOf(key) }
+    var activeStationId by remember { mutableStateOf(stationId) }
+    if (isShown) {
+        activeKey = key
+        activeStationId = stationId
+    }
+    val isDark = BetterRailTheme.colors.isDark
+    val language = currentLanguage()
+    var warmedLook by remember { mutableStateOf<Pair<Boolean, AppLanguage>?>(null) }
+    val needsWarm = warmedLook != (isDark to language)
+    // Tiny non-zero alpha during warmup lets TextureView initialize behind the opaque planner without bleeding through
+    val targetAlpha = when {
+        isShown -> 1f
+        needsWarm && warm -> 0.01f
+        else -> 0f
+    }
+    val alpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = if (isShown || targetAlpha == 0.01f) snap() else tween(200),
+        label = "Status map visibility",
+    )
+    val running = isShown || alpha > 0f || (needsWarm && warm)
+    val lifecycleOwner = rememberLifecycleOwner(maxLifecycle = if (running) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
+    val density = LocalDensity.current
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val insets = with(density) {
+        MapInsets(
+            top = WindowInsets.statusBars.getTop(density),
+            bottom = (windowHeight * STATUS_SHEET_PEEK_FRACTION).toInt() + 20.dp.roundToPx(),
+        )
+    }
+    val lineId = (activeKey as? LineStatusKey)?.lineId ?: (activeKey as? LineTrainKey)?.lineId
+    val trainNumber = (activeKey as? LineTrainKey)?.trainNumber
+    val map = rememberStatusMap(lineId, trainNumber, activeStationId, onOpenLine, viewModel)
+    val mapBackdrop = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE9E7E2)
+
+    CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+        Box(modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.background(mapBackdrop)) {
+            ServiceStatusMap(
+                lineIds = map.lineIds,
+                trainNumber = trainNumber,
+                stationId = activeStationId,
+                viewModel = viewModel,
+                insets = insets,
+                onTap = map.onTap,
+                interactive = interactive,
+                shown = isShown,
+                onIdle = { warmedLook = isDark to language },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

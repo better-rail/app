@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /** The current minute on Israel's clock, re-read at the start of every minute (RN use-now.ts). */
 fun israelMinutes(): Flow<LocalDateTime> = flow {
@@ -87,6 +88,57 @@ private fun dayTypes(): Flow<DayType> = israelMinutes().map { currentDayType(it)
 
 private fun favoritePairs(routes: List<FavoriteRoute>) = routes.map { it.originId to it.destinationId }
 
+/**
+ * Keeps the last computed status map picture in memory so reopening Service Status draws on the first frame instead of
+ * re-routing tracks on [Dispatchers.Default].
+ */
+@Singleton
+class StatusMapPictureCache internal constructor(private val networkProvider: () -> com.betterrail.data.tracks.RailwayNetwork?) {
+    @Inject constructor(tracks: RailwayTracks) : this({ tracks.network })
+
+    private data class Key(val rail: RailLines, val snapshot: ServiceStatusSnapshot?, val lineIds: List<String>)
+    private data class Entry(val key: Key, val picture: StatusMapPicture)
+
+    private val lock = Any()
+    private var last: Entry? = null
+
+    /** Returns the cached picture synchronously when it matches [lineIds] on [rail], or null if it has to be routed. */
+    fun peek(rail: RailLines, snapshot: ServiceStatusSnapshot?, lineIds: List<String>): StatusMapPicture? =
+        synchronized(lock) {
+            last?.takeIf { it.key.rail === rail && it.key.lineIds == lineIds }?.picture
+        }
+
+    /** Routes and caches the picture for [lineIds] (without a single-train focus). */
+    fun getOrCompute(rail: RailLines, snapshot: ServiceStatusSnapshot?, lineIds: List<String>): StatusMapPicture? {
+        val key = Key(rail, snapshot, lineIds)
+        synchronized(lock) { last?.takeIf { it.key == key }?.let { return it.picture } }
+        val network = networkProvider() ?: return null
+        val ranks = rail.map?.ranks.orEmpty()
+        val (front, back) = rail.lines.partition { lineIds.isEmpty() || it.id in lineIds }
+        val picture = StatusMapPicture(
+            lineIds,
+            null,
+            statusMapLines(front, ranks, snapshot, network, rail),
+            statusMapLines(back, ranks, null, network, rail),
+        )
+        synchronized(lock) { last = Entry(key, picture) }
+        return picture
+    }
+
+    /** Computes a single-train picture without replacing the cached line picture. */
+    fun forTrain(rail: RailLines, snapshot: ServiceStatusSnapshot?, lineIds: List<String>, trainNumber: Int, train: LineTrainEntry?): StatusMapPicture? {
+        val network = networkProvider() ?: return null
+        val ranks = rail.map?.ranks.orEmpty()
+        val (front, back) = rail.lines.partition { lineIds.isEmpty() || it.id in lineIds }
+        return StatusMapPicture(
+            lineIds,
+            trainNumber.takeIf { train != null },
+            statusMapLines(front, ranks, snapshot, network, rail, train),
+            statusMapLines(back, ranks, null, network, rail),
+        )
+    }
+}
+
 /** The Service Status list and a line's screen: the live status, and the rider's own lines. */
 @HiltViewModel
 class ServiceStatusViewModel @Inject constructor(
@@ -94,17 +146,33 @@ class ServiceStatusViewModel @Inject constructor(
     railLines: RailLinesRepository,
     val stations: StationsRepository,
     userData: UserDataRepository,
-    private val tracks: RailwayTracks,
+    private val pictures: StatusMapPictureCache,
 ) : ViewModel() {
     val rail: StateFlow<RailLines> = railLines.current
 
+    private val initialStatus: QueryState<ServiceStatusSnapshot> =
+        repository.cachedServiceStatus()?.let { QueryState(data = it) } ?: QueryState(isFetching = true)
+
     val status: StateFlow<QueryState<ServiceStatusSnapshot>> =
-        repository.serviceStatus().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QueryState(isFetching = true))
+        repository.serviceStatus().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialStatus)
+
+    private val initialUserLineIds: List<String> = run {
+        val plan = userData.lastRoutePlan
+        val favorites = userData.lastFavorites
+        if (plan == null && favorites == null) {
+            emptyList()
+        } else {
+            rail.value.userLineIds(
+                userRoutes(plan?.origin?.id, plan?.destination?.id, favoritePairs(favorites?.routes.orEmpty())),
+                currentDayType(IsraelTime.now()),
+            )
+        }
+    }
 
     /** The rider's lines (the route being planned, the favourites) on the timetable in force, in that order */
     val userLineIds: StateFlow<List<String>> = combine(rail, userData.routePlan, userData.favorites, dayTypes()) { rail, plan, favorites, dayType ->
         rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialUserLineIds)
 
     fun refresh() = repository.refreshServiceStatus()
 
@@ -113,6 +181,10 @@ class ServiceStatusViewModel @Inject constructor(
         station.lat?.let { lat -> station.lon?.let { lon -> StatusMapLine.End(stationId, TrackCoordinate(lat, lon), isRunning = true) } }
     }
 
+    /** Already-routed picture for [lineIds], if cached: lets the map draw on its first frame without waiting for IO/Default. */
+    fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null): StatusMapPicture? =
+        if (trainNumber == null) pictures.peek(rail.value, status.value.data, lineIds) else null
+
     /**
      * These lines over the rest of the network, or all of it when there are none, drawn again as the status or the catalogue changes; with
      * a [trainNumber], that train of the one line. A train that is over drops out of the status and stays as it was.
@@ -120,13 +192,12 @@ class ServiceStatusViewModel @Inject constructor(
     fun mapPicture(lineIds: List<String>, trainNumber: Int? = null): Flow<StatusMapPicture> {
         var train: LineTrainEntry? = null
         return combine(rail, status.map { it.data }.distinctUntilChanged(), ::Pair).mapNotNull { (rail, snapshot) ->
-            val network = tracks.network ?: return@mapNotNull null
             if (trainNumber != null) {
                 snapshot?.lines?.firstOrNull { it.lineId in lineIds }?.trainList()?.entries?.firstOrNull { it.train.trainNumber == trainNumber }?.let { train = it }
+                pictures.forTrain(rail, snapshot, lineIds, trainNumber, train)
+            } else {
+                pictures.getOrCompute(rail, snapshot, lineIds)
             }
-            val ranks = rail.map?.ranks.orEmpty()
-            val (front, back) = rail.lines.partition { lineIds.isEmpty() || it.id in lineIds }
-            StatusMapPicture(lineIds, trainNumber.takeIf { train != null }, statusMapLines(front, ranks, snapshot, network, rail, train), statusMapLines(back, ranks, null, network, rail))
         }.flowOn(Dispatchers.Default)
     }
 }
