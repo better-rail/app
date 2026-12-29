@@ -82,7 +82,8 @@ struct LineScreen: View {
 }
 
 /// `station-screen.tsx` on RN's `stationSheetOptions`: a station's card on a sheet that opens at 70% of the screen and
-/// grows to all of it, like a place card in Apple Maps. Directions, the bell and the close button are the sheet's
+/// grows to all of it, like a place card in Apple Maps; over the status map, at half of it, with the map on the station
+/// above and still there to move. Directions, the bell and the close button are the sheet's
 /// toolbar items over the photo; the bell and the header's pills take the card to their sections.
 struct StationScreen: View {
     let stationId: String
@@ -92,6 +93,7 @@ struct StationScreen: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
+    @Environment(\.isInCard) private var isInCard
     /// The card is scrolled no further than its photo, which then lies under the bar
     @State private var isAtPhoto = true
     @State private var showsAlertSheet = false
@@ -150,9 +152,11 @@ struct StationScreen: View {
                     }
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(role: .close) { dismiss() }
-                            .tint(Color.primary)
-                            .accessibilityIdentifier("station-close")
+                        Button(role: .close) {
+                            if isInCard { router.close(.serviceStation(stationId: stationId)) } else { dismiss() }
+                        }
+                        .tint(Color.primary)
+                        .accessibilityIdentifier("station-close")
                     }
                 }
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
@@ -168,9 +172,7 @@ struct StationScreen: View {
             StationAlertSheet(stationId: stationId, source: "station_bell")
                 .appLanguage(language)
         }
-        .presentationDetents([.fraction(0.7), .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(theme.colors.background.color)
+        .modifier(StationSheet())
     }
 
     /// Tapping the bell when off follows immediately (1 tap); when on, opens the alert customization sheet.
@@ -193,6 +195,26 @@ struct StationScreen: View {
         let item = MKMapItem(location: CLLocation(latitude: station.lat, longitude: station.lon), address: nil)
         item.name = station.name(in: language)
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
+    }
+}
+
+/// The station's sheet, which leaves half of the service status's map in view. In the unfolded Duo's card it is no
+/// sheet of its own: these would be taken for that card's.
+private struct StationSheet: ViewModifier {
+    @Environment(\.isInCard) private var isInCard
+    @Environment(\.isOverStatusMap) private var isOverStatusMap
+    @Environment(\.appTheme) private var theme
+
+    func body(content: Content) -> some View {
+        if isInCard {
+            content
+        } else {
+            content
+                .presentationDetents([isOverStatusMap ? .statusHalf : .fraction(0.7), .large])
+                .presentationBackgroundInteraction(isOverStatusMap ? .enabled(upThrough: .statusHalf) : .automatic)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(theme.colors.background.color)
+        }
     }
 }
 

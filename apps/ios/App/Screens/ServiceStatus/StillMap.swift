@@ -114,6 +114,8 @@ struct MapEndpoint: Identifiable {
     let text: String
     let coordinate: CLLocationCoordinate2D
     var ring: Ring
+    /// The one the map is on: its ring is larger, to show on a line drawn broad up close
+    var isFocused = false
     let labelSize: CGSize
     /// From the ring to the middle of the name; nil when there is no clear place for it
     var labelOffset: CGSize?
@@ -155,7 +157,7 @@ struct MapEndpointsLayer: MapContent {
             }
         }
         ForEach(endpoints) { endpoint in
-            let diameter = endpoint.ring.isPassed ? Self.diameter * 0.85 : Self.diameter
+            let diameter = Self.diameter * (endpoint.isFocused ? 1.7 : endpoint.ring.isPassed ? 0.85 : 1)
             Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
                 Circle()
                     .fill(isDark ? Color(white: 0.14) : .white)

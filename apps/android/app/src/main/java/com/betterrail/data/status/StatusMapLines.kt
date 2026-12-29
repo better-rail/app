@@ -17,6 +17,8 @@ class StatusMapLine(
     val ends: List<End>,
     /** Where the train runs through without calling */
     val passed: List<End> = emptyList(),
+    /** Every station on it, for the map to go to one of them */
+    val stations: List<End> = emptyList(),
 ) {
     class End(val stationId: String, val coordinate: TrackCoordinate, val isRunning: Boolean)
 }
@@ -65,6 +67,7 @@ fun statusMapLines(
             running = calling.map { southward(track(it)) }.filter { it.size > 1 },
             ends = marks(ends),
             passed = marks(train?.passedStops(line, rail).orEmpty() - ends.toSet()),
+            stations = marks(train?.route(line) ?: line.stationIds),
         )
     }
 }

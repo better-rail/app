@@ -22,6 +22,8 @@ struct RouteMapPane: View {
     /// The card's edge: leading, except in a right-to-left language on its side, where leading would put the card over
     /// the Duo's side strip
     var sheetEdge: HorizontalEdge = .leading
+    /// A line of the service status was tapped, whose page is about to open in the card
+    var willOpenLine: () -> Void = {}
 
     private var sheetEdgeSet: Edge.Set { sheetEdge == .leading ? .leading : .trailing }
     @Environment(\.layoutDirection) private var layoutDirection
@@ -130,7 +132,10 @@ struct RouteMapPane: View {
             ServiceLinesLayer(model: serviceMap, recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
             StationMarksLayer(
                 model: serviceMap, hidden: marked, recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
-            if let trainRoute { TrainRouteLayer(route: trainRoute, model: serviceMap, isDark: colorScheme == .dark || showsSatellite) }
+            if let trainRoute {
+                TrainRouteLayer(
+                    route: trainRoute, model: serviceMap, focus: statusStation, isDark: colorScheme == .dark || showsSatellite)
+            }
             if let journey {
                 // The route's line, stops and names are drawn over the map (`RouteMapLine`). The map is only told
                 // where the names are, with nothing to show there, for it to keep its own names out from under them.
@@ -202,10 +207,12 @@ struct RouteMapPane: View {
                         // The page in the card is where a line opens while the service status is there
                         let there = serviceMap.tappedLines.isEmpty ? [serviceMap.cardLine].compactMap(\.self) : serviceMap.tappedLines
                         serviceMap.card = nil
+                        // Under a station's card no line is open
                         let open: String? =
-                            if case .serviceLine(let id) = router.path.last { RailLines.lineInForce(id)?.id } else { nil }
+                            if statusStation == nil, case .serviceLine(let id) = router.path.last { RailLines.lineInForce(id)?.id } else { nil }
                         guard let line = environment.lineToOpen(of: there, open: open) else { break }
                         environment.telemetry.track("service_status_line_pressed", ["lineId": line, "source": "map"])
+                        willOpenLine()
                         router.showLineInCard(line)
                     case .opened(let place):
                         subject = .tapped(place, at: value.location)
@@ -274,7 +281,7 @@ struct RouteMapPane: View {
             self.trainRoute?.placeNames(metersPerPoint: next.metersPerPoint)
         }
         // The lines of the service status page in the card, once they are laid out, and what was there before after it
-        .task(id: StatusFocus(lines: statusLines, train: trainKey?.route, hasLines: !serviceMap.lines.isEmpty)) {
+        .task(id: StatusFocus(lines: statusLines, train: trainKey?.route, station: statusStation, hasLines: !serviceMap.lines.isEmpty)) {
             let isOpen = statusLines != nil
             guard isOpen || showsStatus else { return }
             if isOpen, serviceMap.lines.isEmpty { return }
@@ -442,8 +449,7 @@ struct RouteMapPane: View {
     /// Moves the map to what a card's row stands for: a line end to end, or a station and its surroundings
     private func show(_ places: [CLLocationCoordinate2D]) {
         if places.count == 1 {
-            let reach = 4500 * MKMapPointsPerMeterAtLatitude(places[0].latitude)
-            show(MKMapRect(origin: MKMapPoint(places[0]), size: MKMapSize()).insetBy(dx: -reach, dy: -reach))
+            show(Self.rect(aroundStation: places[0]))
         } else if let rect = Self.rect(around: places) {
             show(rect)
         }
@@ -661,6 +667,12 @@ struct RouteMapPane: View {
         return MKMapRect(x: corner.x, y: corner.y, width: opposite.x - corner.x, height: opposite.y - corner.y)
     }
 
+    /// A station and its surroundings
+    private static func rect(aroundStation place: CLLocationCoordinate2D) -> MKMapRect {
+        let reach = 4500 * MKMapPointsPerMeterAtLatitude(place.latitude)
+        return MKMapRect(origin: MKMapPoint(place), size: MKMapSize()).insetBy(dx: -reach, dy: -reach)
+    }
+
     /// The places with some room around them
     private static func rect(around places: [CLLocationCoordinate2D]) -> MKMapRect? {
         guard let first = places.first else { return nil }
@@ -676,6 +688,7 @@ struct RouteMapPane: View {
         let lines: [String]?
         /// The stations of the train's route
         let train: [String]?
+        let station: Int?
         let hasLines: Bool
     }
 
@@ -725,9 +738,13 @@ struct RouteMapPane: View {
         return environment.userLineIds
     }
 
-    /// Where those lines are, or the train's route; the whole network when they are none in particular
+    /// The station whose card is open over that page
+    private var statusStation: Int? { statusLines == nil ? nil : router.statusStationId.flatMap(Int.init) }
+
+    /// Where that station is, those lines are, or the train's route; the whole network when they are none in particular
     private var statusArea: MKMapRect? {
         guard let statusLines else { return nil }
+        if let place = statusStation.flatMap(serviceMap.coordinate(ofStation:)) { return Self.rect(aroundStation: place) }
         if let area = trainKey.flatMap({ Self.rect(around: $0.route.compactMap { Int($0).flatMap(serviceMap.coordinate(ofStation:)) }) }) {
             return area
         }
@@ -735,10 +752,11 @@ struct RouteMapPane: View {
         return Self.rect(around: places) ?? Self.israelRect
     }
 
-    /// The card's station and the two ends of a drag
+    /// The card's station, the service status page's, and the two ends of a drag
     private var highlightedStations: Set<Int> {
         var stations = Set<Int>()
         if case .station(let id) = serviceMap.card { stations.insert(id) }
+        if let statusStation { stations.insert(statusStation) }
         if let drag = serviceMap.drag {
             stations.insert(drag.originId)
             if let target = drag.targetId { stations.insert(target) }
