@@ -102,9 +102,29 @@ class BusLinesTest {
         assertEquals(emptyList<List<String>>(), lines("0"))
         assertEquals(listOf(listOf("63")), lines("חריש"))
         assertEquals(listOf(listOf("60א", "52", "63")), lines("קווים"))
-        // The drop-off suffix isn't shown, so it isn't found
-        assertEquals(emptyList<List<String>>(), lines("הורדה"))
+        // The drop-off suffix isn't shown on a destination, so only the stop named with it is found
+        assertEquals(listOf(listOf("20")), lines("הורדה"))
+        // A stop by its name or its whole code, with all its lines
+        assertEquals(8, lines("רציפים").first().size)
+        assertEquals(listOf(listOf("20")), lines("42221"))
+        assertEquals(emptyList<List<String>>(), lines("4222"))
         assertEquals(lines(""), lines("  "))
+    }
+
+    @Test
+    fun `the sheet keeps far stops behind a button, but not light rail`() {
+        fun codes(near: Int, far: Int, lightRail: Boolean = false, query: String = ""): List<List<String>> {
+            val stops = listOf(buses.stops[0].copy(distance = near), buses.stops[1].copy(distance = far, lightRail = lightRail))
+            val list = BusLines.stopList(buses.copy(stops = stops), query)
+            return listOf(list.near, list.more).map { sections -> sections.map { it.stop.code } }
+        }
+        val all = listOf(listOf("42220", "42221"), emptyList())
+        assertEquals(all, codes(near = 123, far = 300))
+        assertEquals(listOf(listOf("42220"), listOf("42221")), codes(near = 123, far = 432))
+        assertEquals(all, codes(near = 123, far = 432, lightRail = true))
+        // A search looks through all of them, and with nothing near they're all listed
+        assertEquals(all, codes(near = 123, far = 432, query = "20"))
+        assertEquals(all, codes(near = 400, far = 432))
     }
 
     @Test
@@ -194,8 +214,8 @@ class BusLinesTest {
         // A train that just arrived: the server asks from now
         assertEquals(now - 30 * minute, BusLines.askTime(now - 30 * minute, now))
         assertNull(BusLines.askTime(now - 31 * minute, now))
-        assertEquals(now + 24 * 60 * minute, BusLines.askTime(now + 24 * 60 * minute, now))
-        assertNull(BusLines.askTime(now + 24 * 60 * minute + 1, now))
+        assertEquals(now + 6 * 60 * minute, BusLines.askTime(now + 6 * 60 * minute, now))
+        assertNull(BusLines.askTime(now + 6 * 60 * minute + 1, now))
     }
 
     @Test
@@ -233,7 +253,7 @@ class BusLinesTest {
         // Too far ahead for the live times
         assertEquals(BusSummary.Later, summary(empty, 120))
         // Too far ahead to ask at all
-        assertEquals(BusSummary.Later, summary(null, 25 * 60))
+        assertEquals(BusSummary.Later, summary(null, 7 * 60))
         // Long arrived
         assertEquals(BusSummary.Hidden, summary(empty, -31))
     }

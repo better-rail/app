@@ -1,25 +1,27 @@
 /**
- * station-buses.ts — the buses leaving a train station's stops, from Israel Railways' "תחבורת המשך" (onward
- * transport) endpoint: `GET /common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18 14:23`.
+ * station-buses.ts — the buses leaving the stops around a train station, from the Ministry of Transport itself: the
+ * times from its SIRI stop-monitoring API (siri/client.ts), the stops and every name from its GTFS feed
+ * (requests/bus-stops.ts). Nothing here comes from Israel Railways.
  *
- * The rail API answers with the Ministry of Transport's SIRI stop-monitoring deliveries for the bus stops it ties
- * to the station (one delivery per stop), covering the 30 minutes from `startTime` (so this module asks for two, an hour), plus `motStations`: the names
- * and coordinates of every stop code the deliveries mention. Measured December 2026:
- * - `startTime` is Israel wall-clock time. A missing one, one more than about an hour in the past, or an unknown
- *   station gets HTTP 400 "Invalid parameters".
- * - Beyond SIRI's horizon (a few hours ahead, and whenever no bus runs) the deliveries are empty.
- * - A visit's `expectedArrivalTime` is the prediction; `aimedArrivalTime` is sometimes "0001-01-01T00:00:00".
- *   `vehicleLocation` is set once the bus is on the road, which is when the prediction is live.
- * - The same line and minute can appear twice at a stop.
- * - `nameRu` is usually empty, and names carry doubled spaces and `''` for a gershayim.
+ * One request covers all of a station's stops for the hour. Measured December 2026:
+ * - It answers in well under a second, and sees about four hours ahead; beyond that (and whenever no bus runs) the
+ *   deliveries are empty.
+ * - A visit's `ExpectedArrivalTime` is the prediction. `AimedArrivalTime` is mostly there only until the bus sets off.
+ *   `VehicleLocation` is set once it's on the road, which is when the prediction is live.
+ * - A visit is listed for a bus that ends at the stop too, which nobody can board.
+ * - `OriginRef` never comes; `Order` and `OriginAimedDepartureTime` always do.
+ * - A trip is listed once per vehicle assigned to it, up to five, each with its own time. `DatedVehicleJourneyRef` can't
+ *   tell trips apart: it is "0" for many different ones.
+ * - `ArrivalStatus` is in the spec, but no bus carried one.
  *
  * This module turns that into what the apps show: the stops by walking distance, and each departure with its line,
  * operator and destination by name.
  */
-import stationsGeo from "../data/rail-stations-geo.json"
+import { config } from "../config"
 import { logNames, logger } from "../logs"
-import { israelDateAndHour, israelEpoch } from "../utils/israel-time"
-import { isRailApiConfigured, railApiFetch } from "./rail-api"
+import { fetchStopMonitoring } from "../siri/client"
+import type { NormalizedVisit } from "../siri/types"
+import { type BusStop, type NearbyBusStop, busStopStore } from "./bus-stops"
 
 export type BusLocale = "he" | "en" | "ar" | "ru"
 export const BUS_LOCALES: BusLocale[] = ["he", "en", "ar", "ru"]
@@ -31,7 +33,7 @@ export type StationBusesSource = {
   stationId: number
   /** The start of the window, epoch ms */
   time: number
-  stops: { code: string; names: Names; lat: number; lon: number; distance: number | null }[]
+  stops: { code: string; names: Names; lat: number; lon: number; distance: number | null; lightRail: boolean }[]
   departures: {
     lineId: string
     routeId: string | null
@@ -60,6 +62,8 @@ export type StationBuses = {
     distance: number | null
     lat: number
     lon: number
+    /** Light rail calls here, which the apps list up front however far it is */
+    lightRail: boolean
   }[]
   /** By time */
   departures: {
@@ -72,15 +76,15 @@ export type StationBuses = {
     operator: string | null
     /** The operator's brand colour, "#RRGGBB", for the line's badge; null for an operator without one here */
     color: string | null
-    /** Where the bus ends; empty when the rail API doesn't name it */
+    /** Where the bus ends; empty when the GTFS feed doesn't name it */
     destination: string
-    /** The last stop's place, for a trip to it in a maps app; null when the rail API doesn't place it */
+    /** The last stop's place, for a trip to it in a maps app; null when the feed doesn't place it */
     destinationLat: number | null
     destinationLon: number | null
     stopCode: string
     /** The expected departure, epoch ms */
     time: number
-    /** By the timetable; null when the rail API has none */
+    /** By the timetable; null when SIRI sends none, as for most buses on the road */
     scheduledTime: number | null
     /** The bus is on the road, so `time` is a prediction from its position */
     live: boolean
@@ -134,106 +138,105 @@ export const operatorName = (operatorId: number | null, locale: BusLocale): stri
 export const operatorColor = (operatorId: number | null): string | null =>
   (operatorId === null ? undefined : OPERATORS[operatorId])?.color ?? null
 
-const geoById = new Map((stationsGeo as { id: string; lat: number; lon: number }[]).map((s) => [Number(s.id), s]))
-
-/** Metres between two points, on a sphere. */
-export const distanceMeters = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => {
-  const rad = (deg: number) => (deg * Math.PI) / 180
-  const dLat = rad(b.lat - a.lat)
-  const dLon = rad(b.lon - a.lon)
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h))
-}
-
-/** A name as written on the sign: one space between words, and a real gershayim for the rail API's `''`. */
-const tidy = (name: unknown): string => (typeof name === "string" ? name.replace(/''/g, '"').replace(/\s+/g, " ").trim() : "")
-
-const toNames = (station: any): Names => {
-  const he = tidy(station?.nameHe)
-  const en = tidy(station?.nameEn) || he
-  return { he: he || en, en, ar: tidy(station?.nameAr) || en, ru: tidy(station?.nameRu) || en }
-}
-
-/** Where one of the rail API's `motStations` is; undefined without usable coordinates. */
-const placeOf = (station: any): { lat: number; lon: number } | undefined => {
-  const lat = Number(station?.latitude)
-  const lon = Number(station?.longitude)
-  return station && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0) ? { lat, lon } : undefined
-}
-
 const EMPTY_NAMES: Names = { he: "", en: "", ar: "", ru: "" }
 
-/** A SIRI time as epoch ms; undefined for a missing one or the rail API's year-1 placeholder. */
-const siriTime = (value: unknown): number | undefined => {
-  if (typeof value !== "string" || value.startsWith("0001")) return undefined
-  const ms = israelEpoch(value)
+/** The feed has no Russian, and translates most stops but not all. */
+const toNames = ({ he, en, ar }: BusStop): Names => ({ he, en: en ?? he, ar: ar ?? en ?? he, ru: en ?? he })
+
+const placeOf = (stop: BusStop | undefined): { lat: number; lon: number } | undefined =>
+  stop && stop.lat !== null && stop.lon !== null ? { lat: stop.lat, lon: stop.lon } : undefined
+
+/** A SIRI time as epoch ms; undefined for a missing one or a year-1 placeholder. */
+const siriTime = (value: string | undefined): number | undefined => {
+  if (!value || value.startsWith("0001")) return undefined
+  const ms = Date.parse(value)
   return Number.isFinite(ms) ? ms : undefined
 }
 
+/** The bus ends at this stop, so nobody boards it. A circular line's first stop is also its last, and does count. */
+const endsHere = (visit: NormalizedVisit): boolean => visit.destinationRef === visit.monitoringRef && visit.order !== 1
+
+const visitTime = (visit: NormalizedVisit): number | undefined => siriTime(visit.expectedArrival) ?? siriTime(visit.aimedArrival)
+
+/**
+ * Each trip's call at a stop once, though SIRI lists it for every vehicle assigned to the trip: the ones on the road, or
+ * before any is, the earliest, so nobody misses it.
+ */
+const oncePerTrip = (visits: NormalizedVisit[]): NormalizedVisit[] => {
+  const trips = new Map<string, NormalizedVisit[]>()
+  visits.forEach((visit, index) => {
+    const { monitoringRef, lineRef, publishedLineName, originAimedDeparture, order } = visit
+    const trip = originAimedDeparture ? [monitoringRef, lineRef ?? publishedLineName, originAimedDeparture, order].join("|") : String(index)
+    trips.set(trip, [...(trips.get(trip) ?? []), visit])
+  })
+  return [...trips.values()].flatMap((calls) => {
+    const live = calls.filter((call) => call.location)
+    return live.length > 0 ? live : [calls.reduce((first, call) => (visitTime(call)! < visitTime(first)! ? call : first))]
+  })
+}
+
 /** Line numbers in the order riders expect: 8, 8א, 20, 142. */
-const compareLines = (a: string, b: string) => a.localeCompare(b, "he", { numeric: true })
+const compareLines = new Intl.Collator("he", { numeric: true }).compare
 
-/** The rail API's answer (its `result`) as the apps' departures, in every language. */
-export const normalizeStationBuses = (result: unknown, stationId: number, time: number): StationBusesSource => {
-  const r = result as any
-  const stationsByCode = new Map<string, any>()
-  for (const station of Array.isArray(r?.motStations) ? r.motStations : []) {
-    if (station?.code !== undefined && station?.code !== null) stationsByCode.set(String(station.code), station)
-  }
-
-  const deliveries = r?.motResponse?.siri?.serviceDelivery?.stopMonitoringDelivery
+/** SIRI's visits as the apps' departures, in every language. `named` has the destinations by code. */
+export const normalizeStationBuses = (
+  visits: NormalizedVisit[],
+  nearby: NearbyBusStop[],
+  named: Map<string, BusStop>,
+  stationId: number,
+  time: number,
+): StationBusesSource => {
   const departures: StationBusesSource["departures"] = []
   const seen = new Set<string>()
-  for (const delivery of Array.isArray(deliveries) ? deliveries : []) {
-    for (const visit of Array.isArray(delivery?.monitoredStopVisit) ? delivery.monitoredStopVisit : []) {
-      const journey = visit?.monitoredVehicleJourney
-      const call = journey?.monitoredCall
-      const stopCode = String(visit?.monitoringRef ?? call?.stopPointRef ?? "")
-      const line = tidy(journey?.publishedLineName)
-      const scheduledTime = siriTime(call?.aimedArrivalTime)
-      const expected = siriTime(call?.expectedArrivalTime) ?? scheduledTime
-      if (!stopCode || !line || expected === undefined) continue
+  const boardable = visits.filter(
+    (visit) => visitTime(visit) !== undefined && visit.arrivalStatus !== "cancelled" && !endsHere(visit),
+  )
+  for (const visit of oncePerTrip(boardable)) {
+    const { monitoringRef: stopCode, destinationRef, directionRef, operatorRef } = visit
+    const line = visit.publishedLineName?.trim()
+    const expected = visitTime(visit)
+    if (!line || expected === undefined) continue
 
-      const operatorId = Number(journey?.operatorRef)
-      const lineId = [journey?.operatorRef ?? "", line, journey?.directionRef ?? ""].join(":")
-      // The same line at the same stop and minute, listed twice
-      const key = `${stopCode}|${lineId}|${journey?.destinationRef ?? ""}|${Math.floor(expected / 60_000)}`
-      if (seen.has(key)) continue
-      seen.add(key)
+    const operatorId = operatorRef === undefined ? NaN : Number(operatorRef)
+    const lineId = [operatorRef ?? "", line, directionRef ?? ""].join(":")
+    // The same line at the same stop and minute, listed twice
+    const key = `${stopCode}|${lineId}|${destinationRef ?? ""}|${Math.floor(expected / 60_000)}`
+    if (seen.has(key)) continue
+    seen.add(key)
 
-      const destination = stationsByCode.get(String(journey?.destinationRef ?? ""))
-      const destinationPlace = placeOf(destination)
-      departures.push({
-        lineId,
-        routeId: journey?.lineRef != null && String(journey.lineRef) !== "" ? String(journey.lineRef) : null,
-        line,
-        operatorId: Number.isFinite(operatorId) && journey?.operatorRef != null ? operatorId : null,
-        destination: destination ? toNames(destination) : EMPTY_NAMES,
-        destinationLat: destinationPlace?.lat ?? null,
-        destinationLon: destinationPlace?.lon ?? null,
-        stopCode,
-        time: expected,
-        scheduledTime: scheduledTime ?? null,
-        live: Boolean(journey?.vehicleLocation),
-      })
-    }
+    const destination = destinationRef === undefined ? undefined : named.get(destinationRef)
+    const destinationPlace = placeOf(destination)
+    departures.push({
+      lineId,
+      routeId: visit.lineRef ?? null,
+      line,
+      operatorId: Number.isFinite(operatorId) ? operatorId : null,
+      destination: destination ? toNames(destination) : EMPTY_NAMES,
+      destinationLat: destinationPlace?.lat ?? null,
+      destinationLon: destinationPlace?.lon ?? null,
+      stopCode,
+      time: expected,
+      scheduledTime: siriTime(visit.aimedArrival) ?? null,
+      live: visit.location !== undefined,
+    })
   }
   departures.sort((a, b) => a.time - b.time || compareLines(a.line, b.line))
 
-  const origin = geoById.get(stationId)
-  const stops: StationBusesSource["stops"] = []
-  for (const code of new Set(departures.map((departure) => departure.stopCode))) {
-    const station = stationsByCode.get(code)
-    const place = placeOf(station)
-    stops.push({
-      code,
-      names: station ? toNames(station) : EMPTY_NAMES,
-      lat: place?.lat ?? 0,
-      lon: place?.lon ?? 0,
-      distance: place && origin ? Math.round(distanceMeters(origin, place)) : null,
+  const served = new Set(departures.map((departure) => departure.stopCode))
+  const stops = nearby
+    .filter((stop) => served.has(stop.code))
+    .map((stop) => {
+      const place = placeOf(stop)
+      return {
+        code: stop.code,
+        names: toNames(stop),
+        lat: place?.lat ?? 0,
+        lon: place?.lon ?? 0,
+        distance: stop.distance,
+        lightRail: stop.lightRail,
+      }
     })
-  }
-  stops.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.code.localeCompare(b.code))
+    .sort((a, b) => a.distance - b.distance || a.code.localeCompare(b.code))
 
   return { stationId, time, stops, departures }
 }
@@ -247,7 +250,6 @@ const DROP_OFF_SUFFIX = /\s*\/\s*(?:alight|disembark|drop[\s-]?off|הורדה|إ
 /** A destination without its drop-off suffix; the name as it was when that's all it is */
 export const busDestination = (name: string): string => name.replace(DROP_OFF_SUFFIX, "") || name
 
-// Destinations are cleaned only here, after the merge, which tells departures apart by their names as the MOT gave them
 export const localizeStationBuses = (source: StationBusesSource, locale: BusLocale): StationBuses => ({
   stationId: source.stationId,
   time: source.time,
@@ -260,12 +262,12 @@ export const localizeStationBuses = (source: StationBusesSource, locale: BusLoca
   })),
 })
 
-/** Further ahead than this the rail API has nothing, so it isn't asked. */
-export const BUSES_HORIZON_MS = 24 * 60 * 60_000
+/** Further ahead than this SIRI has nothing (it sees about four hours), so it isn't asked. */
+export const BUSES_HORIZON_MS = 6 * 60 * 60_000
 
 /**
  * The start of the window to ask for: the asked time to the minute, but never before now, which the rider can no
- * longer catch (and the rail API refuses a start more than about an hour old). Null when it's beyond the horizon.
+ * longer catch. Null when it's beyond the horizon.
  */
 export const busesWindowStart = (asked: number | undefined, now = Date.now()): number | null => {
   const start = Math.max(asked ?? now, now)
@@ -282,65 +284,89 @@ export class StationBusesUnavailable extends Error {
   }
 }
 
-const fetchStationBuses = async (stationId: number, start: number): Promise<StationBusesSource> => {
-  const { date, hour } = israelDateAndHour(new Date(start).toISOString())
-  const query = `stationId=${stationId}&startTime=${encodeURIComponent(`${date} ${hour}`)}`
-  let response: Response
+/** SIRI usually answers in a fraction of a second, and the iOS app gives the whole request 15 seconds. */
+const SIRI_TIMEOUT_MS = 8_000
+
+/** One stop SIRI doesn't know, among others it answers for. */
+const isUnknownStop = (error: string) => /no such stop|\bstop\b.*does not exist/i.test(error)
+
+const fetchStationBuses = async (stationId: number, start: number, now: number, stops: BusStops): Promise<StationBusesSource> => {
+  let nearby: NearbyBusStop[] | null
   try {
-    response = await railApiFetch(`/common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?${query}`, { retries: 1 })
+    nearby = await stops.near(stationId)
   } catch (error: any) {
-    throw new StationBusesUnavailable(
-      error?.message ?? "The Israel Railways API didn't answer",
-      error?.name === "TimeoutError" ? 504 : 502,
-    )
+    throw new StationBusesUnavailable(`Reading the bus stops failed: ${error?.message ?? error}`, 503)
   }
-  // "Invalid parameters": a station the rail API ties no bus stops to. That's no buses, not a failure.
-  if (response.status === 400) return { stationId, time: start, stops: [], departures: [] }
-  if (!response.ok) throw new StationBusesUnavailable(`The Israel Railways API answered ${response.status}`, 502)
-  let body: any
+  if (!nearby) throw new StationBusesUnavailable("No GTFS feed with bus stops is loaded", 503)
+  if (nearby.length === 0) return { stationId, time: start, stops: [], departures: [] }
+
+  let answer: Awaited<ReturnType<typeof fetchStopMonitoring>>
   try {
-    body = await response.json()
-  } catch {
-    // The WAF's HTML page, served to a caller outside Israel (routes/proxy.ts `upstreamReply`)
-    throw new StationBusesUnavailable("The Israel Railways API answered with a non-JSON body", 502)
+    answer = await fetchStopMonitoring(
+      nearby.map((stop) => stop.code),
+      { preview: BUSES_PREVIEW, startTime: start > now ? start : undefined, timeoutMs: SIRI_TIMEOUT_MS },
+    )
+  } catch (error: any) {
+    const message = String(error?.message ?? error)
+    throw new StationBusesUnavailable(message, /timed out/.test(message) ? 504 : 502)
   }
-  return normalizeStationBuses(body?.result, stationId, start)
+  // SIRI reports a refusal (a revoked key) inside a 200: that's a failure, not a station without buses
+  const refusal = answer.errors.find((error) => !isUnknownStop(error))
+  if (refusal && answer.visits.length === 0) throw new StationBusesUnavailable(`SIRI answered: ${refusal}`, 502)
+
+  const destinations = [...new Set(answer.visits.flatMap((visit) => visit.destinationRef ?? []))]
+  let named: Map<string, BusStop>
+  try {
+    named = await stops.byCode(destinations)
+  } catch (error: any) {
+    throw new StationBusesUnavailable(`Reading the bus stops failed: ${error?.message ?? error}`, 503)
+  }
+  return normalizeStationBuses(answer.visits, nearby, named, stationId, start)
 }
 
 /** Buses move by the minute, and the apps ask again every minute while the rider looks. */
 export const BUSES_MAX_AGE_MS = 30_000
 
 // The Worker's own domain; the Cache API stores by URL but never fetches it.
-const CACHE_URL = "https://api.better-rail.co.il/__cache/station-buses"
+const CACHE_URL = "https://api.better-rail.co.il/__cache/station-buses-siri"
 const FETCHED_AT = "x-better-rail-fetched-at"
 
-type Deps = { cache?: Cache; now?: number }
+type BusStops = Pick<typeof busStopStore, "near" | "byCode">
+type Deps = { cache?: Cache; now?: number; stops?: BusStops }
 
 const defaultCache = (): Cache | undefined => (globalThis as { caches?: { default?: Cache } }).caches?.default
 
-/** The rail API answers for 30 minutes from `startTime`; the apps show an hour, so two windows are asked. */
-export const BUSES_WINDOW_MS = 30 * 60_000
-export const BUSES_SPAN_MS = 2 * BUSES_WINDOW_MS
+/** The apps show an hour. */
+const BUSES_PREVIEW = "PT1H"
 
-/** One rail API window, kept for `BUSES_MAX_AGE_MS` in the Cache API (per data centre, missing under Bun). */
-const windowSource = async (
+/**
+ * The buses leaving the stops around `stationId` in the hour from `asked` (epoch ms; now when missing or past), by name
+ * in `locale`. Every rider arriving on the same train asks for the same hour, so it is kept for `BUSES_MAX_AGE_MS` in
+ * the Cache API (per data centre, missing under Bun). Throws `StationBusesUnavailable`.
+ */
+export const getStationBuses = async (
   stationId: number,
-  start: number,
-  { cache, now }: { cache?: Cache; now: number },
-): Promise<StationBusesSource> => {
+  asked: number | undefined,
+  locale: BusLocale,
+  { cache = defaultCache(), now = Date.now(), stops = busStopStore }: Deps = {},
+): Promise<StationBuses> => {
+  const start = busesWindowStart(asked, now)
+  if (start === null) return { stationId, time: asked ?? now, stops: [], departures: [] }
+  if (!config.siriUrl || !config.siriKey) throw new StationBusesUnavailable("SIRI isn't configured", 503)
+
   const key = `${CACHE_URL}?station=${stationId}&start=${start}`
   if (cache) {
     try {
       const hit = await cache.match(key)
       if (hit && now - Number(hit.headers.get(FETCHED_AT)) <= BUSES_MAX_AGE_MS) {
-        return (await hit.json()) as StationBusesSource
+        return localizeStationBuses((await hit.json()) as StationBusesSource, locale)
       }
     } catch (error) {
       logger.warn(logNames.stationBuses.cacheFailed, { error, key })
     }
   }
 
-  const source = await fetchStationBuses(stationId, start)
+  const source = await fetchStationBuses(stationId, start, now, stops)
   if (cache) {
     try {
       const headers = {
@@ -353,60 +379,5 @@ const windowSource = async (
       logger.warn(logNames.stationBuses.cacheFailed, { error, key })
     }
   }
-  return source
-}
-
-/**
- * Back-to-back windows as one answer: a departure on the boundary minute that an earlier window already lists appears
- * once, and the stops stay nearest first. Each window is already deduplicated by its journeys' destination ids, which
- * a departure no longer carries; so only departures from different windows are matched, and those by what they show.
- */
-export const mergeStationBuses = (windows: StationBusesSource[]): StationBusesSource => {
-  const [first] = windows
-  const shown = (departure: StationBusesSource["departures"][number]) =>
-    `${departure.stopCode}|${departure.lineId}|${departure.destination.he}|${Math.floor(departure.time / 60_000)}`
-  const seen = new Set<string>()
-  const departures = windows
-    .flatMap((window) => {
-      const fresh = window.departures.filter((departure) => !seen.has(shown(departure)))
-      for (const departure of window.departures) seen.add(shown(departure))
-      return fresh
-    })
-    .sort((a, b) => a.time - b.time || compareLines(a.line, b.line))
-  const stops = new Map<string, StationBusesSource["stops"][number]>()
-  for (const stop of windows.flatMap((window) => window.stops)) if (!stops.has(stop.code)) stops.set(stop.code, stop)
-  return {
-    stationId: first.stationId,
-    time: first.time,
-    stops: [...stops.values()].sort(
-      (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.code.localeCompare(b.code),
-    ),
-    departures,
-  }
-}
-
-/**
- * The buses leaving `stationId`'s stops in the hour from `asked` (epoch ms; now when missing or past), by name in
- * `locale`. Every rider arriving on the same train asks for the same windows, so each is cached (`windowSource`).
- * Throws `StationBusesUnavailable`.
- */
-export const getStationBuses = async (
-  stationId: number,
-  asked: number | undefined,
-  locale: BusLocale,
-  { cache = defaultCache(), now = Date.now() }: Deps = {},
-): Promise<StationBuses> => {
-  const start = busesWindowStart(asked, now)
-  if (start === null) return { stationId, time: asked ?? now, stops: [], departures: [] }
-  if (!isRailApiConfigured()) {
-    logger.error(logNames.railApi.notConfigured)
-    throw new StationBusesUnavailable("The Israel Railways API isn't configured", 503)
-  }
-
-  const windows = await Promise.all(
-    Array.from({ length: BUSES_SPAN_MS / BUSES_WINDOW_MS }, (_, index) =>
-      windowSource(stationId, start + index * BUSES_WINDOW_MS, { cache, now }),
-    ),
-  )
-  return localizeStationBuses(mergeStationBuses(windows), locale)
+  return localizeStationBuses(source, locale)
 }

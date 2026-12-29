@@ -12,9 +12,11 @@ import fs from "fs"
 import path from "path"
 import { parse } from "csv-parse"
 
+import { addTranslation, type NameTranslations } from "./bus-stops"
 import { addDays, parseOffsetSec, serviceMidnightMs } from "../src/utils/gtfs-time"
 
 const RAIL_ROUTE_TYPE = "2"
+const LIGHT_RAIL_ROUTE_TYPE = "0"
 
 export type GtfsStop = {
   stopId: string
@@ -58,7 +60,12 @@ export type RailFeed = {
   routes: Map<string, { routeId: string; routeLongName: string }>
   trips: Map<string, GtfsTrip>
   stopTimes: GtfsStopTime[]
+  /** Every stop in the feed, buses' included. */
   stops: Map<string, GtfsStop>
+  /** The stop_ids light rail calls at. */
+  lightRailStopIds: Set<string>
+  /** The stops' English and Arabic names, by the Hebrew one. */
+  translations: NameTranslations
   calendarDates: GtfsCalendarDate[]
   /** Station-node stop_id -> the node's stop record (parents + standalone rail stops). */
   stationNodes: Map<string, GtfsStop>
@@ -101,18 +108,23 @@ export async function parseRailFeed(dir: string): Promise<RailFeed> {
 
   // 1. routes.txt -> rail routes
   const railRouteIds = new Set<string>()
+  const lightRailRouteIds = new Set<string>()
   const routes = new Map<string, { routeId: string; routeLongName: string }>()
   await streamCsv(file("routes.txt"), (row) => {
     if (row.route_type === RAIL_ROUTE_TYPE) {
       railRouteIds.add(row.route_id)
       routes.set(row.route_id, { routeId: row.route_id, routeLongName: row.route_long_name ?? "" })
+    } else if (row.route_type === LIGHT_RAIL_ROUTE_TYPE) {
+      lightRailRouteIds.add(row.route_id)
     }
   })
 
   // 2. trips.txt -> rail trips (trip_headsign holds the train number for rail)
   const trips = new Map<string, GtfsTrip>()
   const railServiceIds = new Set<string>()
+  const lightRailTripIds = new Set<string>()
   await streamCsv(file("trips.txt"), (row) => {
+    if (lightRailRouteIds.has(row.route_id)) lightRailTripIds.add(row.trip_id)
     if (!railRouteIds.has(row.route_id)) return
     const trainNumber = parseInt(row.trip_headsign, 10)
     trips.set(row.trip_id, {
@@ -124,10 +136,12 @@ export async function parseRailFeed(dir: string): Promise<RailFeed> {
     railServiceIds.add(row.service_id)
   })
 
-  // 3. stop_times.txt (big) -> keep only rail trips
+  // 3. stop_times.txt (big) -> keep only rail trips, and which stops light rail calls at
   const stopTimes: GtfsStopTime[] = []
   const calledStopIds = new Set<string>()
+  const lightRailStopIds = new Set<string>()
   await streamCsv(file("stop_times.txt"), (row) => {
+    if (lightRailTripIds.has(row.trip_id)) lightRailStopIds.add(row.stop_id)
     if (!trips.has(row.trip_id)) return
     calledStopIds.add(row.stop_id)
     stopTimes.push({
@@ -153,6 +167,12 @@ export async function parseRailFeed(dir: string): Promise<RailFeed> {
       platformCode: row.platform_code || null,
     })
   })
+
+  // translations.txt (optional): without it every language falls back to the Hebrew name.
+  const translations: NameTranslations = new Map()
+  if (fs.existsSync(file("translations.txt"))) {
+    await streamCsv(file("translations.txt"), (row) => addTranslation(translations, row))
+  }
 
   // 5. Service dates for rail services. The feed may ship calendar.txt (weekly
   // schedule + date range), calendar_dates.txt (explicit per-date exceptions), or
@@ -231,5 +251,5 @@ export async function parseRailFeed(dir: string): Promise<RailFeed> {
     }
   }
 
-  return { feedInfo, routes, trips, stopTimes, stops, calendarDates, stationNodes, platformToStationNode }
+  return { feedInfo, routes, trips, stopTimes, stops, lightRailStopIds, translations, calendarDates, stationNodes, platformToStationNode }
 }

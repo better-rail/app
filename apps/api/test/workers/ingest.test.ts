@@ -7,9 +7,11 @@
 import { env } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { applySchema, query } from "../../src/db"
+import { applySchema, invalidateActiveFeedCache, query } from "../../src/db"
 import { activeFeedSummary, loadFeed, UnchangedFeedError } from "../../src/ingest/load"
 import type { RailFeedPayload } from "../../src/ingest/payload"
+import { busStopStore } from "../../src/requests/bus-stops"
+import { bindRuntime } from "../../src/runtime"
 import { loadLearnedPlatforms, recordObservedPlatforms } from "../../src/siri/platform-store"
 
 const log = (message: string, meta?: unknown) => console.log(`[test-ingest] ${message}${meta ? " " + JSON.stringify(meta) : ""}`)
@@ -108,6 +110,11 @@ const makePayload = (checksum: string, options: PayloadOptions = {}): RailFeedPa
       stopTime("T2", 1, "P3500", 3500, 6 * 3600),
       stopTime("T2", 2, "P3700", 3700, 6 * 3600 + 20 * 60),
     ],
+    busStops: [
+      { code: "20314", he: "גשר מודעי", en: "Modai Bridge", ar: null, lat: 32.0846, lon: 34.798247, lightRail: true },
+      { code: "31000", he: "מסוף/הורדה", en: null, ar: null, lat: 32.1, lon: 34.8, lightRail: false },
+    ],
+    stationBusStops: [{ railId: 3700, stopCode: "20314", distance: 98 }],
     warnings: ["1 known station(s) absent from this feed (no service): 1220"],
   }
   for (let i = 0; i < (options.extraTrips ?? 0); i++) {
@@ -133,7 +140,8 @@ const platformOf = async (feedId: string, tripId: string, stopId: string): Promi
   return rows[0]?.platform_code ?? null
 }
 
-const ALL_TABLES = ["feeds", "stops", "station_map", "routes", "trips", "calendar_dates", "stop_times", "train_platforms"]
+const FEED_TABLES = ["stops", "station_map", "routes", "trips", "calendar_dates", "stop_times", "bus_stops", "station_bus_stops"]
+const ALL_TABLES = ["feeds", ...FEED_TABLES, "train_platforms"]
 
 // The pool shares one local D1 across the file's tests, so every test starts from empty tables.
 beforeEach(async () => {
@@ -153,7 +161,16 @@ describe("loadFeed", () => {
     const result = await loadFeed(env.DB, makePayload("sha-1", { gtfsPlatforms: { "T1:P3700": "9", "T2:P3500": "7" } }), log)
     expect(result.pruned).toEqual([])
     expect(result.warnings).toEqual(["1 known station(s) absent from this feed (no service): 1220"])
-    expect(result.counts).toEqual({ stops: 4, station_map: 2, routes: 2, trips: 2, calendar_dates: 2, stop_times: 4 })
+    expect(result.counts).toEqual({
+      stops: 4,
+      station_map: 2,
+      routes: 2,
+      trips: 2,
+      calendar_dates: 2,
+      stop_times: 4,
+      bus_stops: 2,
+      station_bus_stops: 1,
+    })
 
     const active = await activeFeedSummary(env.DB)
     expect(active).toEqual({ feedId: result.feedId, checksum: "sha-1", feedEndDate: DEFAULT_FEED_END_DATE })
@@ -204,7 +221,7 @@ describe("loadFeed", () => {
       { feed_id: Number(second.feedId), is_active: 0 },
       { feed_id: Number(third.feedId), is_active: 1 },
     ])
-    for (const table of ["stops", "station_map", "routes", "trips", "calendar_dates", "stop_times"]) {
+    for (const table of FEED_TABLES) {
       expect(await count(table, first.feedId)).toBe(0)
       expect(await count(table, second.feedId)).toBeGreaterThan(0)
     }
@@ -221,6 +238,33 @@ describe("loadFeed", () => {
     const soon = new Date(Date.now() + 86_400 * 1000).toISOString().slice(0, 10)
     const result = await loadFeed(env.DB, makePayload("sha-1", { feedEndDate: soon }), log)
     expect(result.warnings.some((w) => w.includes("validity window is closing"))).toBe(true)
+  })
+})
+
+describe("bus stop store", () => {
+  // The active feed is cached per isolate; a load clears it, and clearing the tables between tests doesn't.
+  beforeEach(() => {
+    bindRuntime(env)
+    invalidateActiveFeedCache()
+  })
+
+  it("reads the stops around a station, and any stop by its code", async () => {
+    await loadFeed(env.DB, makePayload("sha-1"), log)
+    expect(await busStopStore.near(3700)).toEqual([
+      { code: "20314", he: "גשר מודעי", en: "Modai Bridge", ar: null, lat: 32.0846, lon: 34.798247, distance: 98, lightRail: true },
+    ])
+    const many = Array.from({ length: 300 }, (_, i) => `9${i}`)
+    const named = await busStopStore.byCode([...many, "31000"])
+    expect([...named.keys()]).toEqual(["31000"])
+    expect((await busStopStore.byCode([])).size).toBe(0)
+  })
+
+  it("tells a station without stops from a feed without any", async () => {
+    expect(await busStopStore.near(3700)).toBeNull()
+    await loadFeed(env.DB, makePayload("sha-1"), log)
+    expect(await busStopStore.near(3500)).toEqual([])
+    await env.DB.prepare("DELETE FROM station_bus_stops").run()
+    expect(await busStopStore.near(3500)).toBeNull()
   })
 })
 

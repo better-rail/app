@@ -291,7 +291,35 @@
         }
       }
     },
-    "buses.noBuses" : {
+    "buses.moreStops" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More stops (%1$@)"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עוד תחנות (%1$@)"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المزيد من المحطات (%1$@)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё остановки (%1$@)"
+          }
+        }
+      }
+    },    "buses.noBuses" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -500,25 +528,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search for a line"
+            "value" : "Search for a line or stop"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "חיפוש קו"
+            "value" : "חיפוש קו או תחנה"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "البحث عن خط"
+            "value" : "البحث عن خط أو محطة"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поиск маршрута"
+            "value" : "Поиск маршрута или остановки"
           }
         }
       }

@@ -20,7 +20,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 // The server's `/stations/:id/buses` (apps/api `requests/station-buses.ts`): the buses leaving a train station's stops in
-// the hour from a time, from Israel Railways' onward-transport ("תחבורת המשך") data. iOS: `Buses/` in BetterRailKit.
+// the hour from a time, from the Ministry of Transport's live data (SIRI) and stops (GTFS). iOS: `Buses/` in BetterRailKit.
 
 @Serializable
 data class BusStop(
@@ -31,6 +31,8 @@ data class BusStop(
     val distance: Int? = null,
     val lat: Double = 0.0,
     val lon: Double = 0.0,
+    /** Light rail calls here */
+    val lightRail: Boolean = false,
 ) {
     /** The server sends 0, 0 for a stop it couldn't place */
     val hasLocation: Boolean get() = lat != 0.0 || lon != 0.0
@@ -54,7 +56,7 @@ data class BusDeparture(
     /** The line number as riders know it ("60א") */
     val line: String,
     val operator: String? = null,
-    /** Where the bus ends; empty when the rail API doesn't name it */
+    /** Where the bus ends; empty when the server doesn't name it */
     val destination: String = "",
     val stopCode: String,
     /** The expected departure, epoch ms */
@@ -134,6 +136,11 @@ data class BusStopSection(
     val rows: List<BoardRow>,
 )
 
+/** The buses sheet's stops: the ones it lists right away, and the farther ones it keeps behind a button. */
+data class BusStopList(val near: List<BusStopSection>, val more: List<BusStopSection>) {
+    val all: List<BusStopSection> get() = near + more
+}
+
 /** What route details says under the destination station. */
 sealed interface BusSummary {
     /** Nothing worth a row: the train arrived long ago */
@@ -164,8 +171,8 @@ object BusLines {
     /** A train that arrived longer ago than this has no buses worth showing */
     private const val PAST_LIMIT_MS = 30 * 60_000L
 
-    /** The server has nothing further ahead than this */
-    private const val HORIZON_MS = 24 * 60 * 60_000L
+    /** The server has nothing further ahead than this (apps/api `BUSES_HORIZON_MS`) */
+    private const val HORIZON_MS = 6 * 60 * 60_000L
 
     /**
      * SIRI, the live feed behind the times, sees a few hours ahead: an empty answer for an arrival further than this says
@@ -175,8 +182,8 @@ object BusLines {
 
     /**
      * The stops nearest first, each with every line that leaves it: a line that calls at several of the station's stops
-     * is listed at each. [query] narrows them to the lines whose number starts with it, or whose destination or operator
-     * has it; a stop left without lines goes too.
+     * is listed at each. [query] narrows them to the stops whose name has it or whose code it is, with all their
+     * lines, and to the lines whose number starts with it, or whose destination or operator has it.
      */
     fun stopSections(buses: StationBuses, query: String = ""): List<BusStopSection> {
         val trimmed = query.trim()
@@ -184,10 +191,28 @@ object BusLines {
         // One the server didn't list comes last, known by its code
         val unlisted = (byStop.keys - buses.stops.map { it.code }.toSet()).sorted().map { BusStop(it) }
         return (buses.stops + unlisted).mapNotNull { stop ->
-            val rows = rows(byStop[stop.code].orEmpty(), buses).filter { matches(it.line, trimmed) }
+            val isStop = matches(stop, trimmed)
+            val rows = rows(byStop[stop.code].orEmpty(), buses).filter { isStop || matches(it.line, trimmed) }
             if (rows.isEmpty()) null else BusStopSection(stop, rows)
         }
     }
+
+    /** Metres from the station within which the sheet lists a stop right away */
+    private const val NEAR_DISTANCE = 300
+
+    /**
+     * The sheet's stops: up front the near ones, and light rail however far, since a rider picks it over a closer bus. The
+     * rest wait behind a button, unless there's nothing near, or a search, which looks through all of them.
+     */
+    fun stopList(buses: StationBuses, query: String = ""): BusStopList {
+        val sections = stopSections(buses, query)
+        val (near, more) = sections.partition { it.stop.lightRail || (it.stop.distance ?: 0) <= NEAR_DISTANCE }
+        return if (query.isNotBlank() || near.isEmpty()) BusStopList(sections, emptyList()) else BusStopList(near, more)
+    }
+
+    /** A number alone is a line's or a whole stop code: stop names have numbers of their own (a floor, a street) */
+    private fun matches(stop: BusStop, query: String): Boolean =
+        query.isEmpty() || query == stop.code || (!query.all { it.isDigit() } && stop.name.contains(query, ignoreCase = true))
 
     private fun matches(line: BusLine, query: String): Boolean =
         line.line.startsWith(query, ignoreCase = true) ||
@@ -227,7 +252,7 @@ object BusLines {
 
     /**
      * The time to ask the server for, given the train's arrival (both epoch ms): null when the train arrived more than
-     * half an hour ago or arrives more than a day from now, when there's nothing worth showing.
+     * half an hour ago or arrives more than six hours from now, when there's nothing worth showing.
      */
     fun askTime(arrival: Long, now: Long): Long? = when {
         arrival < now - PAST_LIMIT_MS -> null

@@ -18,6 +18,13 @@ describe("buildStopMonitoringUrl", () => {
     expect(multiValued.map(([k]) => k)).toEqual(["MonitoringRef"])
   })
 
+  it("adds a start in Israel's wall clock, with its winter or summer offset", () => {
+    const start = (iso: string) =>
+      new URL(buildStopMonitoringUrl(["1"], { ...opts, startTime: Date.parse(iso) })).searchParams.get("StartTime")
+    expect(start("2026-12-29T12:30:00Z")).toBe("20261229T143000P02")
+    expect(start("2026-07-06T21:30:05Z")).toBe("20260707T003005P03")
+  })
+
   it("rejects an empty stop-code list", () => {
     expect(() => buildStopMonitoringUrl([], opts)).toThrow()
   })
@@ -29,6 +36,10 @@ describe("redactKey", () => {
     expect(redactKey(url)).not.toContain("GT000000")
     expect(redactKey(`fetch failed for ${url}`)).toContain("Key=***")
     expect(redactKey("plain message")).toBe("plain message")
+    // Inside the egress proxy's `url` parameter
+    const relayed = redactKey(`fetch failed: https://proxy/fetch?url=${encodeURIComponent(url)}`)
+    expect(relayed).not.toContain("GT000000")
+    expect(relayed).toContain("MonitoringRef")
   })
 })
 
@@ -92,8 +103,9 @@ describe("parseStopMonitoringResponse", () => {
     expect(visits[0].lineRef).toBe("34073")
   })
 
-  it("returns nothing for an empty or malformed body", () => {
-    expect(parseStopMonitoringResponse({})).toEqual({ visits: [], errors: [] })
-    expect(parseStopMonitoringResponse(null)).toEqual({ visits: [], errors: [] })
+  it("reports a body without a delivery, and a delivery that failed without saying why", () => {
+    expect(parseStopMonitoringResponse(null)).toEqual({ visits: [], errors: ["no StopMonitoringDelivery in the answer"] })
+    const failed = { Siri: { ServiceDelivery: { StopMonitoringDelivery: [{ Status: "false" }] } } }
+    expect(parseStopMonitoringResponse(failed).errors).toHaveLength(1)
   })
 })

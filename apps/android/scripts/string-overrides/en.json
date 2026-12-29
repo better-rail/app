@@ -20,6 +20,7 @@
     "laterTimes": "Later: %{times}",
     "line": "Line %{line}",
     "live": "Live",
+    "moreStops": "More stops (%{count})",
     "noBuses": "No buses leave the station around this time",
     "noLater": "No departures in the upcoming hour",
     "noResults": "No matching lines",
@@ -34,7 +35,7 @@
       "none": "No buses in the hour after arrival",
       "quiet": "No departures in the hour after arrival"
     },
-    "search": "Search for a line",
+    "search": "Search for a line or stop",
     "stopCode": "Stop no. %{code}",
     "title": "Buses from this station",
     "unavailable": "Bus times aren't available right now",

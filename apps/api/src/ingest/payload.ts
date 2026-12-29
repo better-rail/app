@@ -39,9 +39,22 @@ export type PayloadStopTime = {
   railId: number | null
   gtfsPlatformCode: string | null
 }
+/** Any stop in the country, by the code on its sign; `en` and `ar` are null when the feed doesn't translate it. */
+export type PayloadBusStop = {
+  code: string
+  he: string
+  en: string | null
+  ar: string | null
+  lat: number | null
+  lon: number | null
+  /** Light rail calls here. */
+  lightRail: boolean
+}
+/** A bus stop a short walk from a train station, with its distance in metres. */
+export type PayloadStationBusStop = { railId: number; stopCode: string; distance: number }
 
 export type RailFeedPayload = {
-  /** sha256 of the zip (or of stop_times.txt when loading an extracted dir). */
+  /** `feedChecksum` of the zip's sha256 (or of stop_times.txt's when loading an extracted dir). */
   checksum: string
   feedInfo: PayloadFeedInfo
   /** Only called platform stops + their station nodes. */
@@ -52,13 +65,19 @@ export type RailFeedPayload = {
   trips: PayloadTrip[]
   calendarDates: PayloadCalendarDate[]
   stopTimes: PayloadStopTime[]
+  busStops: PayloadBusStop[]
+  stationBusStops: PayloadStationBusStop[]
   /** e.g. known stations absent from this feed. */
   warnings: string[]
 }
 
 // --- wire form ----------------------------------------------------------------
 
-export const WIRE_VERSION = 1
+// 2: bus stops. A payload without them would leave the stations without buses, so it is refused and the feed before kept.
+export const WIRE_VERSION = 2
+
+/** The feed's identity: a new version loads again what an older one loaded from the same file, with the tables it lacked. */
+export const feedChecksum = (sha256: string): string => `v${WIRE_VERSION}:${sha256}`
 
 const nullableString = z.string().nullable()
 const nullableNumber = z.number().nullable()
@@ -86,6 +105,9 @@ const wireStopTime = z.tuple([
   z.number().int().nullable(), // railId
   nullableString, // gtfsPlatformCode
 ])
+// code, he, en, ar, lat, lon, light rail (0 or 1)
+const wireBusStop = z.tuple([z.string(), z.string(), nullableString, nullableString, nullableNumber, nullableNumber, z.number().int()])
+const wireStationBusStop = z.tuple([z.number().int(), z.string(), z.number().int()]) // railId, stopCode, distance
 
 export const wirePayloadSchema = z.object({
   v: z.literal(WIRE_VERSION),
@@ -97,6 +119,9 @@ export const wirePayloadSchema = z.object({
   trips: z.array(wireTrip),
   calendarDates: z.array(wireCalendarDate),
   stopTimes: z.array(wireStopTime),
+  // Never empty: a feed whose bus stops went missing must not replace one that has them
+  busStops: z.array(wireBusStop).min(1),
+  stationBusStops: z.array(wireStationBusStop).min(1),
   warnings: z.array(z.string()),
 })
 
@@ -120,6 +145,8 @@ export const toWire = (p: RailFeedPayload): WirePayload => ({
     st.railId,
     st.gtfsPlatformCode,
   ]),
+  busStops: p.busStops.map((s) => [s.code, s.he, s.en, s.ar, s.lat, s.lon, s.lightRail ? 1 : 0]),
+  stationBusStops: p.stationBusStops.map((s) => [s.railId, s.stopCode, s.distance]),
   warnings: p.warnings,
 })
 
@@ -149,6 +176,8 @@ export const fromWire = (w: WirePayload): RailFeedPayload => ({
     railId,
     gtfsPlatformCode,
   })),
+  busStops: w.busStops.map(([code, he, en, ar, lat, lon, lightRail]) => ({ code, he, en, ar, lat, lon, lightRail: lightRail === 1 })),
+  stationBusStops: w.stationBusStops.map(([railId, stopCode, distance]) => ({ railId, stopCode, distance })),
   warnings: w.warnings,
 })
 

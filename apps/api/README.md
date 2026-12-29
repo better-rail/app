@@ -65,8 +65,8 @@ answers a request without one with an HTML challenge page, verified from the dep
   facilities, notices), cached in KV for six hours and served stale for a day; 503 while the rail API is unset.
 - `PUT|DELETE /api/v1/station-alerts` — a device's push subscription (its stations and lines). 503 `station_alerts_disabled` while `STATION_ALERTS_ENABLED=false`.
 - `GET /api/v1/stations/:id/buses?time=&locale=` — the buses leaving a train station's stops in the hour from
-  `time` (epoch ms), from Israel Railways' onward-transport endpoint. Needs `RAIL_URL` / `RAIL_API_KEY` whatever
-  `RAIL_DATA_SOURCE` is.
+  `time` (epoch ms): the times from the MOT SIRI API, the stops within 550 m and all names from the GTFS feed, nothing
+  from Israel Railways. Needs `SIRI_URL` / `SIRI_KEY` and a loaded feed, 503 otherwise.
 - `GET /api/v1/siri/{status,raw,unmatched,announcements,timetable,tasks}` — `x-debug-token: $SIRI_DEBUG_TOKEN`
   (404 otherwise).
 - `/api/v1/internal/*` — `Authorization: Bearer $INGEST_TOKEN` (404 otherwise): `GET ingest/active`, `POST ingest`

@@ -89,6 +89,29 @@ CREATE TABLE IF NOT EXISTS stop_times (
 );
 CREATE INDEX IF NOT EXISTS st_station_idx ON stop_times (feed_id, rail_id, dep_offset_sec);
 
+-- Every stop in the country by the code on its sign: SIRI names a bus's stop and destination by code only.
+-- See requests/bus-stops.ts.
+CREATE TABLE IF NOT EXISTS bus_stops (
+  feed_id   INTEGER NOT NULL,
+  stop_code TEXT    NOT NULL,                  -- SIRI MonitoringRef / DestinationRef
+  name_he   TEXT    NOT NULL,
+  name_en   TEXT,                              -- NULL when the feed doesn't translate it
+  name_ar   TEXT,
+  lat       REAL,
+  lon       REAL,
+  light_rail INTEGER NOT NULL,                 -- 1 = light rail calls here
+  PRIMARY KEY (feed_id, stop_code)
+) WITHOUT ROWID;
+
+-- The bus stops a short walk from each train station (ingest/bus-stops.ts).
+CREATE TABLE IF NOT EXISTS station_bus_stops (
+  feed_id   INTEGER NOT NULL,
+  rail_id   INTEGER NOT NULL,                  -- 3700-style id
+  stop_code TEXT    NOT NULL,
+  distance  INTEGER NOT NULL,                  -- metres in a straight line
+  PRIMARY KEY (feed_id, rail_id, stop_code)
+) WITHOUT ROWID;
+
 -- Scheduled platforms learned from the SIRI realtime feed: the poller upserts
 -- the platform it observes per (train, station); the GTFS ingest bakes them into
 -- stop_times.platform_code (see siri/platform-store.ts). NOT feed-scoped — train

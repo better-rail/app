@@ -1,106 +1,163 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
 
+import type { BusStop, NearbyBusStop } from "../../src/requests/bus-stops"
 import {
   BUSES_HORIZON_MS,
   BUSES_MAX_AGE_MS,
   StationBusesUnavailable,
   busDestination,
   busesWindowStart,
-  distanceMeters,
   getStationBuses,
   localizeStationBuses,
-  mergeStationBuses,
   normalizeStationBuses,
   operatorColor,
   operatorName,
 } from "../../src/requests/station-buses"
-// The rail API's answer for Hadera West at 14:23 on 2026-12-18, with one visit made live and one given the year-1
-// scheduled time other stations' answers carry.
-import answer from "./fixtures/mot-updates-3100.json"
+import { parseStopMonitoringResponse } from "../../src/siri/client"
 
 const START = Date.parse("2026-12-18T14:23:00+02:00")
 const at = (clock: string) => Date.parse(`2026-12-18T${clock}:00+02:00`)
+const iso = (clock: string) => `2026-12-18T${clock}:00+02:00`
+
+const PLATFORMS: NearbyBusStop = {
+  code: "42220",
+  he: "ת.רכבת חדרה מערב/רציפים",
+  en: "Hadera West Rail Station/Platforms",
+  ar: "محطة قطار الخضيرة غرب/أرصفة",
+  lat: 32.438802,
+  lon: 34.900417,
+  distance: 123,
+  lightRail: false,
+}
+const STREET: NearbyBusStop = { code: "43462", he: "דרך יצחק שמיר/גיורא צחור", en: null, ar: null, lat: 32.4401, lon: 34.9031, distance: 374, lightRail: true }
+const NEARBY = [PLATFORMS, STREET]
+const TERMINAL: BusStop = { code: "31000", he: "קידמה/התמדה", en: "Kidma/Hatmada", ar: null, lat: 32.462767, lon: 35.058217 }
+const NAMED = new Map([TERMINAL, PLATFORMS].map((stop) => [stop.code, stop]))
+
+type Bus = { stop?: string; line?: string; expected?: string; aimed?: string; live?: boolean; journey?: object; call?: object }
+
+/** A visit the way the live API writes one. */
+const bus = ({ stop = "42220", line = "20", expected = "14:42", aimed, live = false, journey = {}, call = {} }: Bus = {}) => ({
+  MonitoringRef: stop,
+  MonitoredVehicleJourney: {
+    LineRef: "12240",
+    DirectionRef: "1",
+    PublishedLineName: line,
+    OperatorRef: "18",
+    OriginRef: "40000",
+    DestinationRef: "31000",
+    ...(live ? { VehicleLocation: { Longitude: "34.9", Latitude: "32.4" } } : {}),
+    ...journey,
+    MonitoredCall: {
+      StopPointRef: stop,
+      Order: "7",
+      ExpectedArrivalTime: iso(expected),
+      ...(aimed ? { AimedArrivalTime: aimed } : {}),
+      ...call,
+    },
+  },
+})
+const answer = (visits: object[], errors: object[] = []) => ({
+  Siri: {
+    ServiceDelivery: {
+      StopMonitoringDelivery: [{ MonitoredStopVisit: visits }, ...errors.map((ErrorCondition) => ({ ErrorCondition }))],
+    },
+  },
+})
+const normalize = (...visits: object[]) =>
+  normalizeStationBuses(parseStopMonitoringResponse(answer(visits)).visits, NEARBY, NAMED, 3100, START)
 
 describe("normalizeStationBuses", () => {
-  const source = normalizeStationBuses(answer.result, 3100, START)
-  const buses = localizeStationBuses(source, "he")
-
-  test("lists the station's stop with its distance from the station", () => {
-    expect(buses.stops).toEqual([
-      { code: "42220", name: "ת.רכבת חדרה מערב/רציפים", lat: 32.438802, lon: 34.900417, distance: expect.any(Number) },
-    ])
-    // The rail website says 118 m
-    expect(buses.stops[0].distance).toBeGreaterThan(60)
-    expect(buses.stops[0].distance).toBeLessThan(200)
-  })
-
-  test("lists each departure once, by time", () => {
-    expect(buses.departures.map((d) => `${d.line} ${new Date(d.time).toISOString().slice(11, 16)}`)).toEqual([
-      "60א 12:30",
-      "52 12:36",
-      "20 12:42",
-      "63 12:45",
-      "8א 12:46",
-      "8 12:51",
-      // Listed twice by the rail API
-      "15 12:52",
-      "22 12:53",
-    ])
-  })
-
   test("names the line, its operator and where it ends", () => {
-    expect(buses.departures[0]).toEqual({
-      lineId: "18:60א:1",
-      routeId: "12240",
-      line: "60א",
-      operator: "קווים",
-      color: operatorColor(18),
-      destination: "קידמה/התמדה",
-      destinationLat: 32.462767,
-      destinationLon: 35.058217,
-      stopCode: "42220",
-      time: at("14:30"),
-      scheduledTime: at("14:30"),
-      live: false,
+    const { departures } = localizeStationBuses(normalize(bus({ line: "60א", expected: "14:30", aimed: iso("14:30") })), "he")
+    expect(departures).toEqual([
+      {
+        lineId: "18:60א:1",
+        routeId: "12240",
+        line: "60א",
+        operator: "קווים",
+        color: operatorColor(18),
+        destination: "קידמה/התמדה",
+        destinationLat: 32.462767,
+        destinationLon: 35.058217,
+        stopCode: "42220",
+        time: at("14:30"),
+        scheduledTime: at("14:30"),
+        live: false,
+      },
+    ])
+  })
+
+  test("lists the stops that have a departure, nearest first", () => {
+    expect(localizeStationBuses(normalize(bus({ stop: "43462" }), bus()), "he").stops).toEqual([
+      { code: "42220", name: PLATFORMS.he, lat: 32.438802, lon: 34.900417, distance: 123, lightRail: false },
+      { code: "43462", name: STREET.he, lat: 32.4401, lon: 34.9031, distance: 374, lightRail: true },
+    ])
+    expect(normalize(bus()).stops.map((stop) => stop.code)).toEqual(["42220"])
+  })
+
+  test("lists each departure once, by time and then line", () => {
+    const { departures } = normalize(
+      bus({ line: "142", expected: "14:50" }),
+      bus({ line: "8א", expected: "14:50" }),
+      bus({ line: "15", expected: "14:40" }),
+      bus({ line: "15", expected: "14:40" }),
+      bus({ line: "8", expected: "14:50" }),
+    )
+    expect(departures.map((d) => d.line)).toEqual(["15", "8", "8א", "142"])
+  })
+
+  test("lists a trip once, though SIRI sends it for every vehicle assigned to it", () => {
+    const trip = (start: string, VehicleRef: string, journeyRef = "585") => ({
+      OriginAimedDepartureTime: iso(start),
+      VehicleRef,
+      FramedVehicleJourneyRef: { DataFrameRef: "2026-12-18", DatedVehicleJourneyRef: journeyRef },
     })
+    const times = (...visits: object[]) => normalize(...visits).departures.map((d) => [d.time, d.live])
+    // Before any of them sets off, the earliest
+    const planned = [bus({ expected: "14:44", journey: trip("14:20", "1") }), bus({ expected: "14:42", journey: trip("14:20", "2") })]
+    expect(times(...planned)).toEqual([[at("14:42"), false]])
+    // Then the one on the road
+    expect(times(...planned, bus({ expected: "14:47", live: true, journey: trip("14:20", "3") }))).toEqual([[at("14:47"), true]])
+    // Different trips share the journey ref "0"
+    expect(
+      times(
+        bus({ expected: "14:42", live: true, journey: trip("14:23", "1", "0") }),
+        bus({ expected: "14:49", live: true, journey: trip("14:28", "2", "0") }),
+      ),
+    ).toHaveLength(2)
   })
 
-  test("writes a gershayim for the rail API's doubled apostrophe", () => {
-    expect(buses.departures[1].destination).toBe('קופ"ח כללית')
+  test("marks a bus on the road as live, which SIRI sends without a timetable time", () => {
+    expect(normalize(bus({ live: true })).departures[0]).toMatchObject({ live: true, time: at("14:42"), scheduledTime: null })
+    expect(normalize(bus({ aimed: "0001-01-01T00:00:00" })).departures[0].scheduledTime).toBeNull()
   })
 
-  test("marks a bus on the road as live and keeps its timetable time", () => {
-    expect(buses.departures[2]).toMatchObject({ line: "20", live: true, time: at("14:42"), scheduledTime: at("14:40") })
+  test("leaves out a bus that ends at the stop, which nobody can board", () => {
+    expect(normalize(bus({ journey: { DestinationRef: "42220" } })).departures).toEqual([])
+    // A circular line sets off from the stop it ends at. SIRI never sends the OriginRef that would say so
+    const circular = { OriginRef: null, DestinationRef: "42220" }
+    expect(normalize(bus({ journey: circular, call: { Order: "1" } })).departures).toHaveLength(1)
+    expect(normalize(bus({ journey: circular, call: { Order: "30" } })).departures).toEqual([])
   })
 
-  test("has no scheduled time for the rail API's year-1 placeholder", () => {
-    expect(buses.departures[3]).toMatchObject({ line: "63", scheduledTime: null, time: at("14:45") })
+  test("leaves out a cancelled bus, and one without a line or a time", () => {
+    expect(
+      normalize(
+        bus({ call: { ArrivalStatus: "cancelled" } }),
+        bus({ journey: { PublishedLineName: "" } }),
+        bus({ call: { ExpectedArrivalTime: null } }),
+      ).departures,
+    ).toEqual([])
   })
 
-  test("falls back from an empty Russian name to the English one", () => {
-    const ru = localizeStationBuses(source, "ru")
-    expect(ru.stops[0].name).toBe("Hadera West Rail Station/Platforms")
-    expect(ru.departures[0]).toMatchObject({ destination: "Kidma/Hatmada", operator: "Kavim" })
-    expect(localizeStationBuses(source, "ar").departures[1].destination).toBe("صندوق مرضى كلليت")
-  })
-
-  test("is empty for an answer without deliveries", () => {
-    for (const result of [
-      undefined,
-      null,
-      {},
-      { motResponse: { siri: { serviceDelivery: { stopMonitoringDelivery: [{}] } } } },
-    ]) {
-      expect(normalizeStationBuses(result, 3100, START)).toEqual({ stationId: 3100, time: START, stops: [], departures: [] })
-    }
-  })
-
-  test("keeps a stop the rail API doesn't describe, without a distance", () => {
-    const visit = answer.result.motResponse.siri.serviceDelivery.stopMonitoringDelivery[0].monitoredStopVisit[0]
-    const result = { motResponse: { siri: { serviceDelivery: { stopMonitoringDelivery: [{ monitoredStopVisit: [visit] }] } } } }
-    const { stops, departures } = localizeStationBuses(normalizeStationBuses(result, 3100, START), "en")
-    expect(stops).toEqual([{ code: "42220", name: "", lat: 0, lon: 0, distance: null }])
-    expect(departures[0]).toMatchObject({ destination: "", destinationLat: null, destinationLon: null })
+  test("falls back to the names the feed has", () => {
+    const source = normalize(bus(), bus({ stop: "43462" }))
+    // No Russian in the feed
+    expect(localizeStationBuses(source, "ru").stops.map((s) => s.name)).toEqual([PLATFORMS.en!, STREET.he])
+    expect(localizeStationBuses(source, "ru").departures[0]).toMatchObject({ destination: "Kidma/Hatmada", operator: "Kavim" })
+    expect(localizeStationBuses(source, "ar").stops[0].name).toBe(PLATFORMS.ar!)
+    expect(localizeStationBuses(source, "ar").departures[0].destination).toBe("Kidma/Hatmada")
   })
 })
 
@@ -115,31 +172,6 @@ test("operatorName is Hebrew for Hebrew and Latin otherwise", () => {
   expect(operatorName(3, "ar")).toBe("Egged")
   expect(operatorName(9999, "he")).toBeNull()
   expect(operatorName(null, "en")).toBeNull()
-})
-
-test("distanceMeters measures a straight line", () => {
-  // One minute of latitude is a nautical mile
-  expect(distanceMeters({ lat: 32, lon: 35 }, { lat: 32 + 1 / 60, lon: 35 })).toBeCloseTo(1853, -1)
-})
-
-test("mergeStationBuses lists the next window's departures after this one's, and a boundary one once", () => {
-  const first = normalizeStationBuses(answer.result, 3100, START)
-  const shift = 30 * 60_000
-  const next = { ...first, time: START + shift, departures: first.departures.map((d) => ({ ...d, time: d.time + shift })) }
-  const boundary = { ...first.departures[0], time: next.departures[0].time }
-  const merged = mergeStationBuses([{ ...first, departures: [...first.departures, boundary] }, next])
-  expect(merged.time).toBe(START)
-  expect(merged.departures).toHaveLength(first.departures.length * 2)
-  expect(merged.departures.map((d) => d.time)).toEqual([...merged.departures.map((d) => d.time)].sort((a, b) => a - b))
-  expect(merged.stops.map((s) => s.code)).toEqual(first.stops.map((s) => s.code))
-})
-
-test("mergeStationBuses keeps one window's departures that only their destination ids told apart", () => {
-  const first = normalizeStationBuses(answer.result, 3100, START)
-  // Two journeys of a line from one stop in the same minute, to destinations the MOT names alike
-  const twin = { ...first.departures[0] }
-  const merged = mergeStationBuses([{ ...first, departures: [...first.departures, twin] }])
-  expect(merged.departures).toHaveLength(first.departures.length + 1)
 })
 
 test("busDestination drops a terminal's drop-off suffix, in every language", () => {
@@ -178,22 +210,29 @@ describe("busesWindowStart", () => {
 
 describe("getStationBuses", () => {
   const realFetch = globalThis.fetch
-  let asked: string[] = []
-  let reply: () => Response
+  let asked: URL[] = []
+  let reply: () => Response | Promise<Response>
+  const stops = {
+    near: async (): Promise<NearbyBusStop[] | null> => NEARBY,
+    byCode: async (codes: string[]) => new Map([...NAMED].filter(([code]) => codes.includes(code))),
+  }
+  const failure = async (promise: Promise<unknown>) => (await promise.catch((error) => error)) as StationBusesUnavailable
 
   beforeEach(() => {
     asked = []
-    reply = () => Response.json(answer)
-    process.env.RAIL_URL = "https://rail-api.rail.co.il"
-    process.env.RAIL_API_KEY = "key"
+    reply = () => Response.json(answer([bus()]))
+    process.env.SIRI_URL = "https://siri.example/2.8"
+    process.env.SIRI_KEY = "secret-key"
     globalThis.fetch = mock(async (url: string | URL | Request) => {
-      asked.push(String(url))
+      asked.push(new URL(String(url)))
       return reply()
-    }) as typeof fetch
+    }) as unknown as typeof fetch
   })
 
   afterEach(() => {
     globalThis.fetch = realFetch
+    delete process.env.SIRI_URL
+    delete process.env.SIRI_KEY
   })
 
   /** The Cache API's two calls, over a map. */
@@ -205,57 +244,77 @@ describe("getStationBuses", () => {
     } as unknown as Cache
   }
 
-  test("asks the rail API for the hour's two windows in Israel's time", async () => {
-    const buses = await getStationBuses(3100, at("14:23"), "he", { now: at("13:40") })
-    expect(asked).toEqual([
-      "https://rail-api.rail.co.il/common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18%2014%3A23",
-      "https://rail-api.rail.co.il/common/api/v1/MotUpdates/GetMotUpdatesByTrainStation?stationId=3100&startTime=2026-12-18%2014%3A53",
-    ])
+  test("asks SIRI once, for the hour from the arrival at all of the station's stops", async () => {
+    const buses = await getStationBuses(3100, at("14:23"), "he", { now: at("13:40"), stops })
+    expect(asked).toHaveLength(1)
+    expect(asked[0].origin + asked[0].pathname).toBe("https://siri.example/2.8/json")
+    expect(asked[0].searchParams.get("MonitoringRef")).toBe("42220,43462")
+    expect(asked[0].searchParams.get("StartTime")).toBe("20261218T142300P02")
+    expect(asked[0].searchParams.get("PreviewInterval")).toBe("PT1H")
     expect(buses.time).toBe(at("14:23"))
-    // Both windows answer the same departures here, which the merge lists once
-    expect(buses.departures).toHaveLength(8)
-  })
-
-  test("asks from now for a train that already arrived", async () => {
-    await getStationBuses(3100, at("12:00"), "he", { now: at("13:40") + 5_000 })
-    expect(asked[0]).toEndWith("startTime=2026-12-18%2013%3A40")
+    expect(buses.departures[0].destination).toBe("קידמה/התמדה")
   })
 
   test("answers a second rider from the cache, in their language", async () => {
     const cache = fakeCache()
-    await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40") })
-    const again = await getStationBuses(3100, at("14:23"), "en", { cache, now: at("13:40") + BUSES_MAX_AGE_MS })
-    expect(asked).toHaveLength(2)
+    await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40"), stops })
+    const again = await getStationBuses(3100, at("14:23"), "en", { cache, now: at("13:40") + BUSES_MAX_AGE_MS, stops })
+    expect(asked).toHaveLength(1)
     expect(again.departures[0].operator).toBe("Kavim")
 
-    await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40") + BUSES_MAX_AGE_MS + 1 })
-    expect(asked).toHaveLength(4)
+    await getStationBuses(3100, at("14:23"), "he", { cache, now: at("13:40") + BUSES_MAX_AGE_MS + 1, stops })
+    expect(asked).toHaveLength(2)
   })
 
-  test("has no buses for a station the rail API refuses, or a time beyond the horizon", async () => {
-    reply = () => Response.json({ statusCode: 400, errorMessages: ["Invalid parameters"], result: null }, { status: 400 })
-    expect(await getStationBuses(3100, undefined, "he", { now: at("13:40") })).toEqual({
+  test("doesn't ask for a station without stops, or a time beyond the horizon", async () => {
+    const none = { ...stops, near: async () => [] }
+    expect(await getStationBuses(3100, undefined, "he", { now: at("13:40"), stops: none })).toEqual({
       stationId: 3100,
       time: at("13:40"),
       stops: [],
       departures: [],
     })
-
     const far = at("13:40") + 3 * BUSES_HORIZON_MS
-    expect((await getStationBuses(3100, far, "he", { now: at("13:40") })).departures).toEqual([])
-    expect(asked).toHaveLength(2)
+    expect((await getStationBuses(3100, far, "he", { now: at("13:40"), stops })).departures).toEqual([])
+    expect(asked).toHaveLength(0)
   })
 
-  test("fails when the rail API does", async () => {
-    reply = () => new Response("<html>blocked</html>", { status: 403 })
-    const failure = await getStationBuses(3100, undefined, "he").catch((error) => error)
-    expect(failure).toBeInstanceOf(StationBusesUnavailable)
-    expect(failure.status).toBe(502)
+  test("still lists the other stops' buses when SIRI doesn't know one", async () => {
+    const unknown = { OtherError: { ErrorText: "740" }, Description: "Stop 43462 does not exist in the system" }
+    reply = () => Response.json(answer([bus()], [unknown]))
+    expect((await getStationBuses(3100, undefined, "he", { now: at("13:40"), stops })).departures).toHaveLength(1)
+    reply = () => Response.json(answer([], [unknown]))
+    expect((await getStationBuses(3100, undefined, "he", { now: at("13:40"), stops })).departures).toEqual([])
+  })
 
-    reply = () => new Response("<html>challenge</html>", { status: 200 })
-    expect(((await getStationBuses(3100, undefined, "he").catch((error) => error)) as StationBusesUnavailable).status).toBe(502)
+  test("fails when SIRI does, a refusal inside a 200 included, without giving the key away", async () => {
+    const ask = () => failure(getStationBuses(3100, undefined, "he", { now: at("13:40"), stops }))
+    reply = () => Response.json(answer([], [{ OtherError: { ErrorText: "API key is not authorized" } }]))
+    expect(await ask()).toBeInstanceOf(StationBusesUnavailable)
+    expect((await ask()).status).toBe(502)
 
-    delete process.env.RAIL_API_KEY
-    expect(((await getStationBuses(3100, undefined, "he").catch((error) => error)) as StationBusesUnavailable).status).toBe(503)
+    // An answer without deliveries isn't a station without buses, and neither is an unknown key
+    reply = () => Response.json({})
+    expect((await ask()).status).toBe(502)
+    reply = () => Response.json(answer([], [{ Description: "Key secret-key does not exist" }]))
+    const unknownKey = await ask()
+    expect(unknownKey.status).toBe(502)
+    expect(unknownKey.message).not.toContain("secret-key")
+
+    reply = () => Promise.reject(new Error(`connect failed: ${asked.at(-1)}`))
+    const unreachable = await ask()
+    expect(unreachable.status).toBe(502)
+    expect(unreachable.message).not.toContain("secret-key")
+  })
+
+  test("is unavailable without a key, a feed with bus stops, or the database", async () => {
+    const now = at("13:40")
+    const noFeed = { ...stops, near: async () => null }
+    expect((await failure(getStationBuses(3100, undefined, "he", { now, stops: noFeed }))).status).toBe(503)
+    const broken = { ...stops, near: async () => Promise.reject(new Error("no such table: station_bus_stops")) }
+    expect((await failure(getStationBuses(3100, undefined, "he", { now, stops: broken }))).status).toBe(503)
+    delete process.env.SIRI_KEY
+    expect((await failure(getStationBuses(3100, undefined, "he", { now, stops }))).status).toBe(503)
+    expect(asked).toHaveLength(0)
   })
 })

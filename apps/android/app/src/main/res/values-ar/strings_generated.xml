@@ -614,6 +614,7 @@
     <string name="buses_laterTimes">لاحقًا: %1$s</string>
     <string name="buses_line">الخط %1$s</string>
     <string name="buses_live" formatted="false">مباشر</string>
+    <string name="buses_moreStops">المزيد من المحطات (%1$s)</string>
     <string name="buses_noBuses" formatted="false">لا توجد حافلات من المحطة في هذا الوقت تقريبًا</string>
     <string name="buses_noLater" formatted="false">لا رحلات خلال الساعة القادمة</string>
     <string name="buses_noResults" formatted="false">لا توجد خطوط مطابقة</string>
@@ -626,7 +627,7 @@
     <string name="buses_row_loading" formatted="false">جارٍ تحميل مواعيد الحافلات</string>
     <string name="buses_row_none" formatted="false">لا حافلات خلال الساعة التي تلي الوصول</string>
     <string name="buses_row_quiet" formatted="false">لا رحلات في الساعة بعد الوصول</string>
-    <string name="buses_search" formatted="false">البحث عن خط</string>
+    <string name="buses_search" formatted="false">البحث عن خط أو محطة</string>
     <string name="buses_stopCode">رقم المحطة %1$s</string>
     <string name="buses_title" formatted="false">حافلات من المحطة</string>
     <string name="buses_unavailable" formatted="false">أوقات الحافلات غير متاحة حاليًا</string>

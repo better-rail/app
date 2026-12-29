@@ -424,17 +424,19 @@ describe("rides", () => {
 })
 
 describe("station buses", () => {
-  it("answers 404 for an unknown station, 400 for a bad query, and an error when the rail API can't be asked", async () => {
+  it("answers 404 for an unknown station, 400 for a bad query, and an error when SIRI can't be asked", async () => {
     expect((await SELF.fetch(`${api}/stations/9999/buses`)).status).toBe(404)
     expect((await SELF.fetch(`${api}/stations/abc/buses`)).status).toBe(404)
     expect((await SELF.fetch(`${api}/stations/3100/buses?time=soon`)).status).toBe(400)
     expect((await SELF.fetch(`${api}/stations/3100/buses?locale=fr`)).status).toBe(400)
-    // The test Worker has no RAIL_URL / RAIL_API_KEY (503). A developer's .dev.vars gives it them, and then the rail
-    // API, which this file's fetch refuses to reach, counts as failing (502).
-    const configured = Boolean((env as Record<string, unknown>).RAIL_URL && (env as Record<string, unknown>).RAIL_API_KEY)
-    const res = await SELF.fetch(`${api}/stations/3100/buses?time=${Date.now() + 600_000}&locale=en`)
+    // The test Worker has no SIRI_URL / SIRI_KEY (503). A developer's .dev.vars gives it them, and then SIRI, which this
+    // file's fetch refuses to reach, counts as failing (502).
+    const configured = Boolean((env as Record<string, unknown>).SIRI_URL && (env as Record<string, unknown>).SIRI_KEY)
+    await seedFeed(makeFeed({ departureOffsetSec: 12 * 3600 }))
+    const res = await SELF.fetch(`${api}/stations/3700/buses?time=${Date.now() + 600_000}&locale=en`)
     expect(res.status).toBe(configured ? 502 : 503)
-    expect(await res.json()).toMatchObject({ error: "Bus departures are not available" })
+    // Why is for the logs
+    expect(await res.json()).toEqual({ error: "Bus departures are not available" })
     // Beyond the horizon there is nothing to ask for
     const far = await SELF.fetch(`${api}/stations/3100/buses?time=${Date.now() + 3 * 86_400_000}`)
     expect(far.status).toBe(200)

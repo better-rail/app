@@ -101,6 +101,11 @@ export const makeFeed = (options: FeedOptions): RailFeedPayload => {
     trips: [{ tripId: "T100", routeId: "R1", serviceId: "S1", trainNumber: 100 }],
     calendarDates: [{ serviceId: "S1", serviceDate: date }],
     stopTimes: [stop("P3700", 3700, 1, dep, dep, "3"), stop("P3500", 3500, 2, arr, arr + 60, "1")],
+    busStops: [
+      { code: "20314", he: "גשר מודעי", en: "Modai Bridge", ar: null, lat: 32.0846, lon: 34.798247, lightRail: true },
+      { code: "31000", he: "מסוף/הורדה", en: null, ar: null, lat: 32.1, lon: 34.8, lightRail: false },
+    ],
+    stationBusStops: [{ railId: 3700, stopCode: "20314", distance: 98 }],
     warnings: [],
   }
 }
