@@ -1,6 +1,8 @@
 package com.betterrail.data.routes
 
+import com.betterrail.data.api.ApiWagonData
 import com.betterrail.data.ride.train
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,8 +10,8 @@ import org.junit.Test
 
 /** The iOS app's are `TrainModelTests` */
 class TrainModelTest {
-    private fun train(carType: String?, wagons: List<Wagon>? = null) =
-        train(1, 3, 5, departure = 0, arrival = 0, stops = emptyList()).copy(carType = carType, composition = wagons?.let { TrainComposition(it, cars = it.size, seats = null) })
+    private fun train(carType: String?, wagons: List<Wagon>? = null, locomotive: String? = null) = train(1, 3, 5, departure = 0, arrival = 0, stops = emptyList())
+        .copy(carType = carType, composition = wagons?.let { TrainComposition(it, cars = it.size, seats = null, locomotive) })
 
     /** Its cars from the front, with `<` on those that face back */
     private fun shapes(train: Train) = train.cars.joinToString(" ") { it.shape.name.removePrefix("Desiro") + if (it.turned) "<" else "" }
@@ -18,19 +20,20 @@ class TrainModelTest {
     fun theModelIsTheCarType() {
         assertEquals(TrainModel.DesiroHC, train("EMU").model)
         assertEquals(TrainModel.DoubleDeck, train("DD").model)
-        for (type in listOf("SIM", null)) assertNull(train(type).model)
+        assertEquals(TrainModel.SingleDeck, train("SIM").model)
+        for (type in listOf("IC3", null)) assertNull(train(type).model)
     }
 
     @Test
     fun twoTrainsListedTogetherHaveNoModel() {
-        val both = train("DD", doubleDeck("CPAB") + doubleDeck("CPPB"))
+        val both = train("DD", pushPull("CPAB") + pushPull("CPPB"))
         assertNull(both.model)
         assertTrue(both.cars.isEmpty())
     }
 
     @Test
     fun aTrainWithoutItsCarsHasNone() {
-        for (type in listOf("EMU", "DD", null)) {
+        for (type in listOf("EMU", "DD", "SIM", null)) {
             assertTrue(train(type).cars.isEmpty())
             assertTrue(train(type, emptyList()).cars.isEmpty())
         }
@@ -60,12 +63,12 @@ class TrainModelTest {
     }
 
     /** A letter for each car: `C` with the cab, `P` plain, `A` accessible and `B` for bicycles */
-    private fun doubleDeck(cars: String) = cars.mapIndexed { index, car -> Wagon(id = index.toLong(), position = index + 1, accessible = car == 'A', bicycle = car == 'B', driving = car == 'C') }
+    private fun pushPull(cars: String) = cars.mapIndexed { index, car -> Wagon(id = index.toLong(), position = index + 1, accessible = car == 'A', bicycle = car == 'B', driving = car == 'C') }
 
     @Test
     fun theLocomotiveIsBehindATrainLedByItsCab() {
-        val train = train("DD", doubleDeck("CPAPB").shuffled())
-        assertEquals("CabCar Coach AccessibleCoach Coach BicycleCoach Locomotive<", shapes(train))
+        val train = train("DD", pushPull("CPAPB").shuffled(), "KT20")
+        assertEquals("CabCar Coach AccessibleCoach Coach BicycleCoach ElectricLocomotive<", shapes(train))
         assertEquals(0f, train.cars.first().start)
         assertEquals(26.66f + 4 * 26.4f + 4 * 0.4f + 0.78f, train.cars.last().start, 0.01f)
         assertNull(train.cars.last().wagon)
@@ -73,8 +76,8 @@ class TrainModelTest {
 
     @Test
     fun theLocomotiveLeadsATrainWithItsCabBehind() {
-        val train = train("DD", doubleDeck("BPAPC"))
-        assertEquals("Locomotive BicycleCoach< Coach< AccessibleCoach< Coach< CabCar<", shapes(train))
+        val train = train("DD", pushPull("BPAPC"), "KT20")
+        assertEquals("ElectricLocomotive BicycleCoach< Coach< AccessibleCoach< Coach< CabCar<", shapes(train))
         assertNull(train.cars.first().wagon)
         assertEquals(17.74f + 0.78f, train.cars[1].start, 0.01f)
         assertEquals((1..5).toList(), train.cars.mapNotNull { it.wagon?.position })
@@ -83,9 +86,45 @@ class TrainModelTest {
     /** Rides stored by earlier versions */
     @Test
     fun withoutItsCabADoubleDeckTrainHasItAcrossFromTheBicycles() {
-        fun stored(cars: String) = train("DD", doubleDeck(cars).map { it.copy(driving = false) })
-        assertEquals("CabCar Coach BicycleCoach Locomotive<", shapes(stored("CPB")))
-        assertEquals("Locomotive BicycleCoach< Coach< CabCar<", shapes(stored("BPC")))
-        assertEquals("CabCar Coach Locomotive<", shapes(stored("CP")))
+        fun stored(cars: String) = train("DD", pushPull(cars).map { it.copy(driving = false) })
+        assertEquals("CabCar Coach BicycleCoach", shapes(stored("CPB")))
+        assertEquals("BicycleCoach< Coach< CabCar<", shapes(stored("BPC")))
+        assertEquals("CabCar Coach", shapes(stored("CP")))
+    }
+
+    @Test
+    fun theDieselPullsTrainsOfBothKinds() {
+        val doubleDeck = train("DD", pushPull("CPB"), "KT09")
+        assertEquals("CabCar Coach BicycleCoach DieselLocomotive<", shapes(doubleDeck))
+        assertEquals(26.66f + 2 * 26.4f + 2 * 0.4f + 0.45f, doubleDeck.cars.last().start, 0.01f)
+        val singleDeck = train("SIM", pushPull("CA"), "KT09")
+        assertEquals("SingleDeckCab SingleDeckCoach DieselLocomotive<", shapes(singleDeck))
+        assertEquals(25.6f + 26.1f + 0.3f + 0.45f, singleDeck.cars.last().start, 0.01f)
+        assertEquals("DieselLocomotive SingleDeckCoach< SingleDeckCab<", shapes(train("SIM", pushPull("AC"), "KT09")))
+    }
+
+    /** Its cars still face the way they're driven from */
+    @Test
+    fun aLocomotiveWithoutAPictureIsLeftOut() {
+        for (locomotive in listOf("KT12", "KT14", null)) {
+            assertEquals("CabCar Coach BicycleCoach", shapes(train("DD", pushPull("CPB"), locomotive)))
+            val led = train("DD", pushPull("BPC"), locomotive)
+            assertEquals("BicycleCoach< Coach< CabCar<", shapes(led))
+            assertEquals(0f, led.cars.first().start)
+        }
+    }
+
+    @Test
+    fun aSingleDeckTrainWithACoachThatHasNoPictureHasNoModel() {
+        assertNull(train("SIM", pushPull("CPA"), "KT09").model)
+    }
+
+    /** Train 930 of 2026-12-29, as the rail API lists it */
+    @Test
+    fun theLocomotiveIsAtEitherEndOfTheList() {
+        fun locomotive(front: String, back: String) = Json.decodeFromString<ApiWagonData>("""{"totkr":2,"kvsgkR_MOVIL":"$front","kvsgkR_LAST":"$back","seatplaces":102,"wagons":[]}""").composition().locomotive
+        assertEquals("KT09", locomotive("NS91", "KT09"))
+        assertEquals("KT09", locomotive("KT09", "NS91"))
+        assertNull(locomotive("NS33", "NS33"))
     }
 }

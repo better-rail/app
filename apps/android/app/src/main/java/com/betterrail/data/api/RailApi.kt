@@ -1,5 +1,6 @@
 package com.betterrail.data.api
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
@@ -107,6 +108,9 @@ data class ApiWagonData(
     val totkr: Int? = null,
     val seatplaces: Int? = null,
     val wagons: List<ApiWagon> = emptyList(),
+    /** The classes of the vehicles at the front and the back: a locomotive, which isn't in [wagons], or one of its cars */
+    @SerialName("kvsgkR_MOVIL") val frontClass: String? = null,
+    @SerialName("kvsgkR_LAST") val backClass: String? = null,
 )
 
 @Serializable

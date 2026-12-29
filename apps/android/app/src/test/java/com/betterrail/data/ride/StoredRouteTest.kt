@@ -1,5 +1,7 @@
 package com.betterrail.data.ride
 
+import com.betterrail.data.routes.TrainComposition
+import com.betterrail.data.routes.Wagon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -9,6 +11,13 @@ class StoredRouteTest {
     @Test
     fun aRouteSurvivesTheRoundTrip() {
         val route = buildRoute(10 * MINUTE).copy(viaStationId = "3700")
+        assertEquals(route, StoredRoute.decode(StoredRoute.encode(route)))
+    }
+
+    @Test
+    fun theTrainsCarsSurviveTheRoundTrip() {
+        val cars = TrainComposition(listOf(Wagon(801, 1, accessible = false, bicycle = false, driving = true), Wagon(844, 2, accessible = true, bicycle = false)), cars = 2, seats = 102, locomotive = "KT09")
+        val route = buildRoute(10 * MINUTE).let { route -> route.copy(trains = route.trains.map { it.copy(carType = "SIM", composition = cars) }) }
         assertEquals(route, StoredRoute.decode(StoredRoute.encode(route)))
     }
 
