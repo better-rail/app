@@ -1,13 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <!--
-    The app icon: the train of images/icon.svg on the app icon's background. Google Search crops the favicon to a
-    circle, so the background fills the square and the train stays inside the circle.
-  -->
+  <!-- The train of images/icon.svg. Google Search crops the favicon to a circle, so the train stays inside that circle. -->
   <defs>
-    <linearGradient x1="0" y1="0" x2="0" y2="1" id="bg">
-      <stop stop-color="#FFF" offset="0%" />
-      <stop stop-color="#EEE" offset="100%" />
-    </linearGradient>
     <linearGradient x1="50%" y1="103.1%" x2="50%" y2="34.3%" id="a">
       <stop stop-color="#C9C9C9" offset="0%" />
       <stop stop-color="#B3B3B3" offset="100%" />
@@ -29,8 +22,7 @@
       <stop stop-color="#16528C" offset="100%" />
     </linearGradient>
   </defs>
-  <rect width="96" height="96" rx="21" fill="url(#bg)" />
-  <g transform="translate(17.9 11.6) scale(0.7)">
+  <g transform="translate(17.04 10.56) scale(0.72)">
     <g fill-rule="nonzero" fill="none">
       <path fill="url(#a)" d="M74 87h-8l6 17h8z" />
       <path fill="url(#b)" d="M6 104h8l6-17h-8z" />
