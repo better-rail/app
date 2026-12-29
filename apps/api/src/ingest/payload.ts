@@ -74,7 +74,8 @@ export type RailFeedPayload = {
 // --- wire form ----------------------------------------------------------------
 
 // 2: bus stops. A payload without them would leave the stations without buses, so it is refused and the feed before kept.
-export const WIRE_VERSION = 2
+// 3: bus stops with their English and Arabic names. The checksum has the version in it, so the same feed loads again.
+export const WIRE_VERSION = 3
 
 /** The feed's identity: a new version loads again what an older one loaded from the same file, with the tables it lacked. */
 export const feedChecksum = (sha256: string): string => `v${WIRE_VERSION}:${sha256}`
