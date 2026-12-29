@@ -12,7 +12,8 @@ struct PresentedModal: Identifiable, Hashable {
     /// phone-narrow, and the service status with its own map (on the unfolded Duo it is in the card instead). Kept after folding, so the modal isn't presented again.
     var coversScreen = false
     /// Drawn over the screen that opened it, in the same sheet: the station picker in the map layout, where a cover
-    /// would take the whole screen, map and all. Kept after folding, like `coversScreen`.
+    /// would take the whole screen, map and all, and a station's card there, whose sheet would lie over the station on
+    /// the map. The picker is kept after folding, like `coversScreen`; the station's card is a sheet again.
     var isInPlace = false
 
     init(root: Route, path: [Route] = [], isSplit: Bool, isInPlace: Bool = false) {
@@ -86,6 +87,19 @@ final class Router {
         path.replaceSubrange((list + 1)..., with: [.serviceLine(lineId: lineId)])
     }
 
+    /// The station whose card is open over the service status, which its map goes to
+    var statusStationId: String? {
+        modals.lazy.compactMap { if case .serviceStation(let stationId) = $0.root { stationId } else { nil } }.first
+    }
+
+    /// A line tapped on the map behind the service status sheet, in place of the page that is open there and of a
+    /// station's card over it
+    func showLine(_ lineId: String, in id: PresentedModal.ID) {
+        guard let index = modals.firstIndex(where: { $0.id == id }) else { return }
+        modals.removeSubrange((index + 1)...)
+        modals[index].path = [.serviceLine(lineId: lineId)]
+    }
+
     /// A screen that keeps another beneath it however it was reached (`unstable_settings.initialRouteName`): a line's
     /// page, pushed in the service status modal's stack, or a station's card, presented over that modal. A link
     /// straight to either opens the list of lines first. Navigates rather than pushes (`router.navigate`): a card or
@@ -109,7 +123,7 @@ final class Router {
             }
             // One card at a time: another station replaces the one showing
             if let last = modals.last, last.root.presentation == route.presentation { modals.removeLast() }
-            modals.append(PresentedModal(root: route, isSplit: isSplit))
+            modals.append(PresentedModal(root: route, isSplit: isSplit, isInPlace: isSplit && list == .serviceStatus))
         }
     }
 
@@ -136,7 +150,10 @@ final class Router {
         moving?.cancel()
         moving = nil
         if split, !isSplit, let index = modals.firstIndex(where: { $0.root == .serviceStatus }) {
-            unanimated { path += [.serviceStatus] + modals.remove(at: index).path }
+            unanimated {
+                path += [.serviceStatus] + modals.remove(at: index).path
+                setStationInPlace(true)
+            }
             moving = Task {
                 try? await Task.sleep(for: .milliseconds(100))
                 if !Task.isCancelled { isSplit = true }
@@ -151,7 +168,15 @@ final class Router {
             unanimated {
                 modals.insert(PresentedModal(root: .serviceStatus, path: Array(path[(index + 1)...]), isSplit: false), at: 0)
                 path.removeSubrange(index...)
+                setStationInPlace(false)
             }
+        }
+    }
+
+    /// A station's card goes along with the service status it is over: in the card beside the map, or a sheet
+    private func setStationInPlace(_ isInPlace: Bool) {
+        for index in modals.indices {
+            if case .serviceStation = modals[index].root { modals[index].isInPlace = isInPlace }
         }
     }
 
