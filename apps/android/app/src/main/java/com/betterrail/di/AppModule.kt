@@ -96,7 +96,14 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun rideApi(client: OkHttpClient): RideApiService = retrofit(client).create(RideApiService::class.java)
+    fun rideApi(client: OkHttpClient): RideApiService {
+        // Starting a ride (the only POST) waits on the server's route lookup, which may take 25 seconds
+        val patient = client.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            (if (request.method == "POST") chain.withReadTimeout(30, TimeUnit.SECONDS) else chain).proceed(request)
+        }.build()
+        return retrofit(patient).create(RideApiService::class.java)
+    }
 
     @Provides
     @Singleton

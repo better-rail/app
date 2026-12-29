@@ -71,8 +71,9 @@ public struct RideAPI: Sendable {
     public static let ridePath = "ride"
     public static let updateTokenPath = "ride/updateToken"
     public static let pushStartPath = "ride/push-start"
-    /// Leaves room within the Live Activity's 30 s start wait for the push token to arrive first
-    public static let startTimeout: TimeInterval = 15
+    /// As long as the server may look the route up (its `RIDE_START_BUDGET`), leaving room within the Live Activity's
+    /// 30 s start wait for the push token to arrive first
+    public static let startTimeout: TimeInterval = 25
 
     public var client: APIClient
 

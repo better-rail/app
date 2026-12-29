@@ -82,7 +82,6 @@ export const searchTravels = async (
   originId: number,
   destinationId: number,
   departureDate: string | Date,
-  locale: LanguageCode,
   options: SearchOptions = {},
 ) => {
   if (!originId || !destinationId) throw new Error("Missing origin / destination data")
@@ -99,7 +98,8 @@ export const searchTravels = async (
     date,
     hour,
     scheduleType: "ByDeparture" as const,
-    languageId: railApiLocales[locale],
+    // As the apps search, whatever the rider's language: the rail API caches each language apart, and only its notices differ
+    languageId: "Hebrew",
   }
   const gtfs = () => searchTrain(originId, destinationId, date, hour, "ByDeparture", { viaStation: options.viaStation })
   const rail = (timing = budget.timing) =>
@@ -130,7 +130,7 @@ export class RouteApi {
     locale: LanguageCode,
     options: SearchOptions = {},
   ): Promise<RouteItem[]> {
-    const travels = await searchTravels(originId, destinationId, departureDate, locale, options)
+    const travels = await searchTravels(originId, destinationId, departureDate, options)
 
     // format for usage in the UI
     const formattedRoutes = travels.map((route) => {

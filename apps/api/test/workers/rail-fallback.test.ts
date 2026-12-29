@@ -136,7 +136,7 @@ describe("a failing rail API", () => {
 
   it("counts as failing when it answers a change-station lookup without travels", async () => {
     upstream = () => Response.json({ result: null })
-    await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), "he", { viaStation: 2300 })
+    await searchTravels(3700, 3500, naiveIso(serviceDate, 8 * 3600), { viaStation: 2300 })
     expect((await readOutage())?.failures).toBe(1)
   })
 
