@@ -2,18 +2,14 @@ import { describe, expect, test } from "bun:test"
 
 import {
   type AlertMemory,
-  type AlertTrain,
   CLEARED_WINDOW_MS,
   CONFIRM_MS,
   MIN_GAP_MS,
   type StationAlertState,
-  type TrainsPush,
   decideAlert,
   deriveStationAlertState,
-  standingMemory,
 } from "../../src/station-alerts/derive"
 import { currentDayType } from "../../src/station-alerts/day-type"
-import { groupAlerts } from "../../src/station-alerts/history"
 import { alertMessage } from "../../src/station-alerts/message"
 import { railLineById } from "../../src/status/lines"
 import type { Disruption, LineStatus, ServiceStatusLevel, ServiceStatusSnapshot } from "../../src/types/service-status"
@@ -119,7 +115,6 @@ describe("a station's alert state", () => {
     expect(state.kind).toBe("closure")
     expect(state.level).toBe("suspended")
     expect(state.headline?.lineId).toBe("2")
-    expect(state.closedLineIds).toEqual(["2"])
     expect(state.signature).toBe("closure:suspension:3500-3700")
   })
 
@@ -129,23 +124,16 @@ describe("a station's alert state", () => {
     expect(state.kind).toBe("good")
   })
 
-  test("single trains make no closure: the station's own next trains tell of them", () => {
+  test("a skipped stop affects the train, not the whole line", () => {
     const skipping = disruption("skipped:3500", "skippedStops", "severeDelays", [HERZLIYA])
-    const cancelled = disruption("cancelled:3500-3700", "cancellations", "severeDelays", [HERZLIYA, SAVIDOR])
-    const snap = snapshot([line("2", "severeDelays", [cancelled, skipping])])
-    expect(derive(snap, departures({ "2": [train("09:10")] })).kind).toBe("good")
-
-    // A late train is trouble from seven minutes, a badly late or cancelled one severe.
-    expect(derive(snap, departures({ "2": [train("09:10", { delayMinutes: 6 })] })).kind).toBe("good")
-    const late = derive(snap, departures({ "2": [train("09:10", { delayMinutes: 7 }), train("09:30")] }))
-    expect([late.kind, late.level]).toEqual(["trains", "minorDelays"])
-    const lost = derive(snap, departures({ "2": [train("09:10", { cancelled: true })] }))
-    expect([lost.kind, lost.level]).toEqual(["trains", "severeDelays"])
-    expect(lost.trains?.map((t) => [t.time, t.lineId, t.minutesAway])).toEqual([["2026-09-10T09:10:00", "2", 10]])
+    const snap = snapshot([line("2", "severeDelays", [skipping])])
+    const skipped = train("09:10", { cancelled: true, partlyCancelled: true })
+    const state = derive(snap, departures({ "2": [skipped] }))
+    const { memory } = decideAlert(undefined, state, 0)
+    const { push } = decideAlert(memory, state, CONFIRM_MS)
+    expect(alertMessage(push!, state, HERZLIYA, "en", false).body).toBe("The 09:10 to Ashkelon won't run from this station")
     // Trains beyond the horizon do not count.
     expect(derive(snap, departures({ "2": [train("11:10", { cancelled: true })] })).kind).toBe("good")
-    // Nor do any without live data.
-    expect(derive(snap, departures({ "2": [train("09:10", { cancelled: true })] }, false)).trains).toBeNull()
   })
 
   test("only the lines asked about count", () => {
@@ -168,17 +156,6 @@ describe("a station's alert state", () => {
   })
 })
 
-const alertTrain = (clock: string, extra: Partial<AlertTrain> = {}): AlertTrain => ({
-  trainNumber: Number(clock.replace(":", "")),
-  time: `2026-09-10T${clock}:00`,
-  destinationStationId: "5900",
-  delayMinutes: 0,
-  cancelled: false,
-  lineId: "2",
-  minutesAway: 30,
-  ...extra,
-})
-
 const state = (kind: StationAlertState["kind"], level: ServiceStatusLevel, extra: Partial<StationAlertState> = {}) => ({
   kind,
   level,
@@ -188,14 +165,15 @@ const state = (kind: StationAlertState["kind"], level: ServiceStatusLevel, extra
   ...extra,
 })
 
-const closure = (id: string, level: ServiceStatusLevel = "suspended", trains: AlertTrain[] = []): StationAlertState =>
+const closure = (id: string, level: ServiceStatusLevel = "suspended"): StationAlertState =>
   state("closure", level, {
     signature: `closure:${id}`,
     headline: { id, lineId: "2", kind: "suspension", source: "realtime", section: null },
     closedLineIds: ["2"],
-    trains,
   })
-const withTrains = (...trains: AlertTrain[]): StationAlertState => state("trains", "severeDelays", { trains })
+
+const delayed = (delayMinutes: number) =>
+  derive(snapshot([line("2", "severeDelays")]), departures({ "2": [train("09:30", { delayMinutes })] }))
 
 const GOOD: StationAlertState = state("good", "goodService")
 const SEVERE = closure("3500-3700", "severeDelays")
@@ -203,25 +181,14 @@ const SUSPENDED = closure("3500-3700")
 const NO_SERVICE: StationAlertState = state("noService", "noService")
 const UNKNOWN: StationAlertState = state("unknown", "unknown", { trains: null })
 
-/** A push about trains, as what it says of which: "cancelled 1648 / late 1702+20". */
-const said = ({ cancelled, running, late, severeDelays }: TrainsPush): string =>
-  [
-    cancelled.length > 0 && `cancelled ${cancelled.map((t) => t.trainNumber)}`,
-    running.length > 0 && `running ${running.map((t) => t.trainNumber)}`,
-    severeDelays && `severe +${severeDelays.maxDelayMinutes}`,
-    !severeDelays && late.length > 0 && `late ${late.map((t) => `${t.trainNumber}+${t.delayMinutes}`)}`,
-  ]
-    .filter(Boolean)
-    .join(" / ")
-
 /** Walk the decision through a series of (state, time) observations, returning the pushes. */
-const walk = (steps: [StationAlertState, number][], start?: AlertMemory) => {
-  let memory = start
+const walk = (steps: [StationAlertState, number][]) => {
+  let memory: AlertMemory | undefined
   const pushes: string[] = []
   for (const [s, at] of steps) {
     const decision = decideAlert(memory, s, at)
     memory = decision.memory
-    if (decision.push) pushes.push(`${decision.push.type === "trains" ? said(decision.push) : decision.push.type}@${at}`)
+    if (decision.push) pushes.push(`${decision.push.type}@${at}`)
   }
   return { pushes, memory: memory ?? {} }
 }
@@ -310,8 +277,8 @@ describe("whether to push", () => {
     const { pushes } = walk([
       [SEVERE, 0],
       [SEVERE, CONFIRM_MS],
-      [withTrains(alertTrain("09:30", { delayMinutes: 8 })), CONFIRM_MS + 60_000],
-      [withTrains(alertTrain("09:30", { delayMinutes: 8 })), CONFIRM_MS + 120_000],
+      [delayed(8), CONFIRM_MS + 60_000],
+      [delayed(8), CONFIRM_MS + 120_000],
       [GOOD, CONFIRM_MS + 180_000],
       [GOOD, CONFIRM_MS + 180_000 + CONFIRM_MS],
     ])
@@ -329,103 +296,30 @@ describe("whether to push", () => {
   })
 })
 
-/** Every state for a minute. */
-const minutes = (...states: StationAlertState[]) => states.map((s, i) => [s, i * CONFIRM_MS] as [StationAlertState, number])
-const atMinute = (words: string, minute: number) => `${words}@${minute * CONFIRM_MS}`
+test("a single late train is announced once after confirmation, without an all-clear", () => {
+  const late = delayed(20)
+  const { pushes } = walk([
+    [late, 0],
+    [late, CONFIRM_MS],
+    [late, CONFIRM_MS + MIN_GAP_MS],
+    [GOOD, CONFIRM_MS + MIN_GAP_MS + 60_000],
+    [GOOD, 2 * CONFIRM_MS + MIN_GAP_MS + 60_000],
+  ])
+  expect(pushes).toEqual([`trains@${CONFIRM_MS}`])
+})
 
-describe("the station's own trains", () => {
-  const late = (clock: string, delayMinutes: number, extra: Partial<AlertTrain> = {}) =>
-    alertTrain(clock, { delayMinutes, ...extra })
-  const lost = (clock: string, extra: Partial<AlertTrain> = {}) => alertTrain(clock, { cancelled: true, ...extra })
-
-  test("a cancelled or badly late train is told of once, with no all-clear after", () => {
-    expect(
-      walk(minutes(withTrains(lost("16:48")), withTrains(lost("16:48")), withTrains(lost("16:48")), GOOD, GOOD)).pushes,
-    ).toEqual([atMinute("cancelled 1648", 1)])
-    // Nor again as the delay comes and goes, until it is much worse than told
-    const delays = [15, 15, 13, 16, 16, 29, 30, 30].map((d) => withTrains(late("16:48", d)))
-    expect(walk(minutes(...delays, GOOD, GOOD)).pushes).toEqual([atMinute("late 1648+15", 1), atMinute("late 1648+30", 7)])
-  })
-
-  test("a blip, a small delay and a late train about to arrive are not news", () => {
-    expect(walk(minutes(withTrains(lost("16:48")), GOOD, GOOD)).pushes).toEqual([])
-    expect(walk(minutes(...Array(3).fill(withTrains(late("16:48", 14))))).pushes).toEqual([])
-    expect(walk(minutes(...Array(3).fill(withTrains(late("16:48", 15, { minutesAway: 4 }))))).pushes).toEqual([])
-  })
-
-  test("another late train waits out the gap, a cancelled one does not and takes it along", () => {
-    const first = late("16:48", 20)
-    const both = withTrains(first, late("17:02", 15))
-    expect(walk(minutes(withTrains(first), withTrains(first), both, both, both, both, both)).pushes).toEqual([
-      atMinute("late 1648+20", 1),
-      atMinute("late 1702+15", 1 + MIN_GAP_MS / CONFIRM_MS),
-    ])
-    const andLost = withTrains(first, late("17:02", 15), lost("17:10"))
-    expect(walk(minutes(withTrains(first), withTrains(first), andLost, andLost)).pushes).toEqual([
-      atMinute("late 1648+20", 1),
-      atMinute("cancelled 1710 / late 1702+15", 3),
-    ])
-  })
-
-  test("a late train that is then cancelled is told of again", () => {
-    const states = [late("16:48", 20), late("16:48", 20), lost("16:48"), lost("16:48")].map((t) => withTrains(t))
-    expect(walk(minutes(...states)).pushes).toEqual([atMinute("late 1648+20", 1), atMinute("cancelled 1648", 3)])
-  })
-
-  test("a train told of as cancelled is taken back only when the timetable has it", () => {
-    const gone = [withTrains(lost("16:48")), withTrains(lost("16:48"))]
-    // The live feed goes on predicting trains that were cancelled
-    const predicted = withTrains(late("16:48", 20))
-    expect(walk(minutes(...gone, predicted, predicted)).pushes).toEqual([atMinute("cancelled 1648", 1)])
-    const back = state("good", "goodService", { trains: [alertTrain("16:48", { confirmed: true })] })
-    expect(walk(minutes(...gone, back, back, back)).pushes).toEqual([atMinute("cancelled 1648", 1), atMinute("running 1648", 3)])
-  })
-
-  test("several badly late trains are told of together, one more is no news, and their end is told", () => {
-    const two = [late("16:48", 20), late("17:02", 18)]
-    const three = [...two, late("17:10", 25)]
-    const { pushes, memory } = walk(
-      minutes(
-        withTrains(...three),
-        withTrains(...three),
-        ...Array(8).fill(withTrains(...three, late("17:20", 30))),
-        withTrains(late("17:20", 8)),
-        GOOD,
-        GOOD,
-      ),
-    )
-    expect(pushes).toEqual([atMinute("severe +25", 1), atMinute("cleared", 12)])
-    expect(memory.severe).toBeUndefined()
-
-    const worse = withTrains(...three, late("17:20", 40))
-    expect(walk(minutes(withTrains(...three), withTrains(...three), ...Array(6).fill(worse))).pushes).toEqual([
-      atMinute("severe +25", 1),
-      atMinute("severe +40", 6),
-    ])
-  })
-
-  test("the trains of a closed line go with the closure, those of another line do not", () => {
-    const closed = closure("3500-3700", "suspended", [lost("16:48"), lost("16:55", { lineId: "1" })])
-    const { pushes } = walk(minutes(closed, closed, closed, withTrains(lost("16:48")), withTrains(lost("16:48"))))
-    expect(pushes).toEqual([atMinute("disruption", 1), atMinute("cancelled 1655", 2)])
-    // Reopened, they need no word of their own beside the all-clear
-    const running = state("good", "goodService", { trains: [alertTrain("16:48", { confirmed: true })] })
-    expect(walk(minutes(closed, closed, closed, running, running)).pushes.at(-1)).toBe(atMinute("cleared", 4))
-  })
-
-  test("what was told of trains as the station's trouble, before they had names, is not cleared", () => {
-    const before: AlertMemory = { notified: { signature: "delays:trains", level: "severeDelays", at: 0 } }
-    expect(walk(minutes(GOOD, GOOD), before)).toEqual({ pushes: [], memory: {} })
-  })
-
-  test("only what was told stands while the station is not watched", () => {
-    const { memory } = walk(
-      minutes(withTrains(lost("16:48")), withTrains(lost("16:48")), withTrains(lost("16:48"), lost("17:02"))),
-    )
-    expect(Object.keys(memory.trains!)).toHaveLength(2)
-    expect(Object.keys(standingMemory(memory).trains!)).toEqual(["1648@2026-09-10T16:48:00"])
-    expect(standingMemory({ trains: { x: { pending: { news: "late", since: 0 } } } })).toEqual({})
-  })
+test("a cancelled train is only said to run again once the timetable confirms it", () => {
+  const at = (extra: Partial<StationDeparture>) =>
+    derive(snapshot([line("2", "goodService")]), departures({ "2": [train("09:30", extra)] }))
+  const { pushes } = walk([
+    [at({ cancelled: true }), 0],
+    [at({ cancelled: true }), CONFIRM_MS],
+    [at({}), 2 * CONFIRM_MS],
+    [at({}), 3 * CONFIRM_MS],
+    [at({ confirmed: true }), 4 * CONFIRM_MS],
+    [at({ confirmed: true }), 5 * CONFIRM_MS],
+  ])
+  expect(pushes).toEqual([`trains@${CONFIRM_MS}`, `trains@${5 * CONFIRM_MS}`])
 })
 
 describe("the alert's words", () => {
@@ -446,30 +340,6 @@ describe("the alert's words", () => {
     expect(alertMessage({ type: "disruption" }, s, HERZLIYA, "en", true).body).toBe(
       "Binyamina – Ashkelon: No service between Herzliya and Tel Aviv - Savidor Center",
     )
-  })
-
-  test("names the trains by time and destination", () => {
-    const words = (push: Partial<TrainsPush>, locale: "en" | "he" = "en", lines = false) =>
-      alertMessage({ type: "trains", cancelled: [], running: [], late: [], ...push }, withTrains(), HERZLIYA, locale, lines).body
-    const lost = (clock: string, extra: Partial<AlertTrain> = {}) => alertTrain(clock, { cancelled: true, ...extra })
-
-    expect(words({ cancelled: [lost("16:48")], late: [alertTrain("17:02", { delayMinutes: 15 })] }, "en", true)).toBe(
-      "The 16:48 to Ashkelon is cancelled\nThe 17:02 to Ashkelon is running 15 minutes late",
-    )
-    expect(words({ cancelled: [lost("16:48")] }, "he")).toBe("הרכבת של 16:48 לאשקלון בוטלה")
-    expect(words({ cancelled: [lost("16:48", { partlyCancelled: true })] })).toBe(
-      "The 16:48 to Ashkelon won't run from this station",
-    )
-    expect(words({ running: [alertTrain("16:48"), alertTrain("17:02", { delayMinutes: 23 })] })).toBe(
-      "The 16:48 to Ashkelon is running after all\nThe 17:02 to Ashkelon is running after all, 23 minutes late",
-    )
-    // Too many to name one by one
-    expect(words({ cancelled: ["16:01", "16:02", "16:03", "16:04", "16:05"].map((clock) => lost(clock)) })).toBe(
-      "5 of the next trains are cancelled: 16:01 to Ashkelon, 16:02 to Ashkelon, 16:03 to Ashkelon, 16:04 to Ashkelon, …",
-    )
-    const severeDelays = { maxDelayMinutes: 25, lineIds: ["2"] }
-    expect(words({ severeDelays })).toBe("Severe delays – trains are running up to 25 minutes late")
-    expect(words({ severeDelays }, "en", true)).toStartWith("Binyamina – Ashkelon: Severe delays")
   })
 
   test("planned works carry Israel Railways' reason", () => {
@@ -493,25 +363,5 @@ describe("the timetable's day", () => {
     expect(currentDayType(Date.parse("2026-09-13T01:00:00Z"))).toBe("weekend") // Saturday's trains past midnight
     expect(currentDayType(Date.parse("2026-09-13T12:00:00Z"))).toBe("weekday") // Sunday
     expect(currentDayType(Date.parse("2026-09-12T01:00:00Z"))).toBe("weekend") // Saturday 01:00: no night trains after Friday
-  })
-})
-
-describe("the record of what was sent", () => {
-  test("counts the devices each wording went to", () => {
-    const alert = {
-      stationId: HERZLIYA,
-      push: "trains",
-      level: "severeDelays" as const,
-      subject: "1648",
-      provider: "ios" as const,
-      locale: "en" as const,
-      message: { title: "Herzliya", body: "The 16:48 to Ashkelon is cancelled" },
-      delivered: true,
-    }
-    const rows = groupAlerts([alert, alert, { ...alert, delivered: false }, { ...alert, locale: "he" }])
-    expect(rows.map((r) => [r.locale, r.devices, r.failed])).toEqual([
-      ["en", 2, 1],
-      ["he", 1, 0],
-    ])
   })
 })

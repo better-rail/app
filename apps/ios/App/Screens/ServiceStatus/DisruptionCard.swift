@@ -19,7 +19,6 @@ struct DisruptionCard: View {
     var showsTrains = true
     /// Whether to embed a map in the card. The line's page already shows the line on Apple Maps at the top.
     var showsMap = true
-    /// Opens the page of a train whose route changed, on the line it was given: the whole card does, being about it
     var onSelectTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(\.appTheme) private var theme
@@ -36,16 +35,13 @@ struct DisruptionCard: View {
 
     private var line: RailLine? { lineId.flatMap(RailLines.line) }
 
-    /// Its trains have a page to open. The other kinds' have nothing to add to their rows.
     private var opensTrains: Bool { onSelectTrain != nil && lineId != nil && disruption.isPartlyCancelled }
 
-    /// What a row opens when the card is about several of them
     private var rowAction: ((Int) -> Void)? {
         guard opensTrains, disruption.trains.count > 1 else { return nil }
         return { selectTrain($0) }
     }
 
-    /// Opens the one train the card is about
     private var openTrain: (() -> Void)? {
         guard opensTrains, disruption.trains.count == 1, let train = disruption.trains.first else { return nil }
         return { selectTrain(train.trainNumber) }

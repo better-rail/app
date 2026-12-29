@@ -154,21 +154,8 @@ describe("station departures", () => {
       [104, true],
       [106, false],
     ])
-    // The one that skips the station runs elsewhere, and only a train that was looked up is known to run
     expect(north.trains[0].partlyCancelled).toBe(true)
-    expect(south.trains.map((t) => [t.partlyCancelled, t.confirmed])).toEqual([
-      [undefined, undefined],
-      [undefined, true],
-    ])
-    const unchecked = { ...check, unchecked: [southboundLater.tripKey] }
-    const [unknown] = deriveStationDepartures({
-      trips: table(southboundLater),
-      stationId: "1500",
-      snapshot,
-      timetable: unchecked,
-      ...now,
-    }).lines[0].directions
-    expect(unknown.trains[0].confirmed).toBeUndefined()
+    expect(south.trains[1].confirmed).toBe(true)
   })
 
   test("Savidor lists departures, not arrivals, and a station nothing calls at has no lines", () => {

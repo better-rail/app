@@ -258,8 +258,7 @@ CREATE TABLE IF NOT EXISTS notice_history (
 );
 CREATE INDEX IF NOT EXISTS nh_seen_idx ON notice_history (last_seen_at);
 
--- The station alerts that went out (station-alerts/history.ts). One row per wording per station per check: how many
--- devices it was for, never which.
+-- Count deliveries per station and message without storing device identifiers.
 CREATE TABLE IF NOT EXISTS alert_history (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   sent_at    TEXT    NOT NULL,                 -- UTC

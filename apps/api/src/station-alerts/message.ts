@@ -1,11 +1,7 @@
 /**
  * message.ts — the words of a station alert, in the device's language.
  *
- * The title is the station; the body names the trains that are cancelled or late
- * by their time and destination, as a rider knows them, or says where the line is
- * closed (or that it no longer is). A device that asked about particular lines
- * gets the line named before a closure, so a rider who only cares about one of
- * them knows at a glance; a train's destination says that already.
+ * A train's destination already identifies its route, so only station-wide alerts need a line label.
  */
 import { stationNameIn } from "../data/stations"
 import { LanguageCode, translate } from "../locales/i18n"
@@ -42,7 +38,6 @@ const announcedWhat = (headline: AlertHeadline, stationId: string, locale: Alert
   })
 }
 
-/** What a closure is, without the line. */
 const closure = (headline: AlertHeadline, stationId: string, locale: AlertLocale): string => {
   if (headline.source === "announcement") {
     const what = announcedWhat(headline, stationId, locale)
@@ -61,9 +56,8 @@ const closure = (headline: AlertHeadline, stationId: string, locale: AlertLocale
   })
 }
 
-/** Cancelled trains up to this many get a sentence each. */
 const MAX_TRAIN_SENTENCES = 2
-/** The most trains listed together: more would be cut off on the lock screen. */
+/** Longer lists get cut off on the lock screen. */
 const MAX_TRAINS_LISTED = 4
 
 const trainWords = (train: AlertTrain, locale: AlertLocale) => ({

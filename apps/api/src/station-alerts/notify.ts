@@ -61,10 +61,7 @@ export const sendAlertPush = async (
   }
 }
 
-/**
- * A station's live alert. Closures, severe delays and their end replace one another on the phone. Named trains stay, as
- * the 16:48 being cancelled holds after the 17:02 is late too, and only news of the same train replaces them (`stage`).
- */
+/** Separate train notifications keep a later delay from replacing an earlier cancellation. */
 export const sendStationAlert = (
   token: string,
   provider: AlertProvider,

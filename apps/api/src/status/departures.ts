@@ -103,7 +103,7 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
       destinationStationId: String(rt.liveDestRailId ?? (cancelled ? lastStop : (tripCheck?.curtailedTo ?? lastStop))),
       cancelled,
       ...(cancelled && !wholeTrain && { partlyCancelled: true as const }),
-      // Only the schedule's trips are looked up; an extra train is in the timetable by definition
+      // Extra trains come directly from the timetable.
       ...(!cancelled && check && (!trips.has(trip.tripKey) || wasLookedUp(check, trip)) && { confirmed: true as const }),
       live: realtimeAvailable && snapshot?.trains[`${serviceDate}#${trip.trainNumber}`] !== undefined,
       expectedTs,

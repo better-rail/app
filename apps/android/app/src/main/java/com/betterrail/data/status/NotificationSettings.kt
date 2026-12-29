@@ -25,7 +25,6 @@ const val MAX_ALERT_STATIONS = 30
 /** Whether the station can be followed: it already is, or the list has room for one more. */
 fun List<StationAlert>.canFollow(stationId: String): Boolean = alertFor(stationId) != null || size < MAX_ALERT_STATIONS
 
-/** Adds the station on [lineIds] (null for every line), always, or leaves it as it is when it's there or the list is full. */
 fun List<StationAlert>.withStationAlert(stationId: String, lineIds: List<String>? = null): List<StationAlert> =
     if (alertFor(stationId) == null && canFollow(stationId)) withAlertLines(stationId, lineIds) else this
 

@@ -10,7 +10,6 @@ struct StationPanel: View {
     let stationId: String
     let density: StatusDensity
     let openLine: (String) -> Void
-    /// Opens a train whose route changed, on its line: where there is a page for it to open
     let openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
 
     @Environment(AppEnvironment.self) private var environment
@@ -88,7 +87,6 @@ struct StationPanel: View {
         var language: AppLanguage
     }
 
-    /// The compact card's bell: follows the station, or stops following it
     private func toggleFollow() {
         if environment.settings.settings.stationAlerts.isFollowing(stationId) {
             follows += 1

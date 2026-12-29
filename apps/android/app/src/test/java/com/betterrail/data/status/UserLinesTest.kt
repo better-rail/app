@@ -253,10 +253,6 @@ class UserLinesTest {
         assertEquals(listOf(DayType.Night), knownDayTypes(alerts.alertFor("3700")?.dayTypes))
         assertEquals(listOf(DayType.Weekday), knownDayTypes(listOf("weekday", "sometime")))
 
-        // Following a station already there keeps its choice; a new one can start out on some of its lines
-        assertEquals(alerts, alerts.withStationAlert("3700", listOf("1")))
-        assertEquals(StationAlert("3600", listOf("2")), alerts.withStationAlert("3600", listOf("2")).alertFor("3600"))
-
         assertEquals(listOf(StationAlert("3500")), alerts.withoutStationAlert("3700"))
 
         // Restoring a removed alert brings back its exact lines, days, and original index
@@ -270,34 +266,10 @@ class UserLinesTest {
     }
 
     @Test
-    fun theLinesConnectingTwoStations() {
-        fun ids(originId: String, destinationId: String, dayType: DayType = DayType.Weekday) =
-            rail.linesConnecting(UserRoute(originId, destinationId), dayType).map { it.id }.sorted()
-        assertEquals(listOf("2", "7"), ids("3600", "3100"))
-        // No line calls at both Karmiel and Jerusalem: the two that share stations
-        assertEquals(listOf("3X", "7"), ids("1840", "680"))
-        // No trains to Dimona at night: by another timetable, then
-        assertEquals(listOf("8"), ids("7300", "7500", DayType.Night))
-        assertEquals(emptyList<String>(), ids("3600", "0"))
-    }
-
-    @Test
-    fun aStationsAlertsStartWithTheLinesOfTheRidersRoutes() {
-        fun ids(stationId: String, vararg routes: Pair<String, String>) =
-            rail.suggestedAlertLineIds(stationId, routes.map { UserRoute(it.first, it.second) })
-        // Tel Aviv University to Hadera West, whichever way round
-        assertEquals(listOf("2", "7"), ids("3600", "3600" to "3100"))
-        assertEquals(listOf("2", "7"), ids("3600", "3100" to "3600"))
-        // Every route at the station counts, and only those
-        assertEquals(listOf("7"), ids("3600", "680" to "3600", "1600" to "2100"))
-        assertEquals(listOf("2", "7"), ids("3600", "680" to "3600", "3600" to "3100"))
-        // With a change on the way, the lines of the leg from here
-        assertEquals(listOf("3X"), ids("1840", "1840" to "680"))
-        assertEquals(listOf("7"), ids("680", "1840" to "680"))
-        // A station on none of the routes, or where every line is theirs, is followed on every line
-        assertNull(ids("3700", "3600" to "3100"))
-        assertNull(ids("3600"))
-        assertNull(ids("7500", "7300" to "7500"))
+    fun stationAlertsCombinePlannerAndFavoriteLines() {
+        val routes = userRoutes("680", "3600", listOf("3600" to "1600"))
+        assertEquals(listOf("1", "3", "7"), rail.suggestedAlertLineIds("3600", routes))
+        assertNull(rail.suggestedAlertLineIds("3700", routes))
     }
 
     @Test

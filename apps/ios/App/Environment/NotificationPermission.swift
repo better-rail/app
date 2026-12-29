@@ -51,14 +51,12 @@ extension AppEnvironment {
     // `use-station-alert.ts`: following a station, and tuning which of its lines and days count. The syncer hears
     // every change to the list through `followStationAlerts`.
 
-    /// The lines following the station starts with: the ones between the rider's stations, for whom the rest of what
-    /// calls there is noise. nil is every line.
     func suggestedAlertLines(at stationId: String) -> [String]? {
         UserLines.alertLineIds(
             at: stationId, for: UserLines.routes(plan: settings.routePlan, favorites: favorites.routes))
     }
 
-    /// Follows the station on the rider's lines there, once notifications are allowed. When they aren't, the caller points at the
+    /// Follows the station once notifications are allowed. Otherwise the caller points to the
     /// device settings (`notificationsDeniedAlert`); when the list is full, it says so (`stationLimitAlert`)
     func followStation(_ stationId: String, source: String, permissionSource: String = "station_alerts") async
         -> StationFollowResult

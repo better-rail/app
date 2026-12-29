@@ -644,7 +644,6 @@ fun NotificationsScreen(
                 itemsIndexed(suggested, key = { _, id -> "suggested-$id" }) { index, stationId ->
                     val station = viewModel.stations[stationId] ?: return@itemsIndexed
                     val name = station.name(texts.language)
-                    // The lines adding it would follow, as NotificationsViewModel.followStation picks them
                     val lineIds = remember(rail, stationId, planned, favorites) {
                         rail.suggestedAlertLineIds(stationId, userRoutes(planned.first, planned.second, favorites.map { it.originId to it.destinationId }))
                     }

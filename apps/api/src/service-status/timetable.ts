@@ -299,10 +299,7 @@ export const lostStops = (trip: TripData, check: { cancelled?: boolean; skipped?
   return ids.filter((id, at) => check.skipped?.includes(id) || (end >= 0 && at > end))
 }
 
-/**
- * Whether the check looked the train up, so that not differing from the schedule means it runs. `startTs` is when it
- * leaves the first station it still calls at. A late train is followed for longer than it is checked.
- */
+/** A delayed train can still be tracked after it leaves the timetable check window. */
 export const wasLookedUp = (check: TimetableCheck, trip: TripData, startTs = trip.stops[0].depTs): boolean =>
   !check.unchecked.includes(trip.tripKey) &&
   toIsoString(trip.stops[trip.stops.length - 1].arrTs) >= check.window.from &&

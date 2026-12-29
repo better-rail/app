@@ -6,7 +6,7 @@
  * change worth telling goes out as a push (notify.ts). In the evening, works
  * planned for the next day go out ahead of time (upcoming.ts). What each device was
  * told is kept beside the subscriptions (store.ts), so a restart neither
- * repeats nor forgets. What went out is recorded without the devices (history.ts).
+ * repeats nor forgets.
  *
  * One task of the alerts Durable Object (alerts/alerts-do.ts), on its alarm.
  * Like ride tracking it is opt-in (STATION_ALERTS_ENABLED — see config.ts):
@@ -137,7 +137,6 @@ export const runStationAlertsCheck = async (stationAlertStore: StationAlertStore
         summary.pushed += 1
         logger.info(logNames.stationAlerts.pushed, { provider, ...sent, kind: state.kind, signature: subject })
       } else {
-        // Not delivered: as if it had not been decided, so the next cycle tries again.
         next[choice.stationId] = before ?? {}
       }
     }

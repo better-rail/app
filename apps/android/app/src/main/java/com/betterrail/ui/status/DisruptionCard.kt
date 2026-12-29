@@ -79,8 +79,7 @@ internal val CardShape = StatusCardShape
  * With [lineId], the picture of where on the map, when the disruption names a stretch. The line's page lists the trains
  * of all its disruptions together under the cards, and leaves them out of each ([showTrains]). [inGroup] makes it a row
  * of the one card several disruptions share ([DisruptionCards]): plain, with colour in its title alone, and without its
- * source, which the card gives for all of them. With [onSelectTrain], a card about one train whose route changed opens
- * that train's page, on its line.
+ * source, which the card gives for all of them.
  */
 @Composable
 private fun DisruptionCard(
@@ -110,7 +109,6 @@ private fun DisruptionCard(
     val alternatives = disruption.alternatives.orEmpty()
     val trains = if (showTrains) disruption.trains.take(MAX_TRAINS_SHOWN) else emptyList()
 
-    // The other kinds' trains have no page that adds to their rows. Several trains open from their own rows.
     val opensTrains = onSelectTrain != null && lineId != null && disruption.partlyCancelled
     val selectTrain: ((Int) -> Unit)? = if (opensTrains) { { number -> onSelectTrain(lineId, number) } } else null
     val openTrain: (() -> Unit)? = selectTrain?.let { select -> disruption.trains.singleOrNull()?.let { train -> { select(train.trainNumber) } } }

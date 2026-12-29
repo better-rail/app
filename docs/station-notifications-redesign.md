@@ -36,11 +36,11 @@ The backend contract (`PUT`/`DELETE /station-alerts`, `StationAlert(stationId, l
   - Followed stations as native list rows: leading line-color bars (every calling line when watching all lines), station name, `<lines>` supporting text (`All lines`, `<Line>`, `2 lines`), plus `· <schedule>` only when limited, trailing chevron. Swipe to remove with Undo; tap to open `StationAlertSheet`.
   - Persistent `+ Add station` row at the end of the section (hidden when at the 30-station limit, replaced by the limit label).
 - **Section 2 — `From your routes` (when unfollowed stations exist from planned route or favorites):**
-  - Standard native list rows with station name, the lines adding it would follow as supporting text, and trailing `+` icon button for 1-tap add.
+  - Each row shows the station, suggested lines and a trailing `+` button for one-tap follow.
 
 ### Which lines a station starts with
 
-People care about their lines, not about stations. However a station is followed (a suggestion, the picker, the card's bell or switch), it starts with only the lines that run between it and the other end of the rider's routes: the favorites and the route in the planner. With a change on the way, those are the lines of the leg from that station (`UserLines.alertLineIds` on iOS, `suggestedAlertLineIds` on Android). A station on none of the rider's routes starts with all its lines. The rider can change them in `StationAlertSheet`; stations followed already are left as they are.
+Suggestions, the picker, bell and switch all default to lines connecting the station to the other end of a favorite or current planner route. For transfers, only the leg at this station counts (`UserLines.alertLineIds` on iOS, `suggestedAlertLineIds` on Android). Other stations default to all lines. Existing choices stay unchanged and can be edited in `StationAlertSheet`.
 
 ### `AddStationsSheet` (Modal sheet)
 
@@ -61,12 +61,12 @@ People care about their lines, not about stations. However a station is followed
 
 ## What the alerts say
 
-An alert has to be something to act on (`apps/api/src/station-alerts/derive.ts`):
+Rules in `apps/api/src/station-alerts/derive.ts` apply to these alerts.
 
-- **A train** cancelled or 15 minutes late, by its time and destination: `The 16:48 to Herzliya is cancelled`. Once per train, again only if it gets much later, is cancelled too, or runs after all. No all-clear follows, and nothing is said of a late train that is all but here.
-- **Several trains** badly late at once (3 or more): `Severe delays – trains are running up to 25 minutes late`.
-- **A closed stretch** or planned works: `No service between Herzliya and Tel Aviv - Savidor Center`.
-- **Good service has resumed** follows only a closed stretch or severe delays, and only once no train at the station is late or cancelled.
+- **Single train** alerts name the time and destination for cancellations or delays of at least 15 minutes. Skip delay warnings near arrival. Repeat only for a much longer delay, cancellation or reinstatement.
+- **Severe delays** group three or more such delays and give the longest delay.
+- **Closures and planned works** name the affected stretch.
+- **Good service has resumed** follows only closures or severe delays, once no trains at the station are delayed or cancelled.
 
 ---
 

@@ -1,8 +1,3 @@
-/**
- * history.ts — the record of what was sent, to judge the alerts by (alert_history in db/schema.sql).
- *
- * A row per wording per station per check, with how many devices it went to: nothing says which.
- */
 import { applySchema, db } from "../db"
 import { logNames, logger } from "../logs"
 import type { ServiceStatusLevel } from "../types/service-status"
@@ -11,10 +6,8 @@ import type { AlertMessage } from "./message"
 
 export type SentAlert = {
   stationId: string
-  /** disruption / trains / cleared / upcoming */
   push: string
   level: ServiceStatusLevel
-  /** What it was about: the state's signature, or the numbers of the trains. */
   subject: string
   provider: AlertProvider
   locale: AlertLocale
@@ -24,7 +17,6 @@ export type SentAlert = {
 
 type Row = Omit<SentAlert, "delivered"> & { devices: number; failed: number }
 
-/** Alerts alike but for the device, counted. */
 export const groupAlerts = (alerts: SentAlert[]): Row[] => {
   const rows = new Map<string, Row>()
   for (const { delivered, ...alert } of alerts) {
@@ -38,12 +30,12 @@ export const groupAlerts = (alerts: SentAlert[]): Row[] => {
 
 let schemaApplied = false
 
-/** Record a check's alerts. They have gone out by now, so a failure here is only logged. */
+/** Delivery has already happened, so a logging failure must never trigger a retry. */
 export const recordAlerts = async (alerts: SentAlert[], sentAt: number): Promise<void> => {
   if (alerts.length === 0) return
   try {
     const database = db()
-    // Otherwise the table would only appear with the next new GTFS feed (ingest/load.ts)
+    // GTFS ingestion may not have installed the new schema yet.
     if (!schemaApplied) {
       await applySchema(database)
       schemaApplied = true

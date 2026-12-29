@@ -1,22 +1,7 @@
 /**
  * derive.ts — what a subscribed station is going through, and whether that is
  * worth a push. Pure: feed it the status snapshot and the station's departures
- * (see test/unit/station-alerts.test.ts).
- *
- * Two kinds of thing are worth telling, and each is followed on its own:
- *
- * - The line is closed here: works Israel Railways announced, or a stretch no
- *   train runs, naming the station on the lines the device asked about. It is told
- *   once, again if it gets worse, and once more when it is over.
- * - One of the station's own next trains is cancelled or badly late. A rider takes
- *   a train, not a status, so the train is told of by its time and destination,
- *   and only again if it gets worse or runs after all. Nothing follows when it is
- *   over: "good service" says nothing to who was told of the 16:48. Only when several
- *   are badly late at once are they told of as severe delays, whose end is told too.
- *
- * Anything has to hold for a check cycle first, so a feed blip never pages anyone,
- * and the same station is not pushed again within a few minutes unless a train is
- * cancelled or the closure got worse.
+ * to decide whether to notify the rider.
  */
 import type { Disruption, LineStatus, LocalizedText, ServiceStatusLevel, ServiceStatusSnapshot } from "../types/service-status"
 import { MINOR_DELAY_MINUTES, SEVERE_DELAY_MINUTES, compareLevels, isDisruptedLevel } from "../types/service-status"
@@ -29,7 +14,6 @@ const NEXT_TRAINS_HORIZON_MS = 60 * 60_000
 
 export type StationAlertKind = "good" | "trains" | "closure" | "planned" | "noService" | "unknown"
 
-/** The closure the alert is about. */
 export type AlertHeadline = {
   id: string
   lineId: string
@@ -39,33 +23,26 @@ export type AlertHeadline = {
   reason?: LocalizedText
 }
 
-/** One of the station's next trains. */
 export type AlertTrain = Pick<
   StationDeparture,
   "trainNumber" | "time" | "destinationStationId" | "delayMinutes" | "cancelled" | "partlyCancelled" | "confirmed"
 > & {
   lineId: string
-  /** Until it is here, its delay included. */
+  /** Includes the current delay. */
   minutesAway: number
 }
 
 export type StationAlertState = {
   kind: StationAlertKind
   level: ServiceStatusLevel
-  /** The worst closure naming the station, when there is one. */
   headline?: AlertHeadline
-  /** The lines closed here: their cancelled trains are no news beside the headline. */
   closedLineIds: string[]
-  /** The station's next trains, soonest first; null when they cannot be known right now. */
+  /** Null means unavailable, whereas an empty list means no departures. */
   trains: AlertTrain[] | null
   /** Stable while the situation is the same; a change means there is something new to say. */
   signature: string
 }
 
-/**
- * Whether a disruption closes a stretch. The rest (cancellations, skipped stops, delays seen in the live feed and the
- * timetable) are about single trains, which can be anywhere along the line: the station's own trains tell of them.
- */
 const isClosure = (d: Pick<Disruption, "kind" | "source">): boolean =>
   d.source === "announcement" || d.kind === "suspension" || d.kind === "curtailment"
 
@@ -88,7 +65,6 @@ export const deriveStationAlertState = (input: StationAlertInput): StationAlertS
   const { snapshot, departures, stationId, lineIds, nowNaiveMs } = input
   const lines = linesThrough(snapshot, stationId, lineIds)
 
-  // The closures naming the station, worst first.
   const closures: (AlertHeadline & { level: ServiceStatusLevel })[] = []
   for (const line of lines) {
     for (const d of line.disruptions) {
@@ -146,58 +122,45 @@ export const deriveStationAlertState = (input: StationAlertInput): StationAlertS
 
 /** A state has to be seen this long before it is pushed (one check cycle at the default cadence). */
 export const CONFIRM_MS = 60_000
-/** The same station is not pushed again within this, unless a closure got worse, or a train is cancelled or runs after all. */
 export const MIN_GAP_MS = 5 * 60_000
 /** An all-clear is only worth sending this soon after the trouble was reported; later it just goes quiet. */
 export const CLEARED_WINDOW_MS = 6 * 60 * 60_000
-/** Badly late trains it takes, among the next ones, to tell of them together. */
 export const SEVERAL_LATE_TRAINS = 3
-/** How much later than told a train has to get to be news again. */
 export const MUCH_LATER_MINUTES = 15
-/** A late train closer than this is all but here: too late to do anything about its delay. */
+/** A delay warning is too late to help when the train is about to arrive. */
 export const LATE_NEWS_MIN_MINUTES_AWAY = 5
-/** What was said of a train is kept for this long after, by when it has long gone. */
 const TRAIN_MEMORY_MS = 6 * 60 * 60_000
 
 type TrainNews = "cancelled" | "late" | "running"
 
 export type TrainMemory = {
-  /** What the device knows of the train. */
   told?: {
     cancelled: boolean
-    /** It was cancelled along with its line, and only the closure was told of. */
+    /** The closure alert already covered this cancellation. */
     withLine?: true
     delayMinutes: number
     at: number
   }
-  /** News of it not yet pushed. */
   pending?: { news: TrainNews; since: number }
 }
 
 /** What the device was last told about a station, and what may be coming. Kept between checks. */
 export type AlertMemory = {
-  /** The closure last pushed; absent once an all-clear went out (or nothing was ever pushed). */
   notified?: { signature: string; level: ServiceStatusLevel; at: number }
   /** A change seen but not yet held long enough to push. */
   candidate?: { signature: string; level: ServiceStatusLevel; since: number }
-  /** The station's trains that were told of or may be about to, by number and scheduled time. */
   trains?: Record<string, TrainMemory>
-  /** When a train was last pushed about. */
   trainsAt?: number
-  /** The severe delays told of, until an all-clear. */
   severe?: { maxDelayMinutes: number; at: number }
   /** The last evening-before notice (upcoming.ts), and the works told of, each with the period (naive) it was told for. */
   upcoming?: { evening: string; works: { id: string; level: ServiceStatusLevel; from: number; until: number }[] }
 }
 
-/** Trains with news, each kind soonest first. */
 export type TrainsPush = {
   type: "trains"
   cancelled: AlertTrain[]
-  /** Told of as cancelled, but not so any more. */
   running: AlertTrain[]
   late: AlertTrain[]
-  /** Set when the late ones are too many to name. */
   severeDelays?: { maxDelayMinutes: number; lineIds: string[] }
 }
 
@@ -216,14 +179,13 @@ export type AlertDecision = {
   push?: AlertPush
 }
 
-/** The memory without what was only brewing, for while a station is not watched. */
+/** Time outside the subscription schedule cannot count toward confirmation. */
 export const standingMemory = (memory: AlertMemory | undefined): AlertMemory => {
   const { candidate: _candidate, trains, ...standing } = memory ?? {}
   const told = Object.entries(trains ?? {}).flatMap(([key, { told }]) => (told ? [[key, { told }] as const] : []))
   return told.length > 0 ? { ...standing, trains: Object.fromEntries(told) } : standing
 }
 
-/** Closures and the all-clear. Updates `memory`. */
 const decideHeadline = (memory: AlertMemory, state: StationAlertState, nowMs: number): "disruption" | "cleared" | undefined => {
   const { notified, severe } = memory
 
@@ -242,14 +204,12 @@ const decideHeadline = (memory: AlertMemory, state: StationAlertState, nowMs: nu
     return nowMs - Math.max(notified?.at ?? 0, severe?.at ?? 0) <= CLEARED_WINDOW_MS ? "cleared" : undefined
   }
 
-  // Nothing known, nothing scheduled, or trains still late or cancelled: leave what was said standing, for that is no
-  // all-clear, and forget what was brewing.
+  // Missing data or lingering delays cannot confirm a recovery.
   if (!state.headline) {
     delete memory.candidate
     return undefined
   }
 
-  // The same story, no worse than told: nothing new.
   if (notified && notified.signature === state.signature && compareLevels(state.level, notified.level) <= 0) {
     delete memory.candidate
     return undefined
@@ -273,16 +233,14 @@ const trainKey = (train: AlertTrain): string => `${train.trainNumber}@${train.ti
 
 const isBadlyLate = (train: AlertTrain): boolean => !train.cancelled && train.delayMinutes >= SEVERE_DELAY_MINUTES
 
-/** What there is to say of a train to someone who knows what they were told. A delay that comes and goes is not news. */
 const newsOf = (train: AlertTrain, told: TrainMemory["told"]): TrainNews | undefined => {
   if (train.cancelled) return told?.cancelled ? undefined : "cancelled"
-  // The live feed goes on predicting cancelled trains, so it takes the timetable to say that one runs
+  // The live feed can still predict cancelled trains. Only the timetable confirms reinstatement.
   if (told?.cancelled && !told.withLine) return train.confirmed && train.minutesAway > 0 ? "running" : undefined
   if (!isBadlyLate(train) || train.minutesAway < LATE_NEWS_MIN_MINUTES_AWAY) return undefined
   return !told || train.delayMinutes >= told.delayMinutes + MUCH_LATER_MINUTES ? "late" : undefined
 }
 
-/** The station's own trains. Updates `memory`. */
 const decideTrains = (memory: AlertMemory, state: StationAlertState, canPush: boolean, nowMs: number): TrainsPush | undefined => {
   if (!state.trains) return undefined
   const before = memory.trains ?? {}
@@ -301,7 +259,6 @@ const decideTrains = (memory: AlertMemory, state: StationAlertState, canPush: bo
     const told = next[key]?.told
     const news = newsOf(train, told)
     if (!news) continue
-    // Cancelled along with its line, which the headline says once it has gone out
     if (news === "cancelled" && state.closedLineIds.includes(train.lineId)) {
       if (memory.notified?.signature === state.signature) tell(train, true)
       continue
@@ -321,7 +278,6 @@ const decideTrains = (memory: AlertMemory, state: StationAlertState, canPush: bo
     const allLate = state.trains!.filter(isBadlyLate)
     const maxDelayMinutes = Math.max(0, ...allLate.map((t) => t.delayMinutes))
     const several = allLate.length >= SEVERAL_LATE_TRAINS
-    // One more late train is what was said already
     if (several && memory.severe && maxDelayMinutes < memory.severe.maxDelayMinutes + MUCH_LATER_MINUTES) {
       for (const train of late) tell(train)
       late = []
@@ -348,10 +304,9 @@ const decideTrains = (memory: AlertMemory, state: StationAlertState, canPush: bo
   return push
 }
 
-/** One push at most: a closure or an all-clear goes first, and the trains wait for the next check. */
 export const decideAlert = (previous: AlertMemory | undefined, state: StationAlertState, nowMs: number): AlertDecision => {
   const memory: AlertMemory = { ...(previous ?? {}) }
-  // Kept from when single trains were told of as the station's delays or cancellations: nothing to clear
+  // Legacy single-train alerts used station-wide signatures and need no all-clear.
   if (memory.notified?.signature.endsWith(":trains")) delete memory.notified
   if (memory.severe && nowMs - memory.severe.at > CLEARED_WINDOW_MS) delete memory.severe
 

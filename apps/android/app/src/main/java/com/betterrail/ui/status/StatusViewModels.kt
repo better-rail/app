@@ -272,10 +272,6 @@ class NotificationsViewModel @Inject constructor(
         viewModelScope.launch { userData.updateSettings(transform) }
     }
 
-    /**
-     * Follows the station on the lines between the rider's stations, for whom the rest of what calls there is noise
-     * (or leaves its choice as it is).
-     */
     fun followStation(stationId: String) {
         viewModelScope.launch {
             val plan = userData.routePlan.first()

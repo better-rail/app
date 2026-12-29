@@ -129,8 +129,6 @@ extension [StationAlert] {
     /// Whether the station can be followed: it already is, or the list has room for one more
     public func canFollow(_ stationId: String) -> Bool { isFollowing(stationId) || count < Self.maxStations }
 
-    /// Adds the station on these lines (nil for every line), always; one already there stays as it is
-    /// (`setStationAlert(stationId)`), and a full list stays full
     public mutating func follow(_ stationId: String, lineIds: [String]? = nil) {
         if !isFollowing(stationId) && canFollow(stationId) {
             append(StationAlert(stationId: stationId, lineIds: lineIds))

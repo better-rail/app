@@ -86,9 +86,7 @@ public enum UserLines {
         return lines.indices.filter { totals[$0] == fewest }.map { lines[$0].line }
     }
 
-    /// The lines a station's alerts start out limited to: the ones that take the rider along their routes from or to
-    /// it, on any of the timetables. nil, for every line, at a station on none of their routes, or where those are all
-    /// that call.
+    /// Nil follows all lines, including future timetable changes.
     public static func alertLineIds(at stationId: String, for routes: [UserRoute]) -> [String]? {
         let calling = RailLines.callingOnAnyDay(at: stationId).map(\.id)
         let theirs = Set(

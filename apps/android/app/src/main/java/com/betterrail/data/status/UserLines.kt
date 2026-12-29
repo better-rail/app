@@ -30,10 +30,7 @@ fun RailLines.linesServing(route: UserRoute, dayType: DayType? = null): List<Rai
     return lines.filter { it.stationIds.containsAll(ends) && it.id !in skipping }
 }
 
-/**
- * The lines that take a rider from the one station to the other: the ones calling at both, or else every line of the
- * ways there with the fewest changes. By the day's timetable, or by the first with a way where that has none.
- */
+/** Prefer direct lines, then routes with the fewest transfers. */
 fun RailLines.linesConnecting(route: UserRoute, dayType: DayType): List<RailLine> {
     for (type in listOf(dayType) + DAY_TYPES) {
         val pattern = pattern(type)
@@ -45,9 +42,7 @@ fun RailLines.linesConnecting(route: UserRoute, dayType: DayType): List<RailLine
     return emptyList()
 }
 
-/** Each of [lines] with the stations it calls at. */
 private fun fewestChanges(route: UserRoute, lines: List<Pair<RailLine, Set<String>>>): List<RailLine> {
-    /** How many changes each line is from a station; no entry for a line that can't be reached from it */
     fun changesFrom(stationId: String): Map<Int, Int> {
         val changes = HashMap<Int, Int>()
         val reached = hashSetOf(stationId)
@@ -183,10 +178,7 @@ fun RailLines.alertLinesFor(stationId: String): List<RailLine> {
     return lines.filter { it.id in ids }
 }
 
-/**
- * The lines a station's alerts start out limited to: the ones that take the rider along their [routes] from or to it,
- * on any of the timetables. Null, for every line, at a station on none of their routes, or where those are all that call.
- */
+/** Null follows all lines, including future timetable changes. */
 fun RailLines.suggestedAlertLineIds(stationId: String, routes: List<UserRoute>): List<String>? {
     val calling = alertLinesFor(stationId).map { it.id }
     val theirs = routes.filter { it.originId == stationId || it.destinationId == stationId }.flatMap { route ->
