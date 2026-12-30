@@ -230,8 +230,9 @@ fun TrainViewer(state: TrainViewerState, trains: List<Train>, stations: Stations
         }
     }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect(state::lookAt) }
+    // A tick for every car on the way, as it takes over from the last one
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.drop(1).collect { haptics.perform(HapticFeedbackType.SegmentTick) }
+        snapshotFlow { pager.currentPage }.drop(1).collect { haptics.perform(HapticFeedbackType.SegmentTick) }
     }
     if (LocalMapLayout.current == null) DarkStatusIcons(!colors.isDark)
 

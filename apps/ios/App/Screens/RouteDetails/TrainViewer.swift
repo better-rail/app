@@ -191,7 +191,7 @@ private struct TrainViewer: View {
                 withAnimation(.snappy(duration: 0.28)) { motion.pull = .zero }
             }
         }
-        .haptic(.selection, trigger: settled)
+        .modifier(TicksPastCars(pager: pager))
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
         .accessibilityIdentifier("train-viewer")
@@ -331,6 +331,14 @@ private struct TrainViewer: View {
     }
 
     private var heading: TrainHeading? { Stations.app.heading(ofRun: opened.train.routeStations.map(\.stationId)) }
+}
+
+/// A tick for every car on the way, as it takes over from the last one. Apart from the viewer, so a new car doesn't
+/// update all of it mid-swipe.
+private struct TicksPastCars: ViewModifier {
+    let pager: TrainPager
+
+    func body(content: Content) -> some View { content.haptic(.selection, trigger: pager.current) }
 }
 
 /// The screen's text comes in as the train arrives
