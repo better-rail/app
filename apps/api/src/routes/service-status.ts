@@ -9,7 +9,7 @@
  * - GET /stations/:id/info?locale=he: the station's page from the Israel Railways
  *   API, cached in KV (station-info.ts); 503 while the rail API is unset.
  *
- * All three are short-lived cacheable.
+ * All three are short-lived cacheable, and the first two are shared by a data centre's isolates (utils/snapshot-cache.ts).
  */
 import { Elysia } from "elysia"
 
@@ -35,7 +35,7 @@ export const serviceStatusRoutes = new Elysia()
     "/service-status",
     async (ctx) => {
       try {
-        const status = await getServiceStatus()
+        const status = await getServiceStatus({ shared: true })
         if (!status) return json(ctx, 503, { error: "Service status unavailable" })
         ctx.set.headers["cache-control"] = "public, max-age=15"
         return status
@@ -52,7 +52,7 @@ export const serviceStatusRoutes = new Elysia()
       const { id: stationId } = ctx.params
       if (!stationsObject[stationId]) return json(ctx, 404, { error: "Unknown station" })
       try {
-        const departures = await getStationDepartures(stationId)
+        const departures = await getStationDepartures(stationId, { shared: true })
         if (!departures) return json(ctx, 503, { error: "Departures unavailable" })
         ctx.set.headers["cache-control"] = "public, max-age=10"
         return departures

@@ -19,6 +19,7 @@ import { getRealtimeSnapshot, isSnapshotFresh, makeRealtimeLookup } from "../sir
 import type { SiriSnapshot } from "../siri/types"
 import type { StationDeparture, StationDepartures, StationLineDepartures } from "../types/station-departures"
 import { toIsoString } from "../utils/gtfs-time"
+import { type SnapshotOptions, createSnapshotCache } from "../utils/snapshot-cache"
 import { RAIL_LINES, type RailLineId, railLineById } from "./lines"
 import { assignLine, replacementTrips } from "./service-status"
 
@@ -143,7 +144,6 @@ export const deriveStationDepartures = (input: StationDeparturesInput): StationD
 // --- the request-facing wrapper ------------------------------------------------------
 
 const CACHE_TTL_MS = 10_000
-const cache = new Map<string, { promise: Promise<StationDepartures | null>; expiresAt: number }>()
 
 const computeStationDepartures = async (stationId: string): Promise<StationDepartures | null> => {
   const feed = await getActiveFeed()
@@ -161,16 +161,14 @@ const computeStationDepartures = async (stationId: string): Promise<StationDepar
   return deriveStationDepartures({ trips, stationId, snapshot, timetable, nowNaiveMs, nowRealMs })
 }
 
-/** The station's next trains, recomputed at most every few seconds. Null when there is no active feed. */
-export const getStationDepartures = (stationId: string): Promise<StationDepartures | null> => {
-  const now = Date.now()
-  const cached = cache.get(stationId)
-  if (cached && cached.expiresAt > now) return cached.promise
-  const promise = computeStationDepartures(stationId)
-  promise.catch(() => cache.delete(stationId)) // don't cache failures
-  cache.set(stationId, { promise, expiresAt: now + CACHE_TTL_MS })
-  return promise
-}
+const cache = createSnapshotCache("station-departures", CACHE_TTL_MS, computeStationDepartures)
+
+/**
+ * The station's next trains, recomputed at most every few seconds. Null when there is no active feed. `shared` also
+ * takes the board another isolate of the data centre derived (utils/snapshot-cache.ts).
+ */
+export const getStationDepartures = (stationId: string, options?: SnapshotOptions): Promise<StationDepartures | null> =>
+  cache.get(stationId, options)
 
 /** Tests: drop the cached boards. */
-export const invalidateDeparturesCache = () => cache.clear()
+export const invalidateDeparturesCache = (options?: SnapshotOptions) => cache.clear(options)
