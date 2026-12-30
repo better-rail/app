@@ -175,9 +175,8 @@ private struct UpdateDates: View {
     }
 }
 
-/// A change's page: what `ServiceUpdateRow` says and the rest of it: the specifics, its lines, which open, and Israel
-/// Railways' own page. The map over or beside it shows where it is. Plain vertical content: the caller scrolls it and gives
-/// it its margins.
+/// A change's page: what `ServiceUpdateRow` says and the rest of it: where it is on the map, the specifics, its lines,
+/// which open, and Israel Railways' own page. Plain vertical content: the caller scrolls it and gives it its margins.
 struct ServiceUpdatePanel: View {
     let updateId: String
     let openLine: (String) -> Void
@@ -225,6 +224,7 @@ struct ServiceUpdateContent: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
+    @Environment(\.isBesideStatusMap) private var isBesideStatusMap
 
     private var text: ServiceStatusText {
         ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
@@ -250,6 +250,8 @@ struct ServiceUpdateContent: View {
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal, Spacing[1])
+        // The unfolded Duo's own map, beside the page, shows it
+        if !isBesideStatusMap { UpdateMap(update: update) }
         if !update.details.isEmpty { details }
         if !text.updateLines(update).isEmpty { lines(text.updateLines(update)) }
         if let link = update.link.flatMap(URL.init(string:)) { moreInfo(link) }
