@@ -48,7 +48,7 @@ struct ServiceUpdatesList: View {
                     .foregroundStyle(theme.colors.label)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, Spacing[4])
-                ServiceUpdateRows(updates: updates, text: text, density: density, open: open)
+                ServiceUpdateRows(updates: updates, text: text, density: density, brief: true, open: open)
             }
         }
     }
@@ -80,11 +80,12 @@ private struct AnnouncedFootnote: View {
     }
 }
 
-/// Changes in a card, a row each: here on the list of all of them, and on a station's card
+/// Changes in a card, a row each: here on the list of all of them, in brief, and on a station's card
 struct ServiceUpdateRows: View {
     let updates: [ServiceUpdate]
     let text: ServiceStatusText
     var density = StatusDensity.full
+    var brief = false
     let open: (String) -> Void
 
     @Environment(\.appTheme) private var theme
@@ -92,7 +93,9 @@ struct ServiceUpdateRows: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(updates) { update in
-                ServiceUpdateRow(update: update, text: text, density: density, isLast: update.id == updates.last?.id) {
+                ServiceUpdateRow(
+                    update: update, text: text, density: density, brief: brief, isLast: update.id == updates.last?.id
+                ) {
                     open(update.id)
                 }
             }
@@ -101,11 +104,13 @@ struct ServiceUpdateRows: View {
     }
 }
 
-/// A change: what, when, on which lines, why, and in short what it means. In the compact card, only what and when.
+/// A change: what, when, on which lines, why, and in short what it means. In the compact card, or in `brief`, only what
+/// and when.
 private struct ServiceUpdateRow: View {
     let update: ServiceUpdate
     let text: ServiceStatusText
     let density: StatusDensity
+    let brief: Bool
     let isLast: Bool
     let open: () -> Void
 
@@ -122,7 +127,7 @@ private struct ServiceUpdateRow: View {
                             .font(.heebo(density == .full ? 17 : 15, weight: .semibold))
                             .foregroundStyle(theme.colors.text)
                         UpdateDates(update: update, text: text, size: density == .full ? 15 : 14)
-                        if density == .full {
+                        if density == .full, !brief {
                             if let reason = text.updateReason(update) {
                                 Text(reason).font(.heebo(15)).foregroundStyle(theme.colors.label)
                             }
