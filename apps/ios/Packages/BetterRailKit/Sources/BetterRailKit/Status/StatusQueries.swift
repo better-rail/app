@@ -51,12 +51,12 @@ extension QueryOptions {
 }
 
 extension QueryState where Value == ServiceStatusSnapshot {
-    /// Bridge the first frame before the map's observation delivers the query cache's own state.
-    public func mapSnapshot(fallback: Self, now: Date = .now) -> ServiceStatusSnapshot? {
+    /// Bridges the first frames of a status screen, before its observation delivers the query cache's own state.
+    public func bridged(by fallback: Self, now: Date = .now) -> Self {
         guard isInitialLoading, error == nil, let fetched = fallback.dataUpdatedAt,
             now.timeIntervalSince(fetched) < QueryOptions.serviceStatus.cacheTime
-        else { return data }
-        return fallback.data
+        else { return self }
+        return QueryState(data: fallback.data, dataUpdatedAt: fetched, isFetching: true)
     }
 }
 

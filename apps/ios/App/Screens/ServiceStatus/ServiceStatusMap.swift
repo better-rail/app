@@ -96,7 +96,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             let height = geometry.size.height + top + geometry.safeAreaInsets.bottom
             ServiceStatusMap(
                 lineIds: openLineId.map { [$0] } ?? environment.userLineIds, train: openTrain, stationId: stationId,
-                status: status.mapSnapshot(fallback: environment.cachedServiceStatus),
+                status: status.bridged(by: environment.cachedServiceStatus).data,
                 topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
@@ -104,7 +104,11 @@ struct ServiceStatusOverMap<Stack: View>: View {
         }
         // The screen itself is put up without an animation (`Router.present`)
         .opacity(isShown ? 1 : 0)
-        .onAppear { withAnimation(.easeOut(duration: 0.25)) { isShown = true } }
+        .onAppear {
+            environment.telemetry.pauseReplay()
+            withAnimation(.easeOut(duration: 0.25)) { isShown = true }
+        }
+        .onDisappear { environment.telemetry.resumeReplay() }
         .presentationBackground(.clear)
         // With the map's fade, not in the unanimated presentation it would otherwise be part of
         .sheet(isPresented: $isShown) {

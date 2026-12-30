@@ -26,6 +26,7 @@ protocol CrashReporter: AnyObject {
     /// - Parameter report: a level and fingerprint for the event; nil keeps Sentry's defaults
     func capture(_ error: any Error, tags: [String: String], extras: [String: String], report: QueryErrorReport?)
     func setTag(_ value: String, key: String)
+    func setReplayPaused(_ paused: Bool)
     func close()
 }
 
@@ -43,6 +44,7 @@ final class NoopCrashReporter: CrashReporter {
     func start() {}
     func capture(_ error: any Error, tags: [String: String], extras: [String: String], report: QueryErrorReport?) {}
     func setTag(_ value: String, key: String) {}
+    func setReplayPaused(_ paused: Bool) {}
     func close() {}
 }
 
@@ -64,6 +66,8 @@ final class Telemetry {
     /// The Privacy switch's latest choice before the gate opened; it wins over the imported one
     private var pendingEnabled: Bool?
     private var tags: [String: String] = [:]
+    /// How many screens up now asked for no session replay
+    private var replayPauses = 0
     /// RN's `AppState`, for telling a request cut off by a suspension from a real network error
     private var isAppActive = UIApplication.shared.applicationState == .active
     private var lastAppStateChange: Date?
@@ -127,6 +131,7 @@ final class Telemetry {
         if mode.capture {
             crashes.start()
             for (key, value) in tags { crashes.setTag(value, key: key) }
+            if replayPauses > 0 { crashes.setReplayPaused(true) }
         } else {
             crashes.close()
         }
@@ -178,6 +183,18 @@ final class Telemetry {
     func setTag(_ value: String, key: String) {
         tags[key] = value
         if isEnabled { crashes.setTag(value, key: key) }
+    }
+
+    /// Session replay draws the whole window again on the main thread every second, which over a live map takes several
+    /// frames each time. A screen with one turns it off while it is up.
+    func pauseReplay() {
+        replayPauses += 1
+        if isEnabled, replayPauses == 1 { crashes.setReplayPaused(true) }
+    }
+
+    func resumeReplay() {
+        replayPauses = max(0, replayPauses - 1)
+        if isEnabled, replayPauses == 0 { crashes.setReplayPaused(false) }
     }
 
     func capture(_ error: any Error, tags: [String: String] = [:]) {
