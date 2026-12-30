@@ -34,6 +34,15 @@
       "extraTrain": "Extra train",
       "notStopping": "Not stopping",
       "notStoppingBetween": "Trains are not calling at %{count} stations, %{from} to %{to}"
+    },
+    "updates": {
+      "tab": "Updates",
+      "tabLines": "Lines",
+      "now": "Now",
+      "planned": "Coming up",
+      "since": "Since %{date}",
+      "from": "From %{date}",
+      "empty": "No announced changes right now"
     }
   }
 }

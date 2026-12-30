@@ -47,7 +47,7 @@ enum StatusFixtures {
     private static let works = """
         {"id": "6-works", "kind": "suspension", "level": "partSuspended", "source": "announcement", "trains": [],
          "section": {"fromStationId": "9800", "toStationId": "5900", "stationIds": ["9800", "9000", "5800", "5900"]},
-         "reason": {"he": "עבודות תשתית בקו", "en": "Infrastructure works on the line", "ru": "", "ar": ""},
+         "reason": {"he": "עבודות תשתית", "en": "Infrastructure works", "ru": "", "ar": ""},
          "alternatives": [{"mode": "shuttle", "free": true,
            "description": {"he": "אוטובוסים בין יבנה מערב לאשקלון",
                            "en": "Shuttle buses run between Yavne West and Ashkelon", "ru": "", "ar": ""}}],
@@ -86,10 +86,42 @@ enum StatusFixtures {
         line("7", "goodService"), line("8", "noService"),
     ].joined(separator: ",")
 
+    private static func words(_ he: String, _ en: String) -> String {
+        #"{"he": "\#(he)", "en": "\#(en)", "ru": "", "ar": ""}"#
+    }
+
+    /// A fault no line can show, a new entrance, and the works of a Friday to come
+    private static let updates = """
+        {"id": "fault", "category": "disruption", "status": "current", "prominent": true,
+         "title": \(words("שינויים בתנועת הרכבות", "Changes to train service")),
+         "reason": \(words("תקלה בחשמול", "Electrification fault")),
+         "summary": \(words("ייתכנו עיכובים בכל הקווים.", "Trains on every line may be delayed.")),
+         "details": [], "lineIds": [], "closures": [], "closedStationIds": [], "validity": {"from": "2026-09-14T07:08:00", "to": "2026-09-14T13:00:00"}},
+        {"id": "entrance", "category": "station", "status": "current", "prominent": false,
+         "title": \(words("כניסה חדשה לתחנת ירושלים יצחק נבון", "New entrance at Jerusalem Yitzhak Navon")),
+         "summary": \(words("נפתחה כניסה נוספת לתחנה.", "Another entrance to the station has opened.")),
+         "details": [], "lineIds": [], "closures": [], "closedStationIds": [], "validity": {"from": "2026-08-22T00:00:00", "to": null},
+         "link": "https://www.rail.co.il/updates"},
+        {"id": "works", "category": "disruption", "status": "upcoming", "prominent": false,
+         "title": \(words("שינויים בקו החוף", "Changes on the coastal line")),
+         "reason": \(words("עבודות תשתית", "Infrastructure works")),
+         "summary": \(words("תחנות בנימינה וקיסריה-פרדס חנה ייסגרו.", "Binyamina and Caesarea-Pardes Hanna stations will be closed.")),
+         "details": [
+           \(words("רכבות נהריה – מודיעין יפעלו בשני חלקים: עד חדרה מערב, ומחיפה חוף הכרמל.", "Nahariya – Modi'in trains run in two parts: up to Hadera West, and from Haifa Hof HaCarmel.")),
+           \(words("היסעים יפעלו ללא עלות.", "Shuttle buses run free of charge."))],
+         "lineIds": ["1", "2", "3"], "closedStationIds": ["2800", "2820"],
+         "closures": [
+           {"lineId": "1", "section": {"fromStationId": "2300", "toStationId": "3100", "stationIds": ["2300", "3100"]}},
+           {"lineId": "2", "section": {"fromStationId": "2800", "toStationId": "3100", "stationIds": ["2800", "3100"]}},
+           {"lineId": "3", "section": {"fromStationId": "2300", "toStationId": "3500", "stationIds": ["2300", "3500"]}}],
+         "validity": {"from": "2026-09-18T00:00:00", "to": "2026-09-19T04:00:00"},
+         "link": "https://www.rail.co.il/updates"}
+        """
+
     private static let snapshotJSON = """
         {"schemaVersion": 1, "generatedAt": "2026-09-14T07:00:00.000Z", "serviceDate": "2026-09-14",
          "realtime": {"available": true, "updatedAt": "2026-09-14T07:00:00.000Z"},
-         "network": {"level": "partSuspended", "counts": {}}, "lines": [\(lines)]}
+         "network": {"level": "partSuspended", "counts": {}}, "lines": [\(lines)], "updates": [\(updates)]}
         """
 
     private static let stationInfoJSON = """

@@ -207,10 +207,17 @@ final class ServiceMapModel {
     /// The lines of the service status page open beside the map
     var pageLines: Set<String>?
 
+    /// The announced change open in the list of lines, beside the map or in the card over it. The lines are drawn as they
+    /// run while it lasts, not as they do now.
+    var update: ServiceUpdate? {
+        didSet { if update != oldValue { layStatus() } }
+    }
+
     /// The line the card is about, or the page beside the map, drawn over the dimmed others
     var focusedLines: Set<String>? {
         switch card {
         case .line(let id): [id]
+        case .lineStatus where update != nil: update.map { Set($0.lineIds) }
         case .lineStatus: status.map { Set($0.disruptedLines.map(\.lineId)) }.flatMap { $0.isEmpty ? nil : $0 }
         case .station, nil: pageLines
         }
@@ -583,7 +590,17 @@ final class ServiceMapModel {
         var badges: [Badge] = []
         /// What is closed on each line: pairs of stations, or all of it
         var closed: [String: (stretches: [(from: Int, to: Int)], whole: Bool)] = [:]
-        for lineStatus in status?.lines ?? [] {
+        for (index, closure) in (update?.closures ?? []).enumerated() {
+            guard let line = line(closure.lineId), let from = Int(closure.section.fromStationId),
+                let to = Int(closure.section.toStationId), let stretch = line.path.coordinates(from: from, to: to)
+            else { continue }
+            for (part, piece) in drawn(stretch.map(\.location)).enumerated() {
+                closures.append(
+                    Closure(id: "\(generation)/\(line.id)/\(update?.id ?? "")/\(index)/\(part)", lineId: line.id, coordinates: piece))
+            }
+            closed[line.id, default: ([], false)].stretches.append((from, to))
+        }
+        for lineStatus in update == nil ? status?.lines ?? [] : [] {
             guard let line = line(lineStatus.lineId) else { continue }
             var worstStretch: [CLLocationCoordinate2D]?
             for disruption in lineStatus.disruptions {

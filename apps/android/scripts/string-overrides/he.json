@@ -93,6 +93,15 @@
       "extraTrain": "רכבת נוספת",
       "notStopping": "ללא עצירה",
       "notStoppingBetween": "הרכבות אינן עוצרות ב־%{count} תחנות, מ%{from} עד %{to}"
+    },
+    "updates": {
+      "tab": "עדכונים",
+      "tabLines": "קווים",
+      "now": "עכשיו",
+      "planned": "בקרוב",
+      "since": "החל מ%{date}",
+      "from": "החל מ%{date}",
+      "empty": "אין כרגע שינויים שפורסמו"
     }
   },
   "stationAlerts": {

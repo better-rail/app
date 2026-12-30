@@ -41,6 +41,13 @@ public enum LocalizedDate {
             table.shortMonths[(parts.month ?? 1) - 1], parts.hour ?? 0, parts.minute ?? 0)
     }
 
+    /// "EEE, d MMM", a day an announced change starts or ends on: "Fri, 8 Jan", "יום ו׳, 8 ינו׳"
+    public static func shortDay(_ date: Date, language: AppLanguage) -> String {
+        let parts = IsraelTime.calendar.dateComponents([.month, .day, .weekday], from: date)
+        let table = Table.of(language)
+        return "\(table.shortWeekdays[(parts.weekday ?? 1) - 1]), \(parts.day ?? 1) \(table.shortMonths[(parts.month ?? 1) - 1])"
+    }
+
     private struct Table {
         var shortWeekdays: [String]
         var weekdays: [String]

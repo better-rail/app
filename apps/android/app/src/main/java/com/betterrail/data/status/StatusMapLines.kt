@@ -25,7 +25,8 @@ class StatusMapLine(
 
 /**
  * The lines side by side in the order of their [ranks] ([RailMapData.ranks]), or only the route of a [train] on its line,
- * in grey where it doesn't run or passes stations it was due at. Slow: it routes along the tracks.
+ * in grey where it doesn't run or passes stations it was due at. With an [update], the lines as they run while it lasts,
+ * whatever runs today. Slow: it routes along the tracks.
  */
 fun statusMapLines(
     lines: List<RailLine>,
@@ -34,6 +35,7 @@ fun statusMapLines(
     network: RailwayNetwork,
     rail: RailLines,
     train: LineTrainEntry? = null,
+    update: ServiceUpdate? = null,
 ): List<StatusMapLine> {
     fun track(ids: List<String>): List<TrackCoordinate> =
         network.line(ids.mapNotNull { id -> id.toIntOrNull()?.let { number -> network.trackCoordinate(number)?.let { number to it } } })
@@ -48,12 +50,14 @@ fun statusMapLines(
         // A lane is to one side of the way a line is drawn, so all are drawn the same way
         val northward = whole.first().latitude < whole.last().latitude
         fun southward(points: List<TrackCoordinate>) = if (northward) points.reversed() else points
-        val segments = train?.runningSegments(line) ?: status?.lines?.firstOrNull { it.lineId == line.id }?.runningSegments(line) ?: listOf(line.stationIds)
+        val segments = train?.runningSegments(line) ?: update?.runningSegments(line)
+            ?: status?.lines?.firstOrNull { it.lineId == line.id }?.runningSegments(line) ?: listOf(line.stationIds)
         val calling = train?.callingSegments(line, rail) ?: segments
         fun marks(ids: List<String>) = ids.distinct().mapNotNull { id ->
-            id.toIntOrNull()?.let(network::trackCoordinate)?.let { StatusMapLine.End(id, it, segments.any { segment -> id in segment }) }
+            id.toIntOrNull()?.let(network::trackCoordinate)?.let { StatusMapLine.End(id, it, segments.any { segment -> id in segment } && id !in update?.closedStationIds.orEmpty()) }
         }
         val ends = when {
+            train == null && update != null -> update.markedStations(line).map { listOf(it) }
             train == null -> listOf(line.stationIds)
             segments.isEmpty() -> listOf(train.route(line))
             // A lone stop amid stations it passes has no track in the line's color to show it

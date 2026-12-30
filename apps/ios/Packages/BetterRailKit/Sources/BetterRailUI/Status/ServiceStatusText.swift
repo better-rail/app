@@ -140,6 +140,51 @@ public struct ServiceStatusText {
         alternative.description.localized(in: language)
     }
 
+    // MARK: Announced changes
+
+    /// Why a change is made, when the announcement said
+    public func updateReason(_ update: ServiceUpdate) -> String? {
+        guard let reason = update.reason?.localized(in: language), !reason.isEmpty else { return nil }
+        return reason
+    }
+
+    /// When a change is in force, as short as it can be said: "Until Fri, 8 Jan" or "Since Sat, 26 Dec" for one that
+    /// is, "Fri, 8 Jan", "Fri, 8 Jan – Sat, 9 Jan 18:00" or "From Sun, 10 Jan" for one to come. A day's service runs
+    /// into the small hours of the next, so an end then is the day before's. Nothing for one in force that says neither.
+    public func updateDates(_ update: ServiceUpdate) -> String? {
+        // One in force that doesn't say since when has been for long
+        let since = update.validity.from
+        guard let from = since == nil ? .distantPast : since.flatMap(IsraelTime.date(fromAPI:)) else { return nil }
+        let calendar = IsraelTime.calendar
+        let minutes = { (date: Date) in calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date) }
+        let startsWithDay = minutes(from) <= 1
+        let start = startsWithDay
+            ? LocalizedDate.shortDay(from, language: language) : LocalizedDate.shortDayTime(from, language: language)
+
+        guard let to = update.validity.to.flatMap(IsraelTime.date(fromAPI:)) else {
+            guard since != nil else { return nil }
+            return update.status == .current
+                ? string("serviceStatus.updates.since", LocalizedDate.shortDay(from, language: language))
+                : string("serviceStatus.updates.from", start)
+        }
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
+        let isOneDay = calendar.isDate(lastDay, inSameDayAs: from)
+        let endsWithDay = minutes(to) <= 4 * 60 && lastDay >= calendar.startOfDay(for: from) && (startsWithDay || !isOneDay)
+        let end = endsWithDay
+            ? LocalizedDate.shortDay(lastDay, language: language) : LocalizedDate.shortDayTime(to, language: language)
+        if update.status == .current { return string("serviceStatus.until", end) }
+        if endsWithDay, isOneDay { return start }
+        if calendar.isDate(to, inSameDayAs: from) {
+            let clock = { (date: Date) in String(format: "%02d:%02d", minutes(date) / 60, minutes(date) % 60) }
+            // The clock reads left to right, in a right-to-left sentence too
+            return "\(LocalizedDate.shortDay(from, language: language)) \u{2066}\(clock(from))–\(clock(to))\u{2069}"
+        }
+        return "\(start) – \(end)"
+    }
+
+    /// The change's lines this build knows, by name
+    public func updateLines(_ update: ServiceUpdate) -> [RailLine] { update.lines }
+
     // MARK: Trains
 
     /// "HH:mm" of a wall-clock time from the timetable ("2026-09-10T08:30:00") (`clockTime`)

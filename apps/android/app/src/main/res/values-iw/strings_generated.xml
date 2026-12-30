@@ -708,6 +708,13 @@
     <string name="serviceStatus_trainList_extraTrain" formatted="false">רכבת נוספת</string>
     <string name="serviceStatus_trainList_notStopping" formatted="false">ללא עצירה</string>
     <string name="serviceStatus_trainList_notStoppingBetween">הרכבות אינן עוצרות ב־%1$s תחנות, מ%2$s עד %3$s</string>
+    <string name="serviceStatus_updates_tab" formatted="false">עדכונים</string>
+    <string name="serviceStatus_updates_tabLines" formatted="false">קווים</string>
+    <string name="serviceStatus_updates_now" formatted="false">עכשיו</string>
+    <string name="serviceStatus_updates_planned" formatted="false">בקרוב</string>
+    <string name="serviceStatus_updates_since">החל מ%1$s</string>
+    <string name="serviceStatus_updates_from">החל מ%1$s</string>
+    <string name="serviceStatus_updates_empty" formatted="false">אין כרגע שינויים שפורסמו</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

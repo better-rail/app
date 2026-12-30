@@ -9,6 +9,7 @@ struct ServiceStatusPanel: View {
     let openLine: (String) -> Void
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
     @State private var observedStatus = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var network = NetworkMonitor()
     @State private var taps = 0
@@ -24,6 +25,8 @@ struct ServiceStatusPanel: View {
             updatedAt: status.dataUpdatedAt,
             userLineIds: environment.userLineIds,
             density: density,
+            openUpdateId: Binding(get: { router.openUpdateId }, set: { router.openUpdateId = $0 }),
+            isOnUpdates: Binding(get: { router.isOnUpdates }, set: { router.isOnUpdates = $0 }),
             onSelectLine: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
@@ -52,7 +55,7 @@ struct ServiceStatusPanel: View {
 
 /// `LineList`: a headline card for the whole network, the rider's own lines, then the disrupted ones, worst first, and
 /// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away, and
-/// opening the fold names every one of them.
+/// opening the fold names every one of them. Beside the lines, what Israel Railways announced (`ServiceUpdatesList`).
 struct LineListContent: View {
     enum LoadState {
         case loading, offline, failed
@@ -71,6 +74,27 @@ struct LineListContent: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @State private var showsOthers = false
+    @State private var tab: StatusTab
+    /// The announced change that is open, which the map shows
+    @Binding private var openUpdateId: String?
+    @Binding private var isOnUpdates: Bool
+
+    init(
+        state: LoadState, updatedAt: Date? = nil, userLineIds: [String] = [], density: StatusDensity = .full,
+        openUpdateId: Binding<String?> = .constant(nil), isOnUpdates: Binding<Bool> = .constant(false),
+        onSelectLine: @escaping (String) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
+    ) {
+        self.state = state
+        self.updatedAt = updatedAt
+        self.userLineIds = userLineIds
+        self.density = density
+        self.onSelectLine = onSelectLine
+        self.onRetry = onRetry
+        _openUpdateId = openUpdateId
+        _isOnUpdates = isOnUpdates
+        // Where it was before the Duo was folded, or in the card a line's led back to
+        _tab = State(initialValue: isOnUpdates.wrappedValue || openUpdateId.wrappedValue != nil ? .updates : .lines)
+    }
 
     private var text: ServiceStatusText {
         ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
@@ -82,7 +106,7 @@ struct LineListContent: View {
             case .loading: StatusLoadingView(density: density)
             case .offline: RouteListError(kind: .noInternet)
             case .failed: StatusErrorView(density: density, onRetry: onRetry)
-            case .loaded(let snapshot): list(snapshot)
+            case .loaded(let snapshot): content(snapshot)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,6 +120,36 @@ struct LineListContent: View {
     private var subtitle: StatusSubtitle? {
         guard case .loaded(let snapshot) = state else { return nil }
         return StatusSubtitle(level: snapshot.headlineLevel, text: text.networkHeadline(snapshot))
+    }
+
+    @ViewBuilder private func content(_ snapshot: ServiceStatusSnapshot) -> some View {
+        // Missing from an older server
+        if let updates = snapshot.updates {
+            StatusTabPicker(selection: $tab)
+                // Back on the lines, the map is about them again
+                .onChange(of: tab) {
+                    isOnUpdates = tab == .updates
+                    if tab == .lines { openUpdateId = nil }
+                }
+                // Taken down while it was open: it must not open by itself if it comes back
+                .onChange(of: updates.map(\.id)) { _, ids in
+                    if let id = openUpdateId, !ids.contains(id) { openUpdateId = nil }
+                }
+            switch tab {
+            case .lines:
+                ForEach(updates.filter(\.prominent)) { update in
+                    ProminentUpdateCard(update: update, text: text, density: density) {
+                        openUpdateId = update.id
+                        tab = .updates
+                    }
+                }
+                list(snapshot)
+            case .updates:
+                ServiceUpdatesList(updates: updates, text: text, density: density, openId: $openUpdateId)
+            }
+        } else {
+            list(snapshot)
+        }
     }
 
     @ViewBuilder private func list(_ snapshot: ServiceStatusSnapshot) -> some View {
@@ -239,7 +293,7 @@ struct LineListContent: View {
 
 extension View {
     /// A card of the list: `secondaryBackground` on the grey page; a wash over the map card's material
-    fileprivate func listCard(theme: AppTheme, density: StatusDensity) -> some View {
+    func listCard(theme: AppTheme, density: StatusDensity) -> some View {
         let shape = RoundedRectangle(cornerRadius: density == .full ? 18 : 14, style: .continuous)
         return frame(maxWidth: .infinity)
             .background(

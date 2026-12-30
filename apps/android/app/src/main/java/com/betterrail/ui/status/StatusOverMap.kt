@@ -53,7 +53,9 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import com.betterrail.data.stations.AppLanguage
+import com.betterrail.data.status.ServiceUpdate
 import com.betterrail.data.status.lineToOpen
+import com.betterrail.data.status.lines
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.LocalMapLayout
@@ -213,6 +215,7 @@ private fun StatusOverMap(
 @Composable
 internal fun PhoneStatusMap(
     key: NavKey?,
+    updateId: String?,
     stationId: String?,
     interactive: Boolean,
     warm: Boolean,
@@ -234,9 +237,11 @@ internal fun PhoneStatusMap(
 
     // Keep the last destination while fading out on pop back to the planner
     var activeKey by remember { mutableStateOf(key) }
+    var activeUpdateId by remember { mutableStateOf(updateId) }
     var activeStationId by remember { mutableStateOf(stationId) }
     if (isShown) {
         activeKey = key
+        activeUpdateId = updateId
         activeStationId = stationId
     }
     val isDark = BetterRailTheme.colors.isDark
@@ -266,7 +271,8 @@ internal fun PhoneStatusMap(
     }
     val lineId = (activeKey as? LineStatusKey)?.lineId ?: (activeKey as? LineTrainKey)?.lineId
     val trainNumber = (activeKey as? LineTrainKey)?.trainNumber
-    val map = rememberStatusMap(lineId, trainNumber, activeStationId, onOpenLine, viewModel)
+    // Out of sight it lets go of the update, which would otherwise keep the status polled behind the planner
+    val map = rememberStatusMap(lineId, trainNumber, activeUpdateId.takeIf { running }, activeStationId, onOpenLine, viewModel)
     val mapBackdrop = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE9E7E2)
 
     CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -274,6 +280,7 @@ internal fun PhoneStatusMap(
             ServiceStatusMap(
                 lineIds = map.lineIds,
                 trainNumber = trainNumber,
+                update = map.update,
                 stationId = activeStationId,
                 viewModel = viewModel,
                 insets = insets,
@@ -288,13 +295,20 @@ internal fun PhoneStatusMap(
 }
 
 /** The lines a page's map has in front, and what a tap on it does */
-private class StatusMapState(val lineIds: List<String>, val onTap: (List<String>) -> Unit)
+private class StatusMapState(val lineIds: List<String>, val update: ServiceUpdate?, val onTap: (List<String>) -> Unit)
 
 @Composable
-private fun rememberStatusMap(lineId: String?, trainNumber: Int?, stationId: String?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel): StatusMapState {
+private fun rememberStatusMap(
+    lineId: String?, trainNumber: Int?, updateId: String?, stationId: String?, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel,
+): StatusMapState {
     val rail by viewModel.rail.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
-    val shown = remember(rail, lineId, userLineIds) { lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: userLineIds }
+    val updates = remember(viewModel, updateId) { viewModel.updateOnMap(updateId) }
+    // From one straight to the next: the last stays in the state until the next is found
+    val update = updates.collectAsStateWithLifecycle(initialValue = null).value?.takeIf { updateId != null }
+    val shown = remember(rail, lineId, userLineIds, update) {
+        lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: update?.lines(rail)?.map { it.id } ?: userLineIds
+    }
     val haptics = rememberHaptics()
     val select = { there: List<String> ->
         // The rider's own lines before the others. A train's line is not open: its page is. Nor is one under a station's card.
@@ -306,16 +320,21 @@ private fun rememberStatusMap(lineId: String?, trainNumber: Int?, stationId: Str
         }
         Unit
     }
-    return StatusMapState(shown, select)
+    return StatusMapState(shown, update, select)
 }
 
-/** The map beside the card of the map layout, while the card has the page of [key]: the list of lines, a line or a train, or over it a station's. */
+/**
+ * The map beside the card of the map layout, while the card has the page of [key]: the list of lines, with the announced
+ * change open in it, a line or a train, or over it a station's.
+ */
 @Composable
-internal fun StatusMapBesideCard(key: NavKey, stationId: String?, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel()) {
+internal fun StatusMapBesideCard(
+    key: NavKey, updateId: String?, stationId: String?, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(),
+) {
     val lineId = (key as? LineStatusKey)?.lineId ?: (key as? LineTrainKey)?.lineId
     val trainNumber = (key as? LineTrainKey)?.trainNumber
-    val map = rememberStatusMap(lineId, trainNumber, stationId, onOpenLine, viewModel)
-    ServiceStatusMap(map.lineIds, trainNumber, stationId, viewModel, insets, map.onTap, Modifier.fillMaxSize(), fadesIn = true)
+    val map = rememberStatusMap(lineId, trainNumber, updateId, stationId, onOpenLine, viewModel)
+    ServiceStatusMap(map.lineIds, trainNumber, map.update, stationId, viewModel, insets, map.onTap, Modifier.fillMaxSize(), fadesIn = true)
 }
 
 /** A map beside or behind the page shows its line, which then needs no map of its own */

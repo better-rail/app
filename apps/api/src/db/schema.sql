@@ -245,7 +245,7 @@ CREATE INDEX IF NOT EXISTS tchh_train_idx ON train_change_history (service_date,
 -- What Israel Railways told passengers, word for word: the only place it gives causes. One row per wording.
 CREATE TABLE IF NOT EXISTS notice_history (
   fingerprint   TEXT    PRIMARY KEY,           -- of the source and the wording
-  source        TEXT    NOT NULL,              -- updates (its service updates) / timetable (messages on trains in its search)
+  source        TEXT    NOT NULL,              -- updates (its service updates) / popup (its home page's pop-ups) / timetable (messages on trains in its search)
   update_id     TEXT,                          -- the update's id, kept when it is reworded. NULL for a message
   title         TEXT    NOT NULL,              -- Hebrew
   content       TEXT    NOT NULL,              -- Hebrew
@@ -257,6 +257,28 @@ CREATE TABLE IF NOT EXISTS notice_history (
   last_seen_at  TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS nh_seen_idx ON notice_history (last_seen_at);
+
+-- What the apps' Updates tab made of it: each change as Claude worded it, beside the original in notice_history (its
+-- update_id is one of notice_ids). One row per wording, closures and period. Texts are JSON by language: he, en, ru, ar.
+CREATE TABLE IF NOT EXISTS update_history (
+  fingerprint        TEXT PRIMARY KEY,         -- of everything below but when it was seen
+  update_id          TEXT NOT NULL,            -- the change's id in the apps
+  notice_ids         TEXT NOT NULL,            -- what it was read from (JSON array)
+  category           TEXT NOT NULL,            -- disruption / service / station
+  title              TEXT NOT NULL,
+  reason             TEXT,                     -- NULL when Israel Railways gave none
+  summary            TEXT NOT NULL,
+  details            TEXT NOT NULL,            -- JSON array of texts
+  line_ids           TEXT NOT NULL,            -- JSON array
+  closures           TEXT NOT NULL,            -- the stretches with no trains (JSON array of lineId and section)
+  closed_station_ids TEXT NOT NULL,            -- JSON array
+  valid_from         TEXT,                     -- Israel wall-clock. NULL when it was not said since when
+  valid_to           TEXT,                     -- NULL when no end was given
+  link               TEXT,
+  first_seen_at      TEXT NOT NULL,
+  last_seen_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS uh_seen_idx ON update_history (last_seen_at);
 
 -- Count deliveries per station and message without storing device identifiers.
 CREATE TABLE IF NOT EXISTS alert_history (

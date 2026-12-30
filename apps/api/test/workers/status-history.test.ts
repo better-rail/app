@@ -9,7 +9,7 @@ import { getActiveFeed, invalidateActiveFeedCache } from "../../src/db"
 import { bindRuntime } from "../../src/runtime"
 import { createHistoryRecorder } from "../../src/service-status/history"
 import { recordNotices } from "../../src/service-status/notices"
-import { STATUS_NAME } from "../../src/service-status/state"
+import { type AnnouncementsState, STATUS_NAME, updatesFingerprintOf } from "../../src/service-status/state"
 import type { TimetableCheck } from "../../src/service-status/timetable"
 import type { TrainRealtime } from "../../src/siri/types"
 import { type ServiceStatusInput, loadServiceStatusInput } from "../../src/status/service-status"
@@ -25,6 +25,7 @@ const TABLES = [
   "train_car_history",
   "train_change_history",
   "notice_history",
+  "update_history",
 ]
 const MINUTE = 60_000
 
@@ -349,19 +350,116 @@ describe("the service status history", () => {
       he: { header: "שינויים", content },
     })
     const timetable = async () => check(0, { messages: [message] })
+    const unread = async () => null
     const notices = async () => (await env.DB.prepare(`SELECT * FROM notice_history ORDER BY rowid`).all<any>()).results
-    expect(await recordNotices(timetable, async () => [update("עבודות תשתית")])).toEqual({ notices: 2 })
-    await recordNotices(timetable, async () => [{ ...update("עבודות תשתית"), en: { header: "Changes", content: "Works" } }])
-    await recordNotices(timetable, async () => [update("עבודות תשתית עד יום ראשון")])
+    expect(await recordNotices(timetable, unread, async () => [update("עבודות תשתית")])).toEqual({ notices: 2, shown: 0 })
+    await recordNotices(timetable, unread, async () => [
+      { ...update("עבודות תשתית"), en: { header: "Changes", content: "Works" } },
+    ])
+    await recordNotices(timetable, unread, async () => [update("עבודות תשתית עד יום ראשון")])
     expect(await notices()).toMatchObject([
       { source: "timetable", content: "תקלה בתשתית החשמל", train_numbers: "100,102", update_id: null },
       { source: "updates", update_id: "7", content: "עבודות תשתית", content_en: "Works", station_ids: '["680"]' },
       { source: "updates", update_id: "7", content: "עבודות תשתית עד יום ראשון", content_en: null },
     ])
+    // An update's page is kept with it, and a pop-up under its own source.
+    await env.DB.prepare(`DELETE FROM notice_history`).run()
+    const popup = { ...update("עקב תקלה"), id: "popup-1", popup: { from: "2026-12-30T07:08:07", to: null } }
+    await recordNotices(unread, unread, async () => [{ ...update("עבודות"), details: "תחנת בנימינה תיסגר" }, popup])
+    expect(await notices()).toMatchObject([
+      { source: "updates", update_id: "7", content: "עבודות\n\nתחנת בנימינה תיסגר" },
+      { source: "popup", update_id: "popup-1", content: "עקב תקלה" },
+    ])
     // The messages are kept even when the updates cannot be fetched.
     await env.DB.prepare(`DELETE FROM notice_history`).run()
-    await expect(recordNotices(timetable, () => Promise.reject(new Error("HTTP 500")))).rejects.toThrow("HTTP 500")
+    await expect(recordNotices(timetable, unread, () => Promise.reject(new Error("HTTP 500")))).rejects.toThrow("HTTP 500")
     expect(await notices()).toMatchObject([{ source: "timetable" }])
+  })
+
+  it("keeps what the apps showed beside the original, once per wording", async () => {
+    const text = (en: string) => ({ he: `${en} he`, en, ru: `${en} ru`, ar: `${en} ar` })
+    const windows = [{ from: "2020-01-01T00:00:00", to: "2099-01-01T04:00:00" }]
+    const state = (title: string): AnnouncementsState => ({
+      fingerprint: "f",
+      fetchedAt: "",
+      extractedAt: "",
+      model: "m",
+      items: [],
+      updatesFingerprint: updatesFingerprintOf("m", "f"),
+      disruptions: [
+        {
+          id: "announcement:1",
+          kind: "suspension",
+          fromStationId: "5800",
+          toStationId: "5900",
+          stationIds: [],
+          lineIds: ["2"],
+          windows,
+          alternatives: [],
+          sourceIds: ["7"],
+        },
+      ],
+      updates: [
+        {
+          id: "update:1",
+          category: "disruption",
+          isFault: false,
+          title: text(title),
+          reason: text("Infrastructure works"),
+          summary: text("No trains"),
+          details: [text("Free shuttles")],
+          lineIds: ["2"],
+          closedStationIds: ["5900"],
+          windows,
+          sourceIds: ["7"],
+        },
+        // Over: the apps no longer have it
+        {
+          id: "update:2",
+          category: "station",
+          isFault: false,
+          title: text("Old"),
+          summary: text("Old"),
+          details: [],
+          lineIds: [],
+          closedStationIds: [],
+          windows: [{ from: "2020-01-01T00:00:00", to: "2020-01-02T04:00:00" }],
+          sourceIds: ["8"],
+        },
+      ],
+    })
+    const record = (title: string) =>
+      recordNotices(
+        async () => null,
+        async () => state(title),
+        async () => [],
+      )
+    const shown = async () => (await env.DB.prepare(`SELECT * FROM update_history ORDER BY rowid`).all<any>()).results
+    expect(await record("Works in Ashkelon")).toEqual({ notices: 0, shown: 1 })
+    await record("Works in Ashkelon")
+    const [first, ...others] = await shown()
+    expect(others).toEqual([])
+    expect(first).toMatchObject({
+      update_id: "update:1",
+      notice_ids: '["7"]',
+      line_ids: '["2"]',
+      valid_to: "2099-01-01T04:00:00",
+    })
+    expect(JSON.parse(first.title)).toEqual(text("Works in Ashkelon"))
+    expect(JSON.parse(first.reason)).toEqual(text("Infrastructure works"))
+    expect(JSON.parse(first.closures)).toMatchObject([{ lineId: "2", section: { fromStationId: "5800", toStationId: "5900" } }])
+    // Worded otherwise at another reading
+    await record("Ashkelon works")
+    expect((await shown()).map((row) => JSON.parse(row.title).en)).toEqual(["Works in Ashkelon", "Ashkelon works"])
+    // Also when Israel Railways does not answer
+    await env.DB.prepare(`DELETE FROM update_history`).run()
+    const fails = recordNotices(
+      async () => null,
+      async () => state("Works in Ashkelon"),
+      () => Promise.reject(new Error("HTTP 500")),
+    )
+    await expect(fails).rejects.toThrow("HTTP 500")
+    expect(await shown()).toHaveLength(1)
   })
 
   it("does not stretch a period over time nobody recorded", async () => {

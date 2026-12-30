@@ -277,38 +277,36 @@ extension LineStatus {
     /// The stretches of `line` where trains still run, split around closed stretches (suspensions, curtailments, or
     /// cancelled stretches). Empty when the whole line is suspended.
     public func runningSegments(on line: RailLine) -> [[String]] {
-        let ids = line.stationIds
-        guard !ids.isEmpty else { return [] }
         if level == .suspended { return [] }
-        var closed: Set<String> = []
-        for disruption in disruptions {
-            guard !disruption.isPartlyCancelled,
-                disruption.kind.stopsService || disruption.kind == .cancellations,
-                let section = disruption.section
-            else { continue }
-            if !section.stationIds.isEmpty {
-                closed.formUnion(section.stationIds)
-            } else if let from = ids.firstIndex(of: section.fromStationId),
-                let to = ids.firstIndex(of: section.toStationId)
-            {
-                closed.formUnion(ids[min(from, to)...max(from, to)])
-            }
-        }
-        guard !closed.isEmpty else { return [ids] }
+        return line.segments(around: disruptions.compactMap { $0.gap(on: line) })
+    }
+}
+
+extension RailLine {
+    /// The stretches of the line outside the gaps, each from the last station with trains before it to the first one
+    /// after it, as places in `stationIds`; one that reaches past an end of the line leaves nothing there
+    func segments(around gaps: [ClosedRange<Int>]) -> [[String]] {
         var segments: [[String]] = []
-        var current: [String] = []
-        for id in ids {
-            if closed.contains(id) {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current = []
-                }
-            } else {
-                current.append(id)
-            }
+        var start = 0
+        for gap in gaps.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if gap.lowerBound > start { segments.append(Array(stationIds[start...gap.lowerBound])) }
+            start = max(start, gap.upperBound)
         }
-        if !current.isEmpty { segments.append(current) }
+        if start < stationIds.count - 1 { segments.append(Array(stationIds[start...])) }
         return segments
+    }
+}
+
+extension Disruption {
+    /// Where it leaves `line` without trains, for `RailLine.segments`. An announced suspension names the stations
+    /// trains turn back at; the live feed only the ones left without trains, so its gap begins and ends beside them.
+    fileprivate func gap(on line: RailLine) -> ClosedRange<Int>? {
+        guard !isPartlyCancelled, kind.stopsService || kind == .cancellations, let section else { return nil }
+        let ends = [section.fromStationId, section.toStationId].compactMap(line.stationIds.firstIndex(of:))
+        if kind == .suspension, ends.count == 2, ends[0] != ends[1] { return min(ends[0], ends[1])...max(ends[0], ends[1]) }
+        let closed = section.stationIds.isEmpty ? ends : section.stationIds.compactMap(line.stationIds.firstIndex(of:))
+        guard let first = closed.min(), let last = closed.max() else { return nil }
+        return (first - 1)...(last + 1)
     }
 }
 

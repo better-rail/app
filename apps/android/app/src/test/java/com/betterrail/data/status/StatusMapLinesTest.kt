@@ -39,6 +39,36 @@ class StatusMapLinesTest {
         assertEquals(listOf(line.stationIds.first(), line.stationIds.last()), drawn.ends.map { it.stationId })
     }
 
+    // The change is about other days: what runs today doesn't show on its picture
+    @Test
+    fun anAnnouncedChangeIsDrawnAsTheLineRunsWhileItLasts() {
+        val network = RailwayNetwork(File("src/main/assets/railway-network.json").readText())
+        val rail = TestRailLines.catalog
+        val update = ServiceUpdate(
+            id = "works", lineIds = listOf("1", "2"), validity = DisruptionValidity("2027-01-08T00:00:00"),
+            closures = listOf(LineClosure("1", DisruptionSection("2300", "3100"))), closedStationIds = listOf("2800"),
+        )
+        val picture = StatusMapPictureCache { network }.forUpdate(rail, listOf("1", "2"), update)!!
+        assertEquals("works", picture.updateId)
+        assertEquals(setOf("1", "2"), picture.lines.map { it.lineId }.toSet())
+        assertEquals(rail.lines.size - 2, picture.network.size)
+
+        val cut = picture.lines.single { it.lineId == "1" }
+        assertEquals(2, cut.running.size)
+        // Trains turn back at the stretch's ends, which stay open
+        assertEquals(mapOf("2300" to true, "2800" to false, "3100" to true), cut.ends.associate { it.stationId to it.isRunning })
+        // It runs all along, but doesn't call at the closed station
+        val whole = picture.lines.single { it.lineId == "2" }
+        assertEquals(listOf(whole.whole), whole.running)
+        assertEquals(mapOf("2800" to false), whole.ends.associate { it.stationId to it.isRunning })
+
+        // The map goes to what is closed
+        val stretch = TestRailLines.line("1").stationIds.let { it.subList(it.indexOf("2300"), it.indexOf("3100") + 1) }
+        assertEquals(stretch.map { network.trackCoordinate(it.toInt()) }, picture.closed)
+        assertEquals(picture.closed, picture.at(null).closed)
+        assertEquals("works", picture.at(null).updateId)
+    }
+
     private fun line(id: String, longitude: Double) = StatusMapLine(
         id, "#000000", 0.0, listOf(TrackCoordinate(33.0, longitude), TrackCoordinate(31.0, longitude)), emptyList(), emptyList(),
     )

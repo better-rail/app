@@ -11,8 +11,9 @@
  */
 import { logNames, logger } from "../logs"
 import { isRuntimeBound, runtime } from "../runtime"
-import type { AnnouncedDisruption } from "./extraction"
+import type { AnnouncedDisruption, AnnouncementItem } from "./extraction"
 import type { TimetableCheck } from "./timetable"
+import type { AnnouncedUpdate } from "./updates"
 
 /** The gatherer Durable Object's name — there is exactly one. */
 export const STATUS_NAME = "status"
@@ -24,18 +25,48 @@ export const TIMETABLE_DETAILS_KEY = "status:timetable-details"
 
 const READ_CACHE_TTL_MS = 10_000
 
+/** How long a reading of the announcements stands in for the ones that fail after it. */
+export const ANNOUNCEMENTS_MAX_AGE_MS = 3 * 24 * 60 * 60_000
+
+/** The parts of the announcements that come from other endpoints than the feed itself. */
+export type AnnouncementExtras = {
+  popups: AnnouncementItem[]
+  /** Real UTC time the pop-ups were fetched; missing until they are. */
+  popupsAt?: string
+  /** The text of the updates' pages, by update id. */
+  pages: Record<string, string>
+  /** Real UTC time the pages were fetched, and what the updates were then: a fingerprint by update id; null until they are. */
+  pagesAt: string | null
+  pagesFor: Record<string, string> | null
+}
+
 export type AnnouncementsState = {
-  /** Of the feed the disruptions came from (see announcements.ts fingerprintOf). */
+  /** Of the feed the disruptions came from (see announcements.ts fingerprintOf); empty when they have to be read again. */
   fingerprint: string
-  /** Real UTC time of the poll behind the state. */
+  /** Real UTC time of the last poll the disruptions were right for. */
   fetchedAt: string
   /** Real UTC time the model last read the feed (unchanged feeds keep it). */
   extractedAt: string
   model: string
   disruptions: AnnouncedDisruption[]
+  /** Every announced change, for the Updates tab. Missing until first read. */
+  updates?: AnnouncedUpdate[]
+  /** Of the feed the updates came from: the two readings succeed and fail apart. */
+  updatesFingerprint?: string
+  /** Real UTC time of the last poll the updates were right for. */
+  updatesFetchedAt?: string
+  /** What the last poll fetched beside the feed, which stands in when the next one cannot (see announcements.ts). */
+  extras?: AnnouncementExtras
   /** The feed the disruptions came from, for the debug route. */
   items: { id: string; header: string }[]
 }
+
+/** What `updatesFingerprint` is for a feed read by a model. */
+export const updatesFingerprintOf = (model: string, fingerprint: string): string => `${model}:${fingerprint}`
+
+/** The disruptions and the updates were read out of the same feed, so what one says of an announcement goes for the other. */
+export const areOfOneFeed = (state: AnnouncementsState): boolean =>
+  state.updatesFingerprint === updatesFingerprintOf(state.model, state.fingerprint)
 
 const gatherer = () => runtime().STATUS.getByName(STATUS_NAME)
 

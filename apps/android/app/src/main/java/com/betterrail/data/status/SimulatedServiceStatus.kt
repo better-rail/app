@@ -328,6 +328,62 @@ fun simulatedServiceStatus(rail: RailLines, now: LocalDateTime, zone: ZoneId = Z
         timetable = TimetableState(checkedAt = generatedAt, available = true),
         network = NetworkStatus(level, counts),
         lines = lines,
+        updates = simulatedUpdates(now),
+    )
+}
+
+/** Made-up announcements: a fault no line can show, a new entrance, and a day of works to come. */
+private fun simulatedUpdates(now: LocalDateTime): List<ServiceUpdate> {
+    val works = now.toLocalDate().plusDays(9).atStartOfDay()
+    return listOf(
+        ServiceUpdate(
+            id = "fault",
+            prominent = true,
+            title = localized("שינויים בתנועת הרכבות", "Changes to train service", "Изменения в движении поездов", "تغييرات في حركة القطارات"),
+            reason = localized("תקלה בחשמול", "Electrification fault", "Неисправность контактной сети", "عطل في شبكة الكهربة"),
+            summary = localized(
+                "ייתכנו עיכובים בכל הקווים.",
+                "Trains on every line may be delayed.",
+                "Возможны задержки на всех линиях.",
+                "قد تتأخر القطارات على جميع الخطوط.",
+            ),
+            validity = DisruptionValidity(from = at(now, -60), to = at(now, 4 * 60)),
+        ),
+        ServiceUpdate(
+            id = "entrance",
+            title = localized("כניסה חדשה לתחנת ירושלים", "New entrance at Jerusalem station", "Новый вход на станцию Иерусалим", "مدخل جديد لمحطة القدس"),
+            summary = localized("נפתחה כניסה נוספת לתחנה.", "Another entrance to the station has opened.", "Открыт ещё один вход на станцию.", "تم افتتاح مدخل آخر للمحطة."),
+            validity = DisruptionValidity(from = at(now, -20 * 24 * 60)),
+            link = "https://www.rail.co.il/updates",
+        ),
+        ServiceUpdate(
+            id = "works",
+            status = ServiceUpdateStatus.Upcoming,
+            title = localized("שינויים בקו החוף", "Changes on the coastal line", "Изменения на прибрежной линии", "تغييرات على خط الساحل"),
+            reason = localized("עבודות תשתית", "Infrastructure works", "Работы на инфраструктуре", "أعمال بنية تحتية"),
+            summary = localized(
+                "תחנות בנימינה וקיסריה-פרדס חנה ייסגרו.",
+                "Binyamina and Caesarea-Pardes Hanna stations will be closed.",
+                "Станции Биньямина и Кейсария-Пардес-Хана будут закрыты.",
+                "ستُغلق محطتا بنيامينا وقيساريا-برديس حنا.",
+            ),
+            details = listOf(
+                localized(
+                    "רכבות נהריה – מודיעין יפעלו בשני חלקים: עד חדרה מערב, ומחיפה חוף הכרמל.",
+                    "Nahariya – Modi'in trains run in two parts: up to Hadera West, and from Haifa Hof HaCarmel.",
+                    "Поезда Нагария – Модиин ходят двумя частями: до Хадеры-Маарав и от Хайфы Хоф-ха-Кармель.",
+                    "تعمل قطارات نهاريا – موديعين على جزأين: حتى الخضيرة غرب، ومن حيفا حوف هكرمل.",
+                ),
+                localized("היסעים יפעלו ללא עלות.", "Shuttle buses run free of charge.", "Бесплатные автобусы-шаттлы.", "تعمل حافلات بديلة مجانًا."),
+            ),
+            lineIds = listOf("1", "2", "3"),
+            closures = listOf("1" to ("2300" to "3100"), "2" to ("2800" to "3100"), "3" to ("2300" to "3500")).map { (line, ends) ->
+                LineClosure(line, DisruptionSection(ends.first, ends.second))
+            },
+            closedStationIds = listOf("2800", "2820"),
+            validity = DisruptionValidity(from = works.format(naive), to = works.plusHours(28).format(naive)),
+            link = "https://www.rail.co.il/updates",
+        ),
     )
 }
 

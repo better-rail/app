@@ -255,7 +255,7 @@ private fun DisruptionCard(
 
 /** A small diagonal external-link arrow (iOS arrow.up.forward), mirrored in RTL. */
 @Composable
-private fun ArrowOutward(color: Color, modifier: Modifier) {
+internal fun ArrowOutward(color: Color, modifier: Modifier) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier) {
         fun pt(x: Float, y: Float) = Offset(if (rtl) size.width - x else x, y)

@@ -160,7 +160,8 @@ public struct DisruptionSection: Sendable, Hashable, Decodable {
 public struct Disruption: Sendable, Hashable, Decodable, Identifiable {
     /// When an announced disruption is in force, on Israel's wall clock
     public struct Validity: Sendable, Hashable, Decodable {
-        public var from: String
+        /// nil on a change in force when Israel Railways doesn't say since when
+        public var from: String?
         /// nil when open-ended
         public var to: String?
     }
@@ -232,6 +233,46 @@ public struct LineStatus: Sendable, Hashable, Decodable, Identifiable {
     }
 }
 
+/// A change Israel Railways announced, in force or still to come: works, a fault, more trains, a new entrance. What of
+/// it a line can show is also in the line's disruptions while it lasts.
+public struct ServiceUpdate: Sendable, Hashable, Decodable, Identifiable {
+    /// A status this build doesn't know reads as `current`
+    public enum Status: String, Sendable, Hashable, Decodable {
+        case current, upcoming
+
+        public init(from decoder: any Decoder) throws {
+            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .current
+        }
+    }
+
+    /// A stretch of a line with no trains, its ends included: they are where trains turn back
+    public struct Closure: Sendable, Hashable, Decodable {
+        public var lineId: String
+        public var section: DisruptionSection
+    }
+
+    public var id: String
+    public var status: Status
+    /// In force, bad for service, and on no line: shown above the lines too
+    public var prominent: Bool
+    public var title: StatusText
+    /// Why, in a few words, when Israel Railways says
+    public var reason: StatusText?
+    public var summary: StatusText
+    /// The specifics, a point each
+    public var details: [StatusText]
+    /// The lines whose trains change
+    public var lineIds: [String]
+    /// The stretches of them with no trains meanwhile
+    public var closures: [Closure]
+    /// The stations closed meanwhile, whether or not trains run through them
+    public var closedStationIds: [String]
+    /// The period it is in, or its next one
+    public var validity: Disruption.Validity
+    /// Israel Railways' page about it
+    public var link: String?
+}
+
 /// The network's health per line (`GET /service-status`)
 public struct ServiceStatusSnapshot: Sendable, Hashable, Decodable {
     public struct Realtime: Sendable, Hashable, Decodable {
@@ -269,6 +310,8 @@ public struct ServiceStatusSnapshot: Sendable, Hashable, Decodable {
     public var timetable: Timetable?
     public var network: Network?
     public var lines: [LineStatus]
+    /// Every announced change, what is in force first, then by date; missing from older servers
+    public var updates: [ServiceUpdate]?
 
     /// The lines that aren't running as scheduled, worst first
     public var disruptedLines: [LineStatus] {
