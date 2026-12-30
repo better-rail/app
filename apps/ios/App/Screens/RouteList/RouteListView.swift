@@ -335,7 +335,7 @@ private struct RouteListScroller: View {
             let top = target.anchor == .top ? 0 : metrics.dateHeader
             let isBelow = (openingRow.top ?? .infinity) > top + 2
             let isAbove = (openingRow.top ?? .infinity) < top - 2
-            if isAbove || (isBelow && !openingRow.isListAtEnd) { scrollToOpeningTrain() }
+            if isAbove || (isBelow && !openingRow.isListAtEnd) { scrollTo(target) }
         }
         isOpening = false
     }

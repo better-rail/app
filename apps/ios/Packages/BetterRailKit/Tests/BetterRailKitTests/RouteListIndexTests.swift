@@ -33,6 +33,7 @@ struct RouteListIndexTests {
             .route(try route("2026-12-10T00:10", 201, firstTrain: "2026-12-09T23:50")),
             .dateHeader(after),
             .route(try route("2026-12-10T06:00", 111)),
+            .route(try route("2026-12-10T07:30", 113)),
         ]
         return (data, before, searched, after)
     }
@@ -44,6 +45,8 @@ struct RouteListIndexTests {
         #expect(index.topIndex(of: [data[7].id, data[3].id, "gone", data[5].id]) == 3)
         #expect(index.topIndex(of: ["gone"]) == nil)
         #expect(index.topIndex(of: []) == nil)
+        // Were two rows to share an id, the first keeps it
+        #expect(RouteListIndex([data[1], data[3], data[1]]).topIndex(of: [data[1].id]) == 0)
     }
 
     @Test func eachDayIsASectionOfTheRowsUnderItsHeader() throws {
@@ -51,20 +54,20 @@ struct RouteListIndexTests {
         let sections = RouteListIndex(data).sections
         #expect(sections.map(\.day) == [before, searched, after])
         #expect(sections.map(\.id) == [data[0].id, data[2].id, data[6].id])
-        #expect(sections.map { $0.rows.map(\.index) } == [[1], [3, 4, 5], [7]])
+        #expect(sections.map { $0.rows.map(\.index) } == [[1], [3, 4, 5], [7, 8]])
         for row in sections.flatMap(\.rows) {
             #expect(row.item == data[row.index])
             #expect(row.id == data[row.index].id)
         }
         // A row before any header is in no section
-        #expect(RouteListIndex(Array(data.dropFirst())).sections.map { $0.rows.map(\.index) } == [[2, 3, 4], [6]])
+        #expect(RouteListIndex(Array(data.dropFirst())).sections.map { $0.rows.map(\.index) } == [[2, 3, 4], [6, 7]])
     }
 
     @Test func theDayAtTheTopIsItsFirstRowsFromTheSearchedDayOn() throws {
         let (data, before, searched, after) = try list()
         let index = RouteListIndex(data)
         // A night trains' banner is on its first train's day, and a train on the day its first leg leaves
-        let days = [before, before, searched, searched, searched, searched, after, after]
+        let days = [before, before, searched, searched, searched, searched, after, after, after]
         #expect(data.indices.map(index.day(at:)) == days)
         #expect(index.day(at: -1) == nil)
         #expect(index.day(at: data.count) == nil)
@@ -83,6 +86,8 @@ struct RouteListIndexTests {
         let index = RouteListIndex(data)
         // The 00:10 that ends the day doesn't list 00 again
         #expect(index.hourIndex(day: searched).map(\.index) == [3])
+        #expect(index.hourIndex(day: after).map(\.hour) == [6, 7])
+        #expect(index.hourIndex(day: after).map(\.index) == [7, 8])
         for day in [before, searched, after, nil] {
             #expect(index.hourIndex(day: day) == RouteList.hourIndex(data, day: day))
         }

@@ -12,8 +12,8 @@ public struct RouteListIndex: Sendable {
     }
 
     /// A day's date header and the rows under it
-    public struct Section: Sendable, Identifiable {
-        /// The date header's
+    public struct Section: Sendable {
+        /// The date header's. The list keys its sections by day, so this isn't `Identifiable`.
         public let id: String
         public let day: Date
         public fileprivate(set) var rows: [Row]
