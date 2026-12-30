@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,9 +170,9 @@ private fun ServiceUpdateRow(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
                     color = scheme.onSurface,
                 )
-                UpdateDates(update, update.lines(rail), texts, MaterialTheme.typography.bodyMedium)
+                UpdateDates(update, update.lines(rail), texts)
                 if (!brief) {
-                    UpdateReason(update, texts, MaterialTheme.typography.bodyMedium)
+                    UpdateReason(update, texts)
                     Text(
                         texts.localizedText(update.summary),
                         style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
@@ -201,14 +200,14 @@ private fun RowChevron() {
 
 /** When a change is, with the colours of its [lines] */
 @Composable
-private fun UpdateDates(update: ServiceUpdate, lines: List<RailLine>, texts: StatusTexts, style: TextStyle) {
+private fun UpdateDates(update: ServiceUpdate, lines: List<RailLine>, texts: StatusTexts) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         texts.updateDates(update)?.let { dates ->
             Text(
                 dates,
-                style = style.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f, fill = false),
             )
@@ -219,14 +218,18 @@ private fun UpdateDates(update: ServiceUpdate, lines: List<RailLine>, texts: Sta
 
 /** Why a change is, when it says */
 @Composable
-private fun UpdateReason(update: ServiceUpdate, texts: StatusTexts, style: TextStyle) {
+private fun UpdateReason(update: ServiceUpdate, texts: StatusTexts) {
     texts.updateReason(update)?.let { reason ->
-        Text(reason, style = style.withSkin(BetterRailTheme.skin.labelFont), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            reason,
+            style = MaterialTheme.typography.bodyMedium.withSkin(BetterRailTheme.skin.labelFont),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 /**
- * A change's page: what its row says and the rest of it: the specifics, its lines, which open, and Israel Railways' own page. The
+ * A change's page: what, when and why, what it means, its lines, which open, the specifics, and Israel Railways' own page. The
  * map over or beside it shows where it is (iOS ServiceUpdatePanel).
  */
 @Composable
@@ -282,8 +285,13 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
             color = scheme.onSurface,
             modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
         )
-        UpdateDates(update, lines, texts, MaterialTheme.typography.bodyLarge)
-        UpdateReason(update, texts, MaterialTheme.typography.bodyLarge)
+        listOfNotNull(texts.updateDates(update), texts.updateReason(update)).takeIf { it.isNotEmpty() }?.let { whenAndWhy ->
+            Text(
+                whenAndWhy.joinToString(" · "),
+                style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                color = scheme.onSurfaceVariant,
+            )
+        }
         Text(
             texts.localizedText(update.summary),
             style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
@@ -291,14 +299,13 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
             modifier = Modifier.padding(top = 10.dp),
         )
     }
-    if (update.details.isNotEmpty()) UpdateDetails(update, texts)
     if (lines.isNotEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             lines.forEachIndexed { index, line -> UpdateLineRow(line, texts, statusGroupedItemShape(index, lines.size)) { onSelectLine(line.id) } }
         }
     }
-    update.link?.let { MoreInfo(it) }
-    AnnouncedFootnote()
+    if (update.details.isNotEmpty()) UpdateDetails(update, texts)
+    update.link?.let { AnnouncedLink(it) } ?: AnnouncedFootnote()
 }
 
 @Composable
@@ -327,7 +334,7 @@ private fun UpdateLineRow(line: RailLine, texts: StatusTexts, shape: Shape, onCl
         modifier = Modifier.fillMaxWidth().ignoreSlides().semantics(mergeDescendants = true) { role = Role.Button },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -343,8 +350,9 @@ private fun UpdateLineRow(line: RailLine, texts: StatusTexts, shape: Shape, onCl
     }
 }
 
+/** Whose word it is, which opens Israel Railways' own page about it */
 @Composable
-private fun MoreInfo(link: String) {
+private fun AnnouncedLink(link: String) {
     val context = LocalContext.current
     Row(
         Modifier
@@ -352,14 +360,14 @@ private fun MoreInfo(link: String) {
             .clickable(role = Role.Button) { ExternalActions.openLink(context, link) }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            stringResource(R.string.serviceStatus_moreInfo),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(BetterRailTheme.skin.buttonFont),
+            stringResource(R.string.serviceStatus_announced),
+            style = MaterialTheme.typography.bodyMedium.withSkin(BetterRailTheme.skin.labelFont),
             color = BetterRailTheme.colors.link,
         )
-        ArrowOutward(BetterRailTheme.colors.link, Modifier.size(13.dp))
+        ArrowOutward(BetterRailTheme.colors.link, Modifier.size(11.dp))
     }
 }
 

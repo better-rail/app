@@ -57,7 +57,7 @@ struct EntranceCard: View {
         .multilineTextAlignment(.leading)
         .padding(Spacing[4])
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.tertiaryBackground, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("station-entrance-\(entrance.id)")
     }
