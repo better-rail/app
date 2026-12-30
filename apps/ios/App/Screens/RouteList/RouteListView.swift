@@ -361,15 +361,15 @@ private struct RouteListScroller: View {
         guard var row, row > 0, data.indices.contains(row) else { return nil }
         let today = Date.now
         if case .dateHeader(let day) = data[row] {
-            guard isPinned(day, today: today, time: time) else { return (index.id(at: row), .top) }
+            guard isPinned(day, today: today, time: time) else { return (data[row].id, .top) }
             // A pinned header isn't a scroll target: the day's first row goes just below it
             row += 1
             guard data.indices.contains(row) else { return nil }
         }
         guard let rowDay = index.day(at: row) else { return nil }
-        guard isPinned(rowDay, today: today, time: time) else { return (index.id(at: row), .top) }
+        guard isPinned(rowDay, today: today, time: time) else { return (data[row].id, .top) }
         return (
-            index.id(at: row),
+            data[row].id,
             anchor(below: metrics.dateHeader, row: metrics.height(of: row, in: data), in: viewportHeight)
         )
     }
