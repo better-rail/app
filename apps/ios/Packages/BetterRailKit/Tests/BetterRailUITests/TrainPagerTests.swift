@@ -25,6 +25,17 @@ struct TrainPagerTests {
         #expect(pager.highlights.map(\.fraction) == [0, 0, 0, 0, 1])
     }
 
+    @Test func theCurrentCarIsNotInvalidatedUntilTheNextOneTakesOver() {
+        let pager = TrainPager(initial: 0, count: 3)
+        withObservationTracking {
+            _ = pager.current
+        } onChange: {
+            Issue.record("The current car was invalidated on the way")
+        }
+        for page in [-0.3, 0.1, 0.3, 0.49] { pager.move(to: page) }
+        #expect(pager.current == 0)
+    }
+
     @Test func closingDuringBounceReturnsTheEndCar() {
         let pager = TrainPager(initial: 0, count: 3)
         pager.move(to: -0.75)
