@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,7 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,6 +64,9 @@ import com.betterrail.data.status.ServiceUpdateStatus
 import com.betterrail.data.status.lines
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.ExternalActions
+import com.betterrail.ui.map.LocalMapLayout
+import com.betterrail.ui.map.MapCredit
+import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
@@ -205,8 +212,8 @@ private fun DatesAndReason(update: ServiceUpdate, lines: List<RailLine>, texts: 
 }
 
 /**
- * A change's page: what its row says and the rest of it: the specifics, its lines, which open, and Israel Railways' own page. The
- * map over or beside it shows where it is (iOS ServiceUpdatePanel).
+ * A change's page: what its row says and the rest of it: where it is on the map, the specifics, its lines, which open, and
+ * Israel Railways' own page (iOS ServiceUpdatePanel).
  */
 @Composable
 fun ServiceUpdateScreen(
@@ -233,7 +240,7 @@ fun ServiceUpdateScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when {
-                update != null -> UpdateContent(update, rail, texts) { lineId ->
+                update != null -> UpdateContent(update, rail, texts, viewModel) { lineId ->
                     haptics.perform(HapticFeedbackType.ContextClick)
                     Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "update"))
                     onSelectLine(lineId)
@@ -249,7 +256,7 @@ fun ServiceUpdateScreen(
 }
 
 @Composable
-private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
+private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusTexts, viewModel: ServiceStatusViewModel, onSelectLine: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     // The lines this build knows
@@ -269,6 +276,8 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
             modifier = Modifier.padding(top = 10.dp),
         )
     }
+    // The map beside the card of the map layout shows it already
+    if (lines.isNotEmpty() && LocalMapLayout.current == null) UpdateMap(update, lines, viewModel)
     if (update.details.isNotEmpty()) UpdateDetails(update, texts)
     if (lines.isNotEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -277,6 +286,42 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
     }
     update.link?.let { MoreInfo(it) }
     AnnouncedFootnote()
+}
+
+private val UPDATE_MAP_HEIGHT = 300.dp
+
+/**
+ * Where a change is, in a box on its page as a disruption has ([DisruptionMap]): its [lines] side by side as they run while
+ * it lasts, in grey where they don't, with the stations trains turn back at and the closed ones named. A picture, not a
+ * control: a finger on it scrolls the page (iOS UpdateMap.swift).
+ */
+@Composable
+private fun UpdateMap(update: ServiceUpdate, lines: List<RailLine>, viewModel: ServiceStatusViewModel) {
+    val lineIds = remember(lines) { lines.map { it.id } }
+    val creditRoom = with(LocalDensity.current) { 16.dp.roundToPx() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(UPDATE_MAP_HEIGHT)
+            .clip(StatusInsetShape)
+            .background(if (BetterRailTheme.colors.isDark) Color(0xFF1C1C1E) else Color(0xFFE9E7E2)),
+    ) {
+        ServiceStatusMap(
+            lineIds = lineIds,
+            trainNumber = null,
+            update = update,
+            stationId = null,
+            viewModel = viewModel,
+            insets = remember(creditRoom) { MapInsets(bottom = creditRoom) },
+            onTap = {},
+            modifier = Modifier.fillMaxSize(),
+            fadesIn = true,
+            interactive = false,
+        )
+        // Over the map, whose view would keep the touches from the page
+        Box(Modifier.matchParentSize().pointerInput(Unit) {})
+        MapCredit(Modifier.align(Alignment.BottomStart).padding(8.dp))
+    }
 }
 
 @Composable
