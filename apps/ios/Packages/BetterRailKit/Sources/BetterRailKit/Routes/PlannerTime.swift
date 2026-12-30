@@ -22,6 +22,9 @@ public struct PlannerTime: Sendable, Equatable {
     /// What a search now would be for
     public var date: Date { picked ?? anchor }
 
+    /// Searching at "now", which moves on, rather than at a time the rider picked
+    public var isNow: Bool { picked == nil }
+
     public mutating func pick(_ date: Date, now: Date) {
         picked = date.timeIntervalSince(now) >= Self.pickedReach ? date : nil
         if picked == nil { anchor = now }
