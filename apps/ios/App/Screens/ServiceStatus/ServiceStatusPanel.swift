@@ -58,9 +58,9 @@ struct ServiceStatusPanel: View {
     }
 }
 
-/// `LineList`: a headline card for the whole network, the rider's own lines, then the disrupted ones, worst first, and
-/// one row saying the rest run well, without naming them. Under the rider's own lines the others fold away, and
-/// opening the fold names every one of them. Beside the lines, what Israel Railways announced (`ServiceUpdatesList`).
+/// `LineList`: a headline card for the whole network, then the rider's own lines, or without any the disrupted ones,
+/// worst first. The other lines fold away under them, and opening the fold names every one of them. Beside the lines,
+/// what Israel Railways announced (`ServiceUpdatesList`).
 struct LineListContent: View {
     enum LoadState {
         case loading, offline, failed
@@ -146,11 +146,11 @@ struct LineListContent: View {
     }
 
     @ViewBuilder private func list(_ snapshot: ServiceStatusSnapshot) -> some View {
-        // Only what runs around now: a line with no trains on the timetable in force has nothing to say
-        let lines = snapshot.runningLines
+        let lines = snapshot.listedLines
         let mine = userLineIds.compactMap { id in lines.first { $0.lineId == id } }
         let others = lines.filter { !userLineIds.contains($0.lineId) }
         let disrupted = others.filter(\.level.isDisrupted).sorted { $0.level.severity(over: $1.level) > 0 }
+        let undisrupted = others.filter { !$0.level.isDisrupted }
 
         if density == .compact { NetworkHeadline(snapshot: snapshot, updatedAt: updatedAt, text: text) }
 
@@ -161,12 +161,13 @@ struct LineListContent: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("service-status-user-lines")
-            if !others.isEmpty { otherLines(disrupted + others.filter { !$0.level.isDisrupted }) }
+            if !others.isEmpty {
+                otherLines(disrupted + undisrupted).listCard(theme: theme, density: density)
+            }
         } else if !disrupted.isEmpty {
-            let showsRestGood = others.contains { $0.level == .goodService }
             section(Localized.string("serviceStatus.allLines"), of: snapshot) {
-                lineRows(disrupted, endsCard: !showsRestGood)
-                if showsRestGood { restGoodRow }
+                lineRows(disrupted, endsCard: undisrupted.isEmpty)
+                if !undisrupted.isEmpty { otherLines(undisrupted) }
             }
         } else if density == .full {
             // The headline over the map card says how every line is running; here it is up in the bar, and the page is
@@ -219,7 +220,7 @@ struct LineListContent: View {
         }
     }
 
-    /// The lines other than the rider's, folded into one row that says how they are running; a tap opens the card on all
+    /// The lines not listed above, folded into one row that says how they are running; a tap opens their card on all
     /// their rows, as a disclosure group in iOS's settings
     private func otherLines(_ lines: [LineStatus]) -> some View {
         let summary = text.otherLinesSummary(lines)
@@ -258,29 +259,8 @@ struct LineListContent: View {
                 lineRows(lines)
             }
         }
-        .listCard(theme: theme, density: density)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("service-status-other-lines")
-    }
-
-    /// The lines running well, summed up in one row instead of listed
-    private var restGoodRow: some View {
-        HStack(spacing: Spacing[3]) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(ServiceStatusLevel.goodService.fill)
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            Text(Localized.string("serviceStatus.restGood"))
-                .font(.heebo(16))
-                .foregroundStyle(theme.colors.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, Spacing[4])
-        .padding(.vertical, Spacing[3])
-        .frame(minHeight: 50)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("service-status-rest-good")
     }
 }
 

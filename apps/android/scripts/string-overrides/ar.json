@@ -67,6 +67,7 @@
     "directions": "الاتجاهات"
   },
   "serviceStatus": {
+    "restRunningGood": "خدمة منتظمة على باقي الخطوط العاملة",
     "stationsOnLine": "محطات الخط",
     "someTrainsEnd": "بعض القطارات تبدأ أو تنتهي هنا",
     "between": "بين %{from} و%{to}",

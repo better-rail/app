@@ -27,8 +27,18 @@ data class StationStatus(
     val runningLines: List<StationLineStatus> get() = lines.filter { it.level != ServiceStatusLevel.NoService }
 }
 
-/** The lines with trains now or soon, or whose state isn't known: the ones the status list shows. */
+/** The lines with trains now or soon, or whose state isn't known. */
 val ServiceStatusSnapshot.runningLines: List<LineStatus> get() = lines.filter { it.level != ServiceStatusLevel.NoService }
+
+/**
+ * The lines the status list shows: the running ones, then the ones without service. None when nothing runs at all (the
+ * small hours, the weekend), which the list says in a line.
+ */
+val ServiceStatusSnapshot.listedLines: List<LineStatus>
+    get() {
+        val running = runningLines
+        return if (running.isEmpty()) emptyList() else running + lines.filter { it.level == ServiceStatusLevel.NoService }
+    }
 
 /**
  * The station's headline the way the card colours it: green when all is well, orange for delays, red for

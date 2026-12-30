@@ -155,8 +155,12 @@ extension StationDepartures.Train {
 }
 
 extension ServiceStatusSnapshot {
-    /// The lines with trains now or soon, or whose state isn't known: the ones the status list shows
-    public var runningLines: [LineStatus] { lines.filter { $0.level != .noService } }
+    /// The lines the status list shows: the ones with trains now or soon, or whose state isn't known, then the ones
+    /// without service. None when nothing runs at all (the small hours, the weekend), which the list says in a line.
+    public var listedLines: [LineStatus] {
+        let running = lines.filter { $0.level != .noService }
+        return running.isEmpty ? [] : running + lines.filter { $0.level == .noService }
+    }
 
     /// The disruptions of every line that name the station, once each, worst first (`stationDisruptions`)
     public func disruptions(naming stationId: String) -> [Disruption] {

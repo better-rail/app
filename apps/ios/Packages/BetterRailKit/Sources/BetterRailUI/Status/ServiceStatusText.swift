@@ -54,7 +54,10 @@ public struct ServiceStatusText {
         if disrupted == 1 { return string("serviceStatus.disruptedLine") }
         if disrupted > 1 { return string("serviceStatus.disruptedLines", disrupted) }
         let level = others.overallLevel
-        return level == .goodService ? string("serviceStatus.restGood") : levelLabel(level)
+        guard level == .goodService else { return levelLabel(level) }
+        // Not a word of good service about a line with no trains
+        return string(
+            others.contains { $0.level == .noService } ? "serviceStatus.restRunningGood" : "serviceStatus.restGood")
     }
 
     public func levelDescription(_ level: ServiceStatusLevel) -> String {

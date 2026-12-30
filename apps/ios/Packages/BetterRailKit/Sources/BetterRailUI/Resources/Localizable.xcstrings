@@ -11195,6 +11195,35 @@
         }
       }
     },
+    "serviceStatus.restRunningGood" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة منتظمة على باقي الخطوط العاملة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good service on the other running lines"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שירות תקין בשאר הקווים הפעילים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остальные действующие линии работают в штатном режиме"
+          }
+        }
+      }
+    },
     "serviceStatus.skipsStations" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -281,7 +281,8 @@ struct ServiceStatusTextTests {
                     )
                 })
         }
-        #expect(try summary("goodService", "noService") == "Good service on the other lines")
+        #expect(try summary("goodService", "goodService") == "Good service on the other lines")
+        #expect(try summary("goodService", "noService") == "Good service on the other running lines")
         #expect(try summary("noService", "noService") == text().levelLabel(.noService))
         #expect(try summary("goodService", "unknown") == text().levelLabel(.unknown))
         #expect(try summary("unknown", "minorDelays") == "Disruption on 1 line")

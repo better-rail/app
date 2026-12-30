@@ -8,6 +8,7 @@
     "alternativeToTitle": "Поезда до станции %{station}"
   },
   "serviceStatus": {
+    "restRunningGood": "Остальные действующие линии работают в штатном режиме",
     "stationsOnLine": "Станции линии",
     "someTrainsEnd": "Для части поездов — конечная",
     "between": "Между %{from} и %{to}",

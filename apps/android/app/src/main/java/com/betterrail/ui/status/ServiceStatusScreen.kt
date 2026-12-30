@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
@@ -87,6 +86,7 @@ import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.isDisrupted
+import com.betterrail.data.status.listedLines
 import com.betterrail.data.status.overallLevel
 import com.betterrail.data.status.runningLines
 import com.betterrail.data.telemetry.Analytics
@@ -221,8 +221,8 @@ internal fun RowSeparator(startPadding: Dp = 16.dp) {
 
 /**
  * Every line's status (RN service-status-screen.tsx and line-list.tsx): a headline card for the whole network,
- * the rider's own lines first, then the disrupted ones, worst first, and one row saying the rest run well. Under the
- * rider's own lines the others fold away, and opening the fold names every one of them. Tap a line for its details.
+ * then the rider's own lines, or without any the disrupted ones, worst first. The other lines fold away under them,
+ * and opening the fold names every one of them. Tap a line for its details.
  * Beside the lines, what Israel Railways announced ([ServiceUpdatesList]). Tap a change for its page.
  */
 @Composable
@@ -361,11 +361,11 @@ private fun NoInternet() {
 
 @Composable
 private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineIds: List<String>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
-    // Only what runs around now: a line with no trains on the timetable in force has nothing to say
-    val lines = snapshot.runningLines
+    val lines = snapshot.listedLines
     val mine = userLineIds.mapNotNull { id -> lines.firstOrNull { it.lineId == id } }
     val others = lines.filter { it.lineId !in userLineIds }
     val disrupted = others.filter { it.level.isDisrupted }.sortedByDescending { it.level.ordinal }
+    val undisrupted = others.filterNot { it.level.isDisrupted }
     val freshness = freshness(snapshot, updatedAt)
 
     if (mine.isNotEmpty()) {
@@ -373,13 +373,12 @@ private fun LineList(snapshot: ServiceStatusSnapshot, updatedAt: Long, userLineI
             // A line whose state isn't known has nothing to say here: the headline says why
             LineRows(mine, startIndex = 0, totalCount = mine.size, compactUnknown = true, rail = rail, texts = texts, onSelectLine = onSelectLine)
         }
-        if (others.isNotEmpty()) OtherLines(disrupted + others.filterNot { it.level.isDisrupted }, rail, texts, onSelectLine)
+        if (others.isNotEmpty()) OtherLines(disrupted + undisrupted, rail, texts, onSelectLine = onSelectLine)
     } else if (disrupted.isNotEmpty()) {
-        val showRestGood = others.any { it.level == ServiceStatusLevel.GoodService }
-        val total = disrupted.size + if (showRestGood) 1 else 0
+        val total = disrupted.size + if (undisrupted.isNotEmpty()) 1 else 0
         StatusSection(stringResource(R.string.serviceStatus_allLines), freshness) {
             LineRows(disrupted, startIndex = 0, totalCount = total, rail = rail, texts = texts, onSelectLine = onSelectLine)
-            if (showRestGood) RestGoodRow(shape = statusGroupedItemShape(total - 1, total))
+            if (undisrupted.isNotEmpty()) OtherLines(undisrupted, rail, texts, startsCard = false, onSelectLine = onSelectLine)
         }
     } else if (lines.isEmpty()) {
         // Nothing runs right now (the small hours, the weekend): say so, instead of an empty list
@@ -424,9 +423,18 @@ private fun LineRows(
     }
 }
 
-/** The lines other than the rider's, folded into one row that says how they are running; a tap opens all of them. */
+/**
+ * The lines not listed above, folded into one row that says how they are running; a tap opens all of them. [startsCard]
+ * is false when the row ends the card of the lines above it.
+ */
 @Composable
-private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTexts, onSelectLine: (String) -> Unit) {
+private fun OtherLines(
+    lines: List<LineStatus>,
+    rail: RailLines,
+    texts: StatusTexts,
+    startsCard: Boolean = true,
+    onSelectLine: (String) -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     var open by rememberSaveable { mutableStateOf(false) }
@@ -435,8 +443,10 @@ private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTe
     val summary = when {
         disruptedCount == 1 -> stringResource(R.string.serviceStatus_disruptedLine)
         disruptedCount > 1 -> stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString())
-        level == ServiceStatusLevel.GoodService -> stringResource(R.string.serviceStatus_restGood)
-        else -> texts.levelLabel(level)
+        level != ServiceStatusLevel.GoodService -> texts.levelLabel(level)
+        // Not a word of good service about a line with no trains
+        lines.any { it.level == ServiceStatusLevel.NoService } -> stringResource(R.string.serviceStatus_restRunningGood)
+        else -> stringResource(R.string.serviceStatus_restGood)
     }
     val bottomRadius by animateDpAsState(
         targetValue = if (open) StatusGroupInnerRadius else StatusGroupOuterRadius,
@@ -446,9 +456,10 @@ private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTe
         targetValue = if (open) 180f else 0f,
         label = "otherLinesChevron",
     )
+    val topRadius = if (startsCard) StatusGroupOuterRadius else StatusGroupInnerRadius
     val headerShape = RoundedCornerShape(
-        topStart = StatusGroupOuterRadius,
-        topEnd = StatusGroupOuterRadius,
+        topStart = topRadius,
+        topEnd = topRadius,
         bottomStart = bottomRadius,
         bottomEnd = bottomRadius,
     )
@@ -506,38 +517,6 @@ private fun OtherLines(lines: List<LineStatus>, rail: RailLines, texts: StatusTe
                 LineRows(lines, startIndex = 1, totalCount = 1 + lines.size, rail = rail, texts = texts, onSelectLine = onSelectLine)
             }
         }
-    }
-}
-
-/** The lines running well, summed up in one row instead of listed. */
-@Composable
-private fun RestGoodRow(shape: Shape = StatusCardShape) {
-    val scheme = MaterialTheme.colorScheme
-    val skin = BetterRailTheme.skin
-    val goodColor = levelColor(ServiceStatusLevel.GoodService)
-    Surface(
-        shape = shape,
-        color = statusCardContainer(),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            leadingContent = {
-                Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(goodColor.tinted(0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = goodColor, modifier = Modifier.size(16.dp))
-                }
-            },
-            headlineContent = {
-                Text(
-                    stringResource(R.string.serviceStatus_restGood),
-                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
-                    color = scheme.onSurfaceVariant,
-                )
-            },
-        )
     }
 }
 
