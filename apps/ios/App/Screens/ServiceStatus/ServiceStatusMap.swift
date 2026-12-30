@@ -215,8 +215,7 @@ struct ServiceStatusMap: View {
     @State private var framed: Framing?
     /// The camera is on its way to other lines, and leaves the sheet be until it is there
     @State private var flight: Flight?
-    /// How much of the world the map showed when it last came to rest
-    @State private var shownWidth: Double?
+    @State private var camera = Camera()
     /// The zoom the lines are laid out for, in thirds of an octave, once the rider has changed it
     @State private var zoomStep: Int?
 
@@ -277,6 +276,12 @@ struct ServiceStatusMap: View {
         let tracks: [Track]
         let endpoints: [MapEndpoint]
         let lineWidth: CGFloat
+    }
+
+    /// Where the camera is, also on its way: not observed, or the map would be drawn anew with its every move
+    private final class Camera {
+        /// How much of the world the map shows
+        var width: Double?
     }
 
     /// What there is to draw of a line, by its stations
@@ -427,8 +432,9 @@ struct ServiceStatusMap: View {
         .mapControls {}
         // Keeps Apple's credit over the sheet
         .safeAreaInset(edge: .bottom, spacing: 0) { SheetRoom(sheet: sheet, halfCovered: halfCovered, held: flight?.room, onChange: follow) }
+        .onMapCameraChange(frequency: .continuous) { camera.width = $0.rect.width }
         .onMapCameraChange(frequency: .onEnd) { context in
-            shownWidth = context.rect.width
+            camera.width = context.rect.width
             // Also told of where a flight to somewhere else was cut short
             if let flight, position.positionedByUser || context.rect.isAbout(flight.region) { land() }
             // The lanes are laid out on the ground: another zoom needs them closer together or farther apart
@@ -608,7 +614,7 @@ struct ServiceStatusMap: View {
         let goal = moves ? region(of: drawing, in: size, covered: room) : nil
         // From up close the lines stay as they are until the map is there: lanes for a whole country are far off the track
         // up close, and MapKit is late to draw new lines while it zooms out, which leaves it without any
-        let waits = goal.map { goal in shownWidth.map { goal.width > $0 * 3 } ?? false } ?? false && !isFirst && !reduceMotion
+        let waits = goal.map { goal in camera.width.map { goal.width > $0 * 3 } ?? false } ?? false && !isFirst && !reduceMotion
         // Only news of the lines the map is on its way to
         let isArriving = !moves && flight?.arriving != nil
         let fades =

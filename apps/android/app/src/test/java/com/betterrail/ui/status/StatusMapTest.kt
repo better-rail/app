@@ -84,6 +84,17 @@ class StatusMapTest {
     }
 
     @Test
+    fun aPageOpenedFromARaisedStationGoesBackToTheSheetHalfUp() {
+        val sheet = Sheet(expanded = false)
+        assertFalse(sheet.page(1))
+        assertFalse(sheet.station(2))
+        sheet.expanded = true
+        assertTrue(sheet.page(3))
+        assertTrue(sheet.station(2))
+        assertFalse(sheet.page(1))
+    }
+
+    @Test
     fun eachOfSeveralStationsHasItsOwnHeight() {
         val sheet = Sheet()
         assertFalse(sheet.station(2))

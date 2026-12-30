@@ -52,6 +52,16 @@ struct StatusSheetHeightsTests {
         #expect(sheet.go("line") == .full)
     }
 
+    @Test func aPageOpenedFromARaisedStationGoesBackToTheSheetHalfUp() {
+        var sheet = Sheet(height: .half)
+        _ = sheet.go("line")
+        #expect(sheet.go("line", station: true) == .half)
+        // As high as the station's card was
+        sheet.height = .full
+        #expect(sheet.go("line", "update") == .full)
+        #expect(sheet.go("line") == .half)
+    }
+
     @Test func eachOfSeveralStationsHasItsOwnHeight() {
         var sheet = Sheet()
         #expect(sheet.go("line 1", station: true) == .half)

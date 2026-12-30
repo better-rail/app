@@ -26,9 +26,10 @@ public struct StatusSheetHeights<Page: Equatable, Height: Equatable> {
         let left = before.filter { !new.isOpened(from: $0.path) }
         before.removeAll { !new.isOpened(from: $0.path) }
         guard new.hasStation else { return left.first { $0.path == new.path }?.height }
-        guard !old.hasStation, height != lowered else { return nil }
+        guard !old.hasStation else { return nil }
+        // Also of a sheet that needn't come down: a page opened from the card may take it up
         before.append((new.path, height))
-        return lowered
+        return height == lowered ? nil : lowered
     }
 
     /// The map is in use, and the sheet doesn't go back up over it
