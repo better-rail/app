@@ -34,7 +34,7 @@ The native app is as fast as the RN app or faster on all three metrics, and uses
     expo-observe dispatch was off. With `enabled: false` alone, sentry-cocoa still started and ran session-replay
     captures on the main thread during launch.
   - Native was built with `SENTRY_DSN=` and no PostHog key, so neither app sends telemetry and neither runs Sentry.
-  - Both production apps run Sentry with replay buffering (`onErrorSampleRate` 1), so the comparison is symmetric.
+  - At the time of this comparison, both production apps buffered Sentry replay for errors (`onErrorSampleRate` 1).
 - **Device.** BR-iPhone (iPhone 18 Pro simulator, iOS 27.0), English, light mode, TZ Asia/Jerusalem.
 - **Route.** 3700 → 680, departing tomorrow 08:00, set in the planner's date picker every run.
 - **One run** (`measure.py`):

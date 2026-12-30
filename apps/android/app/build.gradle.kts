@@ -308,7 +308,9 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.androidx.browser)
     implementation(libs.posthog.android)
-    implementation(libs.sentry.android)
+    implementation(libs.sentry.android) {
+        exclude(group = "io.sentry", module = "sentry-android-replay")
+    }
     implementation(libs.play.services.auth.api.phone)
     implementation(libs.play.review)
     implementation(libs.zxing.core)

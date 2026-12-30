@@ -115,12 +115,6 @@ object Telemetry {
             options.dsn = BuildConfig.SENTRY_DSN
             options.release = "${context.packageName}@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
             options.isTombstoneEnabled = true
-            // As RN: replay 10% of sessions and every session with an error; text and images stay visible except
-            // where a screen masks them (the voucher phone number, code and ticket)
-            options.sessionReplay.sessionSampleRate = 0.1
-            options.sessionReplay.onErrorSampleRate = 1.0
-            options.sessionReplay.setMaskAllText(false)
-            options.sessionReplay.setMaskAllImages(false)
         }
     }
 
@@ -299,15 +293,6 @@ object Telemetry {
     /** A screen change, by its destination type only (RN's expo-router breadcrumbs, without params). */
     fun navigation(from: String?, to: String) {
         if (Sentry.isEnabled()) Sentry.addBreadcrumb(Breadcrumb.navigation(from ?: "", to))
-    }
-
-    /** The session replay's id, after asking for the buffered replay to upload (RN trackVoucherFailure). */
-    fun flushReplay(): String? {
-        if (!Sentry.isEnabled()) return null
-        return runCatching {
-            Sentry.replay().flush()
-            Sentry.getCurrentScopes().options.replayController.replayId.toString().takeIf { it != "00000000000000000000000000000000" }
-        }.getOrNull()
     }
 
     private fun onFlagsLoaded(context: Context, loaded: PostHogFeatureFlagsLoaded) {
