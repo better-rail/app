@@ -48,6 +48,11 @@ data class ApiTravel(
     val departureTime: String,
     val arrivalTime: String,
     val trains: List<ApiTrain> = emptyList(),
+    /**
+     * True on a change the server added to the rail API's own travels (apps/api `rail-shortcuts.ts`); absent on the
+     * rail API's, and on every travel of a server that doesn't mark them yet
+     */
+    val isAdded: Boolean? = null,
 )
 
 @Serializable

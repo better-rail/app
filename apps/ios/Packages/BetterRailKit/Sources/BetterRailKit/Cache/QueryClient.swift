@@ -24,8 +24,14 @@ public actor QueryClient {
         }
     }
 
+    /// What a fetch brought: the boxed value, and when its data is from if that is before the fetch ended (`Dated`)
+    struct Fetched: Sendable {
+        let value: any Sendable
+        var updatedAt: Date?
+    }
+
     /// Gets the cache's `epoch` when the fetch started
-    typealias Fetcher = @Sendable (_ epoch: Int) async throws -> any Sendable
+    typealias Fetcher = @Sendable (_ epoch: Int) async throws -> Fetched
     /// Whether a fetched value is kept; one that isn't still reaches the callers waiting for it
     typealias Keep = @Sendable (any Sendable) -> Bool
 
@@ -51,6 +57,9 @@ public actor QueryClient {
         var waiters: [UUID: CheckedContinuation<any Sendable, any Error>] = [:]
     }
 
+    /// A poll is never sooner than this after data landed, however old the data says it is
+    static let minRepoll: TimeInterval = 1
+
     private final class Entry {
         let key: AnyHashable
         let name: String
@@ -60,6 +69,10 @@ public actor QueryClient {
         var state = Snapshot()
         /// The last fetch's end, failed or not: polls are timed from it
         var lastFetchedAt: Date?
+        /// When the data last landed; the data itself can be older (`Dated`)
+        var landedAt: Date?
+        /// Nothing will ask for it again: it goes when its fetch lands, unless someone has asked by then (`abandon`)
+        var isAbandoned = false
         var inFlight: InFlight?
         var observers: [UUID: Observer] = [:]
         var gc: Task<Void, Never>?
@@ -84,7 +97,7 @@ public actor QueryClient {
         var observerRetry: RetryPolicy { observers.values.first?.options.observerRetry ?? .count(3) }
     }
 
-    private let clock: any QueryClock
+    let clock: any QueryClock
     private let onError: (@Sendable (_ queryName: String, _ error: any Error) -> Void)?
     private var entries: [AnyHashable: Entry] = [:]
     private var isActive = true
@@ -112,7 +125,7 @@ public actor QueryClient {
         _ key: Key, options: QueryOptions, initialData: Key.Value? = nil,
         fetch: @escaping @Sendable () async throws -> Key.Value
     ) -> QueryObservation<Key.Value> {
-        observe(key, options: options, initialData: initialData) { _ in try await fetch() }
+        observe(key, options: options, initialData: initialData, fetcher: Self.fetcher { _ in try await fetch() })
     }
 
     /// `observe`, with a fetch that gets the cache's `epoch` when it started, for writes elsewhere in the cache
@@ -121,10 +134,24 @@ public actor QueryClient {
         _ key: Key, options: QueryOptions, initialData: Key.Value? = nil,
         fetchInEpoch fetch: @escaping @Sendable (_ epoch: Int) async throws -> Key.Value
     ) -> QueryObservation<Key.Value> {
+        observe(key, options: options, initialData: initialData, fetcher: Self.fetcher(fetch))
+    }
+
+    /// `observe`, with a fetch that says how old the data it returns is (`Dated`). It gets the cache's `epoch` too.
+    public func observe<Key: QueryKey>(
+        _ key: Key, options: QueryOptions, initialData: Key.Value? = nil,
+        fetchDated fetch: @escaping @Sendable (_ epoch: Int) async throws -> Dated<Key.Value>
+    ) -> QueryObservation<Key.Value> {
+        observe(key, options: options, initialData: initialData, fetcher: Self.fetcher(dated: fetch))
+    }
+
+    private func observe<Key: QueryKey>(
+        _ key: Key, options: QueryOptions, initialData: Key.Value?, fetcher: @escaping Fetcher
+    ) -> QueryObservation<Key.Value> {
         let (stream, continuation) = AsyncStream.makeStream(
             of: QueryState<Key.Value>.self, bufferingPolicy: .bufferingNewest(1)
         )
-        let entry = entry(for: key, options: options, initialData: initialData, keep: nil, fetch: fetch)
+        let entry = entry(for: key, options: options, initialData: initialData, keep: nil, fetcher: fetcher)
         let id = UUID()
         entry.observers[id] = Observer(
             options: options, send: { continuation.yield($0.typed(Key.Value.self)) }, finish: { continuation.finish() }
@@ -149,7 +176,21 @@ public actor QueryClient {
         _ key: Key, options: QueryOptions = QueryOptions(), cacheIf: (@Sendable (Key.Value) -> Bool)? = nil,
         fetch: @escaping @Sendable () async throws -> Key.Value
     ) async throws -> Key.Value {
-        let entry = entry(for: key, options: options, initialData: nil, keep: keep(cacheIf)) { _ in try await fetch() }
+        try await self.fetch(key, options: options, cacheIf: cacheIf, fetcher: Self.fetcher { _ in try await fetch() })
+    }
+
+    /// `fetch`, with a fetch that says how old the data it returns is (`Dated`). It gets the cache's `epoch` too.
+    public func fetch<Key: QueryKey>(
+        _ key: Key, options: QueryOptions = QueryOptions(), cacheIf: (@Sendable (Key.Value) -> Bool)? = nil,
+        fetchDated fetch: @escaping @Sendable (_ epoch: Int) async throws -> Dated<Key.Value>
+    ) async throws -> Key.Value {
+        try await self.fetch(key, options: options, cacheIf: cacheIf, fetcher: Self.fetcher(dated: fetch))
+    }
+
+    private func fetch<Key: QueryKey>(
+        _ key: Key, options: QueryOptions, cacheIf: (@Sendable (Key.Value) -> Bool)?, fetcher: @escaping Fetcher
+    ) async throws -> Key.Value {
+        let entry = entry(for: key, options: options, initialData: nil, keep: keep(cacheIf), fetcher: fetcher)
         if !isStale(entry, staleTime: options.staleTime), let data = entry.state.data as? Box<Key.Value> {
             return data.value
         }
@@ -164,11 +205,25 @@ public actor QueryClient {
         _ requests: [(key: Key, fetch: @Sendable () async throws -> Key.Value)], options: QueryOptions = QueryOptions(),
         cacheIf: (@Sendable (Key.Value) -> Bool)? = nil
     ) {
+        prefetch(
+            requests.map { request in (request.key, Self.fetcher { _ in try await request.fetch() }) }, options: options,
+            cacheIf: cacheIf)
+    }
+
+    /// `prefetch`, with fetches that say how old the data they return is (`Dated`). They get the cache's `epoch` too.
+    public func prefetch<Key: QueryKey>(
+        dated requests: [(key: Key, fetch: @Sendable (_ epoch: Int) async throws -> Dated<Key.Value>)],
+        options: QueryOptions = QueryOptions(), cacheIf: (@Sendable (Key.Value) -> Bool)? = nil
+    ) {
+        prefetch(requests.map { ($0.key, Self.fetcher(dated: $0.fetch)) }, options: options, cacheIf: cacheIf)
+    }
+
+    private func prefetch<Key: QueryKey>(
+        _ requests: [(key: Key, fetcher: Fetcher)], options: QueryOptions, cacheIf: (@Sendable (Key.Value) -> Bool)?
+    ) {
         for request in requests {
-            let fetch = request.fetch
-            let entry = entry(for: request.key, options: options, initialData: nil, keep: keep(cacheIf)) { _ in
-                try await fetch()
-            }
+            let entry = entry(
+                for: request.key, options: options, initialData: nil, keep: keep(cacheIf), fetcher: request.fetcher)
             if isStale(entry, staleTime: options.staleTime) { start(entry, retry: options.fetchRetry) }
             if entry.observers.isEmpty, entry.inFlight == nil, entry.gc == nil { scheduleGC(entry) }
         }
@@ -177,6 +232,9 @@ public actor QueryClient {
     public func data<Key: QueryKey>(for key: Key) -> Key.Value? {
         (entries[key]?.state.data as? Box<Key.Value>)?.value
     }
+
+    /// Whether the key has an entry, with or without data (tests)
+    func hasEntry<Key: QueryKey>(for key: Key) -> Bool { entries[key] != nil }
 
     /// Callers waiting on the key's fetch (tests)
     func waiterCount<Key: QueryKey>(for key: Key) -> Int {
@@ -208,6 +266,22 @@ public actor QueryClient {
             entry.generation += 1
             if !entry.observers.isEmpty { start(entry, retry: entry.observerRetry) }
         }
+    }
+
+    /// Drops an entry nothing will ask for again, whatever its `cacheTime`: at once when no one observes it, or when the
+    /// fetch running for it lands. An observed entry is left as it is.
+    /// - Returns: true when the entry is gone
+    @discardableResult
+    public func abandon<Key: QueryKey>(_ key: Key) -> Bool {
+        guard let entry = entries[key] else { return true }
+        guard entry.observers.isEmpty else { return false }
+        if entry.inFlight != nil {
+            entry.isAbandoned = true
+            return false
+        }
+        entries[key] = nil
+        discard(entry)
+        return true
     }
 
     /// "Delete all data": drops every entry, cancels their fetches and finishes their observers' streams. A fetch that
@@ -248,14 +322,29 @@ public actor QueryClient {
         return { ($0 as? Box<Value>).map { cacheIf($0.value) } ?? true }
     }
 
+    private static func fetcher<Value: Sendable>(
+        _ fetch: @escaping @Sendable (_ epoch: Int) async throws -> Value
+    ) -> Fetcher {
+        { Fetched(value: Box(value: try await fetch($0))) }
+    }
+
+    private static func fetcher<Value: Sendable>(
+        dated fetch: @escaping @Sendable (_ epoch: Int) async throws -> Dated<Value>
+    ) -> Fetcher {
+        {
+            let dated = try await fetch($0)
+            return Fetched(value: Box(value: dated.value), updatedAt: dated.updatedAt)
+        }
+    }
+
     private func entry<Key: QueryKey>(
-        for key: Key, options: QueryOptions, initialData: Key.Value?, keep: Keep?,
-        fetch: @escaping @Sendable (_ epoch: Int) async throws -> Key.Value
+        for key: Key, options: QueryOptions, initialData: Key.Value?, keep: Keep?, fetcher: @escaping Fetcher
     ) -> Entry {
-        let fetcher: Fetcher = { Box(value: try await fetch($0)) }
         if let entry = entries[key] {
             entry.fetcher = fetcher
             entry.keep = keep
+            // Asked for after all
+            entry.isAbandoned = false
             // The longest cacheTime asked for wins, as in react-query
             entry.cacheTime = max(entry.cacheTime, options.cacheTime)
             return entry
@@ -341,7 +430,7 @@ public actor QueryClient {
 
     private func run(_ entry: Entry, fetchID: UUID, operation: Operation) async {
         var failureCount = 0
-        var result: Result<any Sendable, any Error>
+        var result: Result<Fetched, any Error>
         while true {
             do {
                 result = .success(try await operation.fetcher(operation.epoch))
@@ -362,27 +451,43 @@ public actor QueryClient {
         complete(entry, fetchID: fetchID, result: result, keep: operation.keep)
     }
 
-    private func complete(_ entry: Entry, fetchID: UUID, result: Result<any Sendable, any Error>, keep: Keep?) {
+    private func complete(_ entry: Entry, fetchID: UUID, result: Result<Fetched, any Error>, keep: Keep?) {
         // A discarded entry already released its waiters
         guard let inFlight = entry.inFlight, inFlight.id == fetchID else { return }
         entry.inFlight = nil
-        entry.lastFetchedAt = clock.now
+        let now = clock.now
+        entry.lastFetchedAt = now
         switch result {
-        case .success(let value):
+        case .success(let fetched):
+            let value = fetched.value
             for waiter in inFlight.waiters.values { waiter.resume(returning: value) }
-            if let keep, !keep(value) {
+            let unwanted = entry.isAbandoned && entry.observers.isEmpty
+            if unwanted || !(keep?(value) ?? true) {
                 if entries[entry.key] === entry { entries[entry.key] = nil }
                 discard(entry)
                 return
             }
             entry.freshGeneration = inFlight.generation
-            entry.state = Snapshot(data: value, dataUpdatedAt: clock.now)
+            entry.landedAt = now
+            let updatedAt = min(fetched.updatedAt ?? now, now)
+            entry.state = Snapshot(data: value, dataUpdatedAt: updatedAt)
+            // Data older than its landing is due a poll sooner than a poller asleep since before it counts on
+            if now.timeIntervalSince(updatedAt) >= Self.minRepoll, let poll = entry.poll {
+                poll.task.cancel()
+                entry.poll = nil
+                updatePolling(entry)
+            }
         case .failure(let error):
             // Errors are shown alongside cached data, never instead of it
             entry.state.error = error
             entry.state.isFetching = false
             for waiter in inFlight.waiters.values { waiter.resume(throwing: error) }
             onError?(entry.name, error)
+            if entry.isAbandoned, entry.observers.isEmpty {
+                if entries[entry.key] === entry { entries[entry.key] = nil }
+                discard(entry)
+                return
+            }
         }
         broadcast(entry)
         if entry.observers.isEmpty {
@@ -465,10 +570,14 @@ public actor QueryClient {
 
     // Polls `interval` after the last fetch ended or poll was due, so a refetch someone else triggered (or a failed one)
     // pushes the next poll back. A returning observer keeps the data's schedule rather than waiting a full interval.
+    // Data older than its landing (`Dated`) is polled when it is an interval old, but never right after it landed.
     private func poll(_ entry: Entry, every interval: TimeInterval, retry: RetryPolicy) async {
         var lastAttempt = entry.lastFetchedAt ?? clock.now
         while !Task.isCancelled {
-            let since = max(lastAttempt, entry.lastFetchedAt ?? lastAttempt)
+            var since = max(lastAttempt, entry.lastFetchedAt ?? lastAttempt)
+            if let landed = entry.landedAt, landed >= since, let updated = entry.state.dataUpdatedAt, updated < landed {
+                since = max(updated, landed.addingTimeInterval(Self.minRepoll - interval))
+            }
             let wait = interval - clock.now.timeIntervalSince(since)
             if wait > 0 {
                 do { try await clock.sleep(for: wait) } catch { return }

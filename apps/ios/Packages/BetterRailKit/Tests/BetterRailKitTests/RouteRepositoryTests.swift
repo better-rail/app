@@ -6,28 +6,39 @@ import Testing
 
 /// The timetable queries' policies: the shared search entry, route details' patching of the list, change stations.
 struct RouteRepositoryTests {
+    /// The stations a timetable is between, which the table answers by
     struct Request: Hashable {
         var originId: String
         var destinationId: String
         var viaStation: String?
     }
 
-    /// Answers each request from a table, counting the requests.
+    /// What was asked: the stations with the date and hour, which decide what the server answers with
+    struct Asked: Hashable {
+        var request: Request
+        var date: String
+        var hour: String
+    }
+
+    /// Answers each request with its stations' day from a table, noting what was asked.
     final class Timetable: Sendable {
         let routes: Mutex<[Request: [RouteItem]]>
-        let requests = Mutex<[Request]>([])
+        let asked = Mutex<[Asked]>([])
 
         init(_ routes: [Request: [RouteItem]] = [:]) {
             self.routes = Mutex(routes)
         }
 
-        func count(_ request: Request) -> Int { requests.withLock { $0.filter { $0 == request }.count } }
+        func count(_ request: Request) -> Int { asked.withLock { $0.filter { $0.request == request }.count } }
 
-        var getRoutes: RouteRepository.GetRoutes {
-            { originId, destinationId, _, _, viaStation, _ in
+        /// The hours asked for, each after its change station ("-" without one)
+        var hours: [String] { asked.withLock { $0.map { "\($0.request.viaStation ?? "-") \($0.hour)" } } }
+
+        var getDay: RouteRepository.GetDay {
+            { originId, destinationId, date, hour, viaStation in
                 let request = Request(originId: originId, destinationId: destinationId, viaStation: viaStation)
-                self.requests.withLock { $0.append(request) }
-                return self.routes.withLock { $0[request] ?? [] }
+                self.asked.withLock { $0.append(Asked(request: request, date: date, hour: hour)) }
+                return try DayTimetable(listing: self.routes.withLock { $0[request] ?? [] }, date: date)
             }
         }
     }
@@ -43,9 +54,9 @@ struct RouteRepositoryTests {
         let clock = QueryTestClock()
         let gate = QueryGate<[RouteItem]>()
         let requests = Counter()
-        let repository = RouteRepository(client: QueryClient(clock: clock)) { _, _, _, _, _, _ in
+        let repository = RouteRepository(client: QueryClient(clock: clock)) { _, _, date, _, _ in
             requests.increment()
-            return try await gate.wait()
+            return try DayTimetable(listing: try await gate.wait(), date: date)
         }
         let time = try fixtureTime("2026-12-13T08:00")
         let prefetch = Recorder(await repository.prefetchSearch(originId: "3700", destinationId: "2300", time: time))
@@ -70,7 +81,7 @@ struct RouteRepositoryTests {
     @Test func aListObservedAgainRefetchesOnlyDataOlderThanAPoll() async throws {
         let clock = QueryTestClock()
         let timetable = Timetable([morning: [try route()]])
-        let repository = RouteRepository(client: QueryClient(clock: clock), getRoutes: timetable.getRoutes)
+        let repository = RouteRepository(client: QueryClient(clock: clock), getDay: timetable.getDay)
         let time = try fixtureTime("2026-12-13T08:00")
         func observe() async throws -> Recorder<RouteSearchResult> {
             let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: true))
@@ -93,7 +104,8 @@ struct RouteRepositoryTests {
     @Test func aDetailsRefreshPatchesTheListsSearchesOfItsPairOnly() async throws {
         let other = Request(originId: "4600", destinationId: "2300")
         let timetable = Timetable([morning: [try route()], other: [try route()]])
-        let repository = RouteRepository(client: QueryClient(clock: QueryTestClock()), getRoutes: timetable.getRoutes)
+        let clock = QueryTestClock()
+        let repository = RouteRepository(client: QueryClient(clock: clock), getDay: timetable.getDay)
         let time = try fixtureTime("2026-12-13T08:00")
         let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: false))
         let otherList = Recorder(
@@ -103,6 +115,8 @@ struct RouteRepositoryTests {
 
         let delayed = try route(delay: 5)
         timetable.routes.withLock { $0[morning] = [delayed] }
+        // The list's day is a minute old by now, so the details download their own
+        clock.advance(by: 60)
         let details = Recorder(await repository.details(of: try route(), originId: "3700", destinationId: "2300"))
         try await until { details.last?.data?.route.delay == 5 }
         try await until { list.last?.data?.routes.first?.delay == 5 }
@@ -131,8 +145,8 @@ struct RouteRepositoryTests {
         let listed = try route()
         let client = QueryClient(clock: QueryTestClock())
         // Details ask for the route's own departure hour, the list for the searched one
-        let repository = RouteRepository(client: client) { _, _, _, hour, _, _ in
-            hour == "08:15" ? try await detailsGate.wait() : [listed]
+        let repository = RouteRepository(client: client) { _, _, date, hour, _ in
+            try DayTimetable(listing: hour == "08:15" ? try await detailsGate.wait() : [listed], date: date)
         }
         let details = Recorder(await repository.details(of: listed, originId: "3700", destinationId: "2300"))
         try await until { detailsGate.count == 1 }
@@ -147,26 +161,23 @@ struct RouteRepositoryTests {
         list.cancel()
     }
 
-    @Test func onlyTheListsSearchAsksForTheOpenStationsTrains() async throws {
-        final class Asks: Sendable { let list = Mutex<[String]>([]) }
-        let asks = Asks()
+    @Test func aDayJustFetchedIsReadByDetailsButNotByAChangeStationSearch() async throws {
         let listed = try route()
-        let repository = RouteRepository(client: QueryClient(clock: QueryTestClock())) {
-            _, _, _, hour, viaStation, withAlternative in
-            asks.list.withLock { $0.append("\(viaStation ?? "-") \(hour) \(withAlternative)") }
-            return [listed]
-        }
+        let timetable = Timetable([
+            morning: [listed], Request(originId: "3700", destinationId: "2300", viaStation: "4600"): [listed],
+        ])
+        let repository = RouteRepository(client: QueryClient(clock: QueryTestClock()), getDay: timetable.getDay)
         let time = try fixtureTime("2026-12-13T08:00")
         let list = Recorder(await repository.search(originId: "3700", destinationId: "2300", time: time, newest: false))
         try await until { list.last?.data != nil }
         list.cancel()
-        // Details ask for the route's own departure hour
+        // Details would ask for the route's own departure hour: the day the list fetched answers it
         let details = Recorder(await repository.details(of: listed, originId: "3700", destinationId: "2300"))
-        try await until { asks.list.withLock { $0.count } == 2 }
+        try await until { details.last?.data?.dayRoutes.isEmpty == false }
         details.cancel()
         _ = try await repository.changeStationRoute(
             for: listed, originId: "3700", destinationId: "2300", viaStationId: "4600")
-        #expect(asks.list.withLock { $0 } == ["- 08:00 true", "- 08:15 false", "4600 08:15 false"])
+        #expect(timetable.hours == ["- 08:00", "4600 08:15"])
     }
 
     @Test func aChangeStationReplacementIsKeptAMinuteUnlessEmpty() async throws {
@@ -174,7 +185,7 @@ struct RouteRepositoryTests {
         let empty = Request(originId: "3700", destinationId: "2300", viaStation: "4600")
         let found = Request(originId: "3700", destinationId: "2300", viaStation: "5000")
         let timetable = Timetable([found: [try route()]])
-        let repository = RouteRepository(client: QueryClient(clock: clock), getRoutes: timetable.getRoutes)
+        let repository = RouteRepository(client: QueryClient(clock: clock), getDay: timetable.getDay)
         let current = try route()
         func replace(via station: String) async throws -> RouteItem? {
             try await repository.changeStationRoute(
@@ -198,7 +209,9 @@ struct RouteRepositoryTests {
     @Test func changeStationFetchesKeepNothingAfterAResetOrAnEmptyAnswer() async throws {
         let gate = QueryGate<[RouteItem]>()
         let client = QueryClient(clock: QueryTestClock())
-        let repository = RouteRepository(client: client) { _, _, _, _, _, _ in try await gate.wait() }
+        let repository = RouteRepository(client: client) { _, _, date, _, _ in
+            try DayTimetable(listing: try await gate.wait(), date: date)
+        }
         let current = try route()
         func key(_ station: String) -> ChangeStationKey {
             ChangeStationKey(
@@ -237,5 +250,16 @@ struct RouteRepositoryTests {
         try await until { gate.count == 1 }
         gate.open(.success([current]))
         #expect(try await again.value != nil)
+    }
+}
+
+extension DayTimetable {
+    /// An answer that came with just `routes` (and the open stations' `alternative`) when asked for `date`
+    init(listing routes: [RouteItem], alternative: [RouteItem] = [], date: String) throws {
+        let day = try fixtureDay(date)
+        self.init(
+            routes: routes, alternative: alternative, lastDeparture: routes.map(\.departureTime).max(),
+            lastDepartureOnDay: routes.map(\.departureTime)
+                .filter { IsraelTime.calendar.isDate($0, inSameDayAs: day) }.max())
     }
 }

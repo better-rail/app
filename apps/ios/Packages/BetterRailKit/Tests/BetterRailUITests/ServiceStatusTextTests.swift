@@ -315,6 +315,19 @@ struct ServiceStatusTextTests {
         let (ashdod, ashkelon) = (english.stationName("5800"), english.stationName("5900"))
         #expect(english.disruptionTitle(suspension) == "No service")
         #expect(english.disruptionSummary(suspension) == "No service between \(ashdod) and \(ashkelon)")
+        let stretch = try #require(suspension.section)
+        #expect(english.disruptionStretch(stretch) == "Between \(ashdod) and \(ashkelon)")
+        let hebrew = try text(.hebrew)
+        #expect(
+            hebrew.disruptionStretch(stretch)
+                == "בין \u{2068}\(hebrew.stationName("5800"))\u{2069} ל\u{2068}\(hebrew.stationName("5900"))\u{2069}"
+                || hebrew.disruptionStretch(stretch) == "בין \(hebrew.stationName("5800")) ל\(hebrew.stationName("5900"))"
+        )
+        let singleStop = try #require(
+            try disruption(
+                #""kind": "suspension", "level": "partSuspended", "section": {"fromStationId": "5800", "toStationId": "5800", "stationIds": ["5800"]}"#
+            ).section)
+        #expect(english.disruptionStretch(singleStop) == ashdod)
 
         let skipped = try disruption(#""kind": "skippedStops", "level": "minorDelays", \#(section)"#)
         #expect(english.disruptionSummary(skipped) == "Trains are not calling at \(ashdod), \(ashkelon)")

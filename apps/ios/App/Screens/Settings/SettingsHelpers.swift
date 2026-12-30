@@ -9,7 +9,7 @@ import UIKit
 @MainActor
 enum InAppBrowser {
     static func open(_ url: URL) {
-        guard let top = topViewController() else {
+        guard ["http", "https"].contains(url.scheme?.lowercased()), let top = topViewController() else {
             UIApplication.shared.open(url)
             return
         }

@@ -82,6 +82,9 @@ public enum RailAPI {
         public var departureTime: String
         public var arrivalTime: String
         public var trains: [Train]?
+        /// True on a change the server added to the rail API's own travels (apps/api `rail-shortcuts.ts`); absent on the
+        /// rail API's, and on every travel of a server that doesn't mark them yet
+        public var isAdded: Bool?
     }
 
     public struct Train: Decodable, Sendable {

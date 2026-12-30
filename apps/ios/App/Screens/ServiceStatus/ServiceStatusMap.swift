@@ -96,7 +96,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             let height = geometry.size.height + top + geometry.safeAreaInsets.bottom
             ServiceStatusMap(
                 lineIds: openLineId.map { [$0] } ?? environment.userLineIds, train: openTrain, stationId: stationId,
-                status: status.data,
+                status: status.mapSnapshot(fallback: environment.cachedServiceStatus),
                 topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
@@ -126,7 +126,10 @@ struct ServiceStatusOverMap<Stack: View>: View {
         .onChange(of: path) { if detent == Self.strip { detent = .statusHalf } }
         .onChange(of: stationId, initial: true) { makeRoomForStation() }
         .task {
-            for await state in await environment.observeServiceStatus() { status = state }
+            for await state in await environment.observeServiceStatus() {
+                status = state
+                environment.cachedServiceStatus = state
+            }
         }
     }
 }
@@ -222,13 +225,41 @@ struct ServiceStatusMap: View {
         var passed: [String] = []
     }
 
-    private struct Framing: Hashable {
+    /// Israel's rail network bounds (Nahariya to Dimona) so MapKit mounts immediately on a cold open
+    private static var israelBounds: MKMapRect {
+        let nw = MKMapPoint(CLLocationCoordinate2D(latitude: 33.1, longitude: 34.35))
+        let se = MKMapPoint(CLLocationCoordinate2D(latitude: 30.8, longitude: 35.55))
+        return MKMapRect(x: min(nw.x, se.x), y: min(nw.y, se.y), width: abs(se.x - nw.x), height: abs(se.y - nw.y))
+    }
+
+    init(
+        lineIds: [String], train: LineTrains.Entry? = nil, stationId: String? = nil, status: ServiceStatusSnapshot?,
+        topInset: CGFloat, sheet: SheetTracker, halfCovered: CGFloat, onTap: @escaping ([String]) -> Void
+    ) {
+        self.lineIds = lineIds
+        self.train = train
+        self.stationId = stationId
+        self.status = status
+        self.topInset = topInset
+        self.sheet = sheet
+        self.halfCovered = halfCovered
+        self.onTap = onTap
+        let cached = train == nil
+            ? ServiceStatusMapCache.shared.latest(lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt)
+            : nil
+        _picture = State(
+            initialValue: cached.map { Picture(drawing: $0.drawing, endpoints: $0.endpoints, before: nil, fadeStep: 0) })
+        _position = State(initialValue: .rect(cached?.region ?? Self.israelBounds))
+        _framed = State(initialValue: cached?.framing)
+    }
+
+    fileprivate struct Framing: Hashable {
         let routes: [String: [String]]
         let stationId: String?
         let size: CGSize
     }
 
-    private struct Key: Hashable {
+    fileprivate struct Key: Hashable {
         let framing: Framing
         let shown: [String: Shown]
         let language: AppLanguage
@@ -238,40 +269,36 @@ struct ServiceStatusMap: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                if let picture {
-                    MapReader { proxy in
-                        CrossFade(step: picture.fadeStep) { map(picture, fade: $0) }
-                            .onTapGesture { point in onTap(lines(at: point, of: picture.drawing, on: proxy)) }
+            MapReader { proxy in
+                CrossFade(step: picture?.fadeStep ?? 0) { map(picture, fade: $0) }
+                    .onTapGesture { point in
+                        if let drawing = picture?.drawing { onTap(lines(at: point, of: drawing, on: proxy)) }
                     }
-                    .transition(.opacity)
-                }
             }
-            .animation(.easeOut(duration: 0.25), value: picture == nil)
             .task(id: key(size: geometry.size)) { await draw(in: geometry.size) }
         }
         .accessibilityHidden(true)
     }
 
     /// - Parameter fade: how far the lines that came in front have faded in, and the ones that left it out
-    private func map(_ picture: Picture, fade: Double) -> some View {
+    private func map(_ picture: Picture?, fade: Double) -> some View {
         let isDark = colorScheme == .dark
         let grey = Color.closedTrack(isDark: isDark)
-        let drawing = picture.drawing
-        let before = fade < 1 ? picture.before : nil
-        let current = Set(drawing.tracks.map(\.id))
+        let drawing = picture?.drawing
+        let before = fade < 1 ? picture?.before : nil
+        let current = Set((drawing?.tracks ?? []).map(\.id))
         let previous = before.map { Set($0.tracks.map(\.id)) }
         let leaving = before?.tracks.filter { !current.contains($0.id) } ?? []
         // In one list with the ones that stay, for the map to keep what it has of them and only change its colour
-        let tracks = leaving + drawing.tracks
+        let tracks = leaving + (drawing?.tracks ?? [])
         func opacity(_ id: String) -> Double {
             guard let previous else { return 1 }
             return current.contains(id) ? (previous.contains(id) ? 1 : fade) : 1 - fade
         }
-        func width(_ id: String) -> CGFloat { current.contains(id) ? drawing.lineWidth : before?.lineWidth ?? 0 }
+        func width(_ id: String) -> CGFloat { current.contains(id) ? drawing?.lineWidth ?? 0 : before?.lineWidth ?? 0 }
         func stroke(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
         return Map(position: $position, interactionModes: [.pan, .zoom]) {
-            ForEach(drawing.network) { line in
+            ForEach(drawing?.network ?? []) { line in
                 MapPolyline(coordinates: line.whole)
                     .stroke(
                         Color(white: isDark ? 0.38 : 0.78).opacity(previous?.contains(line.id) == true ? fade : 1),
@@ -294,7 +321,8 @@ struct ServiceStatusMap: View {
                         .mapOverlayLevel(level: .aboveRoads)
                 }
             }
-            MapEndpointsLayer(endpoints: endpoints(of: picture, before: before, fade: fade), isDark: isDark)
+            MapEndpointsLayer(
+                endpoints: picture.map { endpoints(of: $0, before: before, fade: fade) } ?? [], isDark: isDark)
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}
@@ -397,19 +425,38 @@ struct ServiceStatusMap: View {
     }
 
     private func draw(in size: CGSize) async {
-        let framing = framing(size: size)
+        let currentKey = key(size: size)
+        let framing = currentKey.framing
         let isOther = framed.map { $0.routes != framing.routes || $0.stationId != framing.stationId } ?? true
         let moves = isOther || (framed != framing && !position.positionedByUser)
         let zoom = moves ? nil : zoomStep.map { pow(2, Double($0) / 3) }
         let visible = CGSize(width: size.width, height: size.height - halfCovered)
         let station = framing.stationId.flatMap { environment.stations[$0] }
-        guard size.width >= 150, visible.height > topInset,
-            let (drawing, frame) = await Self.drawing(
-                shown, station: station, showsNetwork: !lineIds.isEmpty, size: visible, topInset: topInset,
-                metersPerPoint: zoom),
-            !Task.isCancelled
-        else { return }
-        let endpoints = endpoints(of: drawing.tracks, station: station)
+        guard size.width >= 150, visible.height > topInset else { return }
+
+        let drawing: Drawing
+        let labelledEndpoints: [MapEndpoint]
+        if train == nil, let cached = ServiceStatusMapCache.shared.exact(for: currentKey) {
+            drawing = cached.drawing
+            labelledEndpoints = cached.endpoints
+        } else {
+            guard
+                let (computed, frame) = await Self.drawing(
+                    currentKey.shown, station: station, showsNetwork: !lineIds.isEmpty, size: visible,
+                    topInset: topInset, metersPerPoint: zoom),
+                !Task.isCancelled
+            else { return }
+            drawing = computed
+            labelledEndpoints = frame.labelled(
+                Self.endpoints(of: computed.tracks, lineIds: lineIds, station: station, language: language),
+                clearOf: computed.tracks.map(\.whole), top: topInset)
+            if train == nil, let cachedRegion = region(of: computed, in: size, covered: halfCovered) {
+                ServiceStatusMapCache.shared.store(
+                    ServiceStatusMapCache.Entry(
+                        key: currentKey, lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt, framing: framing,
+                        drawing: computed, endpoints: labelledEndpoints, region: cachedRegion))
+            }
+        }
         let isFirst = picture == nil
         let fades =
             picture.map {
@@ -417,7 +464,7 @@ struct ServiceStatusMap: View {
             } ?? false
         let next = Picture(
             drawing: drawing,
-            endpoints: frame.labelled(endpoints, clearOf: drawing.tracks.map(\.whole), top: topInset),
+            endpoints: labelledEndpoints,
             before: fades
                 ? picture.map {
                     Before(tracks: $0.drawing.tracks, endpoints: $0.endpoints, lineWidth: $0.drawing.lineWidth)
@@ -442,7 +489,9 @@ struct ServiceStatusMap: View {
     }
 
     /// The ends of the lines and the station the map is on, one for a station where several end
-    private func endpoints(of tracks: [Track], station: Station?) -> [MapEndpoint] {
+    fileprivate static func endpoints(
+        of tracks: [Track], lineIds: [String], station: Station?, language: AppLanguage
+    ) -> [MapEndpoint] {
         guard let stations = try? Stations.current.get() else { return [] }
         var found: [MapEndpoint] = []
         for track in tracks {
@@ -480,7 +529,7 @@ struct ServiceStatusMap: View {
     }
 
     /// The lines along their tracks, laid out side by side for the zoom, or the one that fits them all or the station
-    @concurrent private static func drawing(
+    @concurrent fileprivate static func drawing(
         _ shown: [String: Shown], station: Station?, showsNetwork: Bool, size: CGSize, topInset: CGFloat, metersPerPoint: Double?
     ) async -> (Drawing, StillMapFrame)? {
         guard let source = ServiceLines.current else { return nil }
@@ -579,5 +628,39 @@ extension MKMapPoint {
             let part = length > 0 ? min(1, max(0, ((x - from.x) * dx + (y - from.y) * dy) / length)) : 0
             return hypot(x - from.x - part * dx, y - from.y - part * dy)
         }.min() ?? .infinity
+    }
+}
+
+/// Keeps the last computed status map drawing in memory so reopening Service Status draws on frame 0 without
+/// waiting for track routing or label placement (mirrors Android's `StatusMapPictureCache`).
+@MainActor
+final class ServiceStatusMapCache {
+    static let shared = ServiceStatusMapCache()
+
+    fileprivate struct Entry {
+        let key: ServiceStatusMap.Key
+        let lineIds: [String]
+        let stationId: String?
+        let generatedAt: String?
+        let framing: ServiceStatusMap.Framing
+        let drawing: ServiceStatusMap.Drawing
+        let endpoints: [MapEndpoint]
+        let region: MKMapRect
+    }
+
+    private var last: Entry?
+
+    fileprivate func exact(for key: ServiceStatusMap.Key) -> Entry? {
+        last?.key == key ? last : nil
+    }
+
+    fileprivate func latest(lineIds: [String], stationId: String?, generatedAt: String?) -> Entry? {
+        // A previous drawing can itself contain a closure from an expired snapshot.
+        guard let last, last.lineIds == lineIds, last.stationId == stationId, last.generatedAt == generatedAt else { return nil }
+        return last
+    }
+
+    fileprivate func store(_ entry: Entry) {
+        last = entry
     }
 }

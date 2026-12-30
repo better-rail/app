@@ -1,6 +1,7 @@
 package com.betterrail.data.routes
 
 import com.betterrail.PerfTrace
+import com.betterrail.data.cache.Dated
 import com.betterrail.data.cache.QueryClient
 import com.betterrail.data.cache.QueryKey
 import com.betterrail.data.cache.QueryOptions
@@ -55,6 +56,7 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
         generation++
         routes.clear()
         organizedLists.clear()
+        days.clear()
         client.clear()
     }
 
@@ -65,25 +67,39 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun cached(originId: String, destinationId: String, departure: LocalDateTime, trainNumbers: List<Int>, viaStationId: String?): RouteItem? =
         routes[RouteIdentity(originId, destinationId, departure, trainNumbers, viaStationId)]
 
-    /** `started`: the reset generation when the search began; nothing it brings back is kept after a later reset. */
+    // The timetables fetched in the last minute: every query below reads its day here instead of downloading it again
+    private val days = DayTimetables(client.scope, client.clock, client.log) { api.getDay(it.originId, it.destinationId, it.time, it.viaStationId) }
+
+    /**
+     * `started`: the reset generation when the search began; nothing it brings back is kept after a later reset.
+     * `reads` notes how old the timetable it read is ([DayTimetables.Reads]).
+     */
     private suspend fun getRoutes(
         originId: String,
         destinationId: String,
         time: LocalDateTime,
         viaStationId: String?,
+        reads: DayTimetables.Reads,
         started: Int = generation,
         withAlternative: Boolean = false,
     ): List<RouteItem> {
-        return api.getRoutes(originId, destinationId, time, viaStationId, withAlternative).map { it.copy(viaStationId = viaStationId) }
+        // A search that began before a reset keeps nothing here either, also for the days it asks for after it
+        val routes = days.get(DayRequest(originId, destinationId, time, viaStationId), reads) { generation == started }.routes(withAlternative)
+        return (if (viaStationId == null) routes else routes.map { it.copy(viaStationId = viaStationId) })
             .also { synchronized(this) { if (generation == started) remember(it) } }
     }
 
-    private fun searchFetcher(key: RouteSearchKey): suspend () -> RouteSearchResult = {
+    /** A result with the time its timetables were fetched, which can be before this fetch (a day reused). */
+    private fun <T> dated(value: T, reads: DayTimetables.Reads) = Dated(value, reads.fetchedAt ?: client.clock())
+
+    private fun searchFetcher(key: RouteSearchKey): suspend () -> Dated<RouteSearchResult> = {
         // Taken before any request: a reset while this search runs leaves its answer out of every cache here
         val started = generation
+        val reads = DayTimetables.Reads()
         // Only the list shows the open stations' trains for the picked stations' empty hours
-        searchRoutes({ getRoutes(key.originId, key.destinationId, it, null, started, withAlternative = true) }, key.time)
+        val result = searchRoutes({ getRoutes(key.originId, key.destinationId, it, null, reads, started, withAlternative = true) }, key.time)
             .also { prepareList(listOf(it), started) }
+        dated(result, reads)
     }
 
     private val organizedLists = OrganizedLists(MAX_ORGANIZED) { PerfTrace.section("BR:organize") { organizeRouteResults(it) } }
@@ -117,7 +133,7 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun search(originId: String, destinationId: String, time: LocalDateTime, newest: Boolean): Flow<QueryState<RouteSearchResult>> {
         val key = RouteSearchKey(originId, destinationId, time)
         val options = if (newest) SEARCH_OPTIONS.copy(staleTime = REFRESH_MS, refetchInterval = REFRESH_MS) else SEARCH_OPTIONS.copy(staleTime = Long.MAX_VALUE)
-        return client.observe(key, options, searchFetcher(key))
+        return client.observeDated(key, options, searchFetcher(key))
     }
 
     /** The cached search, if any, for drawing a list's first frame without waiting for a collector. */
@@ -131,16 +147,31 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     /** The planner's prefetch of the same search: no retry, silent on failure (RN planner-screen.tsx). False if it failed. */
     suspend fun prefetchSearch(originId: String, destinationId: String, time: LocalDateTime): Boolean {
         val key = RouteSearchKey(originId, destinationId, time)
-        return runCatching { client.fetch(key, PREFETCH_OPTIONS, searchFetcher(key)) }
+        return runCatching { client.fetchDated(key, PREFETCH_OPTIONS, searchFetcher(key)) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .isSuccess
     }
 
+    /**
+     * The planner's search under a "now" that has since moved on. Find never asks for that time again, so the search
+     * (and its organized rows) goes now instead of in two hours: an idle planner would keep one for every two minutes
+     * it stood open. A list still showing it keeps it.
+     */
+    fun abandonSearch(originId: String, destinationId: String, time: LocalDateTime) {
+        val key = RouteSearchKey(originId, destinationId, time)
+        val result = client.getData<RouteSearchResult>(key)
+        if (client.abandon(key) && result != null) organizedLists.remove(listOf(result))
+    }
+
+    /** How many timetables are kept (tests) */
+    internal fun keptDayCount() = days.size
+
     /** Route details' live data, refreshed every minute; the fresh day is merged back into cached searches. */
     fun day(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String?): Flow<QueryState<List<RouteItem>>> =
-        client.observe(RouteDayKey(originId, destinationId, time, viaStationId), DAY_OPTIONS) {
+        client.observeDated(RouteDayKey(originId, destinationId, time, viaStationId), DAY_OPTIONS) {
             val started = generation
-            getRoutes(originId, destinationId, time, viaStationId, started).also { fresh ->
+            val reads = DayTimetables.Reads()
+            getRoutes(originId, destinationId, time, viaStationId, reads, started).also { fresh ->
                 // A change-station search isn't what the list shows (RN publishFreshRoutes)
                 if (viaStationId == null && fresh.isNotEmpty()) {
                     // Only searches whose live data changed get a new result (and are organized again)
@@ -150,12 +181,12 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
                     }
                     patched.forEach { prepareList(listOf(it), started) }
                 }
-            }
+            }.let { dated(it, reads) }
         }
 
     suspend fun routeVia(originId: String, destinationId: String, departure: LocalDateTime, viaStationId: String): RouteItem? {
         val key = ChangeStationKey(originId, destinationId, departure, viaStationId)
-        return client.fetch(key, CHANGE_STATION_OPTIONS) { replacement(key) }
+        return client.fetchDated(key, CHANGE_STATION_OPTIONS) { replacement(key) }
             // A timetable can change, so an empty replacement doesn't stick
             .also { if (it == null) client.remove(key) }
     }
@@ -164,13 +195,17 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     fun prefetchVia(originId: String, destinationId: String, departure: LocalDateTime, stationIds: List<String>) {
         stationIds.take(MAX_VIA_PREFETCH).forEach { id ->
             val key = ChangeStationKey(originId, destinationId, departure, id)
-            client.prefetch(key, CHANGE_STATION_OPTIONS) { replacement(key).also { if (it == null) client.remove(key) } }
+            client.prefetch(key, CHANGE_STATION_OPTIONS) { replacement(key).also { if (it.value == null) client.remove(key) } }
         }
     }
 
-    private suspend fun replacement(key: ChangeStationKey): RouteItem? {
-        val options = getRoutes(key.originId, key.destinationId, key.departure, key.viaStationId)
-        return options.firstOrNull { it.departureTime == key.departure } ?: options.firstOrNull { it.departureTime > key.departure }
+    private suspend fun replacement(key: ChangeStationKey): Dated<RouteItem?> {
+        val reads = DayTimetables.Reads()
+        val options = getRoutes(key.originId, key.destinationId, key.departure, key.viaStationId, reads)
+        val replacement = options.firstOrNull { it.departureTime == key.departure } ?: options.firstOrNull { it.departureTime > key.departure }
+        // Asked again, an empty replacement asks the server again: its timetable isn't read from here
+        if (replacement == null) days.drop(DayRequest(key.originId, key.destinationId, key.departure, key.viaStationId))
+        return dated(replacement, reads)
     }
 
     companion object {

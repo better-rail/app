@@ -23,8 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -65,10 +68,10 @@ import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.Heebo
 import com.betterrail.ui.traininfo.CarArt
+import com.betterrail.ui.traininfo.TrainImages
 import com.betterrail.ui.traininfo.TrainPlace
 import com.betterrail.ui.traininfo.TrainViewerState
 import com.betterrail.ui.traininfo.carIn
-import com.betterrail.ui.traininfo.decode
 import com.betterrail.ui.traininfo.drawCar
 
 /** The train the rider boards at a station: its number and last stop, and with a [model] its picture, of one of its cars. */
@@ -232,7 +235,9 @@ private fun TrainLine(train: BoardedTrain, modifier: Modifier) {
 private fun CarOnCard(art: CarArt, picture: TrainPicture, modifier: Modifier, visible: () -> Boolean, away: () -> Float) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalResources.current.displayMetrics.densityDpi
-    val image = remember(picture, density) { picture.decode(density) }
+    // Read off the main thread: on it, the trip opened a frame or two late, and the card under the open train held up its swipes
+    var loaded by remember(picture, density) { mutableStateOf(TrainImages.cached(picture, density)) }
+    if (loaded == null) LaunchedEffect(picture, density) { loaded = TrainImages.load(picture, density) }
     Spacer(
         modifier
             .fillMaxWidth()
@@ -240,6 +245,7 @@ private fun CarOnCard(art: CarArt, picture: TrainPicture, modifier: Modifier, vi
             .clipToBounds()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
+                val image = loaded
                 if (!visible() || image == null) return@drawWithContent
                 val bounds = Rect(Offset(away() * size.width * if (rtl) 1 else -1, 0f), size)
                 drawCar(picture, image, TrainPlace.onCard(bounds, art, picture, start = 0f, runsLeft = rtl), start = 0f, runsLeft = rtl)

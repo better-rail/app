@@ -8,6 +8,7 @@
     "alternativeToTitle": "قطارات إلى %{station}"
   },
   "serviceStatus": {
+    "between": "بين %{from} و%{to}",
     "partlyCancelled": {
       "title": "تغيير المسار",
       "departs": "ينطلق من %{station} في %{time}",

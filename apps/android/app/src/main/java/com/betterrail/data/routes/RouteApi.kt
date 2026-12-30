@@ -28,7 +28,10 @@ class RouteApi @Inject constructor(
         viaStationId: String? = null,
         /** Also the open stations' trains the server adds for hours the asked stations have none (the route list's search) */
         withAlternative: Boolean = false,
-    ): List<RouteItem> {
+    ): List<RouteItem> = getDay(originId, destinationId, time, viaStationId).routes(withAlternative)
+
+    /** The timetable API's answer for `time`, mapped once for every screen that reads it ([DayTimetables]). */
+    suspend fun getDay(originId: String, destinationId: String, time: LocalDateTime, viaStationId: String? = null): DayTimetable {
         val (date, hour) = IsraelTime.formatForApi(time)
         val response = PerfTrace.async("BR:searchTrains") {
             service.searchTrains(
@@ -43,17 +46,30 @@ class RouteApi @Inject constructor(
         }
         val result = response.result ?: error("Error fetching results")
         return PerfTrace.section("BR:mapTravels") {
-            mapResult(result, time.toLocalDate(), withAlternative) { stations[it.toString()] != null }
+            mapDay(result, time.toLocalDate()) { stations[it.toString()] != null }
         }
     }
 
     companion object {
         /** The asked travels and, when wanted, the alternative ones, in one list by departure. */
-        fun mapResult(result: SearchTrainsResult, requestDate: LocalDate, withAlternative: Boolean, isKnownStation: (Int) -> Boolean): List<RouteItem> {
-            val routes = mapTravels(result.travels, requestDate, isKnownStation)
-            val alternative = result.alternative?.takeIf { withAlternative }
-            val merged = if (alternative == null) routes else mergeAlternativeRoutes(routes, mapAlternativeTravels(alternative, requestDate, isKnownStation))
-            return if (result.source == "gtfs") merged.map { it.copy(isFallback = true) } else merged
+        fun mapResult(result: SearchTrainsResult, requestDate: LocalDate, withAlternative: Boolean, isKnownStation: (Int) -> Boolean): List<RouteItem> =
+            mapDay(result, requestDate, isKnownStation).routes(withAlternative)
+
+        /** The answer's asked and alternative travels, each mapped once, with what the answer covers ([DayTimetable]). */
+        fun mapDay(result: SearchTrainsResult, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): DayTimetable {
+            val isFallback = result.source == "gtfs"
+            fun marked(routes: List<RouteItem>) = if (isFallback) routes.map { it.copy(isFallback = true) } else routes
+            // Every travel of the rail API's own counts, also one the app doesn't list: the server judges them all. The
+            // changes it adds afterwards don't (`isAdded`): one leaving after the last listed train isn't a train the
+            // server saw when it decided. A server that marks none is read as before.
+            val departures = result.travels.filter { it.isAdded != true }.map { runCatching { LocalDateTime.parse(it.departureTime) }.getOrNull() }
+            val readable = departures.filterNotNull().takeIf { it.size == departures.size }
+            return DayTimetable(
+                routes = marked(mapTravels(result.travels, requestDate, isKnownStation)),
+                alternative = result.alternative?.let { marked(mapAlternativeTravels(it, requestDate, isKnownStation)) }.orEmpty(),
+                lastDeparture = readable?.maxOrNull(),
+                lastDepartureOnDay = readable?.filter { it.toLocalDate() == requestDate }?.maxOrNull(),
+            )
         }
 
         /**

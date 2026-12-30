@@ -2,9 +2,11 @@ package com.betterrail.ui.traininfo
 
 import android.graphics.BitmapFactory
 import android.util.DisplayMetrics
+import android.util.LruCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
@@ -16,6 +18,8 @@ import com.betterrail.data.routes.TrainModel
 import com.betterrail.data.routes.cars
 import com.betterrail.data.routes.model
 import com.betterrail.data.trainpictures.TrainPicture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** The trains' parts, by the names of their pictures on the server, all to one scale, so they line up into a whole train. In metres. */
@@ -99,6 +103,33 @@ internal fun TrainPicture.decode(density: Int? = null): ImageBitmap? {
         options.inTargetDensity = density
     }
     return BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+}
+
+/**
+ * The pictures' decoded images, kept while there's room for them: reading one takes longer than a frame, a train's cars share a few,
+ * and the card under the open train changes its car at every swipe. A picture's file never changes (its name has its hash). The iOS
+ * app's is `TrainImages` in `TrainArt.swift`.
+ */
+internal object TrainImages {
+    private data class Key(val path: String, val density: Int?)
+
+    // A whole train at full size and the cards of a trip
+    private const val MAX_BYTES = 16 * 1024 * 1024
+
+    private val cache = object : LruCache<Key, ImageBitmap>(MAX_BYTES) {
+        override fun sizeOf(key: Key, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
+    }
+
+    /** Only if it was read already. [density] as for [decode]. */
+    fun cached(picture: TrainPicture, density: Int? = null): ImageBitmap? = cache[Key(picture.file.path, density)]
+
+    /** Read now if it wasn't yet */
+    fun image(picture: TrainPicture, density: Int? = null): ImageBitmap? =
+        cached(picture, density) ?: picture.decode(density)?.also { cache.put(Key(picture.file.path, density), it) }
+
+    /** Read off the main thread if it wasn't yet */
+    suspend fun load(picture: TrainPicture, density: Int? = null): ImageBitmap? =
+        cached(picture, density) ?: withContext(Dispatchers.Default) { image(picture, density) }
 }
 
 /** Where a train stands: [scale] pixels to the metre, its front end at [front] and the rails at [rails]. */

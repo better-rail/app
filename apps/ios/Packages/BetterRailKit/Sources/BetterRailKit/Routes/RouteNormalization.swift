@@ -13,13 +13,36 @@ public enum RouteNormalization {
         from travels: [RailAPI.Travel], alternative: RailAPI.AlternativeTravels?, withAlternative: Bool,
         isFallback: Bool = false, requestDay: Date, stations: Stations
     ) -> [RouteItem] {
-        var merged = routes(from: travels, requestDay: requestDay, stations: stations)
-        if withAlternative, let alternative {
-            merged = RouteList.mergeAlternative(
-                merged, alternativeRoutes(from: alternative, requestDay: requestDay, stations: stations))
+        day(from: travels, alternative: alternative, isFallback: isFallback, requestDay: requestDay, stations: stations)
+            .routes(withAlternative: withAlternative)
+    }
+
+    /// The answer's asked and alternative travels, each mapped once, with what the answer covers (`RouteApi.mapDay`).
+    public static func day(
+        from travels: [RailAPI.Travel], alternative: RailAPI.AlternativeTravels?, isFallback: Bool = false,
+        requestDay: Date, stations: Stations
+    ) -> DayTimetable {
+        func marked(_ routes: [RouteItem]) -> [RouteItem] {
+            guard isFallback else { return routes }
+            return routes.map {
+                var route = $0
+                route.isFallback = true
+                return route
+            }
         }
-        if isFallback { for index in merged.indices { merged[index].isFallback = true } }
-        return merged
+        // Every travel of the rail API's own counts, also one the app doesn't list: the server judges them all. The
+        // changes it adds afterwards don't (`isAdded`): one leaving after the last listed train isn't a train the
+        // server saw when it decided. A server that marks none is read as before.
+        let departures = travels.filter { $0.isAdded != true }.map { IsraelTime.date(fromAPI: $0.departureTime) }
+        let readable = departures.contains(nil) ? nil : departures.compactMap { $0 }
+        let calendar = IsraelTime.calendar
+        return DayTimetable(
+            routes: marked(routes(from: travels, requestDay: requestDay, stations: stations)),
+            alternative: alternative.map {
+                marked(alternativeRoutes(from: $0, requestDay: requestDay, stations: stations))
+            } ?? [],
+            lastDeparture: readable?.max(),
+            lastDepartureOnDay: readable?.filter { calendar.isDate($0, inSameDayAs: requestDay) }.max())
     }
 
     /// The open station's travels, marked with their stations. They get no duration flags: comparing them with the

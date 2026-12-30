@@ -11,10 +11,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Identifies a query; implement with a data class per query so keys are typed and comparable. */
 interface QueryKey {
@@ -42,16 +44,23 @@ data class QueryState<out T>(
 }
 
 /**
+ * A fetched value built from data fetched earlier (a timetable another query downloaded): `updatedAt` is when that
+ * data was fetched. The entry is as old as its data, so it turns stale and polls again when the data does, not a full
+ * interval after a fetch that only read it.
+ */
+class Dated<out T>(val value: T, val updatedAt: Long)
+
+/**
  * A session-scoped query cache in the spirit of react-query: cached data is emitted at once and refetched when stale,
  * concurrent fetches of a key are shared, one poller per key runs while a collector asked for polling, and an entry
  * is dropped `cacheTime` after its last collector leaves. Fetches run in the client's scope, so a caller that stops
  * waiting doesn't cancel a request someone else joined.
  */
 class QueryClient(
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val clock: () -> Long = System::currentTimeMillis,
+    internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    internal val clock: () -> Long = System::currentTimeMillis,
     /** Debug trace of cache lookups and fetches; keys appear as class name and hash only */
-    private val log: ((String) -> Unit)? = null,
+    internal val log: ((String) -> Unit)? = null,
     /** A fetch that failed for good, by its key's type (RN QueryCache onError) */
     private val onError: ((keyName: String, error: Throwable) -> Unit)? = null,
 ) {
@@ -63,6 +72,8 @@ class QueryClient(
         /** Bumped by invalidate; a fetch that started before the bump doesn't count as fresh */
         var generation = 0
         var freshGeneration = -1
+        /** When the data last landed (a fetch's end or `setData`); the data itself can be older ([Dated]) */
+        var landedAt = 0L
         var pollers = 0
         var poll: Job? = null
     }
@@ -71,7 +82,12 @@ class QueryClient(
     private val lock = Any()
     private val entries = HashMap<QueryKey, Entry>()
 
-    fun <T> observe(key: QueryKey, options: QueryOptions, fetch: suspend () -> T): Flow<QueryState<T>> = flow {
+    fun <T> observe(key: QueryKey, options: QueryOptions, fetch: suspend () -> T): Flow<QueryState<T>> = observeEntry(key, options, fetch)
+
+    /** [observe], with a fetch that says how old the data it returns is. */
+    fun <T> observeDated(key: QueryKey, options: QueryOptions, fetch: suspend () -> Dated<T>): Flow<QueryState<T>> = observeEntry(key, options, fetch)
+
+    private fun <T> observeEntry(key: QueryKey, options: QueryOptions, fetch: suspend () -> Any?): Flow<QueryState<T>> = flow {
         val entry = acquire(key, options, fetch)
         try {
             coroutineScope {
@@ -89,7 +105,12 @@ class QueryClient(
     }
 
     /** The data, fetching (or joining a fetch) unless it's fresher than `staleTime`. */
-    suspend fun <T> fetch(key: QueryKey, options: QueryOptions, fetch: suspend () -> T): T {
+    suspend fun <T> fetch(key: QueryKey, options: QueryOptions, fetch: suspend () -> T): T = fetchEntry(key, options, fetch)
+
+    /** [fetch], with a fetch that says how old the data it returns is. */
+    suspend fun <T> fetchDated(key: QueryKey, options: QueryOptions, fetch: suspend () -> Dated<T>): T = fetchEntry(key, options, fetch)
+
+    private suspend fun <T> fetchEntry(key: QueryKey, options: QueryOptions, fetch: suspend () -> Any?): T {
         lateinit var entry: Entry
         // Freshness and the returned data come from one snapshot, taken under the lock
         val deferred = synchronized(lock) {
@@ -110,9 +131,9 @@ class QueryClient(
         }
     }
 
-    /** Warms the cache in the background; failures are silent. */
-    fun <T> prefetch(key: QueryKey, options: QueryOptions, fetch: suspend () -> T) {
-        scope.launch { runCatching { fetch(key, options, fetch) } }
+    /** Warms the cache in the background; failures are silent. The fetch can return its data [Dated]. */
+    fun prefetch(key: QueryKey, options: QueryOptions, fetch: suspend () -> Any?) {
+        scope.launch { runCatching { fetchEntry<Any?>(key, options, fetch) } }
     }
 
     fun <T> getData(key: QueryKey): T? = synchronized(lock) {
@@ -121,7 +142,10 @@ class QueryClient(
     }
 
     fun <T> setData(key: QueryKey, value: T) = synchronized(lock) {
-        entries[key]?.state?.update { it.copy(data = value, dataUpdatedAt = clock(), error = null) }
+        entries[key]?.let { entry ->
+            entry.landedAt = clock()
+            entry.state.update { it.copy(data = value, dataUpdatedAt = entry.landedAt, error = null) }
+        }
     }
 
     /**
@@ -168,6 +192,23 @@ class QueryClient(
         }
     }
 
+    /**
+     * Drops an entry nothing will ask for again, whatever its `cacheTime`: at once when no one observes it, or when the
+     * fetch running for it lands. An observed entry is left as it is. True when the entry is gone.
+     */
+    fun abandon(key: QueryKey): Boolean = synchronized(lock) {
+        val entry = entries[key] ?: return true
+        if (entry.observers > 0) return false
+        if (entry.inFlight == null) {
+            remove(key)
+            return true
+        }
+        // Collected when the fetch lands, unless someone observes it by then (an observer brings its own cacheTime)
+        entry.options = entry.options.copy(cacheTime = 0)
+        scheduleGc(key, entry)
+        false
+    }
+
     // ---------------------------------------------------------------------
 
     private fun entryFor(key: QueryKey, options: QueryOptions, fetch: suspend () -> Any?): Entry =
@@ -189,15 +230,21 @@ class QueryClient(
         }
     }
 
-    // Polls `interval` after the last refresh or attempt, so a refetch someone else triggered pushes the next poll back.
-    // A returning collector keeps the data's schedule rather than waiting a full interval.
+    // Polls `interval` after the data's time, or after an attempt that brought none, so a refetch someone else triggered
+    // pushes the next poll back. A returning collector keeps the data's schedule rather than waiting a full interval.
+    // Data older than its landing ([Dated]) is polled when it is an interval old, but never right after it landed.
     private suspend fun poll(entry: Entry, options: QueryOptions, interval: Long) {
-        var lastAttempt = synchronized(lock) { entry.state.value.let { if (it.data != null) it.dataUpdatedAt else clock() } }
+        var lastAttempt = synchronized(lock) { if (entry.state.value.data != null) Long.MIN_VALUE else clock() }
         while (true) {
-            val since = maxOf(lastAttempt, synchronized(lock) { entry.state.value.dataUpdatedAt })
-            val wait = interval - (clock() - since)
+            val (state, due) = synchronized(lock) {
+                val state = entry.state.value
+                state to if (state.data != null && entry.landedAt >= lastAttempt) maxOf(state.dataUpdatedAt + interval, entry.landedAt + MIN_REPOLL_MS)
+                else lastAttempt + interval
+            }
+            val wait = due - clock()
             if (wait > 0) {
-                delay(wait)
+                // Woken by a change of state too: data that lands meanwhile sets a new schedule
+                withTimeoutOrNull(wait) { entry.state.first { it !== state } }
                 continue
             }
             lastAttempt = clock()
@@ -266,10 +313,13 @@ class QueryClient(
         try {
             while (true) {
                 try {
-                    val value = entry.fetcher()
+                    val fetched = entry.fetcher()
+                    val value = if (fetched is Dated<*>) fetched.value else fetched
                     synchronized(lock) {
                         entry.freshGeneration = generation
-                        entry.state.value = QueryState(value, clock(), error = null, isFetching = false)
+                        entry.landedAt = clock()
+                        val updatedAt = if (fetched is Dated<*>) minOf(fetched.updatedAt, entry.landedAt) else entry.landedAt
+                        entry.state.value = QueryState(value, updatedAt, error = null, isFetching = false)
                     }
                     log?.invoke("fetch end ${entry.label} ok ${clock() - started}ms")
                     return value
@@ -293,5 +343,10 @@ class QueryClient(
                 if (entry.generation != generation && entry.observers > 0) start(entry, entry.options)
             }
         }
+    }
+
+    private companion object {
+        /** A poll is never sooner than this after data landed, however old the data says it is */
+        const val MIN_REPOLL_MS = 1_000L
     }
 }

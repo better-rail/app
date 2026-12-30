@@ -2,9 +2,12 @@ package com.betterrail.data.status
 
 import com.betterrail.data.tracks.RailwayNetwork
 import com.betterrail.data.tracks.TrackCoordinate
+import com.betterrail.ui.status.StatusMapPictureCache
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class StatusMapLinesTest {
@@ -57,5 +60,28 @@ class StatusMapLinesTest {
         assertEquals("a", lineToOpen(listOf("b", "a", "mine"), open = "mine", order))
         assertNull(lineToOpen(listOf("a"), open = "a", order))
         assertNull(lineToOpen(emptyList(), open = "a", order))
+    }
+
+    @Test
+    fun pictureCacheReusesRoutedPictureAndFallsBackAcrossSnapshots() {
+        val network = RailwayNetwork(File("src/main/assets/railway-network.json").readText())
+        var loads = 0
+        val cache = StatusMapPictureCache { loads++; network }
+        val rail = TestRailLines.catalog
+        val lineIds = listOf("6")
+        assertNull(cache.peek(rail, null, lineIds))
+
+        val first = cache.getOrCompute(rail, null, lineIds)!!
+        assertEquals(1, loads)
+        assertSame(first, cache.peek(rail, null, lineIds))
+        assertSame(first, cache.getOrCompute(rail, null, lineIds))
+        assertEquals(1, loads)
+
+        // A newer snapshot falls back synchronously on peek while getOrCompute refreshes it
+        val snapshot = ServiceStatusSnapshot(schemaVersion = 1, generatedAt = "2026-12-29T18:00:00Z")
+        assertSame(first, cache.peek(rail, snapshot, lineIds))
+        val updated = cache.getOrCompute(rail, snapshot, lineIds)!!
+        assertNotSame(first, updated)
+        assertSame(updated, cache.peek(rail, snapshot, lineIds))
     }
 }

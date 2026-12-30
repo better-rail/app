@@ -78,6 +78,7 @@ class BetterRailApplication : Application() {
     @Inject lateinit var userData: Lazy<UserDataRepository>
     @Inject lateinit var pushHandler: Lazy<com.betterrail.data.push.PushHandler>
     @Inject lateinit var pushSubscriptions: Lazy<com.betterrail.data.push.PushSubscriptions>
+    @Inject lateinit var railwayTracks: Lazy<com.betterrail.data.tracks.RailwayTracks>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -196,6 +197,11 @@ class BetterRailApplication : Application() {
             awaitFirstFrame()
             // Expired vouchers are already hidden when read; this only drops them from the store
             vouchers.get().prune()
+        }
+        scope.launch(Dispatchers.Default) {
+            awaitFirstFrame()
+            // Parse the bundled track network off the main thread so opening the status map doesn't wait for it
+            railwayTracks.get().network
         }
         scope.launch {
             awaitFirstFrame()

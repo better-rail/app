@@ -57,6 +57,14 @@ public struct RouteAPI: Sendable {
         originId: String, destinationId: String, date: String, hour: String, viaStation: String? = nil,
         withAlternative: Bool = false
     ) async throws(APIError) -> [RouteItem] {
+        try await getDay(originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: viaStation)
+            .routes(withAlternative: withAlternative)
+    }
+
+    /// The timetable API's answer for `date` and `hour`, mapped once for every screen that reads it (`DayTimetables`).
+    public func getDay(
+        originId: String, destinationId: String, date: String, hour: String, viaStation: String? = nil
+    ) async throws(APIError) -> DayTimetable {
         let body = try SearchTrainsRequest(
             originId: originId, destinationId: destinationId, date: date, hour: hour, viaStation: viaStation
         )
@@ -64,8 +72,8 @@ public struct RouteAPI: Sendable {
         let request = try client.makeRequest(method: "POST", path: Self.searchPath, body: body)
         let response = try await client.send(request, as: RailAPI.SearchResponse.self)
         guard let result = response.result, let travels = result.travels else { throw .missingResult }
-        return RouteNormalization.routes(
-            from: travels, alternative: result.alternative, withAlternative: withAlternative,
-            isFallback: result.source == "gtfs", requestDay: requestDay, stations: stations)
+        return RouteNormalization.day(
+            from: travels, alternative: result.alternative, isFallback: result.source == "gtfs",
+            requestDay: requestDay, stations: stations)
     }
 }

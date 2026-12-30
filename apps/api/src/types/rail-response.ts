@@ -12,6 +12,12 @@ export type RailApiRouteItem = {
   freeSeats: number
   travelMessages: any[]
   trains: Train[]
+  /**
+   * True on a change the server added to the rail API's own travels (requests/rail-shortcuts.ts), absent on the rail
+   * API's. "Asked after the last train" is decided on the rail API's own (requests/rail-api.ts `asksAfterTheLastTrain`),
+   * so an app that works out which hours an answer stands for leaves these out. Other clients ignore it.
+   */
+  isAdded?: boolean
 }
 
 export interface Train {

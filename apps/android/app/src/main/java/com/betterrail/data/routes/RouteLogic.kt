@@ -309,6 +309,12 @@ class OrganizedLists(
 
     operator fun get(results: List<RouteSearchResult>): List<RouteListItem> = entryFor(results).items
 
+    /** Forgets the rows of results nothing shows any more */
+    fun remove(results: List<RouteSearchResult>) = synchronized(entries) {
+        find(results)?.let { entries.remove(it) }
+        Unit
+    }
+
     fun clear() = synchronized(entries) { entries.clear() }
 
     val size: Int get() = synchronized(entries) { entries.size }

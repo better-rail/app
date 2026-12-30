@@ -13,6 +13,7 @@ import com.betterrail.data.status.AffectedTrainStatus
 import com.betterrail.data.status.DayType
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.DisruptionKind
+import com.betterrail.data.status.DisruptionSection
 import com.betterrail.data.status.LineStatus
 import com.betterrail.data.status.LineStop
 import com.betterrail.data.status.LineTrainEntry
@@ -117,6 +118,13 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
             DisruptionKind.Suspension, DisruptionKind.Curtailment, DisruptionKind.Cancellations -> string(R.string.serviceStatus_noServiceBetween, from, to)
             DisruptionKind.Delays, DisruptionKind.ExtraTrains -> string(R.string.serviceStatus_affectedStretch, from, to)
         }
+    }
+
+    /** "Between Ashdod and Ashkelon" for a disruption's stretch, or the station alone when both ends are the same. */
+    fun disruptionStretch(section: DisruptionSection): String {
+        val from = stationName(section.fromStationId)
+        return if (section.fromStationId == section.toStationId) from
+        else string(R.string.serviceStatus_between, from, stationName(section.toStationId))
     }
 
     /** The one-line consequence for a train: late by, cancelled, terminates early, skips stops. */

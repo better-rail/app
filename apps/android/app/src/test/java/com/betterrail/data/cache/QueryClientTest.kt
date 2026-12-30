@@ -206,4 +206,71 @@ class QueryClientTest {
         advanceTimeBy(100)
         assertEquals("route", result.await())
     }
+
+    @Test
+    fun dataDatedBeforeItsFetchIsAsOldAsItSays() = runTest {
+        val client = client()
+        var calls = 0
+        val options = QueryOptions(staleTime = 60_000, refetchInterval = 60_000)
+        advanceTimeBy(100_000)
+        // Built from data fetched 50 s ago
+        val fetch: suspend () -> Dated<Int> = { Dated(++calls, testScheduler.currentTime - 50_000) }
+        val states = ArrayList<QueryState<Int>>()
+        val job = launch { client.observeDated(Key("a"), options, fetch).collect { states += it } }
+        runCurrent()
+        assertEquals(1, states.last().data)
+        assertEquals(50_000L, states.last().dataUpdatedAt)
+        // Stale, and polled, a minute after its data's time rather than after its fetch
+        advanceTimeBy(9_999)
+        assertEquals(1, calls)
+        advanceTimeBy(2)
+        assertEquals(2, calls)
+        advanceTimeBy(9_000)
+        assertEquals(2, client.fetchDated(Key("a"), options, fetch))
+        advanceTimeBy(1_000)
+        assertEquals(3, calls)
+        job.cancel()
+    }
+
+    @Test
+    fun dataOlderThanAPollIsNotPolledRightAfterItLanded() = runTest {
+        val client = client()
+        var calls = 0
+        val options = QueryOptions(refetchInterval = 60_000)
+        advanceTimeBy(500_000)
+        val job = launch { client.observeDated(Key("a"), options) { Dated(++calls, 0) }.collect { } }
+        runCurrent()
+        advanceTimeBy(999)
+        assertEquals(1, calls)
+        advanceTimeBy(2)
+        assertEquals(2, calls)
+        job.cancel()
+    }
+
+    @Test
+    fun anAbandonedEntryGoesOnceNoOneNeedsIt() = runTest {
+        val client = client()
+        val options = QueryOptions(cacheTime = 2 * 60 * 60_000L)
+        client.fetch(Key("idle"), options) { "routes" }
+        assertTrue(client.abandon(Key("idle")))
+        assertNull(client.getData<String>(Key("idle")))
+
+        // An observed entry is left alone, with its cacheTime
+        val job = launch { client.observe(Key("shown"), options) { "routes" }.collect { } }
+        runCurrent()
+        assertEquals(false, client.abandon(Key("shown")))
+        job.cancel()
+        advanceTimeBy(60 * 60_000L)
+        assertEquals("routes", client.getData<String>(Key("shown")))
+
+        // A fetch still running lands, and its entry goes with it
+        val waiter = launch { runCatching { client.fetch(Key("slow"), options) { delay(5_000); "late" } } }
+        advanceTimeBy(100)
+        waiter.cancel()
+        assertEquals(false, client.abandon(Key("slow")))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertNull(client.getData<String>(Key("slow")))
+        assertTrue(client.abandon(Key("slow")))
+    }
 }

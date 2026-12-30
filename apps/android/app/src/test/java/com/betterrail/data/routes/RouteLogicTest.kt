@@ -275,4 +275,58 @@ class RouteLogicTest {
         val routes = RouteApi.mapTravels(listOf(empty, good, broken), LocalDate.of(2026, 12, 3)) { true }
         assertEquals(listOf(1), routes.map { it.trainNumbers.single() })
     }
+
+    // As AppModule's apiJson
+    private val apiJson = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        explicitNulls = false
+    }
+
+    /** An answer asked at 22:40: the rail API's last train left at 22:30, so it lists the next day's, and the server added the 22:45 */
+    private fun lateAnswer(mark: String): com.betterrail.data.api.SearchTrainsResult {
+        fun travel(number: Int, departure: String, extra: String = "") =
+            """{"departureTime":"$departure","arrivalTime":"$departure","freeSeats":0,$extra"trains":[{"trainNumber":$number,"orignStation":680,"destinationStation":2300,"departureTime":"$departure","arrivalTime":"$departure"}]}"""
+        val travels = listOf(travel(790, "2026-12-03T22:30:00"), travel(596, "2026-12-03T22:45:00", mark), travel(702, "2026-12-04T05:26:00"))
+        return apiJson.decodeFromString(com.betterrail.data.api.SearchTrainsResponse.serializer(), """{"result":{"travels":[${travels.joinToString(",")}]}}""").result!!
+    }
+
+    @Test
+    fun `what an answer covers is read from the rail API's own travels, not the changes the server added`() {
+        val asked = LocalDateTime.of(2026, 12, 3, 22, 40)
+        val result = lateAnswer(""""isAdded":true,""")
+        assertEquals(listOf(null, true, null), result.travels.map { it.isAdded })
+
+        val day = RouteApi.mapDay(result, asked.toLocalDate()) { true }
+        assertEquals(LocalDateTime.of(2026, 12, 3, 22, 30), day.lastDepartureOnDay)
+        assertEquals(LocalDateTime.of(2026, 12, 4, 5, 26), day.lastDeparture)
+        assertFalse(day.isTheDaysAnswer(asked))
+        // The added change is still listed
+        assertEquals(listOf(790, 596), day.routes.map { it.trainNumbers.single() })
+    }
+
+    @Test
+    fun `an answer that marks no travel counts them all, as before`() {
+        val asked = LocalDateTime.of(2026, 12, 3, 22, 40)
+        for (mark in listOf("", """"isAdded":false,""", """"isAdded":null,""")) {
+            val day = RouteApi.mapDay(lateAnswer(mark), asked.toLocalDate()) { true }
+            assertEquals(LocalDateTime.of(2026, 12, 3, 22, 45), day.lastDepartureOnDay)
+            assertTrue(day.isTheDaysAnswer(asked))
+        }
+    }
+
+    @Test
+    fun `an answer of added changes only is never another time's`() {
+        val added = com.betterrail.data.api.ApiTravel(
+            "2026-12-03T08:00:00",
+            "2026-12-03T08:30:00",
+            listOf(com.betterrail.data.api.ApiTrain(trainNumber = 1, orignStation = 3700, destinationStation = 2300, arrivalTime = "2026-12-03T08:30:00", departureTime = "2026-12-03T08:00:00")),
+            isAdded = true,
+        )
+        val day = RouteApi.mapDay(com.betterrail.data.api.SearchTrainsResult(listOf(added)), LocalDate.of(2026, 12, 3)) { true }
+        assertNull(day.lastDeparture)
+        assertFalse(day.covers(LocalDateTime.of(2026, 12, 3, 7, 0)))
+        // It still has a journey to show, so it is kept as its own hour's
+        assertFalse(day.isEmpty)
+    }
 }
