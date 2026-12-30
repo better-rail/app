@@ -3,6 +3,7 @@ package com.betterrail.data.routes
 import com.betterrail.data.api.ApiEtaDiffTime
 import com.betterrail.data.ride.currentDelay
 import com.betterrail.data.ride.epochMs
+import com.betterrail.data.ride.expectedArrivalMs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,6 +56,20 @@ class StationDelayTest {
 
     @Test fun arrivesByTheTrainsDelayWithoutAForecast() =
         assertEquals(LocalDateTime.of(2026, 12, 9, 20, 46), expectedArrival(heldUp(delays = emptyMap())))
+
+    // A refresh replaces the trains and keeps the route's own times
+    @Test fun arrivesByTheRefreshedTrainsTime() {
+        val refreshed = heldUp().let { it.copy(trains = it.trains.map { train -> train.copy(arrivalTime = train.arrivalTime.plusMinutes(10)) }) }
+        assertEquals(LocalDateTime.of(2026, 12, 9, 21, 5), expectedArrival(refreshed))
+    }
+
+    // Israel's clocks go back at 02:00 on 2026-10-25: 70 minutes after 00:55 is the second 01:05, not 02:05
+    @Test fun countsTheDelayInElapsedTimeAcrossAClockChange() {
+        val arrival = LocalDateTime.of(2026, 10, 25, 0, 55)
+        val train = train(delays = mapOf(4 to 70)).copy(departureTime = arrival.minusMinutes(30), arrivalTime = arrival)
+        val route = RouteItem(train.departureTime, train.arrivalTime, listOf(train), delay = 0, isCancelled = false)
+        assertEquals(arrival.epochMs() + 70 * 60_000L, expectedArrivalMs(route))
+    }
 
     @Test fun showsTheBoardingDelayUntilTheTrainLeavesAndThenTheArrivalForecast() {
         val waiting = LocalDateTime.of(2026, 12, 9, 19, 50).epochMs()

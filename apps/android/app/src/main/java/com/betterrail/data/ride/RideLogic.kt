@@ -129,8 +129,14 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
 /** How long after its arrival (with the delay it last had) a ride counts as over, in case the delay grew since */
 private const val RIDE_OVER_AFTER_MS = 60 * 60 * 1000L
 
-fun isRideOver(route: RouteItem, now: Long): Boolean =
-    now >= route.arrivalTime.epochMs() + (route.trains.lastOrNull()?.let(::arrivalDelay) ?: 0) * MINUTE_MS + RIDE_OVER_AFTER_MS
+fun isRideOver(route: RouteItem, now: Long): Boolean = now >= expectedArrivalMs(route) + RIDE_OVER_AFTER_MS
+
+/**
+ * [com.betterrail.data.routes.expectedArrival] as an instant. The delay is added in elapsed time, so it holds on the
+ * night the clocks change.
+ */
+fun expectedArrivalMs(route: RouteItem): Long =
+    route.trains.lastOrNull()?.let { it.arrivalMs(arrivalDelay(it)) } ?: route.arrivalTime.epochMs()
 
 /** When the current ride state ends, in ms; null when the station isn't part of the route. */
 fun getStatusEndDate(route: RouteItem, status: RideStatus, delay: Int, nextStationId: Int, now: Long): Long? {

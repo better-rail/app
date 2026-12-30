@@ -40,8 +40,10 @@ extension Train {
 extension RouteItem {
     /// When the rider gets off the route's last train, by the live forecast for that station. The train's own delay is
     /// the one it had at the last station it left, so a train held up on the way arrives later than that delay says.
+    /// Counted from the train's own arrival time: a refresh replaces the trains and keeps the route's times.
     public var expectedArrival: Date {
-        arrivalTime.addingRideMinutes(trains.last?.arrivalDelay ?? delay)
+        guard let last = trains.last else { return arrivalTime.addingRideMinutes(delay) }
+        return last.arrivalTime.addingRideMinutes(last.arrivalDelay)
     }
 
     /// `isRouteInThePast`: the route's last train has reached the rider's stop, by its live forecast there.

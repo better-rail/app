@@ -64,6 +64,13 @@ struct ExpectedArrivalTests {
         #expect(route(forecasts: [:]).expectedArrival == t0.addingRideMinutes(46))
     }
 
+    /// A refresh replaces the trains and keeps the route's own times
+    @Test func arrivesByTheRefreshedTrainsTime() {
+        var refreshed = route(forecasts: [4: 25])
+        refreshed.trains[0].arrivalTime = t0.addingRideMinutes(40)
+        #expect(refreshed.expectedArrival == t0.addingRideMinutes(65))
+    }
+
     @Test func showsTheBoardingDelayUntilTheTrainLeavesAndThenTheArrivalForecast() {
         let waiting = t0.addingRideMinutes(-10)
         #expect(route(forecasts: [4: 25]).currentDelay(at: waiting) == 16)

@@ -17,7 +17,6 @@ import com.betterrail.data.prefs.RideData
 import com.betterrail.data.push.PushTokens
 import com.betterrail.data.routes.RouteApi
 import com.betterrail.data.routes.RouteItem
-import com.betterrail.data.routes.expectedArrival
 import com.betterrail.data.stations.StationsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -486,7 +485,7 @@ class RideRepository @Inject constructor(
         }
     }
 
-    private fun arrivalOf(route: RouteItem) = expectedArrival(route).epochMs()
+    private fun arrivalOf(route: RouteItem) = expectedArrivalMs(route)
 
     /** The stored route goes stale away from route details, so the ride ends only once fresh delays agree it arrived. */
     private suspend fun confirmArrival(id: String, route: RouteItem) {
