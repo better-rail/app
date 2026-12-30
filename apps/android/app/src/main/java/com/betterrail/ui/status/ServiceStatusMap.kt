@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.StatusMapLine
@@ -79,9 +79,11 @@ internal fun ServiceStatusMap(
     val controller = rememberMapController(::ServiceStatusMapController)
     val isDark = BetterRailTheme.colors.isDark
     val language = currentLanguage()
-    val picture by produceState(viewModel.cachedMapPicture(lineIds, trainNumber), lineIds, trainNumber) {
-        viewModel.mapPicture(lineIds, trainNumber).collect { value = it }
+    val live = shown && interactive
+    val pictures = remember(viewModel, lineIds, trainNumber, live) {
+        viewModel.mapPicture(lineIds, trainNumber, live)
     }
+    val picture by pictures.collectAsStateWithLifecycle(initialValue = viewModel.cachedMapPicture(lineIds, trainNumber))
     LaunchedEffect(isDark, language) { controller.setLook(isDark, language, viewModel.stations) }
     LaunchedEffect(insets) { controller.setInsets(insets) }
     val tapped by rememberUpdatedState(onTap)

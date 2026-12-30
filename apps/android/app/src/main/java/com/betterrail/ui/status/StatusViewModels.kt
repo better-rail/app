@@ -139,6 +139,14 @@ class StatusMapPictureCache internal constructor(private val networkProvider: ()
     }
 }
 
+/** Warming the map must not start a second poller alongside the planner's glance. */
+internal fun mapSnapshots(
+    live: Boolean,
+    cached: () -> ServiceStatusSnapshot?,
+    updates: Flow<QueryState<ServiceStatusSnapshot>>,
+): Flow<ServiceStatusSnapshot?> =
+    if (live) updates.map { it.data }.distinctUntilChanged() else flow { emit(cached()) }
+
 /** The Service Status list and a line's screen: the live status, and the rider's own lines. */
 @HiltViewModel
 class ServiceStatusViewModel @Inject constructor(
@@ -189,9 +197,10 @@ class ServiceStatusViewModel @Inject constructor(
      * These lines over the rest of the network, or all of it when there are none, drawn again as the status or the catalogue changes; with
      * a [trainNumber], that train of the one line. A train that is over drops out of the status and stays as it was.
      */
-    fun mapPicture(lineIds: List<String>, trainNumber: Int? = null): Flow<StatusMapPicture> {
+    fun mapPicture(lineIds: List<String>, trainNumber: Int?, live: Boolean): Flow<StatusMapPicture> {
         var train: LineTrainEntry? = null
-        return combine(rail, status.map { it.data }.distinctUntilChanged(), ::Pair).mapNotNull { (rail, snapshot) ->
+        val snapshots = mapSnapshots(live, repository::cachedServiceStatus, repository.serviceStatus())
+        return combine(rail, snapshots, ::Pair).mapNotNull { (rail, snapshot) ->
             if (trainNumber != null) {
                 snapshot?.lines?.firstOrNull { it.lineId in lineIds }?.trainList()?.entries?.firstOrNull { it.train.trainNumber == trainNumber }?.let { train = it }
                 pictures.forTrain(rail, snapshot, lineIds, trainNumber, train)

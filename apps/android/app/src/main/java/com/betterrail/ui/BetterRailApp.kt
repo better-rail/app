@@ -24,6 +24,7 @@ import androidx.core.view.WindowCompat
 import com.betterrail.ui.theme.BetterRailTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.status.StatusMapBesideCard
 import com.betterrail.ui.status.StatusOverMapStrategy
+import com.betterrail.ui.status.StatusSheetState
 import com.betterrail.ui.status.stationOverMap
 import com.betterrail.ui.status.statusOverMap
 import com.betterrail.ui.navigation.PendingNavigation
@@ -229,8 +231,10 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     // or the lines of the service status, when that is what the card has
     val mapStatus = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey || it is ServiceStatusKey || it is LineStatusKey || it is LineTrainKey }
         ?.takeIf { it.isStatusKey() }
+    val statusSheet = rememberSaveable(mapStatus != null, saver = StatusSheetState.saver) { StatusSheetState() }
     // A line tapped on the status map takes the place of the line or train that is open, and of a station's card
     val openLine: (String) -> Unit = { lineId ->
+        statusSheet.lineSelectedOnMap()
         while (backStack.last() is LineStatusKey || backStack.last() is LineTrainKey || backStack.last() is StationKey) backStack.removeAt(backStack.lastIndex)
         push(LineStatusKey(lineId))
     }
@@ -483,8 +487,9 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                 }
                 // The map layout has a map behind everything already
                 val overMap = LocalMapLayout.current == null
-                val strategies = remember(overMap) {
+                val strategies = remember(overMap, statusSheet) {
                     val pages = StatusOverMapStrategy(
+                        sheet = statusSheet,
                         transition = { forward -> sharedAxis(if (forward) SlideDirection.Start else SlideDirection.End) },
                     )
                     listOfNotNull<SceneStrategy<NavKey>>(pages.takeIf { overMap }, SinglePaneSceneStrategy())

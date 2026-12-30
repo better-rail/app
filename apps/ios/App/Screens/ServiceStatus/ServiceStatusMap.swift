@@ -96,7 +96,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             let height = geometry.size.height + top + geometry.safeAreaInsets.bottom
             ServiceStatusMap(
                 lineIds: openLineId.map { [$0] } ?? environment.userLineIds, train: openTrain, stationId: stationId,
-                status: status.data ?? environment.cachedServiceStatus,
+                status: status.mapSnapshot(fallback: environment.cachedServiceStatus),
                 topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
@@ -128,7 +128,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
         .task {
             for await state in await environment.observeServiceStatus() {
                 status = state
-                if let data = state.data { environment.cachedServiceStatus = data }
+                environment.cachedServiceStatus = state
             }
         }
     }
@@ -244,7 +244,9 @@ struct ServiceStatusMap: View {
         self.sheet = sheet
         self.halfCovered = halfCovered
         self.onTap = onTap
-        let cached = train == nil ? ServiceStatusMapCache.shared.latest(lineIds: lineIds, stationId: stationId) : nil
+        let cached = train == nil
+            ? ServiceStatusMapCache.shared.latest(lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt)
+            : nil
         _picture = State(
             initialValue: cached.map { Picture(drawing: $0.drawing, endpoints: $0.endpoints, before: nil, fadeStep: 0) })
         _position = State(initialValue: .rect(cached?.region ?? Self.israelBounds))
@@ -451,7 +453,7 @@ struct ServiceStatusMap: View {
             if train == nil, let cachedRegion = region(of: computed, in: size, covered: halfCovered) {
                 ServiceStatusMapCache.shared.store(
                     ServiceStatusMapCache.Entry(
-                        key: currentKey, lineIds: lineIds, stationId: stationId, framing: framing,
+                        key: currentKey, lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt, framing: framing,
                         drawing: computed, endpoints: labelledEndpoints, region: cachedRegion))
             }
         }
@@ -639,6 +641,7 @@ final class ServiceStatusMapCache {
         let key: ServiceStatusMap.Key
         let lineIds: [String]
         let stationId: String?
+        let generatedAt: String?
         let framing: ServiceStatusMap.Framing
         let drawing: ServiceStatusMap.Drawing
         let endpoints: [MapEndpoint]
@@ -651,8 +654,9 @@ final class ServiceStatusMapCache {
         last?.key == key ? last : nil
     }
 
-    fileprivate func latest(lineIds: [String], stationId: String?) -> Entry? {
-        guard let last, last.lineIds == lineIds, last.stationId == stationId else { return nil }
+    fileprivate func latest(lineIds: [String], stationId: String?, generatedAt: String?) -> Entry? {
+        // A previous drawing can itself contain a closure from an expired snapshot.
+        guard let last, last.lineIds == lineIds, last.stationId == stationId, last.generatedAt == generatedAt else { return nil }
         return last
     }
 

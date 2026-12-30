@@ -77,6 +77,21 @@ struct ServiceStatusTests {
         }
         """
 
+    @Test func mapUsesRecentDisruptionsOnlyDuringInitialLoading() {
+        let now = StatusFixture.now
+        let closed = StatusFixture.snapshot([StatusFixture.lineStatus("6", .suspended)])
+        let cached = QueryState(data: closed, dataUpdatedAt: now)
+        let loading = QueryState<ServiceStatusSnapshot>(isFetching: true)
+        #expect(loading.mapSnapshot(fallback: cached, now: now) == closed)
+        let expiry = now.addingTimeInterval(QueryOptions.serviceStatus.cacheTime)
+        #expect(loading.mapSnapshot(fallback: cached, now: expiry) == nil)
+
+        let offline = QueryState<ServiceStatusSnapshot>(error: URLError(.notConnectedToInternet))
+        #expect(offline.mapSnapshot(fallback: cached, now: now) == nil)
+        let open = StatusFixture.snapshot([StatusFixture.lineStatus("6", .goodService)])
+        #expect(QueryState(data: open, isFetching: true).mapSnapshot(fallback: cached, now: now) == open)
+    }
+
     @Test func statusDecodesWithItsDisruptionsWorstFirst() async throws {
         let transport = StatusTransport(body: Self.snapshot)
         let api = ServiceStatusAPI(client: APIClient(configuration: .local, transport: transport))

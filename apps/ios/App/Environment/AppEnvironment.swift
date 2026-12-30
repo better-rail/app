@@ -69,7 +69,7 @@ final class AppEnvironment {
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     /// Latest service status snapshot already in memory (e.g. from the planner's glance), so status maps draw on frame 0
-    @ObservationIgnored var cachedServiceStatus: ServiceStatusSnapshot?
+    @ObservationIgnored var cachedServiceStatus = QueryState<ServiceStatusSnapshot>()
 
     nonisolated static let appVersion =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"

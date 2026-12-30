@@ -31,7 +31,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -93,12 +93,12 @@ internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntr
  * ServiceStatusOverMap): all of them are the same scene to NavDisplay, so the sheet stays while the pages change on it.
  * The map itself lives behind NavDisplay ([PhoneStatusMap]) so it warms once and survives pushing Notifications.
  */
-internal class StatusOverMapStrategy(private val transition: StatusPageTransition) : SceneStrategy<NavKey> {
+internal class StatusOverMapStrategy(private val sheet: StatusSheetState, private val transition: StatusPageTransition) : SceneStrategy<NavKey> {
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         val entry = entries.lastOrNull() ?: return null
         // Behind a station's card the map keeps the lines of the page it was opened from
         val page = (if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry)?.takeIf { PAGE in it.metadata } ?: return null
-        return StatusOverMapScene(entry, page, entries.dropLast(1), transition)
+        return StatusOverMapScene(entry, page, entries.dropLast(1), sheet, transition)
     }
 }
 
@@ -106,12 +106,13 @@ private class StatusOverMapScene(
     private val entry: NavEntry<NavKey>,
     private val page: NavEntry<NavKey>,
     override val previousEntries: List<NavEntry<NavKey>>,
+    private val sheet: StatusSheetState,
     private val transition: StatusPageTransition,
 ) : Scene<NavKey> {
     override val key: Any = PAGE
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
-        StatusOverMap(page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String) {
+        StatusOverMap(sheet, page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
                 contentKey = { it.first.contentKey },
@@ -130,28 +131,46 @@ private class StatusOverMapScene(
     override fun hashCode() = entry.hashCode() * 31 + previousEntries.hashCode()
 }
 
+/** The sheet lowers for a station and returns to its old height on Back, unless a map tap chose a line. */
+internal class StatusSheetState(private var beforeStation: Triple<String?, Int?, Boolean>? = null) {
+    fun openStation(lineId: String?, trainNumber: Int?, expanded: Boolean): Boolean {
+        // Replacing a station or rotating the phone keeps the original height.
+        if (beforeStation != null) return false
+        beforeStation = Triple(lineId, trainNumber, expanded)
+        return expanded
+    }
+
+    fun lineSelectedOnMap() {
+        beforeStation = null
+    }
+
+    fun closeStation(lineId: String?, trainNumber: Int?): Boolean? {
+        val before = beforeStation ?: return null
+        beforeStation = null
+        return before.third.takeIf { before.first == lineId && before.second == trainNumber }
+    }
+
+    companion object {
+        val saver = Saver<StatusSheetState, Triple<String?, Int?, Boolean>>(
+            save = { it.beforeStation },
+            restore = { StatusSheetState(it) },
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StatusOverMap(
-    lineId: String?, trainNumber: Int?, stationId: String?, page: @Composable () -> Unit,
+    state: StatusSheetState, lineId: String?, trainNumber: Int?, stationId: String?, page: @Composable () -> Unit,
 ) {
     val scaffold = rememberBottomSheetScaffoldState()
-    // Drawn up, the sheet would hide the map that goes to the station: it comes down for the card, and goes back to the
-    // height it had when that closes on the page it was opened from. The line, the train and whether it was drawn up.
-    var beforeStation by rememberSaveable { mutableStateOf<Triple<String?, Int?, Boolean>?>(null) }
     LaunchedEffect(stationId) {
         val sheet = scaffold.bottomSheetState
         if (stationId != null) {
-            // Another station in the card's place, or the card after a rotation, is still over the same page
-            if (beforeStation != null) return@LaunchedEffect
-            val isRaised = sheet.targetValue == SheetValue.Expanded
-            beforeStation = Triple(lineId, trainNumber, isRaised)
-            if (isRaised) sheet.partialExpand()
+            if (state.openStation(lineId, trainNumber, sheet.targetValue == SheetValue.Expanded)) sheet.partialExpand()
         } else {
-            val before = beforeStation ?: return@LaunchedEffect
-            beforeStation = null
-            if (before.first != lineId || before.second != trainNumber) return@LaunchedEffect
-            if (before.third) sheet.expand() else sheet.partialExpand()
+            val expanded = state.closeStation(lineId, trainNumber) ?: return@LaunchedEffect
+            if (expanded) sheet.expand() else sheet.partialExpand()
         }
     }
     val density = LocalDensity.current
