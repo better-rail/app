@@ -23,7 +23,7 @@ struct RouteBusesRow: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// A starred line opens in place, with what the board's row would show
+    /// A starred line opens in place, with what the board's row would show; its `BoardRow.id`
     @State private var expandedLine: String?
 
     var body: some View {
@@ -62,18 +62,19 @@ struct RouteBusesRow: View {
             }
             .transition(.opacity)
         case .departures(let next, let favorites, let quiet):
+            let several = BusLines.linesAtSeveralStops(next: next, quiet: quiet)
             section {
                 header(opensBoard: favorites > 0)
                 group {
                     if favorites == 0 { choose }
                     ForEach(Array(next.enumerated()), id: \.element.id) { index, row in
-                        departure(row)
+                        departure(row, stopName: several.contains(row.line.id) ? row.stop?.name : nil)
                             .overlay(alignment: .top) {
                                 if index > 0 { BusSeparator().padding(.leading, Spacing[3]) }
                             }
                     }
-                    ForEach(Array(quiet.enumerated()), id: \.element.id) { index, line in
-                        BusQuietRow(line: line)
+                    ForEach(Array(quiet.enumerated()), id: \.element.rowId) { index, line in
+                        BusQuietRow(line: line, stopName: several.contains(line.id) ? line.stopName : nil)
                             .padding(.horizontal, Spacing[3])
                             .overlay(alignment: .top) {
                                 if index > 0 || !next.isEmpty { BusSeparator().padding(.leading, Spacing[3]) }
@@ -85,25 +86,25 @@ struct RouteBusesRow: View {
         }
     }
 
-    private func departure(_ row: BoardRow) -> some View {
-        let isExpanded = expandedLine == row.line.id
+    private func departure(_ row: BoardRow, stopName: String?) -> some View {
+        let isExpanded = expandedLine == row.id
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-                    expandedLine = isExpanded ? nil : row.line.id
+                    expandedLine = isExpanded ? nil : row.id
                 }
                 if !isExpanded { onExpand() }
             } label: {
-                BusRow(row: row, isExpanded: isExpanded)
+                BusRow(row: row, isExpanded: isExpanded, stopName: stopName)
                     .padding(.horizontal, Spacing[3])
                     .contentShape(.rect)
             }
             .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(BusRowText.spoken(row, uses12HourClock: uses12HourClock))
+            .accessibilityLabel(BusRowText.spoken(row, uses12HourClock: uses12HourClock, stopName: stopName))
             .accessibilityValue(NativeStrings.string(isExpanded ? "buses.expanded" : "buses.collapsed"))
             .accessibilityHint(isExpanded ? "" : NativeStrings.string("buses.expandHint"))
-            .accessibilityIdentifier("route-bus-\(row.line.id)")
+            .accessibilityIdentifier("route-bus-\(row.id)")
             if isExpanded {
                 BusRowDetails(
                     row: row, transitApp: transitApp, installedTransitApps: installedTransitApps,
@@ -231,6 +232,8 @@ struct RouteBusesActions {
 /// the time goes. VoiceOver says why.
 private struct BusQuietRow: View {
     let line: FavoriteBusLine
+    /// As on `BusRow`
+    var stopName: String?
 
     @Environment(\.appTheme) private var theme
 
@@ -239,12 +242,15 @@ private struct BusQuietRow: View {
         HStack(spacing: 12) {
             BusLineBadge(line: line.line, color: line.color, size: 15)
                 .opacity(0.45)
-            Text(verbatim: line.destination)
-                .font(theme.labelFont(size: 16.5))
-                .foregroundStyle(theme.colors.label)
-                .lineLimit(1)
-                .maxFontScale(1.25)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: line.destination)
+                    .font(theme.labelFont(size: 16.5))
+                    .foregroundStyle(theme.colors.label)
+                    .lineLimit(1)
+                    .maxFontScale(1.25)
+                if let stopName { BusRowStop(name: stopName) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             dash
         }
         .frame(minHeight: BusRow.lineHeight)
@@ -252,7 +258,7 @@ private struct BusQuietRow: View {
         .frame(minHeight: BusRow.oneLineHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            [NativeStrings.string("buses.line", line.line), line.destination.isEmpty ? nil : line.destination]
+            [NativeStrings.string("buses.line", line.line), line.destination.isEmpty ? nil : line.destination, stopName]
                 .compactMap { $0 }.joined(separator: ", ") + ". " + quiet)
     }
 

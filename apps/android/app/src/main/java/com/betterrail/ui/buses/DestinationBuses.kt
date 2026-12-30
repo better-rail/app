@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -159,10 +160,10 @@ class BusesViewModel @AssistedInject constructor(
 
     fun retry() = repository.retry()
 
-    /** Stars the line, which route details then shows, or unstars it */
-    fun toggle(line: BusLine) {
+    /** Stars the row's line at its stop, which route details then shows, or unstars it */
+    fun toggle(row: BoardRow, buses: StationBuses) {
         viewModelScope.launch {
-            val starred = repository.toggle(stationId, line)
+            val starred = repository.toggle(row, buses)
             // The station isn't sent (Analytics: never station ids)
             Analytics.track(if (starred) "bus_line_starred" else "bus_line_unstarred")
         }
@@ -226,9 +227,9 @@ fun DestinationBuses(train: Train, stationName: String, now: Long, namesStation:
                 haptics.perform(HapticFeedbackType.ContextClick)
                 Analytics.track("bus_row_expanded")
             },
-            onFavorite = {
+            onFavorite = { row, buses ->
                 haptics.perform(HapticFeedbackType.ContextClick)
-                viewModel.toggle(it)
+                viewModel.toggle(row, buses)
             },
             onChooseApp = viewModel::choose,
             onRetry = {
@@ -251,7 +252,7 @@ private fun RouteBusesRow(
     onOpenBoard: () -> Unit,
 ) {
     if (summary == BusSummary.Hidden) return
-    // A starred line opens in place, with what the board's row would show
+    // A starred line opens in place, with what the board's row would show; its [BoardRow.id]
     var expandedLine by rememberSaveable { mutableStateOf<String?>(null) }
     // Every state keeps the header and the group, so an answer fills them in place rather than pushing the screen down
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
@@ -286,36 +287,44 @@ private fun RouteBusesRow(
             }
             is BusSummary.Departures -> {
                 BusesHeader(title, if (summary.favorites > 0) onOpenBoard else null)
+                val several = BusLines.linesAtSeveralStops(summary.next, summary.quiet)
                 BusGroup {
                     if (summary.favorites == 0) Choose(onOpenBoard)
                     summary.next.forEachIndexed { index, row ->
-                        if (index > 0) BusSeparator()
-                        val isExpanded = expandedLine == row.line.id
-                        val spoken = spokenRow(row, time)
-                        val expandHint = stringResource(R.string.buses_expandHint)
-                        val state = stringResource(if (isExpanded) R.string.buses_expanded else R.string.buses_collapsed)
-                        BusRow(
-                            row,
-                            time,
-                            Modifier
-                                .clickable(onClickLabel = if (isExpanded) null else expandHint, role = Role.Button) {
-                                    expandedLine = if (isExpanded) null else row.line.id
-                                    if (!isExpanded) onExpand()
-                                }
-                                .clearAndSetSemantics {
-                                    contentDescription = spoken
-                                    stateDescription = state
-                                }
-                                .padding(horizontal = 12.dp),
-                            expanded = isExpanded,
-                        )
-                        AnimatedVisibility(isExpanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                            BusRowDetails(row, preferred, time, actions)
+                        // By the row, so an opened one stays itself when new times reorder them
+                        key(row.id) {
+                            if (index > 0) BusSeparator()
+                            val isExpanded = expandedLine == row.id
+                            val stopName = if (row.line.id in several) row.stop?.name else null
+                            val spoken = spokenRow(row, time, stopName)
+                            val expandHint = stringResource(R.string.buses_expandHint)
+                            val state = stringResource(if (isExpanded) R.string.buses_expanded else R.string.buses_collapsed)
+                            BusRow(
+                                row,
+                                time,
+                                Modifier
+                                    .clickable(onClickLabel = if (isExpanded) null else expandHint, role = Role.Button) {
+                                        expandedLine = if (isExpanded) null else row.id
+                                        if (!isExpanded) onExpand()
+                                    }
+                                    .clearAndSetSemantics {
+                                        contentDescription = spoken
+                                        stateDescription = state
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                expanded = isExpanded,
+                                stopName = stopName,
+                            )
+                            AnimatedVisibility(isExpanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                                BusRowDetails(row, preferred, time, actions)
+                            }
                         }
                     }
                     summary.quiet.forEachIndexed { index, line ->
-                        if (index > 0 || summary.next.isNotEmpty()) BusSeparator()
-                        QuietRow(line)
+                        key(line.rowId) {
+                            if (index > 0 || summary.next.isNotEmpty()) BusSeparator()
+                            QuietRow(line, if (line.id in several) line.stopName else null)
+                        }
                     }
                 }
             }
@@ -354,13 +363,13 @@ private fun BusesHeader(title: String, onOpenBoard: (() -> Unit)?) {
 
 /**
  * A starred line that doesn't leave in the hour, while others do: its row as a departure's, dimmed, with a dash where
- * the time goes. TalkBack says why.
+ * the time goes. TalkBack says why. [stopName] as on [BusRow].
  */
 @Composable
-private fun QuietRow(line: FavoriteBusLine) {
+private fun QuietRow(line: FavoriteBusLine, stopName: String?) {
     val colors = BetterRailTheme.colors
     val quiet = stringResource(R.string.buses_row_quiet)
-    val spoken = listOfNotNull(stringResource(R.string.buses_line, line.line), line.destination.ifEmpty { null }).joinToString(", ") + ". " + quiet
+    val spoken = listOfNotNull(stringResource(R.string.buses_line, line.line), line.destination.ifEmpty { null }, stopName).joinToString(", ") + ". " + quiet
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }.padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -369,14 +378,16 @@ private fun QuietRow(line: FavoriteBusLine) {
         Box(Modifier.heightIn(min = rowLine).alpha(0.45f), contentAlignment = Alignment.Center) {
             LineBadge(line.line, line.color, size = ROW_BADGE)
         }
-        Text(
-            line.destination,
-            style = BetterRailTheme.skin.label(16.5f),
-            color = colors.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                line.destination,
+                style = BetterRailTheme.skin.label(16.5f),
+                color = colors.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (stopName != null) RowStop(stopName)
+        }
         Text("—", style = busClockStyle(), color = colors.label, maxLines = 1)
     }
 }
@@ -497,10 +508,11 @@ internal val busRowTextInset: Dp get() = (ROW_BADGE * 2.85f).dp + rowGap
 
 /**
  * A departure as a row of a settings-style group (iOS `BusRow`): the line's badge, where it goes, then its clock time,
- * the one bold thing. A bus the rider can't walk to in time says so in red.
+ * the one bold thing. A bus the rider can't walk to in time says so in red. [stopName] is the stop it leaves from, under
+ * where it goes: for a line listed at several without their headers.
  */
 @Composable
-internal fun BusRow(row: BoardRow, time: (Long) -> String, modifier: Modifier = Modifier, expanded: Boolean = false) {
+internal fun BusRow(row: BoardRow, time: (Long) -> String, modifier: Modifier = Modifier, expanded: Boolean = false, stopName: String? = null) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     // Opened, the destination shows whole, wrapping under itself; the badge and the time stay by its first line
@@ -513,18 +525,27 @@ internal fun BusRow(row: BoardRow, time: (Long) -> String, modifier: Modifier = 
             LineBadge(row.line.line, row.line.color, size = ROW_BADGE)
         }
         // A departure the walk is longer than the wait for shows only dimmed; TalkBack says it (`spokenRow`)
-        Text(
-            busRowTitle(row.line),
-            style = skin.label(16.5f),
-            color = colors.text,
-            maxLines = if (expanded) Int.MAX_VALUE else 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).heightIn(min = rowLine).wrapContentHeight(Alignment.CenterVertically),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                busRowTitle(row.line),
+                style = skin.label(16.5f),
+                color = colors.text,
+                maxLines = if (expanded) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = rowLine).wrapContentHeight(Alignment.CenterVertically),
+            )
+            if (stopName != null) RowStop(stopName)
+        }
         Box(Modifier.heightIn(min = rowLine), contentAlignment = Alignment.Center) {
             BusClock(row.departure, time, dim = !row.isCatchable)
         }
     }
+}
+
+/** The stop a row's line leaves from, under where it goes */
+@Composable
+private fun RowStop(name: String) {
+    Text(name, style = BetterRailTheme.skin.label(14f), color = BetterRailTheme.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** A row's first line: as tall as its badge */
@@ -556,10 +577,11 @@ internal fun busClockStyle(size: Float = 18f): TextStyle {
 @Composable
 internal fun busRowTitle(line: BusLine): String = line.destination.ifEmpty { line.operator ?: stringResource(R.string.buses_line, ltr(line.line)) }
 
-/** "Line 60א, Kidma. 20:40. Live." */
+/** "Line 60א, Kidma. 20:40. Live." With [stopName] after where it goes, when the row shows it. */
 @Composable
-internal fun spokenRow(row: BoardRow, time: (Long) -> String): String = listOfNotNull(
+internal fun spokenRow(row: BoardRow, time: (Long) -> String, stopName: String? = null): String = listOfNotNull(
     listOfNotNull(stringResource(R.string.buses_line, row.line.line), row.line.destination.ifEmpty { null }).joinToString(", "),
+    stopName,
     time(row.departure.time),
     if (row.departure.live) stringResource(R.string.buses_live) else null,
     if (row.isCatchable) null else stringResource(R.string.buses_hardToCatch),

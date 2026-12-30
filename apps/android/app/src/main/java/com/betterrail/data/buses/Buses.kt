@@ -239,19 +239,36 @@ object BusLines {
         if (buses == null) return if (failed) BusSummary.Unavailable else BusSummary.Loading(favorites.size)
         // No bus at all from the station says more than a row per starred line without one
         if (buses.departures.isEmpty()) return if (ahead > LIVE_HORIZON_MS) BusSummary.Later else BusSummary.None
-        val starred = favorites.map { it.id }.toSet()
-        val next = rows(nearestDepartures(buses).filter { it.lineId in starred }, buses)
-        val leaving = next.map { it.line.id }.toSet()
-        return BusSummary.Departures(next, favorites.size, favorites.filter { it.id !in leaving })
+        val starred = followed(favorites, buses)
+        val ids = starred.map { it.rowId }.toSet()
+        val next = rows(buses.departures.filter { it.rowId in ids }, buses)
+        val leaving = next.map { it.id }.toSet()
+        return BusSummary.Departures(next, favorites.size, starred.filter { it.rowId !in leaving })
     }
 
-    /** Adds the line to the station's starred ones, last, or removes it when it's there. */
-    fun toggle(favorites: List<FavoriteBusLine>, line: BusLine): List<FavoriteBusLine> =
-        if (favorites.any { it.id == line.id }) {
-            favorites.filter { it.id != line.id }
-        } else {
-            favorites + FavoriteBusLine(line.id, line.line, line.destination, line.color)
-        }
+    /** The ids of the sheet's rows the rider starred. */
+    fun starredRows(favorites: List<FavoriteBusLine>, buses: StationBuses): Set<String> =
+        followed(favorites, buses).map { it.rowId }.toSet()
+
+    /**
+     * The lines among route details' rows that are starred at more than one stop: their rows name the stop, being otherwise
+     * the same but for the time.
+     */
+    fun linesAtSeveralStops(next: List<BoardRow>, quiet: List<FavoriteBusLine>): Set<String> =
+        (next.map { it.line.id } + quiet.map { it.id }).groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+
+    /**
+     * Adds the row's line at its stop to the station's starred ones, last, or removes it when it's there. The line's star at
+     * another stop stays.
+     */
+    fun toggle(favorites: List<FavoriteBusLine>, row: BoardRow, buses: StationBuses): List<FavoriteBusLine> {
+        val line = row.line
+        // A star without a stop keeps the one it's followed at now, rather than moving onto the new one's later
+        val starred = favorites.zip(followed(favorites, buses)) { stored, followed -> if (stored.id == line.id) followed else stored }
+        val others = starred.filter { it.rowId != row.id }
+        if (others.size < starred.size) return others
+        return starred + FavoriteBusLine(line.id, line.line, line.destination, line.color, line.stopCode, row.stop?.name)
+    }
 
     /**
      * The time to ask the server for, given the train's arrival (both epoch ms): null when the train arrived more than
@@ -276,25 +293,31 @@ object BusLines {
     fun destination(name: String): String = name.replace(DROP_OFF_SUFFIX, "").ifEmpty { name }
 
     /**
-     * Each line's departures from the nearest stop it calls at: the same bus passes the station's stops minutes apart, and
-     * would otherwise count twice.
+     * The starred lines, each with the stop it's followed at: one starred before the stop was kept gets the nearest it leaves
+     * from, and none while it doesn't leave.
      */
-    private fun nearestDepartures(buses: StationBuses): List<BusDeparture> {
+    private fun followed(favorites: List<FavoriteBusLine>, buses: StationBuses): List<FavoriteBusLine> {
+        if (favorites.none { it.stopCode == null }) return favorites
         val stopOrder = HashMap<String, Int>()
         buses.stops.forEachIndexed { index, stop -> stopOrder.putIfAbsent(stop.code, index) }
-        // The stops come nearest first; one the server didn't list counts as the farthest
-        val nearest = buses.departures.groupBy { it.lineId }
-            .mapValues { (_, departures) -> departures.minBy { stopOrder[it.stopCode] ?: Int.MAX_VALUE }.stopCode }
-        return buses.departures.filter { nearest[it.lineId] == it.stopCode }
+        return favorites.map { favorite ->
+            if (favorite.stopCode != null) return@map favorite
+            // The stops come nearest first; one the server didn't list counts as the farthest
+            val nearest = buses.departures.filter { it.lineId == favorite.id }.minByOrNull { stopOrder[it.stopCode] ?: Int.MAX_VALUE }
+            favorite.copy(stopCode = nearest?.stopCode, stopName = buses.stops.firstOrNull { it.code == nearest?.stopCode }?.name)
+        }
     }
 
+    /** The [BoardRow.id] of the row this departure is on */
+    private val BusDeparture.rowId: String get() = "$lineId|$stopCode"
+
     /**
-     * A row per line, by departure, from departures that leave a line's one stop. A row starts at the first departure the
-     * rider can walk to in time; a line they can't make at all still shows, rather than nothing.
+     * A row per line and stop, by departure. A row starts at the first departure the rider can walk to in time; a line they
+     * can't make at all still shows, rather than nothing.
      */
     private fun rows(departures: List<BusDeparture>, buses: StationBuses): List<BoardRow> =
         // groupBy keeps the order lines first appear in, and the sort keeps it for two leaving the same minute
-        departures.groupBy { it.lineId }.values.map { unsorted ->
+        departures.groupBy { it.rowId }.values.map { unsorted ->
             val all = unsorted.sortedBy { it.time }
             val stop = buses.stops.firstOrNull { it.code == all.first().stopCode }
             val walk = (stop?.walkMinutes ?: 0) * 60_000L
@@ -357,14 +380,14 @@ class BusesRepository @Inject constructor(
     fun favorites(stationId: Int): Flow<List<FavoriteBusLine>> =
         stores.busFavorites.data.catch { emit(BusFavoritesData()) }.map { it.stations[stationId.toString()].orEmpty() }
 
-    /** Stars the line at this station, or unstars it. Returns whether it's starred now. */
-    suspend fun toggle(stationId: Int, line: BusLine): Boolean {
-        val key = stationId.toString()
+    /** Stars the row's line at its stop, or unstars it; [buses] are the ones the row is from. Returns whether it's starred now. */
+    suspend fun toggle(row: BoardRow, buses: StationBuses): Boolean {
+        val key = buses.stationId.toString()
         val updated = stores.busFavorites.updateData { current ->
-            val lines = BusLines.toggle(current.stations[key].orEmpty(), line)
+            val lines = BusLines.toggle(current.stations[key].orEmpty(), row, buses)
             current.copy(stations = if (lines.isEmpty()) current.stations - key else current.stations + (key to lines))
         }
-        return updated.stations[key].orEmpty().any { it.id == line.id }
+        return updated.stations[key].orEmpty().any { it.rowId == row.id }
     }
 
     private companion object {

@@ -132,7 +132,8 @@ internal fun BusesSheet(
     time: (Long) -> String,
     language: AppLanguage,
     onExpand: () -> Unit,
-    onFavorite: (com.betterrail.data.buses.BusLine) -> Unit,
+    /** The row, and the buses it was listed from: a refresh may have moved on since */
+    onFavorite: (BoardRow, StationBuses) -> Unit,
     onChooseApp: (TransitApp) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
@@ -185,7 +186,7 @@ internal fun BusesSheet(
                 else -> Stops(
                     buses = buses,
                     query = query,
-                    favorites = remember(ui.favorites) { ui.favorites.map { it.id }.toSet() },
+                    favorites = remember(ui.favorites, buses) { BusLines.starredRows(ui.favorites, buses) },
                     expandedRow = expandedRow,
                     preferred = ui.transitApp,
                     time = time,
@@ -194,7 +195,7 @@ internal fun BusesSheet(
                         expandedRow = if (opens) row.id else null
                         if (opens) onExpand()
                     },
-                    onFavorite = { onFavorite(it.line) },
+                    onFavorite = { onFavorite(it, buses) },
                     actions = actions,
                 )
             }
@@ -254,7 +255,7 @@ private fun Stops(
                     BoardRowItem(
                         row = row,
                         isExpanded = expandedRow == row.id,
-                        isFavorite = row.line.id in favorites,
+                        isFavorite = row.id in favorites,
                         preferred = preferred,
                         time = time,
                         onToggle = { onToggle(row) },
@@ -450,8 +451,12 @@ internal fun BusRowDetails(row: BoardRow, preferred: TransitApp?, time: (Long) -
 @Composable
 private fun Star(row: BoardRow, isFavorite: Boolean, onFavorite: () -> Unit) {
     val colors = BetterRailTheme.colors
-    val label = stringResource(if (isFavorite) R.string.buses_unfavorite else R.string.buses_favorite) + ", " +
-        stringResource(R.string.buses_line, row.line.line)
+    // With its stop: the line has a star of its own at each
+    val label = listOfNotNull(
+        stringResource(if (isFavorite) R.string.buses_unfavorite else R.string.buses_favorite),
+        stringResource(R.string.buses_line, row.line.line),
+        row.stop?.name,
+    ).joinToString(", ")
     Box(
         Modifier
             .size(48.dp)

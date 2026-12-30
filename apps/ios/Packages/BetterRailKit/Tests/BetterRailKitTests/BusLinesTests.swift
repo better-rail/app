@@ -222,21 +222,81 @@ struct BusLinesTests {
     }
 
     @Test func toggleStarsALineOnceAndUnstarsIt() throws {
-        let rows = BusLines.stopSections(try fixture())[0].rows
-        var favorites = BusLines.toggle([], line: rows[0].line)
-        favorites = BusLines.toggle(favorites, line: rows[1].line)
+        let buses = try fixture()
+        let rows = BusLines.stopSections(buses)[0].rows
+        var favorites = BusLines.toggle([], row: rows[0], in: buses)
+        favorites = BusLines.toggle(favorites, row: rows[1], in: buses)
         #expect(favorites.map(\.line) == ["60א", "52"])
         // Named for its row while it doesn't leave
         #expect(favorites[1].destination == rows[1].line.destination)
         #expect(favorites[1].color == rows[1].line.color)
-        favorites = BusLines.toggle(favorites, line: rows[0].line)
+        favorites = BusLines.toggle(favorites, row: rows[0], in: buses)
         #expect(favorites.map(\.line) == ["52"])
+    }
+
+    /// Line 20's rows at the near stop, 42220 (in 19 minutes), and the far one, 42221 (in 13)
+    private func line20(_ buses: StationBuses) throws -> (near: BoardRow, far: BoardRow) {
+        let rows = BusLines.stopSections(buses).flatMap(\.rows).filter { $0.line.id == "3:20:2" }
+        try #require(rows.map(\.line.stopCode) == ["42220", "42221"])
+        return (rows[0], rows[1])
+    }
+
+    private func departures(
+        _ buses: StationBuses, _ favorites: [FavoriteBusLine]
+    ) throws -> (next: [BoardRow], quiet: [FavoriteBusLine]) {
+        let summary = BusLines.summary(buses, arrival: start, now: start, favorites: favorites)
+        guard case .departures(let next, _, let quiet) = summary else { throw CancellationError() }
+        return (next, quiet)
+    }
+
+    @Test func aLineIsStarredAtOneStopAndShowsThatStopsTime() throws {
+        let buses = try fixture()
+        let (near, far) = try line20(buses)
+        let atFar = BusLines.toggle([], row: far, in: buses)
+        #expect(BusLines.starredRows(atFar, buses) == [far.id])
+        #expect(try departures(buses, atFar).next == [far])
+        let atNear = BusLines.toggle([], row: near, in: buses)
+        #expect(BusLines.starredRows(atNear, buses) == [near.id])
+        #expect(try departures(buses, atNear).next == [near])
+        // Not at its stop in the hour: quiet, rather than the other stop's time
+        var gone = buses
+        gone.departures.removeAll { $0.stopCode == "42221" }
+        #expect(try departures(gone, atFar).next.isEmpty)
+        #expect(try departures(gone, atFar).quiet == atFar)
+    }
+
+    @Test func aLineStarredAtTwoStopsHasARowForEachThatNamesItsStop() throws {
+        let buses = try fixture()
+        let (near, far) = try line20(buses)
+        let both = BusLines.toggle(BusLines.toggle([], row: near, in: buses), row: far, in: buses)
+        #expect(both.map(\.stopName) == [near.stop?.name, far.stop?.name])
+        let (next, quiet) = try departures(buses, both)
+        #expect(next == [far, near])
+        #expect(BusLines.linesAtSeveralStops(next: next, quiet: quiet) == ["3:20:2"])
+        #expect(BusLines.linesAtSeveralStops(next: [near], quiet: both.suffix(1)) == ["3:20:2"])
+        #expect(BusLines.linesAtSeveralStops(next: [near], quiet: []).isEmpty)
+        // One star goes, the other stays
+        #expect(BusLines.toggle(both, row: near, in: buses).map(\.stopCode) == ["42221"])
+    }
+
+    @Test func aLineStarredBeforeStopsWereKeptIsStarredAtTheNearest() throws {
+        let buses = try fixture()
+        let (near, far) = try line20(buses)
+        let old = [FavoriteBusLine(id: "3:99:1", line: "99"), FavoriteBusLine(id: "3:20:2", line: "20")]
+        #expect(BusLines.starredRows(old, buses).contains(near.id))
+        #expect(!BusLines.starredRows(old, buses).contains(far.id))
+        #expect(try departures(buses, old).next == [near])
+        #expect(BusLines.toggle(old, row: near, in: buses) == [old[0]])
+        // Starring it at the other stop keeps the first star where it was
+        let both = BusLines.toggle(old, row: far, in: buses)
+        #expect(both.map(\.stopCode) == [nil, "42220", "42221"])
+        #expect(both[1].stopName == near.stop?.name)
     }
 
     @Test func aLineStarredBeforeNamesWereKeptStillDecodes() throws {
         let old = try JSONDecoder().decode(FavoriteBusLine.self, from: Data(#"{"id":"3:20:2","line":"20"}"#.utf8))
         #expect(old == FavoriteBusLine(id: "3:20:2", line: "20"))
-        #expect(old.destination.isEmpty && old.color == nil)
+        #expect(old.destination.isEmpty && old.color == nil && old.stopCode == nil)
     }
 
     @Test func asksTheServerForTheArrivalInTheAppLanguage() async throws {
@@ -255,23 +315,26 @@ struct BusLinesTests {
         let directory = FileManager.default.temporaryDirectory.appending(path: "bus-favorites-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let rows = BusLines.stopSections(try fixture())[0].rows
-        let line63 = try #require(rows.first { $0.line.line == "63" }).line
-        let line20 = try #require(rows.first { $0.line.line == "20" }).line
+        let hadera = try fixture()
+        var savidor = hadera
+        savidor.stationId = 3700
+        let rows = BusLines.stopSections(hadera)[0].rows
+        let line63 = try #require(rows.first { $0.line.line == "63" })
+        let line20 = try line20(hadera)
 
         let store = BusFavoritesStore(directory: directory)
         await store.load()
-        try store.toggle(line63, stationId: 3100)
-        try store.toggle(line20, stationId: 3100)
-        try store.toggle(line20, stationId: 3700)
-        #expect(try store.toggle(line63, stationId: 3700))
-        #expect(try store.toggle(line63, stationId: 3700) == false)
+        try store.toggle(line63, in: hadera)
+        try store.toggle(line20.near, in: hadera)
+        try store.toggle(line20.far, in: savidor)
+        #expect(try store.toggle(line63, in: savidor))
+        #expect(try store.toggle(line63, in: savidor) == false)
         try await store.save()
 
         let reopened = BusFavoritesStore(directory: directory)
         await reopened.load()
         #expect(reopened.lines(stationId: 3100).map(\.line) == ["63", "20"])
-        #expect(reopened.lines(stationId: 3700).map(\.id) == ["3:20:2"])
+        #expect(reopened.lines(stationId: 3700).map(\.rowId) == [line20.far.id])
         #expect(reopened.lines(stationId: 4600).isEmpty)
     }
 }
