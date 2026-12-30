@@ -108,7 +108,8 @@ private struct BoardedTrainView: View {
         Group {
             if train.opens {
                 Button(action: onOpen) { content.contentShape(.rect) }
-                    .buttonStyle(TrainButtonStyle())
+                    // Keep the picture at the viewer's starting size and brightness through the press.
+                    .buttonStyle(.unstyled)
                     .accessibilityHint(Localized.string("routeDetails.trainInformation"))
                     .accessibilityIdentifier("route-details-train")
             } else {
@@ -192,8 +193,6 @@ private struct CarImageOnRow: View {
     @AnimatableIgnored let image: UIImage?
     var away: CGFloat
 
-    @AnimatableIgnored @Environment(\.isTrainPressed) private var isPressed
-
     var body: some View {
         Color.clear
             .aspectRatio(art.cardWidth / CarArt.height, contentMode: .fit)
@@ -218,20 +217,7 @@ private struct CarImageOnRow: View {
                 }
             }
             .frame(maxWidth: 400, alignment: .leading)
-            .scaleEffect(isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.2), value: isPressed)
     }
-}
-
-/// Only the train's picture gives way to a press
-private struct TrainButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.environment(\.isTrainPressed, configuration.isPressed)
-    }
-}
-
-extension EnvironmentValues {
-    @Entry fileprivate var isTrainPressed = false
 }
 
 extension String {
