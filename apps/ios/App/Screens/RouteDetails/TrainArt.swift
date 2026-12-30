@@ -82,9 +82,14 @@ extension [TrainCar] {
 enum TrainImages {
     private static let cache = NSCache<NSURL, UIImage>()
 
+    /// Only if it was read already
+    static func cached(_ picture: TrainPicture) -> UIImage? {
+        cache.object(forKey: picture.file as NSURL)
+    }
+
     /// Read now if it wasn't yet
     static func image(_ picture: TrainPicture) -> UIImage? {
-        if let image = cache.object(forKey: picture.file as NSURL) { return image }
+        if let image = cached(picture) { return image }
         let image = UIImage(contentsOfFile: picture.file.path)?.preparingForDisplay()
         if let image { cache.setObject(image, forKey: picture.file as NSURL) }
         return image
@@ -92,7 +97,7 @@ enum TrainImages {
 
     /// Read off the main thread if it wasn't yet
     static func load(_ picture: TrainPicture) async -> UIImage? {
-        if let image = cache.object(forKey: picture.file as NSURL) { return image }
+        if let image = cached(picture) { return image }
         let image = await UIImage(contentsOfFile: picture.file.path)?.byPreparingForDisplay()
         if let image { cache.setObject(image, forKey: picture.file as NSURL) }
         return image

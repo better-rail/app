@@ -105,10 +105,8 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.RouteLineColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -510,9 +508,9 @@ private fun List<TrainCar>.focus(page: Float): Float {
 /** The cars' decoded pictures: [first], which the card has on screen, right away and the others once ready. */
 @Composable
 private fun rememberImages(arts: Set<CarArt>, first: CarArt, pictures: Map<String, TrainPicture>): Map<CarArt, ImageBitmap> {
-    val images = remember(pictures) { mutableStateMapOf<CarArt, ImageBitmap>().apply { pictures.getValue(first.picture).decode()?.let { put(first, it) } } }
+    val images = remember(pictures) { mutableStateMapOf<CarArt, ImageBitmap>().apply { TrainImages.image(pictures.getValue(first.picture))?.let { put(first, it) } } }
     LaunchedEffect(images, arts) {
-        for (art in arts - images.keys) withContext(Dispatchers.Default) { pictures.getValue(art.picture).decode() }?.let { images[art] = it }
+        for (art in arts - images.keys) TrainImages.load(pictures.getValue(art.picture))?.let { images[art] = it }
     }
     return images
 }
