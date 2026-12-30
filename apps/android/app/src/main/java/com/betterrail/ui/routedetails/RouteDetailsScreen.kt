@@ -686,7 +686,7 @@ fun RouteDetailsScreen(
 /** Why a ride on this route can't start now: it already arrived, or leaves more than an hour from now. */
 private fun startBlockedReason(route: RouteItem, now: java.time.LocalDateTime): Int? {
     return when {
-        isRouteInThePast(route.arrivalTime, route.delay, now) -> R.string.ride_rideInPastAlert
+        isRouteInThePast(route, now) -> R.string.ride_rideInPastAlert
         // RN `differenceInMinutes(...) > 60`
         IsraelTime.between(now, route.departureTime.plusMinutes(route.delay.toLong())).toMinutes() > 60 -> R.string.ride_rideInFutureAlert
         else -> null

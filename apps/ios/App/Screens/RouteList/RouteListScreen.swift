@@ -327,9 +327,7 @@ private struct RouteListResults: View {
             time: params.time, dateType: dateType, showTrainInfo: settings.showRouteCardHeader,
             hideSlowTrains: settings.hideSlowTrains, maxChanges: settings.maxChanges,
             hourIndexEnabled: settings.showHourIndex,
-            // One card without room for them takes them off every card
-            showsDashedLines: showsDashedLines
-                && RouteList.showsDashedLines(display, hideSlowTrains: settings.hideSlowTrains),
+            showsDashedLines: showsDashedLines,
             loadingDay: model.loadingDay,
             footer: RouteListFooter(
                 day: model.nextDay, isLoading: model.isNextDayLoading, isDisabled: model.isFetching,
@@ -393,10 +391,12 @@ private struct RouteListResults: View {
     private var showsDashedLines: Bool {
         let fontScale = Typography.fontScale(dynamicTypeSize)
         let delayText = Localized.string("routes.delayTime")
+        let now = Date.now
         let longest =
             model.newestRoutes.flatMap { route in
-                [
-                    route.delay > 0 ? "\(route.delay) \(delayText)".utf16.count : 0,
+                let delay = route.currentDelay(at: now)
+                return [
+                    delay > 0 ? "\(delay) \(delayText)".utf16.count : 0,
                     DurationFormat.route(route.duration, language: language).utf16.count,
                 ]
             }.max() ?? 0

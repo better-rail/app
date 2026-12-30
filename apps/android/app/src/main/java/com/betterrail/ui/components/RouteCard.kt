@@ -88,6 +88,8 @@ fun RouteCard(
     isPast: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The delay on the card. The list passes the one at the rider's next stop ([com.betterrail.data.ride.currentDelay]) */
+    delay: Int = route.delay,
     onLongClick: (() -> Unit)? = null,
     previewBackground: Color? = null,
     /** The live ride is on this route's trains: the card turns green */
@@ -113,7 +115,7 @@ fun RouteCard(
     }
     val badgeWithChanges = !route.isCancelled && badge != null && stops > 0
     // "12:08 PM" needs the room the dashed lines take at the default font size
-    val showDashedLine = showDashedLines && !isCrowded(route, hideSlowTrains) && !twelveHour
+    val showDashedLine = showDashedLines && !isCrowded(route, hideSlowTrains, delay) && !twelveHour
 
     val shape = if (grouped) RectangleShape else RoundedCornerShape(8.dp)
     val holdRipple = remember { MutableInteractionSource() }
@@ -160,7 +162,7 @@ fun RouteCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        RouteIndicators(route, stops, badge, isActiveRide)
+                        RouteIndicators(route, delay, stops, badge, isActiveRide)
                     }
                 }
                 TimeColumn(
@@ -311,13 +313,12 @@ private fun TrainInfoHeader(route: RouteItem) {
 /** Stops count, delay, cancellation and the short-route / better-to-wait badge (route-indicators.tsx). */
 @Composable
 private fun RouteIndicators(
-    route: RouteItem, stops: Int, badge: RouteBadge?, isActiveRide: Boolean,
+    route: RouteItem, delay: Int, stops: Int, badge: RouteBadge?, isActiveRide: Boolean,
 ) {
     val colors = BetterRailTheme.colors
     val skin = BetterRailTheme.skin
     val badgeWithChanges = badge != null && stops > 0
     val size = if (badgeWithChanges) 13f else 14f
-    val delay = route.delay
     val compact = stops > 0 && (delay > 0 || skin.labelFont != null)
     val changes = @Composable {
         DefaultFontScaleAtMost {

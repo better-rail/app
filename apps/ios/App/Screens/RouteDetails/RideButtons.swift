@@ -208,9 +208,7 @@ enum StartRideBlock: Identifiable {
     @MainActor
     static func of(_ route: RouteItem, ride: RideSession, now: Date = .now) -> StartRideBlock? {
         if !ride.canRunLiveActivities || !(ride.authorization?.areActivitiesEnabled ?? true) { return .activitiesDisabled }
-        if ClockFormat.isRouteInThePast(arrivalTime: route.arrivalTime, delayMinutes: route.delay, now: now) {
-            return .past
-        }
+        if route.isInThePast(now: now) { return .past }
         // Only from an hour before the (delayed) departure
         let delayedDeparture = route.departureTime.addingTimeInterval(TimeInterval(route.delay) * 60)
         if delayedDeparture.timeIntervalSince(now) / 60 > 60 { return .future }

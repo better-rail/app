@@ -1,6 +1,7 @@
 package com.betterrail.data.routes
 
 import com.betterrail.data.api.ApiEtaDiffTime
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 /** The rail API's `etaDiffTimes` by station id, rounded to whole minutes. */
@@ -34,3 +35,13 @@ fun departureDelay(train: Train): Int = stationDelay(train, train.originStationI
 
 /** The delay at the station the rider gets off the train. */
 fun arrivalDelay(train: Train): Int = stationDelay(train, train.destinationStationId)
+
+/**
+ * When the rider gets off the route's last train, by the live forecast for that station. The train's own delay is the
+ * one it had at the last station it left, so a train held up on the way arrives later than that delay says. Counted
+ * from the train's own arrival time: a refresh replaces the trains and keeps the route's times.
+ */
+fun expectedArrival(route: RouteItem): LocalDateTime {
+    val last = route.trains.lastOrNull() ?: return route.arrivalTime.plusMinutes(route.delay.toLong())
+    return last.arrivalTime.plusMinutes(arrivalDelay(last).toLong())
+}

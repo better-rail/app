@@ -39,6 +39,48 @@ struct StationDelayTests {
     }
 }
 
+/// Train 722 on 2026-12-30: 16 minutes late leaving its last station, held up since, and forecast 25 late at the end.
+struct ExpectedArrivalTests {
+    private let t0: Date
+
+    init() throws { t0 = try RideFixture.date("2026-12-09T10:00:00") }
+
+    private func route(forecasts: [Int: Double]) -> RouteItem {
+        var route = RideFixture.route([
+            RideFixture.train(1, 1, 4, departure: t0, arrival: t0.addingRideMinutes(30), forecasts: forecasts, delay: 16)
+        ])
+        route.delay = 16
+        return route
+    }
+
+    @Test func arrivesByTheForecastAtTheRidersStop() {
+        let heldUp = route(forecasts: [4: 25])
+        #expect(heldUp.expectedArrival == t0.addingRideMinutes(55))
+        #expect(!heldUp.isInThePast(now: t0.addingRideMinutes(50)))
+        #expect(heldUp.isInThePast(now: t0.addingRideMinutes(56)))
+    }
+
+    @Test func arrivesByTheTrainsDelayWithoutAForecast() {
+        #expect(route(forecasts: [:]).expectedArrival == t0.addingRideMinutes(46))
+    }
+
+    /// A refresh replaces the trains and keeps the route's own times
+    @Test func arrivesByTheRefreshedTrainsTime() {
+        var refreshed = route(forecasts: [4: 25])
+        refreshed.trains[0].arrivalTime = t0.addingRideMinutes(40)
+        #expect(refreshed.expectedArrival == t0.addingRideMinutes(65))
+    }
+
+    @Test func showsTheBoardingDelayUntilTheTrainLeavesAndThenTheArrivalForecast() {
+        let waiting = t0.addingRideMinutes(-10)
+        #expect(route(forecasts: [4: 25]).currentDelay(at: waiting) == 16)
+        #expect(route(forecasts: [1: 5, 4: 25]).currentDelay(at: waiting) == 5)
+        #expect(route(forecasts: [4: 25]).currentDelay(at: t0.addingRideMinutes(20)) == 25)
+        // Still the arrival forecast once the ride is over
+        #expect(route(forecasts: [4: 25]).currentDelay(at: t0.addingRideMinutes(90)) == 25)
+    }
+}
+
 /// `station-delay.test.ts` `rideStateDelay`: change at station 4. 1 -> 4 (stopping at 2) arrives 10:20, 4 -> 7 leaves
 /// 10:25.
 struct RideStateDelayTests {

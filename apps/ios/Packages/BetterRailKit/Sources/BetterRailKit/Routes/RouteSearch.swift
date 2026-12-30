@@ -90,10 +90,7 @@ public enum RouteSearch {
         do {
             // The timetable API lists the whole day for any hour, and noon is the one it has most likely cached
             let routes = try await getRoutes(apiDateAndHour(previousDay).date, "12:00")
-            return routes.filter { route in
-                let delay = TimeInterval(route.trains.last?.delay ?? 0) * 60
-                return route.departureTime < dayStart && route.arrivalTime.addingTimeInterval(delay) > requestedTime
-            }
+            return routes.filter { $0.departureTime < dayStart && $0.expectedArrival > requestedTime }
         } catch {
             return []
         }

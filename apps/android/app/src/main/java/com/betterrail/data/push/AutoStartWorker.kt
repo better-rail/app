@@ -59,7 +59,7 @@ class AutoStartWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         val route = routes.find { it.trainNumbers == trainNumbers }?.copy(viaStationId = via) ?: return Result.success()
         // Work that waited out the ride (no network, a long backoff) has nothing left to start
-        if (isRouteInThePast(route.arrivalTime, route.delay, IsraelTime.now())) return Result.success()
+        if (isRouteInThePast(route, IsraelTime.now())) return Result.success()
         // The rider may have removed, paused or edited the ride (or deleted all data) since the push. Read as saved: a
         // one-time ride whose train left a minute ago is this very ride, not an expired one
         val recurringId = data["recurringRideId"]

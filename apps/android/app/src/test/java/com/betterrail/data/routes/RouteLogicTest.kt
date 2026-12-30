@@ -22,7 +22,8 @@ class RouteLogicTest {
     private fun trip(departure: LocalDateTime, minutes: Long, vararg numbers: Int) = RouteItem(
         departureTime = departure,
         arrivalTime = departure.plusMinutes(minutes),
-        trains = numbers.map { train(it, departure) },
+        // The route arrives when its last train does
+        trains = numbers.mapIndexed { i, number -> if (i == numbers.lastIndex) train(number, departure, departure.plusMinutes(minutes)) else train(number, departure) },
         delay = 0,
         isCancelled = false,
     )

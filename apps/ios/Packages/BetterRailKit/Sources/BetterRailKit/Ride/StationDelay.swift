@@ -38,6 +38,24 @@ extension Train {
 }
 
 extension RouteItem {
+    /// When the rider gets off the route's last train, by the live forecast for that station. The train's own delay is
+    /// the one it had at the last station it left, so a train held up on the way arrives later than that delay says.
+    /// Counted from the train's own arrival time: a refresh replaces the trains and keeps the route's times.
+    public var expectedArrival: Date {
+        guard let last = trains.last else { return arrivalTime.addingRideMinutes(delay) }
+        return last.arrivalTime.addingRideMinutes(last.arrivalDelay)
+    }
+
+    /// `isRouteInThePast`: the route's last train has reached the rider's stop, by its live forecast there.
+    public func isInThePast(now: Date) -> Bool { now > expectedArrival }
+
+    /// The delay the route's card shows at `now`, counted as a ride on it would: the boarding station's forecast until
+    /// the train leaves it, then the forecast for where the rider gets off. The train's own delay stops growing once it
+    /// is held up between stations.
+    public func currentDelay(at now: Date) -> Int {
+        trains.isEmpty ? delay : rideStateDelay(nextStationId: closestStation(at: now), now: now)
+    }
+
     /// The delay a ride state heading to `nextStationId` counts its times with, as the server pushes it (apps/api
     /// `notify-utils.ts`): the boarding station's while waiting for a train, the incoming train's arrival forecast while
     /// still riding to a change station, otherwise the alighting station's.

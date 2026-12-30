@@ -485,7 +485,7 @@ class RideRepository @Inject constructor(
         }
     }
 
-    private fun arrivalOf(route: RouteItem) = route.arrivalTime.epochMs() + (route.trains.last().delay) * MINUTE_MS
+    private fun arrivalOf(route: RouteItem) = expectedArrivalMs(route)
 
     /** The stored route goes stale away from route details, so the ride ends only once fresh delays agree it arrived. */
     private suspend fun confirmArrival(id: String, route: RouteItem) {

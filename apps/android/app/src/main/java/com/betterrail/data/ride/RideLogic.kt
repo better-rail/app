@@ -64,6 +64,14 @@ fun rideStateDelay(route: RouteItem, nextStationId: Int, now: Long): Int {
     return departureDelay(train)
 }
 
+/**
+ * The delay a route's card shows at [now], counted as a ride on it would: the boarding station's forecast until the
+ * train leaves it, then the forecast for where the rider gets off. The train's own delay stops growing once it is held
+ * up between stations.
+ */
+fun currentDelay(route: RouteItem, now: Long): Int =
+    if (route.trains.isEmpty()) route.delay else rideStateDelay(route, findClosestStationInRoute(route, now), now)
+
 /** The station the ride is heading to next. */
 fun findClosestStationInRoute(route: RouteItem, now: Long): Int {
     for (train in route.trains) {
@@ -121,8 +129,14 @@ fun getRideStatus(route: RouteItem, train: Train?, nextStationId: Int, delay: In
 /** How long after its arrival (with the delay it last had) a ride counts as over, in case the delay grew since */
 private const val RIDE_OVER_AFTER_MS = 60 * 60 * 1000L
 
-fun isRideOver(route: RouteItem, now: Long): Boolean =
-    now >= route.arrivalTime.epochMs() + (route.trains.lastOrNull()?.let(::arrivalDelay) ?: 0) * MINUTE_MS + RIDE_OVER_AFTER_MS
+fun isRideOver(route: RouteItem, now: Long): Boolean = now >= expectedArrivalMs(route) + RIDE_OVER_AFTER_MS
+
+/**
+ * [com.betterrail.data.routes.expectedArrival] as an instant. The delay is added in elapsed time, so it holds on the
+ * night the clocks change.
+ */
+fun expectedArrivalMs(route: RouteItem): Long =
+    route.trains.lastOrNull()?.let { it.arrivalMs(arrivalDelay(it)) } ?: route.arrivalTime.epochMs()
 
 /** When the current ride state ends, in ms; null when the station isn't part of the route. */
 fun getStatusEndDate(route: RouteItem, status: RideStatus, delay: Int, nextStationId: Int, now: Long): Long? {
