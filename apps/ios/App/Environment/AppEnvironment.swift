@@ -69,6 +69,8 @@ final class AppEnvironment {
     @ObservationIgnored private let networkMonitor = NetworkMonitor()
     @ObservationIgnored private var favoritesPublished = false
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    /// Latest service status snapshot already in memory (e.g. from the planner's glance), so status maps draw on frame 0
+    @ObservationIgnored var cachedServiceStatus = QueryState<ServiceStatusSnapshot>()
 
     nonisolated static let appVersion =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -246,6 +248,8 @@ final class AppEnvironment {
         Task { await followStationAlerts(after: gates.tips) }
         Task { await followNetwork() }
         Task { await followLanguage() }
+        // Parse bundled rail tracks off the main thread so opening the status map doesn't wait for JSON decoding
+        Task.detached(priority: .utility) { _ = ServiceLines.current }
         refreshCatalogue()
 
         let center = NotificationCenter.default

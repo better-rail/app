@@ -3,13 +3,13 @@ package com.betterrail.ui.status
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.StatusMapLine
@@ -55,31 +56,67 @@ class StatusMapPicture(
     fun at(station: StatusMapLine.End?) = StatusMapPicture(lineIds, trainNumber, lines, network, station)
 }
 
+private val BLOCK_TOUCHES = View.OnTouchListener { _, _ -> true }
+
 /**
  * The rider's lines in their colours over the rest of the network in grey, or every line when [lineIds] is empty (iOS
  * ServiceStatusMap.swift). It glides to other lines when they change, and to the station with [stationId] while its card is open.
  */
 @Composable
-internal fun ServiceStatusMap(lineIds: List<String>, trainNumber: Int?, stationId: String?, viewModel: ServiceStatusViewModel, insets: MapInsets, onTap: (List<String>) -> Unit, modifier: Modifier = Modifier, fadesIn: Boolean = false) {
+internal fun ServiceStatusMap(
+    lineIds: List<String>,
+    trainNumber: Int?,
+    stationId: String?,
+    viewModel: ServiceStatusViewModel,
+    insets: MapInsets,
+    onTap: (List<String>) -> Unit,
+    modifier: Modifier = Modifier,
+    fadesIn: Boolean = false,
+    interactive: Boolean = true,
+    shown: Boolean = true,
+    onIdle: () -> Unit = {},
+) {
     val controller = rememberMapController(::ServiceStatusMapController)
     val isDark = BetterRailTheme.colors.isDark
     val language = currentLanguage()
-    val picture by produceState<StatusMapPicture?>(null, lineIds, trainNumber) { viewModel.mapPicture(lineIds, trainNumber).collect { value = it } }
+    val live = shown && interactive
+    val pictures = remember(viewModel, lineIds, trainNumber, live) {
+        viewModel.mapPicture(lineIds, trainNumber, live)
+    }
+    val picture by pictures.collectAsStateWithLifecycle(initialValue = viewModel.cachedMapPicture(lineIds, trainNumber))
     LaunchedEffect(isDark, language) { controller.setLook(isDark, language, viewModel.stations) }
     LaunchedEffect(insets) { controller.setInsets(insets) }
     val tapped by rememberUpdatedState(onTap)
     LaunchedEffect(controller) { controller.onTap = { tapped(it) } }
+    var wasShown by remember { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        if (shown && !wasShown) controller.prepareForShow(lineIds, trainNumber, stationId)
+        wasShown = shown
+    }
     val station = remember(stationId) { stationId?.let(viewModel::stationOnMap) }
     LaunchedEffect(picture, station, lineIds) {
         // A line opened from the station: the map goes from the one right to the other, once that is laid out
         picture?.takeIf { it.lineIds == lineIds }?.let { controller.setPicture(it.at(station)) }
     }
     // Over another map it comes in once there is a map to see, not as a blank
-    var isLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(controller) { controller.onLoaded = { isLoaded = true } }
+    var isLoaded by remember { mutableStateOf(controller.isStyleLoaded) }
+    val idle by rememberUpdatedState(onIdle)
+    LaunchedEffect(controller) {
+        controller.onLoaded = { isLoaded = true }
+        controller.onFullyRendered = {
+            if (controller.isStyleLoaded && controller.hasDrawnPicture) idle()
+        }
+    }
     val alpha by animateFloatAsState(if (isLoaded || !fadesIn) 1f else 0f, tween(300), label = "Status map")
     // The lines are listed in the page, as text; the map only pictures them
-    AndroidView(factory = { controller.view }, modifier = modifier.graphicsLayer { this.alpha = alpha }.clearAndSetSemantics { })
+    AndroidView(
+        factory = {
+            controller.view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            controller.view
+        },
+        update = { it.setOnTouchListener(if (interactive) null else BLOCK_TOUCHES) },
+        modifier = modifier.graphicsLayer { this.alpha = alpha }.clearAndSetSemantics { },
+    )
 }
 
 private class ServiceStatusMapController(context: Context) : MapLibreController(context, overlaid = true) {
@@ -93,11 +130,28 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     private var fading: ValueAnimator? = null
     private var isDark = false
     private var stationName: (String) -> String = { it }
+    private var snapNext = false
+
+    /** Whether a non-null picture has been uploaded to the loaded style */
+    var hasDrawnPicture: Boolean = false
+        private set
 
     /** The lines under a finger, the nearest first */
     var onTap: (List<String>) -> Unit = {}
 
     override val framedPoints get() = picture?.station?.let { around(it.coordinate) } ?: picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
+
+    /** Re-opens freshly framed without gliding from a previous session's pan or line */
+    fun prepareForShow(lineIds: List<String>, trainNumber: Int?, stationId: String?) {
+        fading?.cancel()
+        before = null
+        fade = 1f
+        movedByUser = false
+        val current = picture
+        snapNext = current == null || current.lineIds != lineIds || current.trainNumber != trainNumber || current.station?.stationId != stationId
+        resetFraming()
+        frame(animated = false)
+    }
 
     fun setLook(isDark: Boolean, language: AppLanguage, stations: StationsRepository) {
         this.isDark = isDark
@@ -110,19 +164,26 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         val changesStation = picture.station?.stationId != last?.station?.stationId
         val changed = picture.lineIds != last?.lineIds || picture.trainNumber != last?.trainNumber || changesStation
         this.picture = picture
-        val fades = last != null && (last.lineSet != picture.lineSet || changesStation)
+        val snap = snapNext
+        snapNext = false
+        val fades = !snap && last != null && (last.lineSet != picture.lineSet || changesStation)
         if (last != null && fades) {
             before = last
             entering = picture.lineSet - last.lineSet
             enteringEnds = picture.endSet - last.endSet
             fade = 0f
+        } else if (snap) {
+            before = null
+            entering = emptySet()
+            enteringEnds = emptySet()
+            fade = 1f
         }
         redraw()
         if (fades) startFade()
         if (changed) {
             // Other lines or a station are gone to whatever the map was moved to before
             movedByUser = false
-            frame(animated = true)
+            frame(animated = !snap && last != null)
         }
     }
 
@@ -178,6 +239,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     }
 
     override fun addLayers(style: Style) {
+        hasDrawnPicture = false
         // All in one frame: loaded each in its own time, a line would be gone on its way from one group to another
         for (source in listOf(NETWORK) + GROUPS.flatMap { group -> SOURCES.map { it + group } }) {
             style.addSource(GeoJsonSource(source, EMPTY, GeoJsonOptions().withSynchronousUpdate(true)))
@@ -254,6 +316,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         drawLines(style, ENTERING, new, picture.lines.size)
         drawLines(style, STAYING, staying, picture.lines.size)
         drawEnds(style)
+        hasDrawnPicture = true
     }
 
     /** Some of the [count] lines of a picture */

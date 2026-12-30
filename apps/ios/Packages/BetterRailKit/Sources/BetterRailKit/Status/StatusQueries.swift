@@ -50,6 +50,16 @@ extension QueryOptions {
     public static let stationPage = QueryOptions(staleTime: 60 * 60, cacheTime: 24 * 60 * 60, retry: .count(1))
 }
 
+extension QueryState where Value == ServiceStatusSnapshot {
+    /// Bridge the first frame before the map's observation delivers the query cache's own state.
+    public func mapSnapshot(fallback: Self, now: Date = .now) -> ServiceStatusSnapshot? {
+        guard isInitialLoading, error == nil, let fetched = fallback.dataUpdatedAt,
+            now.timeIntervalSince(fetched) < QueryOptions.serviceStatus.cacheTime
+        else { return data }
+        return fallback.data
+    }
+}
+
 extension Fetched {
     /// A station query's state: loading until its first answer, and unavailable when that fetch failed, so a card
     /// falls back to what it has rather than waiting on a server that doesn't answer

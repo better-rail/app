@@ -113,6 +113,7 @@ struct PlannerScreen: View {
         .task {
             for await state in await environment.observeServiceStatus(.serviceStatusGlance) {
                 serviceStatus = state.data
+                environment.cachedServiceStatus = state
             }
         }
         .userActivity(WebsiteActivity.activityType, isActive: isFocused, publishHome)

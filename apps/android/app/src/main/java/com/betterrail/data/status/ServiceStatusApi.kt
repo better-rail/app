@@ -88,6 +88,9 @@ class ServiceStatusRepository @Inject constructor(
         }
     }
 
+    /** The last fetched snapshot already in memory, if any (e.g. from the planner's glance). */
+    fun cachedServiceStatus(): ServiceStatusSnapshot? = client.getData(ServiceStatusQueryKey)
+
     /** A retry after an error. */
     fun refreshServiceStatus() = client.invalidate { it == ServiceStatusQueryKey }
 

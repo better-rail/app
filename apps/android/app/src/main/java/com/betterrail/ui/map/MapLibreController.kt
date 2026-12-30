@@ -87,9 +87,20 @@ internal abstract class MapLibreController(protected val context: Context, overl
     /** Called with the base map up and the layers on it */
     var onLoaded: () -> Unit = {}
 
+    /** Called once MapLibre has rendered a complete frame (style, tiles and overlays) */
+    var onFullyRendered: () -> Unit = {}
+
+    /** Whether the current style and layers are already loaded */
+    val isStyleLoaded: Boolean get() = style != null
+
     protected open fun onReady(map: MapLibreMap) = Unit
 
     protected open fun onInsets() = Unit
+
+    /** Lets the next framing snap into place instead of gliding from a previous session's view */
+    protected fun resetFraming() {
+        hasFramed = false
+    }
 
     init {
         MapLibre.getInstance(context)
@@ -107,10 +118,13 @@ internal abstract class MapLibreController(protected val context: Context, overl
                 loadStyle()
             }
         }
+        view.addOnDidBecomeIdleListener { onFullyRendered() }
         // Turned or resized: what the map was put to show is framed again in the room it has now, once the layout
-        // has settled
+        // has settled. On the first layout there is nothing to settle: snap immediately.
         view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) scheduleReframe()
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                if (!hasFramed) frame(animated = false) else scheduleReframe()
+            }
         }
         view.getMapAsync { map ->
             this.map = map
@@ -190,7 +204,7 @@ internal abstract class MapLibreController(protected val context: Context, overl
         if (insets == this.insets) return
         this.insets = insets
         onInsets()
-        scheduleReframe()
+        if (!hasFramed) frame(animated = false) else scheduleReframe()
     }
 
     protected fun redraw() {
@@ -243,7 +257,8 @@ internal abstract class MapLibreController(protected val context: Context, overl
     protected fun frame(animated: Boolean) {
         val map = map ?: return
         if (view.width == 0 || view.height == 0) return
-        val bounds = framedPoints?.let(::bounds) ?: ISRAEL
+        val points = framedPoints
+        val bounds = points?.let(::bounds) ?: ISRAEL
         val density = context.resources.displayMetrics.density
         val edge = (24 * density).toInt()
         val padding = intArrayOf(insets.left + edge, insets.top + edge, insets.right + edge, insets.bottom + edge)
@@ -253,7 +268,8 @@ internal abstract class MapLibreController(protected val context: Context, overl
         val update = CameraUpdateFactory.newCameraPosition(camera)
         val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         if (animated && hasFramed && !still) map.animateCamera(update, FRAME_MS) else map.moveCamera(update)
-        hasFramed = true
+        // Framing the fallback whole-Israel view before lines arrive shouldn't make the first real framing glide
+        if (points != null) hasFramed = true
     }
 
     protected companion object {

@@ -45,6 +45,7 @@ class UserDataRepository @Inject constructor(private val stores: AppStores) {
         if (!publishing.compareAndSet(false, true)) return
         scope.launch { stores.settings.data.publishInto(settingsSnapshot, AppSettings()) }
         scope.launch { stores.routePlan.data.publishInto(routePlanSnapshot, RoutePlan()) }
+        scope.launch { stores.favorites.data.catch { emit(Favorites()) }.collect { lastFavorites = it } }
     }
 
     // A read error publishes the defaults (as every other reader gets) if nothing was read yet, then reads again, so a
