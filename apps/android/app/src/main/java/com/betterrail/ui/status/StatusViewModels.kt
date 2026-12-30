@@ -1,5 +1,8 @@
 package com.betterrail.ui.status
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.cache.QueryState
@@ -32,7 +35,6 @@ import com.betterrail.data.status.closedPlaces
 import com.betterrail.data.status.WallClock
 import com.betterrail.data.status.currentDayType
 import com.betterrail.data.status.dayTypeForStation
-import com.betterrail.data.status.lines
 import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
 import com.betterrail.data.status.stationStatusKind
@@ -212,14 +214,15 @@ class ServiceStatusViewModel @Inject constructor(
     fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null, update: ServiceUpdate? = null): StatusMapPicture? =
         if (trainNumber == null && update == null) pictures.peek(rail.value, status.value.data, lineIds) else null
 
-    /** The announced change with this id, while there is one that has lines for the map to show; null asks for none. */
+    /** The announced change that is open, as it last was: here it outlives a turn of the phone. */
+    var lastUpdate by mutableStateOf<ServiceUpdate?>(null)
+
+    /** The announced change with this id, while there is one; null asks for none. */
     fun updateOnMap(updateId: String?): Flow<ServiceUpdate?> =
         if (updateId == null) {
             flowOf(null)
         } else {
-            combine(rail, repository.serviceStatus()) { rail, status ->
-                status.data?.updates?.firstOrNull { it.id == updateId && it.lines(rail).isNotEmpty() }
-            }.distinctUntilChanged()
+            repository.serviceStatus().map { status -> status.data?.updates?.firstOrNull { it.id == updateId } }.distinctUntilChanged()
         }
 
     /**

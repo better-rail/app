@@ -21,33 +21,22 @@ struct StatusTabPicker: View {
     }
 }
 
-/// The announced changes: those in force, then those to come by date, a card each group. A tap on a change opens its
-/// specifics in place, and shows it on the map; one is open at a time.
+/// The announced changes: those in force, then those to come by date, a card each group. A tap on a change opens its page.
 struct ServiceUpdatesList: View {
     let updates: [ServiceUpdate]
     let text: ServiceStatusText
     var density = StatusDensity.full
-    /// The change whose specifics show
-    @Binding var openId: String?
+    let open: (String) -> Void
 
     @Environment(\.appTheme) private var theme
 
     var body: some View {
         if updates.isEmpty {
-            Text(Localized.string("serviceStatus.updates.empty"))
-                .font(.heebo(16))
-                .foregroundStyle(theme.colors.label)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-                .padding(.top, Spacing[4])
-                .accessibilityIdentifier("service-updates-empty")
+            NoServiceUpdates()
         } else {
             section(Localized.string("serviceStatus.updates.now"), updates.filter { $0.status == .current })
             section(Localized.string("serviceStatus.updates.planned"), updates.filter { $0.status == .upcoming })
-            Text(Localized.string("serviceStatus.announced"))
-                .font(.heebo(13))
-                .foregroundStyle(theme.colors.label)
-                .padding(.horizontal, Spacing[4])
+            AnnouncedFootnote()
         }
     }
 
@@ -59,144 +48,293 @@ struct ServiceUpdatesList: View {
                     .foregroundStyle(theme.colors.label)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, Spacing[4])
-                VStack(spacing: 0) {
-                    ForEach(updates) { update in
-                        ServiceUpdateRow(
-                            update: update, text: text, isOpen: openId == update.id, isLast: update.id == updates.last?.id
-                        ) {
-                            withAnimation(.easeInOut(duration: 0.22)) { openId = openId == update.id ? nil : update.id }
-                        }
-                    }
-                }
-                .listCard(theme: theme, density: density)
+                ServiceUpdateRows(updates: updates, text: text, density: density, open: open)
             }
         }
     }
 }
 
-/// A change: what, when, on which lines, why, and in short what it means; opened, also the specifics, the lines by name and
-/// Israel Railways' page
-private struct ServiceUpdateRow: View {
-    let update: ServiceUpdate
+private struct NoServiceUpdates: View {
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        Text(Localized.string("serviceStatus.updates.empty"))
+            .font(.heebo(16))
+            .foregroundStyle(theme.colors.label)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .padding(.top, Spacing[4])
+            .accessibilityIdentifier("service-updates-empty")
+    }
+}
+
+/// Whose word it is
+private struct AnnouncedFootnote: View {
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        Text(Localized.string("serviceStatus.announced"))
+            .font(.heebo(13))
+            .foregroundStyle(theme.colors.label)
+            .padding(.horizontal, Spacing[4])
+    }
+}
+
+/// Changes in a card, a row each: here on the list of all of them, and on a station's card
+struct ServiceUpdateRows: View {
+    let updates: [ServiceUpdate]
     let text: ServiceStatusText
-    let isOpen: Bool
-    let isLast: Bool
-    let toggle: () -> Void
+    var density = StatusDensity.full
+    let open: (String) -> Void
 
     @Environment(\.appTheme) private var theme
 
-    private var lines: [RailLine] { text.updateLines(update) }
-    private var linkURL: URL? { update.link.flatMap(URL.init(string:)) }
-    private var opens: Bool { !update.details.isEmpty || !lines.isEmpty || linkURL != nil }
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(updates) { update in
+                ServiceUpdateRow(update: update, text: text, density: density, isLast: update.id == updates.last?.id) {
+                    open(update.id)
+                }
+            }
+        }
+        .listCard(theme: theme, density: density)
+    }
+}
+
+/// A change: what, when, on which lines, why, and in short what it means. In the compact card, only what and when.
+private struct ServiceUpdateRow: View {
+    let update: ServiceUpdate
+    let text: ServiceStatusText
+    let density: StatusDensity
+    let isLast: Bool
+    let open: () -> Void
+
+    @Environment(\.appTheme) private var theme
+
+    private var margin: CGFloat { density == .full ? Spacing[4] : Spacing[3] }
 
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: toggle) { heading.contentShape(.rect) }
-                .buttonStyle(StatusRowButtonStyle())
-                .disabled(!opens)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(opens && !isOpen ? Localized.string("serviceStatus.moreInfo") : "")
-                .accessibilityIdentifier("service-update")
-            if isOpen, opens { specifics }
+            Button(action: open) {
+                HStack(spacing: Spacing[3]) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(update.title.localized(in: text.language))
+                            .font(.heebo(density == .full ? 17 : 15, weight: .semibold))
+                            .foregroundStyle(theme.colors.text)
+                        UpdateDates(update: update, text: text, size: density == .full ? 15 : 14)
+                        if density == .full {
+                            if let reason = text.updateReason(update) {
+                                Text(reason).font(.heebo(15)).foregroundStyle(theme.colors.label)
+                            }
+                            Text(update.summary.localized(in: text.language))
+                                .font(.heebo(15))
+                                .foregroundStyle(theme.colors.text)
+                                .lineLimit(3)
+                                .padding(.top, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.colors.label)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, margin)
+                .padding(.vertical, density == .full ? Spacing[3] : Spacing[2])
+                .contentShape(.rect)
+            }
+            .buttonStyle(StatusRowButtonStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("service-update")
             if !isLast {
-                Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4])
+                Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, margin)
             }
         }
         .multilineTextAlignment(.leading)
     }
+}
 
-    private var heading: some View {
-        HStack(alignment: .top, spacing: Spacing[3]) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(update.title.localized(in: text.language))
-                    .font(.heebo(17, weight: .semibold))
-                    .foregroundStyle(theme.colors.text)
-                HStack(spacing: Spacing[2]) {
-                    if let dates = text.updateDates(update) {
-                        Text(dates)
-                            .font(.heebo(15, weight: .medium))
-                            .foregroundStyle(theme.colors.label)
-                    }
-                    HStack(spacing: 4) {
-                        ForEach(lines, id: \.id) { LineColorDot(color: $0.fill.color, size: 8) }
-                    }
-                }
-                if let reason = text.updateReason(update) {
-                    Text(reason).font(.heebo(15)).foregroundStyle(theme.colors.label)
-                }
-                Text(update.summary.localized(in: text.language))
-                    .font(.heebo(15))
-                    .foregroundStyle(theme.colors.text)
-                    .padding(.top, 2)
+/// When a change is, and the colours of its lines
+private struct UpdateDates: View {
+    let update: ServiceUpdate
+    let text: ServiceStatusText
+    var size: CGFloat = 15
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: Spacing[2]) {
+            if let dates = text.updateDates(update) {
+                Text(dates).font(.heebo(size, weight: .medium)).foregroundStyle(theme.colors.label)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if opens {
-                Image(systemName: "chevron.forward")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.colors.label)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .padding(.top, 6)
-                    .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                ForEach(text.updateLines(update), id: \.id) { LineColorDot(color: $0.fill.color, size: 8) }
             }
         }
-        .padding(.horizontal, Spacing[4])
-        .padding(.vertical, Spacing[3])
-    }
-
-    private var specifics: some View {
-        VStack(alignment: .leading, spacing: Spacing[2]) {
-            ForEach(Array(update.details.enumerated()), id: \.offset) { _, point in
-                HStack(alignment: .firstTextBaseline, spacing: Spacing[2]) {
-                    Text(verbatim: "•").accessibilityHidden(true)
-                    Text(point.localized(in: text.language)).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .font(.heebo(15))
-                .foregroundStyle(theme.colors.text)
-            }
-            if !lines.isEmpty {
-                WrappingRow(spacing: Spacing[2]) {
-                    ForEach(lines, id: \.id) { line in
-                        HStack(spacing: 6) {
-                            LineColorDot(color: line.fill.color, size: 8)
-                            Text(line.name(in: text.language))
-                        }
-                        .font(.heebo(14))
-                        .foregroundStyle(theme.colors.label)
-                        .padding(.trailing, Spacing[1])
-                    }
-                }
-                .padding(.top, Spacing[1])
-            }
-            if let linkURL {
-                Button {
-                    InAppBrowser.open(linkURL)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(Localized.string("serviceStatus.moreInfo"))
-                        Image(systemName: "arrow.up.forward")
-                            .font(.system(size: 12, weight: .semibold))
-                            .flipsForRightToLeftLayoutDirection(true)
-                            .accessibilityHidden(true)
-                    }
-                    .font(.heebo(15, weight: .medium))
-                    .foregroundStyle(Color.blue)
-                    .padding(.vertical, Spacing[1])
-                    .contentShape(.rect)
-                }
-                .contentShape(.interaction, .rect.inset(by: -Spacing[2]))
-                .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
-                .accessibilityAddTraits(.isLink)
-                .accessibilityIdentifier("service-update-link")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Spacing[4])
-        .padding(.bottom, Spacing[3])
     }
 }
 
-/// A change in force that no line can show ("delays across the network"), above the lines. A tap opens it among the
-/// updates.
+/// A change's page: what `ServiceUpdateRow` says and the rest of it: the specifics, its lines, which open, and Israel
+/// Railways' own page. The map over or beside it shows where it is. Plain vertical content: the caller scrolls it and gives
+/// it its margins.
+struct ServiceUpdatePanel: View {
+    let updateId: String
+    let openLine: (String) -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @State private var observedStatus = QueryState<ServiceStatusSnapshot>(isFetching: true)
+    /// As it last was: a change that is over or taken down stays to be read while its page is open
+    @State private var last: ServiceUpdate?
+    @State private var taps = 0
+
+    private var status: QueryState<ServiceStatusSnapshot> { observedStatus.bridged(by: environment.cachedServiceStatus) }
+    private var live: ServiceUpdate? { status.data?.updates?.first { $0.id == updateId } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing[5]) {
+            if let update = live ?? last {
+                ServiceUpdateContent(update: update) { lineId in
+                    taps += 1
+                    environment.telemetry.track("service_status_line_pressed", ["lineId": lineId, "source": "update"])
+                    openLine(lineId)
+                }
+            } else if status.data != nil {
+                NoServiceUpdates()
+            } else if status.error != nil {
+                StatusErrorView(density: .full) { Task { await environment.refetchServiceStatus() } }
+            } else {
+                StatusLoadingView(density: .full)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(...Typography.maxDynamicTypeSize)
+        // A newer catalogue of lines and stations is a new picture
+        .id(environment.catalogueRevision)
+        .haptic(.impactLight, trigger: taps)
+        .onChange(of: live, initial: true) { if let live { last = live } }
+        .task {
+            for await state in await environment.observeServiceStatus() { observedStatus = state }
+        }
+    }
+}
+
+struct ServiceUpdateContent: View {
+    let update: ServiceUpdate
+    var openLine: (String) -> Void = { _ in }
+
+    @Environment(\.appTheme) private var theme
+    @Environment(\.appLanguage) private var language
+
+    private var text: ServiceStatusText {
+        ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
+    }
+
+    var body: some View {
+        let text = text
+        VStack(alignment: .leading, spacing: Spacing[2]) {
+            Text(update.title.localized(in: language))
+                .font(.heebo(22, weight: .bold))
+                .foregroundStyle(theme.colors.text)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 2) {
+                UpdateDates(update: update, text: text, size: 16)
+                if let reason = text.updateReason(update) {
+                    Text(reason).font(.heebo(16)).foregroundStyle(theme.colors.label)
+                }
+            }
+            Text(update.summary.localized(in: language))
+                .font(.heebo(17))
+                .foregroundStyle(theme.colors.text)
+                .padding(.top, Spacing[1])
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, Spacing[1])
+        if !update.details.isEmpty { details }
+        if !text.updateLines(update).isEmpty { lines(text.updateLines(update)) }
+        if let link = update.link.flatMap(URL.init(string:)) { moreInfo(link) }
+        AnnouncedFootnote()
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Spacing[3]) {
+            ForEach(Array(update.details.enumerated()), id: \.offset) { _, point in
+                HStack(alignment: .firstTextBaseline, spacing: Spacing[2]) {
+                    Text(verbatim: "•").accessibilityHidden(true)
+                    Text(point.localized(in: language)).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.heebo(16))
+        .foregroundStyle(theme.colors.text)
+        .multilineTextAlignment(.leading)
+        .padding(Spacing[4])
+        .listCard(theme: theme, density: .full)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("service-update-details")
+    }
+
+    /// The lines whose trains change, by colour and name
+    private func lines(_ lines: [RailLine]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(lines, id: \.id) { line in
+                Button {
+                    openLine(line.id)
+                } label: {
+                    HStack(spacing: Spacing[3]) {
+                        LineColorDot(color: line.fill.color, size: 10)
+                        Text(line.name(in: language))
+                            .font(.heebo(16))
+                            .foregroundStyle(theme.colors.text)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(theme.colors.label)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, Spacing[4])
+                    .padding(.vertical, Spacing[2])
+                    .frame(minHeight: 48)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(StatusRowButtonStyle())
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("service-update-line")
+                if line.id != lines.last?.id {
+                    Rectangle().fill(theme.colors.separator).frame(height: 1 / 3).padding(.leading, Spacing[4] + 10 + Spacing[3])
+                }
+            }
+        }
+        .listCard(theme: theme, density: .full)
+    }
+
+    private func moreInfo(_ link: URL) -> some View {
+        Button {
+            InAppBrowser.open(link)
+        } label: {
+            HStack(spacing: 6) {
+                Text(Localized.string("serviceStatus.moreInfo"))
+                Image(systemName: "arrow.up.forward")
+                    .font(.system(size: 12, weight: .semibold))
+                    .flipsForRightToLeftLayoutDirection(true)
+                    .accessibilityHidden(true)
+            }
+            .font(.heebo(16, weight: .medium))
+            .foregroundStyle(Color.blue)
+            .contentShape(.rect)
+        }
+        .contentShape(.interaction, .rect.inset(by: -Spacing[2]))
+        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+        .padding(.horizontal, Spacing[4])
+        .accessibilityAddTraits(.isLink)
+        .accessibilityIdentifier("service-update-link")
+    }
+}
+
+/// A change in force that no line can show ("delays across the network"), above the lines. A tap opens its page.
 struct ProminentUpdateCard: View {
     let update: ServiceUpdate
     let text: ServiceStatusText
@@ -239,17 +377,27 @@ struct ProminentUpdateCard: View {
 
 #if DEBUG
 #Preview("Updates") {
-    @Previewable @State var openId: String? = "works"
     ScrollView {
         VStack(alignment: .leading, spacing: Spacing[5]) {
             ServiceUpdatesList(
                 updates: StatusFixtures.snapshot.updates ?? [],
-                text: ServiceStatusText(language: .english, stations: (try? Stations.current.get()) ?? Stations([])),
-                openId: $openId)
+                text: ServiceStatusText(language: .english, stations: (try? Stations.current.get()) ?? Stations([]))
+            ) { _ in }
         }
         .padding(Spacing[4])
     }
     .background(AppTheme.default.colors.background)
     .appLanguage(.english)
+}
+
+#Preview("Update") {
+    if let works = StatusFixtures.snapshot.updates?.last {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing[5]) { ServiceUpdateContent(update: works) }
+                .padding(Spacing[4])
+        }
+        .background(AppTheme.default.colors.background)
+        .appLanguage(.hebrew)
+    }
 }
 #endif

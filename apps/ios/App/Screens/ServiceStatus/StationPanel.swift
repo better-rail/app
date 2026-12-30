@@ -11,6 +11,7 @@ struct StationPanel: View {
     let density: StatusDensity
     let openLine: (String) -> Void
     let openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
+    let openUpdate: (String) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
@@ -26,12 +27,13 @@ struct StationPanel: View {
 
     init(
         stationId: String, density: StatusDensity, openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)? = nil,
-        openLine: @escaping (String) -> Void
+        openLine: @escaping (String) -> Void, openUpdate: @escaping (String) -> Void
     ) {
         self.stationId = stationId
         self.density = density
         self.openTrain = openTrain
         self.openLine = openLine
+        self.openUpdate = openUpdate
     }
 
     var body: some View {
@@ -53,6 +55,10 @@ struct StationPanel: View {
                     taps += 1
                     open(lineId, trainNumber)
                 }
+            },
+            openUpdate: { id in
+                taps += 1
+                openUpdate(id)
             }
         )
         // A newer catalogue of lines and stations is a new picture
@@ -133,6 +139,7 @@ struct StationContent: View {
     var toggleFollow: () -> Void = {}
     var openLine: (String) -> Void = { _ in }
     var openTrain: ((_ lineId: String, _ trainNumber: Int) -> Void)?
+    var openUpdate: (String) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
@@ -140,6 +147,10 @@ struct StationContent: View {
 
     private var text: ServiceStatusText {
         ServiceStatusText(language: language, stations: (try? Stations.current.get()) ?? Stations([]))
+    }
+
+    private var announced: StationUpdates {
+        StationUpdates(stationId, updates: snapshot?.updates, notices: info.value?.notices ?? [])
     }
 
     var body: some View {
@@ -159,6 +170,7 @@ struct StationContent: View {
 
     private func full(_ station: Station) -> some View {
         let palette = StatusPalette(theme: theme, density: .full)
+        let announced = announced
         return VStack(spacing: 0) {
             StationPanelHeader(
                 stationId: stationId, name: station.name(in: language), card: card, text: text,
@@ -174,13 +186,21 @@ struct StationContent: View {
                     }
                 }
 
+                if !announced.updates.isEmpty {
+                    section(Localized.string("serviceStatus.updates.tab")) {
+                        ServiceUpdateRows(updates: announced.updates, text: text, open: openUpdate)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("station-updates")
+                    }
+                }
+
                 if !card.status.runningLines.isEmpty {
                     section(Localized.string("serviceStatus.station.linesHere")) { linesCard(palette: palette) }
                 }
 
-                if let notices = info.value?.notices, !notices.isEmpty {
+                if !announced.notices.isEmpty {
                     section(Localized.string("serviceStatus.station.notices")) {
-                        ForEach(notices, id: \.id) { noticeCard($0, palette: palette) }
+                        ForEach(announced.notices, id: \.id) { noticeCard($0, palette: palette) }
                     }
                 }
 
@@ -412,6 +432,8 @@ struct StationContent: View {
             ForEach(card.status.disruptions) { disruption in
                 DisruptionCard(disruption: disruption, density: .compact, showsAlternatives: false)
             }
+            let updates = announced.updates
+            if !updates.isEmpty { ServiceUpdateRows(updates: updates, text: text, density: .compact, open: openUpdate) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

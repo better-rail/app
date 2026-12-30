@@ -112,6 +112,10 @@ data object ServiceStatusKey : NavKey
 @Serializable
 data class LineStatusKey(val lineId: String) : NavKey
 
+/** A change Israel Railways announced, pushed from the list of them or from a station it is about. */
+@Serializable
+data class ServiceUpdateKey(val updateId: String) : NavKey
+
 /** A train whose route changed on a line, pushed from the line's page. */
 @Serializable
 data class LineTrainKey(val lineId: String, val trainNumber: Int) : NavKey

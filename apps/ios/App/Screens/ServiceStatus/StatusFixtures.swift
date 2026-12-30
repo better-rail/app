@@ -100,7 +100,7 @@ enum StatusFixtures {
         {"id": "entrance", "category": "station", "status": "current", "prominent": false,
          "title": \(words("כניסה חדשה לתחנת ירושלים יצחק נבון", "New entrance at Jerusalem Yitzhak Navon")),
          "summary": \(words("נפתחה כניסה נוספת לתחנה.", "Another entrance to the station has opened.")),
-         "details": [], "lineIds": [], "closures": [], "closedStationIds": [], "validity": {"from": "2026-08-22T00:00:00", "to": null},
+         "details": [], "lineIds": [], "closures": [], "closedStationIds": [], "stationIds": ["680"], "validity": {"from": "2026-08-22T00:00:00", "to": null},
          "link": "https://www.rail.co.il/updates"},
         {"id": "works", "category": "disruption", "status": "upcoming", "prominent": false,
          "title": \(words("שינויים בקו החוף", "Changes on the coastal line")),
@@ -109,7 +109,7 @@ enum StatusFixtures {
          "details": [
            \(words("רכבות נהריה – מודיעין יפעלו בשני חלקים: עד חדרה מערב, ומחיפה חוף הכרמל.", "Nahariya – Modi'in trains run in two parts: up to Hadera West, and from Haifa Hof HaCarmel.")),
            \(words("היסעים יפעלו ללא עלות.", "Shuttle buses run free of charge."))],
-         "lineIds": ["1", "2", "3"], "closedStationIds": ["2800", "2820"],
+         "lineIds": ["1", "2", "3"], "closedStationIds": ["2800", "2820"], "stationIds": ["2800", "2820", "3100", "3700"],
          "closures": [
            {"lineId": "1", "section": {"fromStationId": "2300", "toStationId": "3100", "stationIds": ["2300", "3100"]}},
            {"lineId": "2", "section": {"fromStationId": "2800", "toStationId": "3100", "stationIds": ["2800", "3100"]}},

@@ -6,7 +6,8 @@ import Testing
 /// What the maps show of an announced change
 struct ServiceUpdateMapTests {
     private func update(
-        _ lineIds: [String], cutting cuts: [(line: String, from: String, to: String)] = [], closed: [String] = []
+        _ lineIds: [String], cutting cuts: [(line: String, from: String, to: String)] = [], closed: [String] = [],
+        stations: [String] = []
     ) throws -> ServiceUpdate {
         let closures = cuts.map {
             #"{"lineId": "\#($0.line)", "section": {"fromStationId": "\#($0.from)", "toStationId": "\#($0.to)", "stationIds": ["\#($0.from)"]}}"#
@@ -14,7 +15,7 @@ struct ServiceUpdateMapTests {
         let words = #"{"he": "א", "en": "A", "ru": "", "ar": ""}"#
         let json = """
             {"id": "u", "status": "upcoming", "prominent": false, "title": \(words), "summary": \(words), "details": [],
-             "lineIds": \(lineIds), "closures": [\(closures.joined(separator: ","))], "closedStationIds": \(closed),
+             "lineIds": \(lineIds), "closures": [\(closures.joined(separator: ","))], "closedStationIds": \(closed), "stationIds": \(stations),
              "validity": {"from": "2027-01-08T00:00:00", "to": null}}
             """
         return try JSONDecoder().decode(ServiceUpdate.self, from: Data(json.utf8))
@@ -63,6 +64,12 @@ struct ServiceUpdateMapTests {
         #expect(reworded.mapFocus == before.mapFocus)
         #expect(try update(["2"], cutting: [("2", "3100", "3300")]).mapFocus != before.mapFocus)
         #expect(try update(["2"], cutting: [("2", "2800", "3100")], closed: ["2820"]).mapFocus != before.mapFocus)
+    }
+
+    @Test func aMapGoesToTheOneStationAChangeWithNoLinesIsAbout() throws {
+        #expect(try update([], stations: ["680"]).loneStationId == "680")
+        #expect(try update([], stations: ["680", "2800"]).loneStationId == nil)
+        #expect(try update(["2"], stations: ["2800"]).loneStationId == nil)
     }
 
     @Test func aWholeLineClosedAndStretchesThatMeet() throws {

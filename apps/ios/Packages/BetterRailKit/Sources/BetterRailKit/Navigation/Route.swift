@@ -29,6 +29,8 @@ public enum Route: Hashable, Codable, Sendable {
     case serviceLine(lineId: String)
     /// A train with a route change on a line, pushed from the line's page
     case serviceLineTrain(lineId: String, trainNumber: Int)
+    /// A change Israel Railways announced, pushed from the list of them or from a station's card. Native only.
+    case serviceUpdate(id: String)
     /// A station's card, over the service status modal
     case serviceStation(stationId: String)
     /// `(main)/station`: the same card over whatever is open, with no list of lines beneath it
@@ -138,7 +140,9 @@ extension Route {
         case .routeList, .routeDetails: .push
         case .selectStation: .fullScreenCover
         case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
-        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .serviceLineTrain, .stationAlertSettings: .sheet
+        case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .serviceLineTrain, .serviceUpdate,
+            .stationAlertSettings:
+            .sheet
         case .widgetOnboarding: .fullScreenCover
         case .serviceStation, .station: .stationSheet
         }
@@ -150,7 +154,7 @@ extension Route {
         case .settings: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
-        case .serviceStatus, .serviceLine, .serviceLineTrain: .serviceStatus
+        case .serviceStatus, .serviceLine, .serviceLineTrain, .serviceUpdate: .serviceStatus
         default: nil
         }
     }
@@ -170,8 +174,8 @@ extension Route {
     /// alerts pages, which the list's bar opens.
     public var initialRoute: Route? {
         switch self {
-        case .serviceLine, .serviceLineTrain, .serviceStation, .settings(.notifications), .settings(.notificationsStations),
-            .stationAlertSettings:
+        case .serviceLine, .serviceLineTrain, .serviceUpdate, .serviceStation, .settings(.notifications),
+            .settings(.notificationsStations), .stationAlertSettings:
             .serviceStatus
         default: nil
         }
@@ -199,6 +203,7 @@ extension Route {
         case .serviceStatus: "service-status"
         case .serviceLine: "service-status/line"
         case .serviceLineTrain: "service-status/train"
+        case .serviceUpdate: "service-status/update"
         case .serviceStation: "service-status/station"
         case .station: "station"
         case .stationAlertSettings: "settings/notifications-station"

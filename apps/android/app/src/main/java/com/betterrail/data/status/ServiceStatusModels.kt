@@ -257,6 +257,10 @@ data class ServiceUpdate(
     val closures: List<LineClosure> = emptyList(),
     /** The stations no train calls at meanwhile */
     val closedStationIds: List<String> = emptyList(),
+    /** The stations it is about, whose cards show it; empty from an older server */
+    val stationIds: List<String> = emptyList(),
+    /** Israel Railways' own notices it was read from, by the ids they have on a station's page */
+    val noticeIds: List<String> = emptyList(),
     /** The period it is in, or its next one */
     val validity: DisruptionValidity,
     /** Israel Railways' page about it */

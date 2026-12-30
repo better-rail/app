@@ -12,8 +12,6 @@ struct UpdateMarks {
         let metersPerPoint: Double
         let language: AppLanguage
         let hasLines: Bool
-        /// Not with the change open in the card over the map: the strip beside that is too narrow for names
-        let isNamed: Bool
     }
 
     let endpoints: [MapEndpoint]
@@ -36,10 +34,6 @@ struct UpdateMarks {
         let marks = rings.compactMap { id, ring -> MapEndpoint? in
             guard let coordinate = Int(id).flatMap(model.coordinate(ofStation:)), let station = stations[id] else { return nil }
             return MapEndpoint(id: id, text: station.shortName(in: key.language), coordinate: coordinate, ring: ring)
-        }
-        guard key.isNamed else {
-            endpoints = marks
-            return
         }
         let paths = update.lines.compactMap { model.line($0.id)?.coordinates }
         endpoints =

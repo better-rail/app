@@ -51,6 +51,15 @@ class ServiceUpdateMapTest {
     }
 
     @Test
+    fun `the map goes to the one station a change with no lines is about`() {
+        fun lone(lineIds: List<String>, stations: List<String>) =
+            update(lineIds).copy(stationIds = stations).loneStationId(TestRailLines.catalog)
+        assertEquals("680", lone(emptyList(), listOf("680")))
+        assertEquals(null, lone(emptyList(), listOf("680", "2800")))
+        assertEquals(null, lone(listOf("2"), listOf("2800")))
+    }
+
+    @Test
     fun `a whole line closed, and stretches that meet`() {
         val last = line2.stationIds.last()
         assertTrue(update(listOf("2"), listOf(Triple("2", "2800", last))).runningSegments(line2).isEmpty())

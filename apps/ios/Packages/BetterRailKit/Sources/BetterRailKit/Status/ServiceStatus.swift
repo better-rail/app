@@ -267,6 +267,10 @@ public struct ServiceUpdate: Sendable, Hashable, Decodable, Identifiable {
     public var closures: [Closure]
     /// The stations closed meanwhile, whether or not trains run through them
     public var closedStationIds: [String]
+    /// The stations it is for, whose cards show it; missing from an older server
+    public var stationIds: [String]?
+    /// The announcements it was read from, by their ids among a station's notices; missing from an older server
+    public var noticeIds: [String]?
     /// The period it is in, or its next one
     public var validity: Disruption.Validity
     /// Israel Railways' page about it

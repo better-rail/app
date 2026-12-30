@@ -216,6 +216,10 @@ export const ServiceUpdateSchema = z.object({
   closures: z.array(z.object({ lineId: z.string(), section: DisruptionSectionSchema })),
   /** The stations closed to passengers during `validity`, whether or not trains run through them. */
   closedStationIds: z.array(StationId),
+  /** The stations it is for, whose cards show it: those it names, those closed, and those on a stretch with no trains. */
+  stationIds: z.array(StationId),
+  /** The announcements it was read from, by their ids among a station's `notices`: it says the same in our words. */
+  noticeIds: z.array(z.string()),
   /**
    * The period it is in, or its next one (naive wall-clock); `to` is null when open-ended, and `from` when it is in
    * force and Israel Railways does not say since when.

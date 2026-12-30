@@ -25,6 +25,7 @@ import {
   type ServiceUpdate,
   type ServiceUpdateCategory,
 } from "../types/service-status"
+import { type AddedStops, addedStopTexts, isSameWindow } from "./added-stops"
 import {
   type AnnouncedDisruption,
   type AnnouncementItem,
@@ -65,14 +66,24 @@ const ExtractedUpdateSchema = z.object({
   reason: LocalizedTextSchema.nullable().describe(
     "Why, as a label of a few words in all four languages; null when no cause is given.",
   ),
-  summary: LocalizedTextSchema.describe("The one thing a passenger needs to know, in one or two short sentences."),
+  summary: LocalizedTextSchema.describe(
+    "What changes, where and for whom, in one to three sentences that are clear without the original.",
+  ),
   details: z
     .array(LocalizedTextSchema)
-    .describe("The specifics beyond the summary, one short point each, in the order of the page. Empty when there are none."),
+    .describe("Every specific the page gives beyond the summary, one point each, in its order. Empty when there are none."),
   lineIds: z.array(z.string()).describe("Catalogue ids of the lines whose trains change. Empty when none do."),
   closedStationIds: z
     .array(z.string())
     .describe("Catalogue ids of the stations closed to passengers. Empty when none are, or only a part of one is."),
+  stationIds: z
+    .array(z.string())
+    .describe("Catalogue ids of the stations it is about or whose trains it changes by name. Empty when it names none."),
+  addedStopStationIds: z
+    .array(z.string())
+    .describe(
+      "Catalogue ids of the stations where trains that otherwise pass, or some of them, will also stop. Empty unless the item says so.",
+    ),
   windows: z
     .array(
       WindowSchema.extend({
@@ -110,9 +121,16 @@ export type AnnouncedUpdate = {
   details: LocalizedText[]
   lineIds: RailLineId[]
   closedStationIds: string[]
+  /** The stations it names, closed or not. Missing from the readings before there was one. */
+  stationIds?: string[]
+  /** Where some trains get an extra stop; which trains, once the timetable told (added-stops.ts). */
+  addedStopStationIds?: string[]
+  addedStops?: AddedStops
   windows: UpdateWindow[]
   link?: string
   sourceIds: string[]
+  /** Those of its sources that say more, which could not be told: they stay on their station's page beside it. */
+  untoldIds?: string[]
   /** The stations Israel Railways tagged its items with, for the alerts. Missing from what was read before 2027. */
   taggedStationIds?: string[]
 }
@@ -138,6 +156,7 @@ const hasText = (text: LocalizedText): boolean => [text.he, text.en, text.ru, te
 /** The model's updates checked: read with confidence, written in every language, not over, naming only what exists. */
 export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: number): AnnouncedUpdate[] => {
   const out: AnnouncedUpdate[] = []
+  const untold = new Set<string>()
   for (const u of extraction.updates) {
     const windows = usableWindows(u.windows, nowNaiveMs, listedUntilMs)
     const why =
@@ -152,6 +171,7 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
               : undefined
     if (why) {
       logger.warn(logNames.announcements.updateDropped, { why, note: u.note, sources: u.sourceIds })
+      if (why === "low confidence" || why === "no text") for (const id of u.sourceIds) untold.add(id)
       continue
     }
     const key = shortHash([u.category, ...[...u.sourceIds].sort(), windows[0].from ?? ""])
@@ -165,12 +185,19 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
       details: u.details.filter(hasText),
       lineIds: RAIL_LINES.filter((line) => u.lineIds.includes(line.id)).map((line) => line.id),
       closedStationIds: calledAt(u.closedStationIds),
+      stationIds: calledAt([...u.stationIds, ...u.addedStopStationIds]),
+      addedStopStationIds: calledAt(u.addedStopStationIds),
       windows,
       link: usableLink(u.link),
       sourceIds: u.sourceIds,
     })
   }
-  return withOwnIds(out)
+  return withOwnIds(
+    out.map((u) => {
+      const untoldIds = u.sourceIds.filter((id) => untold.has(id))
+      return untoldIds.length > 0 ? { ...u, untoldIds } : u
+    }),
+  )
 }
 
 /**
@@ -273,6 +300,7 @@ export const updatesAt = (
     const isOnLines = disruptions.some(
       (d) => activeWindow(d, nowNaiveMs) && (!u.isFault || (isOneFeed && (!onLines || onLines.has(d.id)))),
     )
+    const map = mapOf(u, window, isOneFeed ? disruptions : [])
     const update: ServiceUpdate = {
       id: u.id,
       category: u.category,
@@ -286,8 +314,16 @@ export const updatesAt = (
       title: u.title,
       reason: u.reason ?? (isOneFeed ? disruptions.find((d) => d.reason)?.reason : undefined),
       summary: u.summary,
-      details: u.details,
-      ...mapOf(u, window, isOneFeed ? disruptions : []),
+      details: [
+        ...addedStopTexts((u.addedStops?.trains ?? []).filter((train) => isSameWindow(train.window, window))),
+        ...u.details,
+      ],
+      ...map,
+      stationIds: [
+        ...new Set([...(u.stationIds ?? []), ...map.closedStationIds, ...map.closures.flatMap((c) => c.section.stationIds)]),
+      ],
+      // An announcement can have been edited since; what the new one says is then on the station's page only
+      noticeIds: isOneFeed ? u.sourceIds.filter((id) => !u.untoldIds?.includes(id)) : [],
       validity: { from: window.from, to: window.to },
       link: u.link,
     }
@@ -319,10 +355,18 @@ WHAT TO LIST
 
 TEXTS
 - title: a label of a few words, sentence case, no dates, no trailing full stop, naming the line, area or station: "שינויים בקו החוף" / "Changes on the coastal line"; "כניסה חדשה לתחנת ירושלים יצחק נבון" / "New entrance at Jerusalem Yitzhak Navon".
-- summary: one or two short plain sentences with what matters most to a passenger: what is closed, cut, added or opened. Do not repeat the title or the reason. When the lines are cut at different places, do not give one line's stretch as if it were all of them: say that the lines are cut, and leave the stretches to the details.
-- details: the specifics the summary leaves out, one point each, each a short sentence of its own: what every named line does ("Modi'in–Nahariya trains run in two parts: Modi'in Center to Hadera West, and Haifa Hof HaCarmel to Nahariya"), which stations are closed, replacement shuttles and whether they are free, hours, until when. Usually two to six points. Give all the changes the page gives, but do not say anything twice, and leave out the reason, thanks, apologies and phrases that promise safety or better service.
+- The reader sees your texts instead of the original, so every fact in it that a passenger could use has to be in them: which lines, stations, entrances and streets, from where to where, how many, how often, at what hours, what is free. Be plain and to the point, but never trade a fact for brevity: "some facilities will open gradually" is worth nothing when the page says it is the lifts.
+- summary: one to three plain sentences that stand on their own: what is closed, cut, added or opened, where exactly, and for whom or on which days. Do not repeat the reason. When the lines are cut at different places, name a stretch only when no train of any of them runs on any part of it; otherwise name the lines that are cut. Leave what each line does to the details, and never give one line's stretch as if it were all of them.
+- details: every specific the summary leaves out, one point each, each a full sentence of its own: what every named line does ("Trains on the Modi'in Center–Nahariya line will run only between Modi'in Center and Hadera West, and between Haifa Hof HaKarmel and Nahariya"), which stations are closed, replacement shuttles and whether they are free, hours, until when; for an entrance, where it stands and what it faces, its lifts and escalators and how many, what it connects to, and what in it does not work yet. As many points as the page has facts, usually three to eight, and none when the item has no more than the summary says. Do not say anything twice, and leave out the reason, budgets, passenger numbers, other projects, thanks, apologies and phrases that promise safety or better service.
+- VOICE: write as a person at the station would tell a passenger, in whole sentences with a plain verb: what the trains do, what is open, what is closed. Name the actual places instead of summing them up in an abstract word: "split", "shortened", "on some lines and stations" leave the passenger asking which and where. No "label: value" points, no strings of nouns, none of the officialese of the original ("תופעלנה במתכונת מפוצלת", "תשוב לסדרה"). Works still to come are in the future tense. In Hebrew:
+  - Trains of a line are "רכבות בקו אשקלון–בנימינה", never "רכבות אשקלון–בנימינה".
+  - Not "תחנות קיסריה-פרדס חנה ובנימינה סגורות, והרכבות בקו החוף מפוצלות או מקוצרות. יופעלו היסעים ללא עלות." but "תחנות קיסריה-פרדס חנה ובנימינה ייסגרו, ורכבות קו החוף לא ייסעו בין חדרה מערב לחיפה חוף הכרמל. יהיו הסעות ללא עלות."
+  - Not "התדירות עולה בחלק מהקווים והתחנות, והקו ראש העין צפון–חדרה מזרח מוארך עד חיפה חוף הכרמל." but "התדירות עולה בשעות השיא בתחנות באר שבע, בקו מודיעין–ירושלים ובתחנות נוספות. רכבות בקו ראש העין צפון–חדרה מזרח ממשיכות עד חיפה חוף הכרמל."
+  - Not "רכבות אשקלון–בנימינה מתחילות ומסיימות בחדרה מערב." but "רכבות בקו אשקלון–בנימינה יתחילו ויסיימו את הנסיעה בחדרה מערב."
+  - Not "השירות חוזר לסדרו במוצאי שבת, 9.1.27." but "הרכבות יחזרו לפעול כרגיל במוצאי שבת, 9.1.27."
+  The English, Russian and Arabic are as natural in their own language, not word for word from the Hebrew.
 - Dates are shown beside the title, so mention one only when a point holds on some of the days, or to say when service returns to normal.
-- Say only what the item says. When it does not say what changes, say just that there are changes; never fill in a guess. An extra train for a match has a direction, a station or an hour only when the item gives one.
+- Say only what the item says. When it does not say what changes, or which trains, say just as much as it does; never fill in a guess. An extra train for a match has a direction, a station or an hour only when the item gives one.
 - The same meaning in every language, each entirely in its own script: transliterate station and place names ("Modi'in Center", "Модиин-Центр", "موديعين مركز"), using the catalogue's English names but with no hyphen between a city and its station ("Tel Aviv HaShalom", "Haifa Hof HaKarmel", not "Tel Aviv - HaShalom"), and never leave a Hebrew word inside the English, Russian or Arabic.
 - Lines have no numbers for passengers: name one by its termini, never by the catalogue's line id.
 
@@ -333,6 +377,8 @@ ${REASON_PROMPT}
 LINES
 - lineIds: the catalogue lines whose trains change. Match a line the item names by its termini to LINES below. For a closed stretch or station with no line named, take the lines from the STATIONS index. For an area ("קו החוף") with no stations, leave it empty rather than guess. Empty for a station update that changes no trains.
 - closedStationIds: the stations closed to passengers, by the STATIONS index, including those on a stretch with no trains ("תחנות קיסריה-פרדס חנה ובנימינה תיסגרנה לשירות"). Only what the item says is closed: not the stations a line merely stops short of, and not a station with an entrance or a lift closed.
+- stationIds: the stations whose passengers should see it on the station's own page: the one with the new entrance, those that get more trains, those where trains now start or end, those closed. "תחנות באר שבע" are all the stations of that city. Only stations the item names; an item's "tagged stations" are a hint, sometimes a wrong one.
+- addedStopStationIds: where some trains get an extra stop ("תתווסף עצירה בתחנת ת"א השלום למספר רכבות"). Not a station that gets more trains of its own. Which trains they are is looked up in the timetable and added for you: do not write that it is not known.
 
 WINDOWS
 - One window per continuous period; recurring works (several weekends) are several windows on one update.

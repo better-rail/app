@@ -20,7 +20,11 @@ struct ServiceStatusScreen: View {
         let isActive = followedCount > 0 && !isPaused
 
         ScrollView {
-            ServiceStatusPanel(density: .full) { router.open(.serviceLine(lineId: $0)) }
+            ServiceStatusPanel(
+                density: .full,
+                openLine: { router.open(.serviceLine(lineId: $0)) },
+                openUpdate: { router.open(.serviceUpdate(id: $0)) }
+            )
                 .padding(.horizontal, Spacing[4])
                 .padding(.top, Spacing[3])
                 .padding(.bottom, Spacing[5])
@@ -81,6 +85,26 @@ struct LineScreen: View {
     }
 }
 
+/// A change Israel Railways announced: a page of its own, pushed like a line's.
+struct ServiceUpdateScreen: View {
+    let updateId: String
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        ScrollView {
+            ServiceUpdatePanel(updateId: updateId) { router.open(.serviceLine(lineId: $0)) }
+                .padding(.horizontal, Spacing[4])
+                .padding(.top, Spacing[3])
+                .padding(.bottom, Spacing[5])
+        }
+        .statusPageBackground()
+        .statusNavigationBar(title: Localized.string("serviceStatus.updates.tab"))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("service-update-screen")
+    }
+}
+
 /// `station-screen.tsx` on RN's `stationSheetOptions`: a station's card on a sheet that opens at 70% of the screen and
 /// grows to all of it, like a place card in Apple Maps; over the status map, at half of it, with the map on the station
 /// above and still there to move. Directions, the bell and the close button are the sheet's
@@ -112,7 +136,8 @@ struct StationScreen: View {
                     StationPanel(
                         stationId: stationId, density: .full,
                         openTrain: { router.open(.serviceLineTrain(lineId: $0, trainNumber: $1)) },
-                        openLine: { router.open(.serviceLine(lineId: $0)) }
+                        openLine: { router.open(.serviceLine(lineId: $0)) },
+                        openUpdate: { router.open(.serviceUpdate(id: $0)) }
                     )
                     .padding(.bottom, Spacing[5])
                     .environment(\.showStationSection) { section in

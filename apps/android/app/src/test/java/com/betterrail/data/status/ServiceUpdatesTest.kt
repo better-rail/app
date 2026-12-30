@@ -22,7 +22,7 @@ class ServiceUpdatesTest {
                 "reason": { "he": "עבודות תשתית", "en": "Infrastructure works", "ru": "", "ar": "" },
                 "summary": { "he": "תחנת בנימינה תיסגר", "en": "Binyamina is closed", "ru": "", "ar": "" },
                 "details": [{ "he": "היסעים ללא עלות", "en": "Shuttles are free", "ru": "", "ar": "" }],
-                "lineIds": ["1", "2", "3"], "closedStationIds": ["2800"],
+                "lineIds": ["1", "2", "3"], "closedStationIds": ["2800"], "stationIds": ["2800", "3100"], "noticeIds": ["6b1d"],
                 "closures": [{ "lineId": "1", "section": { "fromStationId": "2300", "toStationId": "3100", "stationIds": ["2800"] } }],
                 "validity": { "from": "2027-01-08T00:00:00", "to": "2027-01-09T04:00:00" },
                 "link": "https://www.rail.co.il?page=binyamina-080127" },
@@ -41,7 +41,10 @@ class ServiceUpdatesTest {
         assertEquals(listOf("1"), updates[0].closures.map { it.lineId })
         assertEquals("3100", updates[0].closures[0].section.toStationId)
         assertEquals(listOf("2800"), updates[0].closedStationIds)
+        assertEquals(listOf("2800", "3100"), updates[0].stationIds)
+        assertEquals(listOf("6b1d"), updates[0].noticeIds)
         assertEquals(emptyList<LineClosure>(), updates[1].closures)
+        assertEquals(emptyList<String>(), updates[1].stationIds + updates[1].noticeIds)
         assertNull(updates[1].link)
         assertNull(updates[1].validity.to)
         // An older server sends none

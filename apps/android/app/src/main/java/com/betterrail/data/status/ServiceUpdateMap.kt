@@ -9,6 +9,9 @@ import com.betterrail.data.tracks.TrackCoordinate
 /** Its lines in this build's catalogue; the map shows nothing of a change that has none. */
 fun ServiceUpdate.lines(rail: RailLines): List<RailLine> = lineIds.mapNotNull(rail::line)
 
+/** The one station a change with no lines is about, for a map to go to. */
+fun ServiceUpdate.loneStationId(rail: RailLines): String? = stationIds.singleOrNull()?.takeIf { lines(rail).isEmpty() }
+
 /** It has a stretch or a station closed, which the map can mark. */
 val ServiceUpdate.hasClosures: Boolean get() = closures.isNotEmpty() || closedStationIds.isNotEmpty()
 
