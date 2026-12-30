@@ -709,6 +709,13 @@ describe("normalizeUpdates", () => {
     expect(kept(null, null)).toBe(0)
     expect(kept("2026-05-01T00:00:00", null)).toBe(1)
     expect(kept(null, "2026-08-23T04:00:00")).toBe(1)
+    // A fault is news without one
+    const undated = { category: "station" as const, windows: [{ from: null, to: null }] }
+    const broken = [
+      announcedUpdate({ ...undated, summary: { ...text("The lift is out of order"), he: "המעלית ברציף 1 מושבתת" } }),
+      announcedUpdate({ ...undated, reason: { ...text("Lift fault"), he: "תקלה במעלית" } }),
+    ]
+    expect(normalizeUpdates({ updates: broken }, NOW)).toHaveLength(2)
   })
 
   test("two updates out of one announcement have ids of their own", () => {
@@ -728,10 +735,12 @@ describe("updatesAt", () => {
       titled("next week", "2026-08-27T22:00:00", "2026-08-30T04:00:00"),
       titled("tomorrow", "2026-08-21T00:00:00", "2026-08-22T04:00:00"),
       titled("who knows", null, null, { category: "service" }),
+      titled("fault", null, null),
       titled("since May", "2026-05-01T00:00:00", null, { category: "station" }),
       titled("today", "2026-08-20T08:00:00", "2026-08-20T12:00:00"),
     ])
     expect(updates.map((u) => [u.title.en, u.status])).toEqual([
+      ["fault", "current"],
       ["today", "current"],
       ["since May", "current"],
       ["who knows", "current"],
@@ -789,6 +798,11 @@ describe("updatesAt", () => {
     const open = titled("open", "2026-08-20T08:00:00", null)
     expect(prominent(open)).toBe(true)
     expect(prominent(open, [], naive("2026-08-21T09:00:00"))).toBe(false)
+    // With no dates at all, for as long as it is announced, unless the lines show it
+    const undated = titled("undated", null, null)
+    expect(prominent(undated)).toBe(true)
+    expect(prominent(undated, [], naive("2026-08-21T09:00:00"))).toBe(true)
+    expect(prominent(undated, normalizeExtraction({ disruptions: [extracted()] }, NOW))).toBe(false)
   })
 
   describe("on the map", () => {

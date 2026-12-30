@@ -117,6 +117,11 @@ const listedUntilMs = (w: UpdateWindow): number => (w.to === null ? Number.POSIT
 /** With no dates at all, an entrance or a path that is closed is how the station is by now, and no news to anyone. */
 const isUndated = (w: UpdateWindow): boolean => w.from === null && w.to === null
 
+/** A fault is news with no dates too: a lift out of order. */
+const FAULT = /תקל|מושבת|מקולקל|(?:לא|אינו|אינה|אינם|אינן)\s+(?:פועל|עובד)/
+const tellsOfFault = (u: ExtractedUpdate): boolean =>
+  [u.title, u.reason, u.summary, ...u.details].some((text) => text && FAULT.test(text.he))
+
 /** Those of the stations that some line calls at, each once. */
 const calledAt = (stationIds: string[]): string[] =>
   [...new Set(stationIds)].filter((id) => RAIL_LINES.some((line) => line.stationIds.includes(id)))
@@ -135,7 +140,7 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
           ? "no usable window"
           : !hasText(u.title) || !hasText(u.summary)
             ? "no text"
-            : u.category === "station" && windows.every(isUndated)
+            : u.category === "station" && windows.every(isUndated) && !tellsOfFault(u)
               ? "a station as it has long been"
               : undefined
     if (why) {
@@ -222,9 +227,9 @@ const mapOf = (
 
 /**
  * The updates as they stand at `nowNaiveMs`, each with the window it is in or else its next one: what is in force
- * first (the latest to start on top, those that do not say since when at the end), then what is coming, by date. One
- * in force that worsens service and that no announced disruption shows on the lines right now is `prominent`: the
- * lines alone would pass over it.
+ * first, the latest to start on top, then what is coming, by date. Of those that do not say since when, what worsens
+ * service goes first of all and the rest last. One in force that worsens service and that no announced disruption shows
+ * on the lines right now is `prominent`: the lines alone would pass over it.
  *
  * `isOneFeed`: both were read out of the same feed. If not, an announcement may have become about other works in
  * between, and the update goes without the stretches.
@@ -251,7 +256,8 @@ export const updatesAt = (
       prominent:
         inForce &&
         u.category === "disruption" &&
-        windowEndMs(window) > nowNaiveMs &&
+        // With no dates to go by, for as long as Israel Railways has it up
+        (isUndated(window) || windowEndMs(window) > nowNaiveMs) &&
         !disruptions.some((d) => activeWindow(d, nowNaiveMs)),
       title: u.title,
       reason: u.reason ?? (isOneFeed ? disruptions.find((d) => d.reason)?.reason : undefined),
@@ -262,7 +268,9 @@ export const updatesAt = (
       link: u.link,
     })
   }
-  const from = (u: ServiceUpdate) => windowStartMs(u.validity)
+  // With nothing said of since when, trouble is of now, and anything else of long ago
+  const from = (u: ServiceUpdate) =>
+    u.validity.from === null && u.category === "disruption" ? Number.POSITIVE_INFINITY : windowStartMs(u.validity)
   return [...current.sort((a, b) => from(b) - from(a)), ...upcoming.sort((a, b) => from(a) - from(b))]
 }
 
@@ -309,7 +317,7 @@ WINDOWS
 - "from" of something that has already started is the day it started. When the item does not say since when ("שביל הגישה סגור בשל עבודות הרכבת הקלה"), "from" is null: never today's date in its place, it may have been so for months. That alone does not make the confidence low. A permanent change (a new entrance, more trains) has "to": null.
 - The "api date" is often a template's and means nothing on its own.
 
-confidence "low" when you cannot tell what changes or when; such updates are not shown.
+confidence "low" when you cannot tell what changes or when; such updates are not shown. A fault or an incident with no dates is going on now ("from" and "to" null), and is not "low" for that.
 
 ${catalogueText()}`
 }
