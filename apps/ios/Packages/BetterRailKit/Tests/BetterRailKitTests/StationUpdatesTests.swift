@@ -31,6 +31,15 @@ struct StationUpdatesTests {
         #expect(airport.updates.map(\.id) == ["entrance"] && airport.notices.isEmpty)
     }
 
+    @Test func ofANoticeReadAsSeveralChangesAStationHasItsOwn() throws {
+        let updates = [
+            try update("navon", stations: ["680"], notices: ["n1"]), try update("binyamina", stations: ["2800"], notices: ["n1"]),
+            try update("everywhere", stations: [], notices: ["n1"]),
+        ]
+        let navon = StationUpdates("680", updates: updates, notices: [notice("n1")])
+        #expect(navon.updates.map(\.id) == ["navon", "everywhere"] && navon.notices.isEmpty)
+    }
+
     @Test func anOlderServerLeavesTheNotices() throws {
         let entrance = try update("entrance", stations: nil, notices: nil)
         #expect(StationUpdates("680", updates: [entrance], notices: [notice("n1")]).notices.map(\.id) == ["n1"])

@@ -18,20 +18,32 @@ import type { AnnouncedUpdate } from "./updates"
 export type AddedStop = {
   trainNumber: number
   stationId: string
-  /** "HH:MM", when it leaves the station. */
-  time: string
+  /** When it leaves the station, from its service date's midnight. */
+  offsetSec: number
   /** The train's own first and last stations. */
   fromStationId: string
   toStationId: string
+  /** The period of the change this goes for: in another one they may be other trains. */
+  window: UpdateWindow
 }
 
-/** What is known of an update's trains, and the feed it was last looked for in. */
-export type AddedStops = { feedId: string; stationIds: string[]; trains: AddedStop[] }
+/** What is known of an update's trains, with the feed and the stations and periods they were last looked for in. */
+export type AddedStops = { feedId: string; scope: string; trains: AddedStop[] }
 
 /** A run of a train on one service date. */
-export type Run = { trainNumber: number; date: string }
+export type Run = { trainNumber: number; date: string; tripId: string }
 /** A run that calls at the station. */
-export type Call = Run & { tripId: string; offsetSec: number }
+export type Call = Run & { offsetSec: number }
+
+/** What the timetable has around one station. */
+export type StationTimetable = {
+  stationId: string
+  calls: Call[]
+  /** Every run of the trains in question, calling there or not. */
+  runs: Run[]
+  /** The stations of each run, in order. */
+  stops: Map<string, string[]>
+}
 
 /** More trains than this is another timetable, not a few stops for an event. */
 const MAX_TRAINS = 8
@@ -42,45 +54,90 @@ const MAX_CANDIDATES = 80
 const weekday = (date: string): number => new Date(serviceMidnightMs(date)).getUTCDay()
 
 /** By when it calls: a train of the last evening can call after midnight, and be of the next day already. */
-const isDuring = (date: string, offsetSec: number, windows: UpdateWindow[]): boolean => {
+const isDuring = (date: string, offsetSec: number, w: UpdateWindow): boolean => {
   const at = serviceMidnightMs(date) + offsetSec * 1000
-  return windows.some((w) => windowStartMs(w) <= at && (w.to === null || at < Date.parse(`${w.to}Z`)))
+  return windowStartMs(w) <= at && (w.to === null || at < Date.parse(`${w.to}Z`))
 }
+
+export const isSameWindow = (a: UpdateWindow, b: UpdateWindow): boolean => a.from === b.from && a.to === b.to
+
+const isSameStop = (a: AddedStop, b: AddedStop): boolean =>
+  a.offsetSec === b.offsetSec && a.fromStationId === b.fromStationId && a.toStationId === b.toStationId
 
 /** The trains that call there during the change, and on no like weekday outside it. */
 const candidatesOf = (calls: Call[], windows: UpdateWindow[]): number[] =>
   [...new Set(calls.map((c) => c.trainNumber))].filter((trainNumber) => {
     const own = calls.filter((c) => c.trainNumber === trainNumber)
-    const weekdays = new Set(own.filter((c) => isDuring(c.date, c.offsetSec, windows)).map((c) => weekday(c.date)))
-    return weekdays.size > 0 && own.every((c) => isDuring(c.date, c.offsetSec, windows) || !weekdays.has(weekday(c.date)))
+    const isIn = (c: Call) => windows.some((w) => isDuring(c.date, c.offsetSec, w))
+    const weekdays = new Set(own.filter(isIn).map((c) => weekday(c.date)))
+    return weekdays.size > 0 && own.every((c) => isIn(c) || !weekdays.has(weekday(c.date)))
   })
 
-/**
- * The calls that are there for the change only, one per train: it has to stop on every date it runs on during the
- * change, and on no like weekday outside it, on one of which at least it has to run.
- */
-export const addedCalls = (calls: Call[], runs: Run[], windows: UpdateWindow[]): Call[] => {
-  const added: Call[] = []
-  for (const trainNumber of candidatesOf(calls, windows)) {
-    const own = calls.filter((c) => c.trainNumber === trainNumber)
-    const isIn = (r: Run) => isDuring(r.date, own[0].offsetSec, windows)
-    const callDates = new Set(own.map((c) => c.date))
-    const during = runs.filter((r) => r.trainNumber === trainNumber && isIn(r))
-    const weekdays = new Set(during.map((r) => weekday(r.date)))
-    const outside = runs.filter((r) => r.trainNumber === trainNumber && !isIn(r) && weekdays.has(weekday(r.date)))
-    if (during.length === 0 || !during.every((r) => callDates.has(r.date))) continue
-    if (outside.length === 0 || outside.some((r) => callDates.has(r.date))) continue
-    added.push(own.find(isIn)!)
-  }
-  return added.length > MAX_TRAINS ? [] : added.sort((a, b) => nightOrder(a) - nightOrder(b))
+/** `run` goes by the station where `calling` stops: from a station that one has before it to one it has after. */
+const runsPast = (run: string[], calling: string[], stationId: string): boolean => {
+  const at = calling.indexOf(stationId)
+  const before = run.findIndex((id) => calling.slice(0, at).includes(id))
+  return !run.includes(stationId) && before >= 0 && run.slice(before + 1).some((id) => calling.slice(at + 1).includes(id))
 }
 
+/**
+ * What a feed says of a train's stop there in one period of the change: "added" when it stops on every date it runs on,
+ * always alike, and on a like weekday outside the change runs past; "not" when it does otherwise; "unknown" when the feed
+ * has no such days to tell by.
+ */
+const verdictOn = (
+  trainNumber: number,
+  { stationId, calls, runs, stops }: StationTimetable,
+  window: UpdateWindow,
+  windows: UpdateWindow[],
+  knownOffsetSec?: number,
+): { is: "added" | "not" | "unknown"; stop?: AddedStop } => {
+  const own = calls.filter((c) => c.trainNumber === trainNumber)
+  const inWindow = own.filter((c) => isDuring(c.date, c.offsetSec, window))
+  const offsetSec = inWindow[0]?.offsetSec ?? knownOffsetSec
+  if (offsetSec === undefined) return { is: "unknown" }
+  const ofTrain = runs.filter((r) => r.trainNumber === trainNumber)
+  const during = ofTrain.filter((r) => isDuring(r.date, offsetSec, window))
+  if (during.length === 0) return { is: "unknown" }
+
+  const seen = inWindow.map((c): AddedStop => {
+    const trip = stops.get(c.tripId) ?? []
+    return { trainNumber, stationId, offsetSec: c.offsetSec, fromStationId: trip[0], toStationId: trip[trip.length - 1], window }
+  })
+  const calling = new Set(own.map((c) => c.tripId + c.date))
+  const doesCall = (r: Run) => calling.has(r.tripId + r.date)
+  if (!during.every(doesCall) || !seen.every((s) => isSameStop(s, seen[0]))) return { is: "not" }
+
+  const weekdays = new Set(during.map((r) => weekday(r.date)))
+  const outside = ofTrain.filter((r) => weekdays.has(weekday(r.date)) && !windows.some((w) => isDuring(r.date, offsetSec, w)))
+  if (outside.some(doesCall)) return { is: "not" }
+  const trip = stops.get(inWindow[0].tripId) ?? []
+  // One that does not get that far on a holiday, say, tells nothing of the stop
+  const isPassed = outside.some((r) => runsPast(stops.get(r.tripId) ?? [], trip, stationId))
+  return { is: isPassed ? "added" : "unknown", stop: seen[0] }
+}
+
+/** The stops there for the change only, and of those `known` from earlier feeds the ones this one does not disprove. */
+export const addedStopsAt = (timetable: StationTimetable, windows: UpdateWindow[], known: AddedStop[] = []): AddedStop[] =>
+  windows.flatMap((window) => {
+    const knownHere = known.filter((k) => k.stationId === timetable.stationId && isSameWindow(k.window, window))
+    const found = candidatesOf(timetable.calls, windows).flatMap((n) => {
+      const { is, stop } = verdictOn(n, timetable, window, windows)
+      return is === "added" && stop ? [stop] : []
+    })
+    const kept = knownHere.filter((k) => {
+      if (found.some((f) => f.trainNumber === k.trainNumber)) return false
+      const { is, stop } = verdictOn(k.trainNumber, timetable, window, windows, k.offsetSec)
+      return is === "unknown" && (!stop || isSameStop(stop, k))
+    })
+    const all = found.length > MAX_TRAINS ? kept : [...found, ...kept]
+    return all.sort((a, b) => nightOrder(a) - nightOrder(b))
+  })
+
 /** From four in the morning on, so that a train after midnight comes after those of the evening. */
-const nightOrder = ({ offsetSec }: Call) => (offsetSec - 4 * 3600 + SECONDS_PER_DAY) % SECONDS_PER_DAY
+const nightOrder = ({ offsetSec }: AddedStop) => (offsetSec - 4 * 3600 + SECONDS_PER_DAY) % SECONDS_PER_DAY
 
-const marks = (values: unknown[]) => values.map(() => "?").join(", ")
-
-const findAt = async (feedId: string, stationId: string, windows: UpdateWindow[]): Promise<AddedStop[]> => {
+const findAt = async (feedId: string, stationId: string, windows: UpdateWindow[], known: AddedStop[]): Promise<AddedStop[]> => {
   const { rows: calls } = await query<Call>(
     `SELECT t.train_number AS trainNumber, cd.service_date AS date, st.trip_id AS tripId, st.dep_offset_sec AS offsetSec
        FROM stop_times st
@@ -91,39 +148,40 @@ const findAt = async (feedId: string, stationId: string, windows: UpdateWindow[]
     [feedId, Number(stationId)],
   )
   const candidates = candidatesOf(calls, windows)
-  if (candidates.length === 0 || candidates.length > MAX_CANDIDATES) return []
+  const numbers = [
+    ...new Set([
+      ...(candidates.length > MAX_CANDIDATES ? [] : candidates),
+      ...known.filter((k) => k.stationId === stationId).map((k) => k.trainNumber),
+    ]),
+  ]
+  if (numbers.length === 0) return []
+  const among = `t.feed_id = ? AND t.train_number IN (${numbers.map(() => "?").join(", ")})`
   const { rows: runs } = await query<Run>(
-    `SELECT t.train_number AS trainNumber, cd.service_date AS date
+    `SELECT t.train_number AS trainNumber, cd.service_date AS date, t.trip_id AS tripId
        FROM trips t
        JOIN calendar_dates cd ON cd.feed_id = t.feed_id AND cd.service_id = t.service_id
-      WHERE t.feed_id = ? AND t.train_number IN (${marks(candidates)})`,
-    [feedId, ...candidates],
+      WHERE ${among}`,
+    [feedId, ...numbers],
   )
-  const added = addedCalls(calls, runs, windows)
-  if (added.length === 0) return []
-  const { rows: stops } = await query<{ tripId: string; railId: number }>(
-    `SELECT trip_id AS tripId, rail_id AS railId FROM stop_times
-      WHERE feed_id = ? AND rail_id IS NOT NULL AND trip_id IN (${marks(added)})
-      ORDER BY trip_id, stop_sequence`,
-    [feedId, ...added.map((c) => c.tripId)],
+  // From the trips to their stops, by the key of both: the other way round, or with rail_id asked for, it reads the feed whole
+  const { rows: stopRows } = await query<{ tripId: string; railId: number | null }>(
+    `SELECT st.trip_id AS tripId, st.rail_id AS railId
+       FROM trips t
+      CROSS JOIN stop_times st
+      WHERE st.feed_id = t.feed_id AND st.trip_id = t.trip_id AND ${among}
+      ORDER BY st.trip_id, st.stop_sequence`,
+    [feedId, ...numbers],
   )
-  return added.map((c) => {
-    const own = stops.filter((s) => s.tripId === c.tripId)
-    return {
-      trainNumber: c.trainNumber,
-      stationId,
-      time: formatOffset(c.offsetSec % SECONDS_PER_DAY).slice(0, 5),
-      fromStationId: String(own[0].railId),
-      toStationId: String(own[own.length - 1].railId),
-    }
-  })
+  const stops = new Map<string, string[]>()
+  for (const { tripId, railId } of stopRows)
+    if (railId !== null) stops.set(tripId, [...(stops.get(tripId) ?? []), String(railId)])
+  const asked = calls.filter((c) => numbers.includes(c.trainNumber))
+  return addedStopsAt({ stationId, calls: asked, runs, stops }, windows, known)
 }
 
-const sameStations = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
-
 /**
- * The updates with the trains behind their added stops, as far as the timetable tells. What `previous` found stays
- * until a newer feed says otherwise, and a feed that does not say takes nothing back. A failure costs the trains only.
+ * The updates with the trains behind their added stops, as far as the timetable tells. What `previous` found for the same
+ * station and period stays until a newer feed disproves it. A failure costs the trains only.
  */
 export const withAddedStops = async (
   updates: AnnouncedUpdate[],
@@ -137,15 +195,19 @@ export const withAddedStops = async (
     updates.map(async (u): Promise<AnnouncedUpdate> => {
       const stationIds = u.addedStopStationIds ?? []
       if (stationIds.length === 0) return u
+      const scope = JSON.stringify([[...stationIds].sort(), u.windows])
       const last = previous.find((p) => p.id === u.id)?.addedStops
-      const known = last && sameStations(last.stationIds, stationIds) ? last : undefined
-      if (!feed || known?.feedId === feed.feedId) return { ...u, addedStops: known }
+      const known = (last?.trains ?? []).filter(
+        (t) => stationIds.includes(t.stationId) && u.windows.some((w) => isSameWindow(w, t.window)),
+      )
+      const asKnown = { ...u, addedStops: last && { ...last, trains: known } }
+      if (!feed || (last?.feedId === feed.feedId && last.scope === scope)) return asKnown
       try {
-        const found = (await Promise.all(stationIds.map((id) => find(feed.feedId, id, u.windows)))).flat()
-        return { ...u, addedStops: { feedId: feed.feedId, stationIds, trains: found.length > 0 ? found : (known?.trains ?? []) } }
+        const trains = (await Promise.all(stationIds.map((id) => find(feed.feedId, id, u.windows, known)))).flat()
+        return { ...u, addedStops: { feedId: feed.feedId, scope, trains } }
       } catch (error) {
         logger.warn(logNames.announcements.addedStopsFailed, { error, update: u.id })
-        return { ...u, addedStops: known }
+        return asKnown
       }
     }),
   )
@@ -173,7 +235,7 @@ const stationName = (id: string): LocalizedText => {
 const isVariant = (a: AddedStop, b: AddedStop): boolean =>
   a.trainNumber % 1000 === b.trainNumber % 1000 &&
   a.stationId === b.stationId &&
-  a.time === b.time &&
+  a.offsetSec % SECONDS_PER_DAY === b.offsetSec % SECONDS_PER_DAY &&
   a.fromStationId === b.fromStationId
 
 /** The points for the update's details: which train, from where to where, and when it stops; its variants with it. */
@@ -182,7 +244,8 @@ export const addedStopTexts = (stops: AddedStop[]): LocalizedText[] => {
   const main = stops.filter((stop) => byNumber.find((other) => isVariant(stop, other)) === stop)
   return main.map((stop) => {
     const [at, from, to] = [stop.stationId, stop.fromStationId, stop.toStationId].map(stationName)
-    const { trainNumber: n, time } = stop
+    const n = stop.trainNumber
+    const time = formatOffset(stop.offsetSec % SECONDS_PER_DAY).slice(0, 5)
     const variants = byNumber
       .filter((other) => other !== stop && isVariant(stop, other))
       .map((v) => ({ n: v.trainNumber, to: v.toStationId === stop.toStationId ? undefined : stationName(v.toStationId) }))

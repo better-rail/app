@@ -67,6 +67,8 @@ struct RouteMapPane: View {
     /// The train whose page is open in the card, as the status last had it: one that is over drops out of it while its
     /// page stays
     @State private var lastTrain: LineTrains.Entry?
+    /// The open announced change as it last was: one that is over or taken down stays while its page does
+    @State private var lastUpdate: ServiceUpdate?
     /// That train's route, drawn over the lines
     @State private var trainRoute: TrainRoute?
     /// What the open announced change closes, marked over the lines
@@ -287,7 +289,10 @@ struct RouteMapPane: View {
         ) { _, next in
             updateMarks = UpdateMarks(next, model: serviceMap)
         }
-        .onChange(of: openUpdate, initial: true) { serviceMap.update = openUpdate }
+        .onChange(of: openUpdate, initial: true) {
+            serviceMap.update = openUpdate
+            if let openUpdate { lastUpdate = openUpdate }
+        }
         // The lines of the service status page in the card, once they are laid out, and what was there before after it
         .task(
             id: StatusFocus(
@@ -715,7 +720,8 @@ struct RouteMapPane: View {
     /// The announced change whose page is open in the card. Nil for one that has no lines: there is nothing of it to show.
     private var openUpdate: ServiceUpdate? {
         guard case .serviceUpdate(let id) = router.path.last else { return nil }
-        return serviceMap.status?.updates?.first { $0.id == id && !$0.lines.isEmpty }
+        let live = serviceMap.status?.updates?.first { $0.id == id }
+        return (live ?? lastUpdate.flatMap { $0.id == id ? $0 : nil }).flatMap { $0.lines.isEmpty ? nil : $0 }
     }
 
     /// What a change closes, or its lines when that is nothing

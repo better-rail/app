@@ -869,6 +869,13 @@ describe("updatesAt", () => {
     expect(u.noticeIds).toEqual(["u1"])
   })
 
+  test("stands in for an announcement only when it is all told, as it is now", () => {
+    const two = [announcedUpdate({ sourceIds: ["u1", "u2"] }), announcedUpdate({ sourceIds: ["u1"], confidence: "low" })]
+    const updates = normalizeUpdates({ updates: two }, NOW)
+    expect(updatesAt(updates, [], NOW)[0].noticeIds).toEqual(["u2"])
+    expect(updatesAt(updates, [], NOW, false)[0].noticeIds).toEqual([])
+  })
+
   test("a reading kept from before there were stations still shows", () => {
     const [old] = normalizeUpdates({ updates: [announcedUpdate()] }, NOW)
     const { stationIds: _, addedStopStationIds: __, ...before } = old

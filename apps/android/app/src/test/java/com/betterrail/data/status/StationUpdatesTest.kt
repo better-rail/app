@@ -25,6 +25,18 @@ class StationUpdatesTest {
     }
 
     @Test
+    fun `of a notice read as several changes a station has its own`() {
+        val updates = listOf(
+            update("navon", stations = listOf("680"), notices = listOf("n1")),
+            update("binyamina", stations = listOf("2800"), notices = listOf("n1")),
+            update("everywhere", notices = listOf("n1")),
+        )
+        val navon = stationUpdates("680", updates, listOf(notice("n1")))
+        assertEquals(listOf("navon", "everywhere"), navon.updates.map { it.id })
+        assertEquals(emptyList<StationNotice>(), navon.notices)
+    }
+
+    @Test
     fun `an older server leaves the notices`() {
         assertEquals(listOf("n1"), stationUpdates("680", listOf(update("entrance")), listOf(notice("n1"))).notices.map { it.id })
         assertEquals(emptyList<ServiceUpdate>(), stationUpdates("680", null).updates)

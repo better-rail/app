@@ -303,7 +303,11 @@ private fun rememberStatusMap(
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
     val updates = remember(viewModel, updateId) { viewModel.updateOnMap(updateId) }
     // From one straight to the next: the last stays in the state until the next is found
-    val update = updates.collectAsStateWithLifecycle(initialValue = null).value?.takeIf { updateId != null }
+    val found = updates.collectAsStateWithLifecycle(initialValue = null).value?.takeIf { updateId != null }
+    // As it last was: one that is over or taken down stays while its page does
+    var last by remember { mutableStateOf<ServiceUpdate?>(null) }
+    LaunchedEffect(found) { if (found != null) last = found }
+    val update = found ?: last?.takeIf { it.id == updateId }
     val shown = remember(rail, lineId, userLineIds, update) {
         lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: update?.lines(rail)?.map { it.id } ?: userLineIds
     }

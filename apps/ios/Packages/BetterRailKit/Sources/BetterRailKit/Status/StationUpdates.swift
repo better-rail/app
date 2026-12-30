@@ -7,10 +7,17 @@ public struct StationUpdates: Sendable, Hashable {
     public let notices: [StationNotice]
 
     public init(_ stationId: String, updates: [ServiceUpdate]?, notices: [StationNotice] = []) {
+        let updates = updates ?? []
+        let named = updates.filter { $0.stationIds?.contains(stationId) == true }
+        // By its notices too: the page has them for the stations Israel Railways itself put them on. Of several changes
+        // out of one notice, those that name other stations are not for this one.
         let noticeIds = Set(notices.map(\.id))
-        // By its notices too: the page has them for the stations Israel Railways itself put them on
-        let here = (updates ?? []).filter {
-            $0.stationIds?.contains(stationId) == true || !noticeIds.isDisjoint(with: $0.noticeIds ?? [])
+        let split = Set(named.flatMap { $0.noticeIds ?? [] })
+        let here = updates.filter { update in
+            named.contains { $0.id == update.id }
+                || (update.noticeIds ?? []).contains {
+                    noticeIds.contains($0) && (update.stationIds?.isEmpty != false || !split.contains($0))
+                }
         }
         let told = Set(here.flatMap { $0.noticeIds ?? [] })
         self.updates = here
