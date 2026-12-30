@@ -353,6 +353,7 @@ private fun simulatedUpdates(now: LocalDateTime): List<ServiceUpdate> {
             id = "entrance",
             title = localized("כניסה חדשה לתחנת ירושלים", "New entrance at Jerusalem station", "Новый вход на станцию Иерусалим", "مدخل جديد لمحطة القدس"),
             summary = localized("נפתחה כניסה נוספת לתחנה.", "Another entrance to the station has opened.", "Открыт ещё один вход на станцию.", "تم افتتاح مدخل آخر للمحطة."),
+            stationIds = listOf("680"),
             validity = DisruptionValidity(from = at(now, -20 * 24 * 60)),
             link = "https://www.rail.co.il/updates",
         ),
@@ -381,6 +382,7 @@ private fun simulatedUpdates(now: LocalDateTime): List<ServiceUpdate> {
                 LineClosure(line, DisruptionSection(ends.first, ends.second))
             },
             closedStationIds = listOf("2800", "2820"),
+            stationIds = listOf("2800", "2820", "3100", "3700"),
             validity = DisruptionValidity(from = works.format(naive), to = works.plusHours(28).format(naive)),
             link = "https://www.rail.co.il/updates",
         ),

@@ -205,6 +205,7 @@ export const logNames = {
     updateDropped: "Dropped an extracted service update",
     popupsFailed: "Failed to fetch the pop-ups of Israel Railways' site; using the last ones seen",
     pagesFailed: "Failed to fetch the pages of Israel Railways service updates; using the last ones seen",
+    addedStopsFailed: "Failed to look up the trains of an announced extra stop in the timetable",
     linesUnnamed: "An extracted disruption named no line that runs its stations; applying it to every line through them",
     recovered: "Announcements poller recovered",
     readFailed: "Failed to read the announcements state",

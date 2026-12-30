@@ -18,14 +18,11 @@ extension PresentationDetent {
 
 /// The service status over a map, as Apple Maps has its cards: the map fills the screen, and the list of lines, a line
 /// and a train are pages of one sheet over it that is drawn between three heights. The map is behind the whole stack, so
-/// it stays while pages come and go, and goes to the line of the page that is open, the announced change open in the
-/// list, or the station whose card is.
+/// it stays while pages come and go, and goes to the line of the page that is open, or the station whose card is.
 struct ServiceStatusOverMap<Stack: View>: View {
     let path: [Route]
     /// The station whose card is open over the sheet
     let stationId: String?
-    /// The announced change open in the list
-    let openUpdateId: String?
     /// A line tapped on the map
     let openLine: (String) -> Void
     @ViewBuilder let stack: Stack
@@ -69,12 +66,6 @@ struct ServiceStatusOverMap<Stack: View>: View {
         return liveTrain ?? train.flatMap { $0.train.trainNumber == number ? $0 : nil }
     }
 
-    /// The change to draw: with the list on top, and only one that has lines
-    private func openUpdate(in snapshot: ServiceStatusSnapshot?) -> ServiceUpdate? {
-        guard path.isEmpty, let openUpdateId else { return nil }
-        return snapshot?.updates?.first { $0.id == openUpdateId && !$0.lines.isEmpty }
-    }
-
     private func select(_ lineIds: [String]) {
         // A train's line is not open: its page is. Nor is one under a station's card.
         let open: String? = if stationId == nil, case .serviceLine = path.last { openLineId } else { nil }
@@ -104,10 +95,9 @@ struct ServiceStatusOverMap<Stack: View>: View {
             let top = geometry.safeAreaInsets.top
             let height = geometry.size.height + top + geometry.safeAreaInsets.bottom
             let snapshot = status.bridged(by: environment.cachedServiceStatus).data
-            let update = openUpdate(in: snapshot)
             ServiceStatusMap(
-                lineIds: openLineId.map { [$0] } ?? update?.lines.map(\.id) ?? environment.userLineIds,
-                train: openTrain, update: update, stationId: stationId, status: snapshot,
+                lineIds: openLineId.map { [$0] } ?? environment.userLineIds,
+                train: openTrain, stationId: stationId, status: snapshot,
                 topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
@@ -152,9 +142,6 @@ struct ServiceStatusMap: View {
     let lineIds: [String]
     /// The one train to show of the line in front: its route, in grey where it doesn't run
     var train: LineTrains.Entry?
-    /// The announced change the lines in front are those of, drawn as they run while it lasts: cut where it cuts them,
-    /// with the stations it closes
-    var update: ServiceUpdate?
     /// The station the map is on, ringed and named, rather than on all of the lines
     var stationId: String?
     let status: ServiceStatusSnapshot?
@@ -180,7 +167,7 @@ struct ServiceStatusMap: View {
     /// The zoom the lines are laid out for, in thirds of an octave, once the rider has changed it
     @State private var zoomStep: Int?
 
-    fileprivate struct Track: Identifiable, Sendable {
+    struct Track: Identifiable, Sendable {
         let id: String
         let whole: [CLLocationCoordinate2D]
         /// Where trains run on it
@@ -193,18 +180,18 @@ struct ServiceStatusMap: View {
     }
 
     /// A line behind the ones in front
-    fileprivate struct Backdrop: Identifiable, Sendable {
+    struct Backdrop: Identifiable, Sendable {
         let id: String
         let whole: [CLLocationCoordinate2D]
     }
 
-    fileprivate struct End: Sendable {
+    struct End: Sendable {
         let stationId: String
         let coordinate: CLLocationCoordinate2D
         let isRunning: Bool
     }
 
-    fileprivate struct Drawing: Sendable {
+    struct Drawing: Sendable {
         let network: [Backdrop]
         let tracks: [Track]
         /// What the map is on: what the lines span, or a station
@@ -228,7 +215,7 @@ struct ServiceStatusMap: View {
     }
 
     /// What there is to draw of a line, by its stations
-    fileprivate struct Shown: Hashable, Sendable {
+    struct Shown: Hashable, Sendable {
         /// All of it, or as far as the train goes
         let route: [String]
         /// Where trains run, or the train does without passing stations it was due at
@@ -250,20 +237,19 @@ struct ServiceStatusMap: View {
     }
 
     init(
-        lineIds: [String], train: LineTrains.Entry? = nil, update: ServiceUpdate? = nil, stationId: String? = nil,
+        lineIds: [String], train: LineTrains.Entry? = nil, stationId: String? = nil,
         status: ServiceStatusSnapshot?,
         topInset: CGFloat, sheet: SheetTracker, halfCovered: CGFloat, onTap: @escaping ([String]) -> Void
     ) {
         self.lineIds = lineIds
         self.train = train
-        self.update = update
         self.stationId = stationId
         self.status = status
         self.topInset = topInset
         self.sheet = sheet
         self.halfCovered = halfCovered
         self.onTap = onTap
-        let cached = train == nil && update == nil
+        let cached = train == nil
             ? ServiceStatusMapCache.shared.latest(lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt)
             : nil
         _picture = State(
@@ -274,7 +260,6 @@ struct ServiceStatusMap: View {
 
     fileprivate struct Framing: Hashable {
         let routes: [String: [String]]
-        let update: ServiceUpdate.MapFocus?
         let stationId: String?
         let size: CGSize
     }
@@ -431,19 +416,13 @@ struct ServiceStatusMap: View {
                 route: route, running: calling, ends: running.isEmpty ? ends(route) : running.flatMap(ends) + lone,
                 passed: train.passedStops(on: line))
         }
-        if let update {
-            return Shown(
-                route: line.stationIds, running: update.runningSegments(on: line), ends: update.markedStations(on: line),
-                cuts: update.closedStretches(on: line),
-                closed: Set(update.closedStationIds).intersection(line.stationIds))
-        }
         return Shown(
             route: line.stationIds, running: status?.line(line.id)?.runningSegments(on: line) ?? [line.stationIds],
             ends: ends(line.stationIds))
     }
 
     private func framing(size: CGSize) -> Framing {
-        Framing(routes: shown.mapValues(\.route), update: update?.mapFocus, stationId: stationId, size: size)
+        Framing(routes: shown.mapValues(\.route), stationId: stationId, size: size)
     }
 
     private func key(size: CGSize) -> Key {
@@ -456,9 +435,7 @@ struct ServiceStatusMap: View {
         let currentKey = key(size: size)
         let framing = currentKey.framing
         let isOther =
-            framed.map {
-                $0.routes != framing.routes || $0.update != framing.update || $0.stationId != framing.stationId
-            } ?? true
+            framed.map { $0.routes != framing.routes || $0.stationId != framing.stationId } ?? true
         let moves = isOther || (framed != framing && !position.positionedByUser)
         let zoom = moves ? nil : zoomStep.map { pow(2, Double($0) / 3) }
         let visible = CGSize(width: size.width, height: size.height - halfCovered)
@@ -467,7 +444,7 @@ struct ServiceStatusMap: View {
 
         let drawing: Drawing
         let labelledEndpoints: [MapEndpoint]
-        if train == nil, update == nil, let cached = ServiceStatusMapCache.shared.exact(for: currentKey) {
+        if train == nil, let cached = ServiceStatusMapCache.shared.exact(for: currentKey) {
             drawing = cached.drawing
             labelledEndpoints = cached.endpoints
         } else {
@@ -481,7 +458,7 @@ struct ServiceStatusMap: View {
             labelledEndpoints = frame.labelled(
                 Self.endpoints(of: computed.tracks, lineIds: lineIds, station: station, language: language),
                 clearOf: computed.tracks.map(\.whole), top: topInset)
-            if train == nil, update == nil, let cachedRegion = region(of: computed, in: size, covered: halfCovered) {
+            if train == nil, let cachedRegion = region(of: computed, in: size, covered: halfCovered) {
                 ServiceStatusMapCache.shared.store(
                     ServiceStatusMapCache.Entry(
                         key: currentKey, lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt, framing: framing,
@@ -492,7 +469,6 @@ struct ServiceStatusMap: View {
         let fades =
             picture.map {
                 Set($0.drawing.tracks.map(\.id)) != Set(drawing.tracks.map(\.id)) || framed?.stationId != framing.stationId
-                    || framed?.update != framing.update
             } ?? false
         let next = Picture(
             drawing: drawing,
@@ -521,7 +497,7 @@ struct ServiceStatusMap: View {
     }
 
     /// The ends of the lines and the station the map is on, one for a station where several end
-    fileprivate static func endpoints(
+    static func endpoints(
         of tracks: [Track], lineIds: [String], station: Station?, language: AppLanguage
     ) -> [MapEndpoint] {
         guard let stations = try? Stations.current.get() else { return [] }
@@ -561,7 +537,7 @@ struct ServiceStatusMap: View {
     }
 
     /// The lines along their tracks, laid out side by side for the zoom, or the one that fits them all or the station
-    @concurrent fileprivate static func drawing(
+    @concurrent static func drawing(
         _ shown: [String: Shown], station: Station?, showsNetwork: Bool, size: CGSize, topInset: CGFloat, metersPerPoint: Double?
     ) async -> (Drawing, StillMapFrame)? {
         guard let source = ServiceLines.current else { return nil }

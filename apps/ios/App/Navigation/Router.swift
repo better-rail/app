@@ -36,10 +36,8 @@ final class Router {
     /// In the map layout, the train open up close, over the stack it was opened in, its bar included: a cover would take
     /// the whole screen, map and all. `level` is the stack's, 0 for the main one.
     private(set) var openTrain: (viewer: TrainViewerState, level: Int)?
-    /// The announced change that is open in the service status's list, one at a time, which its map shows. It goes along
-    /// as the Duo is folded and unfolded, and stays under a line's page for the way back.
-    var openUpdateId: String?
-    /// The service status is on its announced changes rather than its lines, with one open or not; goes along like it
+    /// The service status is on its announced changes rather than its lines. It goes along as the Duo is folded and
+    /// unfolded.
     var isOnUpdates = false
     @ObservationIgnored private var moving: Task<Void, Never>?
 
@@ -88,7 +86,6 @@ final class Router {
 
     /// The service status opens anew
     private func startOnLines() {
-        openUpdateId = nil
         isOnUpdates = false
     }
 

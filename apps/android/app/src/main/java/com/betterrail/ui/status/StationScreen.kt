@@ -106,6 +106,7 @@ import com.betterrail.data.status.dayRangeLabel
 import com.betterrail.data.status.hoursOfKind
 import com.betterrail.data.status.openBadgeOf
 import com.betterrail.data.status.stationOpenState
+import com.betterrail.data.status.stationUpdates
 import com.betterrail.ui.ExternalActions
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
@@ -132,6 +133,7 @@ fun StationScreen(
     onClose: () -> Unit,
     onOpenLine: (String) -> Unit,
     onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
+    onOpenUpdate: (String) -> Unit,
     notifications: NotificationsViewModel = hiltViewModel(),
 ) {
     val viewModel = hiltViewModel<StationCardViewModel, StationCardViewModel.Factory>(key = "station-$stationId", creationCallback = { it.create(stationId) })
@@ -164,6 +166,10 @@ fun StationScreen(
         haptics.perform(HapticFeedbackType.ContextClick)
         onOpenTrain(lineId, trainNumber)
     }
+    val openUpdate = { updateId: String ->
+        haptics.perform(HapticFeedbackType.ContextClick)
+        onOpenUpdate(updateId)
+    }
     val station = viewModel.stations[stationId] ?: return
     val name = texts.stationName(stationId)
     val context = LocalContext.current
@@ -193,7 +199,7 @@ fun StationScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 val track = { section: StationSection -> Modifier.onGloballyPositioned { sectionTops[section] = it.positionInParent().y.toInt() } }
-                StationDetails(stationId, ui, rail, texts, alert, viewModel, track, openLine, openTrain, onCustomizeAlerts = { showAlertSheet = true })
+                StationDetails(stationId, ui, rail, texts, alert, viewModel, track, openLine, openTrain, openUpdate, onCustomizeAlerts = { showAlertSheet = true })
             }
         }
 
@@ -241,6 +247,7 @@ private fun StationDetails(
     track: (StationSection) -> Modifier,
     onOpenLine: (String) -> Unit,
     onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
+    onOpenUpdate: (String) -> Unit,
     onCustomizeAlerts: () -> Unit,
 ) {
     val colors = BetterRailTheme.colors
@@ -248,6 +255,7 @@ private fun StationDetails(
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
     val info = ui.info
+    val announced = remember(stationId, ui.snapshot, info) { stationUpdates(stationId, ui.snapshot?.updates, info?.notices.orEmpty()) }
     /** The line a disruption of the station's is on, for the picture of where it is */
     val lineOf = { d: Disruption -> ui.snapshot?.lines?.firstOrNull { line -> line.disruptions.any { it.id == d.id } }?.lineId }
 
@@ -288,6 +296,10 @@ private fun StationDetails(
         }
     }
 
+    if (announced.updates.isNotEmpty()) {
+        Section(stringResource(R.string.serviceStatus_updates_tab)) { ServiceUpdateRows(announced.updates, rail, texts, onOpenUpdate) }
+    }
+
     if (ui.status.runningLines.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_linesHere)) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -298,8 +310,8 @@ private fun StationDetails(
         }
     }
 
-    if (info != null && info.notices.isNotEmpty()) {
-        Section(stringResource(R.string.serviceStatus_station_notices)) { info.notices.forEach { NoticeCard(it) } }
+    if (announced.notices.isNotEmpty()) {
+        Section(stringResource(R.string.serviceStatus_station_notices)) { announced.notices.forEach { NoticeCard(it) } }
     }
 
     Section(stringResource(R.string.stationAlerts_cardTitle), track(StationSection.Alerts)) {

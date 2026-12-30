@@ -211,7 +211,7 @@ private struct ModalHost: View {
         if modal.root == .serviceStatus, modal.coversScreen {
             // What opens over the list is presented by the sheet that holds it
             ServiceStatusOverMap(
-                path: modal.path, stationId: router.statusStationId, openUpdateId: router.openUpdateId,
+                path: modal.path, stationId: router.statusStationId,
                 openLine: { router.showLine($0, in: modal.id) }
             ) {
                 stack.modifier(ModalPresenter(level: level + 1))

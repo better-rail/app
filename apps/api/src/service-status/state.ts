@@ -61,12 +61,15 @@ export type AnnouncementsState = {
   items: { id: string; header: string }[]
 }
 
+/** Raised when what is asked of the model for the updates changes, for a feed that did not to be read again. */
+const UPDATES_READING = 2
+
 /** What `updatesFingerprint` is for a feed read by a model. */
-export const updatesFingerprintOf = (model: string, fingerprint: string): string => `${model}:${fingerprint}`
+export const updatesFingerprintOf = (model: string, fingerprint: string): string => `${model}:${UPDATES_READING}:${fingerprint}`
 
 /** The disruptions and the updates were read out of the same feed, so what one says of an announcement goes for the other. */
 export const areOfOneFeed = (state: AnnouncementsState): boolean =>
-  state.updatesFingerprint === updatesFingerprintOf(state.model, state.fingerprint)
+  state.fingerprint !== "" && Boolean(state.updatesFingerprint?.endsWith(`:${state.fingerprint}`))
 
 const gatherer = () => runtime().STATUS.getByName(STATUS_NAME)
 

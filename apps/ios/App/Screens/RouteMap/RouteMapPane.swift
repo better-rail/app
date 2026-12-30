@@ -283,17 +283,11 @@ struct RouteMapPane: View {
         .onChange(
             of: UpdateMarks.Key(
                 update: openUpdate, metersPerPoint: serviceMap.drawnMetersPerPoint, language: language,
-                hasLines: !serviceMap.lines.isEmpty, isNamed: serviceMap.card != .lineStatus), initial: true
+                hasLines: !serviceMap.lines.isEmpty), initial: true
         ) { _, next in
             updateMarks = UpdateMarks(next, model: serviceMap)
         }
-        .onChange(of: openUpdate, initial: true) { _, update in
-            serviceMap.update = update
-            // In the card over the map; beside it, below
-            guard serviceMap.card == .lineStatus else { return }
-            subject = .area(update.flatMap(area(of:)) ?? Self.israelRect)
-            settle()
-        }
+        .onChange(of: openUpdate, initial: true) { serviceMap.update = openUpdate }
         // The lines of the service status page in the card, once they are laid out, and what was there before after it
         .task(
             id: StatusFocus(
@@ -336,7 +330,6 @@ struct RouteMapPane: View {
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .top).combined(with: .opacity))
                 } else if !isRouteOnly, statusLines == nil, let status = serviceMap.status {
                     LineStatusChip(status: status) {
-                        router.openUpdateId = nil
                         serviceMap.card = .lineStatus
                         // The whole network, for the lines in trouble to show on
                         subject = .area(Self.israelRect)
@@ -699,7 +692,7 @@ struct RouteMapPane: View {
             switch route {
             case .serviceLineTrain(let lineId, let number):
                 return RailLines.lineInForce(lineId).map { ($0, number) }
-            case .serviceLine: return nil
+            case .serviceLine, .serviceUpdate: return nil
             default: continue
             }
         }
@@ -719,11 +712,9 @@ struct RouteMapPane: View {
         return TrainRoute.Key(line: openTrain.line, entry: entry, language: language)
     }
 
-    /// The announced change open in the list of lines, with that list on top in the card beside the map or the one over it.
-    /// Nil for one that has no lines: there is nothing of it to show.
+    /// The announced change whose page is open in the card. Nil for one that has no lines: there is nothing of it to show.
     private var openUpdate: ServiceUpdate? {
-        guard let id = router.openUpdateId, router.path.last == .serviceStatus || serviceMap.card == .lineStatus
-        else { return nil }
+        guard case .serviceUpdate(let id) = router.path.last else { return nil }
         return serviceMap.status?.updates?.first { $0.id == id && !$0.lines.isEmpty }
     }
 
@@ -741,18 +732,19 @@ struct RouteMapPane: View {
                 ? update.lines.flatMap { serviceMap.line($0.id)?.coordinates ?? serviceMap.places(ofLine: $0.id) } : closed)
     }
 
-    /// The lines of the service status page in the card: the open line's, or a train's, or on the list the open change's
-    /// or else the rider's own, empty when there are none. Nil while the card has something else.
+    /// The lines of the service status page in the card: the open line's, a train's or an announced change's, or else the
+    /// rider's own, empty when there are none. Nil while the card has something else.
     private var statusLines: [String]? {
         guard let list = router.path.firstIndex(of: .serviceStatus) else { return nil }
         for route in router.path[list...].reversed() {
             switch route {
             case .serviceLine(let lineId), .serviceLineTrain(let lineId, _):
                 return [RailLines.lineInForce(lineId)?.id ?? lineId]
+            case .serviceUpdate: return openUpdate?.lines.map(\.id) ?? environment.userLineIds
             default: continue
             }
         }
-        return openUpdate?.lines.map(\.id) ?? environment.userLineIds
+        return environment.userLineIds
     }
 
     /// The station whose card is open over that page

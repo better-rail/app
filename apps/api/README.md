@@ -262,7 +262,11 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   (`src/service-status/extraction.ts`), and into the list of every announced change, current and upcoming, for the apps'
   Updates tab (`src/service-status/updates.ts`; `updates` in `GET /service-status`). An update in force that no line can
   show is marked `prominent`, and the apps put it above the lines. For the map, each also has the stretches it closes on each
-  line (`closures`, taken from the first reading's disruptions out of the same items) and its closed stations. Israel Railways reuses an update for the next works and
+  line (`closures`, taken from the first reading's disruptions out of the same items) and its closed stations. A station's card
+  shows the updates that name it (`stationIds`) in place of the page's notices they were read from (`noticeIds`). Israel
+  Railways never says which trains get an extra stop for an event, so `src/service-status/added-stops.ts` finds them in the
+  GTFS timetable: those that call there only while the update lasts. The feed covers about ten days, so that works near
+  the start or the end of the update, and what was found is kept. Israel Railways reuses an update for the next works and
   leaves its other languages behind, so Hebrew is what counts, and English is only used when its link is the same. Every `TIMETABLE_CHECK_SECONDS` (default 300) the trains due within
   `TIMETABLE_WINDOW_MINUTES` (default 120) are looked up in Israel Railways' own timetable with a greedy cover of
   station-pair searches; a scheduled train missing from it is cancelled, one with fewer stops skips them, one the

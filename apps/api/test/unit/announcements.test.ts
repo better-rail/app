@@ -54,6 +54,8 @@ const announcedUpdate = (overrides: Partial<ExtractedUpdate> = {}): ExtractedUpd
   details: [],
   lineIds: ["1", "2", "3"],
   closedStationIds: [],
+  stationIds: [],
+  addedStopStationIds: [],
   windows: [{ from: "2026-08-20T00:01:00", to: "2026-08-23T04:00:00" }],
   link: null,
   confidence: "high",
@@ -856,6 +858,21 @@ describe("updatesAt", () => {
     })
     expect(status.lines.every((l) => l.disruptions.length === 0)).toBe(true)
     expect(status.updates?.[0].prominent).toBe(true)
+  })
+
+  test("says which stations it is for, and what it was read from", () => {
+    const announced = normalizeExtraction({ disruptions: [extracted()] }, NOW)
+    const [u] = at([announcedUpdate({ lineIds: [], stationIds: ["3700", "nowhere"], closedStationIds: ["2800"] })], announced)
+    expect(u.stationIds).toEqual(expect.arrayContaining(["3700", "2800", "5800", "5900"]))
+    expect(u.stationIds).not.toContain("nowhere")
+    expect(new Set(u.stationIds).size).toBe(u.stationIds.length)
+    expect(u.noticeIds).toEqual(["u1"])
+  })
+
+  test("a reading kept from before there were stations still shows", () => {
+    const [old] = normalizeUpdates({ updates: [announcedUpdate()] }, NOW)
+    const { stationIds: _, addedStopStationIds: __, ...before } = old
+    expect(updatesAt([before], [], NOW)).toMatchObject([{ stationIds: [], details: [] }])
   })
 
   describe("on the map", () => {

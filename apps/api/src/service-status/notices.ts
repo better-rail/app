@@ -109,21 +109,12 @@ export const writeNotices = async (notices: Notice[], now: Date, database = db()
   await database.batch(statements)
 }
 
-/** A change as the apps have it, and the announcements it was read from. */
-type ShownUpdate = ServiceUpdate & { noticeIds: string[] }
-
 /** What the Updates tab shows at `nowNaiveMs`, put together as the status response is. */
-export const shownUpdates = (state: AnnouncementsState | null, nowNaiveMs: number): ShownUpdate[] => {
-  if (!state?.updates) return []
-  const sources = new Map(state.updates.map((u) => [u.id, u.sourceIds]))
-  return updatesAt(state.updates, state.disruptions, nowNaiveMs, areOfOneFeed(state)).map((u) => ({
-    ...u,
-    noticeIds: sources.get(u.id) ?? [],
-  }))
-}
+export const shownUpdates = (state: AnnouncementsState | null, nowNaiveMs: number): ServiceUpdate[] =>
+  state?.updates ? updatesAt(state.updates, state.disruptions, nowNaiveMs, areOfOneFeed(state)) : []
 
 /** Put down the changes that are new or shown otherwise than before, and that the others are still there. */
-const writeShownUpdates = async (updates: ShownUpdate[], now: Date, database = db()): Promise<void> => {
+const writeShownUpdates = async (updates: ServiceUpdate[], now: Date, database = db()): Promise<void> => {
   if (updates.length === 0) return
   await applySchema(database)
   const seenAt = now.toISOString()

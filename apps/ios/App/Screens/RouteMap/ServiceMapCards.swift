@@ -76,7 +76,7 @@ struct ServiceMapCardView: View {
         switch card {
         case .station(let id):
             VStack(alignment: .leading, spacing: 14) {
-                StationPanel(stationId: String(id), density: .compact, openLine: open(line:))
+                StationPanel(stationId: String(id), density: .compact, openLine: open(line:), openUpdate: open(update:))
                 StationBoard(stationId: id, model: model)
             }
             // A station's own state, not the last one's
@@ -89,7 +89,7 @@ struct ServiceMapCardView: View {
             }
             .id(id)
         case .lineStatus:
-            ServiceStatusPanel(density: .compact, openLine: open(line:))
+            ServiceStatusPanel(density: .compact, openLine: open(line:), openUpdate: open(update:))
         }
     }
 
@@ -101,6 +101,12 @@ struct ServiceMapCardView: View {
         }
         model.step(to: .line(id))
         show(model.places(ofLine: id))
+    }
+
+    /// A change has a page to itself, in the card beside the map: there is too much to read for the one over it
+    private func open(update id: String) {
+        router.open(.serviceUpdate(id: id))
+        if router.isStatusInCard { model.card = nil }
     }
 
     private func barButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {

@@ -63,6 +63,7 @@ import com.betterrail.ui.map.MapCredit
 import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.navigation.LineStatusKey
 import com.betterrail.ui.navigation.LineTrainKey
+import com.betterrail.ui.navigation.ServiceUpdateKey
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.delay
@@ -91,7 +92,7 @@ private const val STATION = "betterrail.statusStation"
 internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntry<NavKey>>.(forward: Boolean) -> ContentTransform
 
 /**
- * The list of lines, a line, a train and a station as pages of one sheet over a map, as Google Maps has its places (iOS
+ * The list of lines, a line, a train, an announced change and a station as pages of one sheet over a map, as Google Maps has its places (iOS
  * ServiceStatusOverMap): all of them are the same scene to NavDisplay, so the sheet stays while the pages change on it.
  * The map itself lives behind NavDisplay ([PhoneStatusMap]) so it warms once and survives pushing Notifications.
  */
@@ -215,7 +216,6 @@ private fun StatusOverMap(
 @Composable
 internal fun PhoneStatusMap(
     key: NavKey?,
-    updateId: String?,
     stationId: String?,
     interactive: Boolean,
     warm: Boolean,
@@ -237,11 +237,9 @@ internal fun PhoneStatusMap(
 
     // Keep the last destination while fading out on pop back to the planner
     var activeKey by remember { mutableStateOf(key) }
-    var activeUpdateId by remember { mutableStateOf(updateId) }
     var activeStationId by remember { mutableStateOf(stationId) }
     if (isShown) {
         activeKey = key
-        activeUpdateId = updateId
         activeStationId = stationId
     }
     val isDark = BetterRailTheme.colors.isDark
@@ -271,8 +269,8 @@ internal fun PhoneStatusMap(
     }
     val lineId = (activeKey as? LineStatusKey)?.lineId ?: (activeKey as? LineTrainKey)?.lineId
     val trainNumber = (activeKey as? LineTrainKey)?.trainNumber
-    // Out of sight it lets go of the update, which would otherwise keep the status polled behind the planner
-    val map = rememberStatusMap(lineId, trainNumber, activeUpdateId.takeIf { running }, activeStationId, onOpenLine, viewModel)
+    // An announced change has a map on its own page: the sheet would hide this one as soon as it is drawn up to read
+    val map = rememberStatusMap(lineId, trainNumber, updateId = null, activeStationId, onOpenLine, viewModel)
     val mapBackdrop = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE9E7E2)
 
     CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
@@ -324,16 +322,16 @@ private fun rememberStatusMap(
 }
 
 /**
- * The map beside the card of the map layout, while the card has the page of [key]: the list of lines, with the announced
- * change open in it, a line or a train, or over it a station's.
+ * The map beside the card of the map layout, while the card has the page of [key]: the list of lines, a line, a train
+ * or an announced change, or over it a station's.
  */
 @Composable
 internal fun StatusMapBesideCard(
-    key: NavKey, updateId: String?, stationId: String?, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(),
+    key: NavKey, stationId: String?, insets: MapInsets, onOpenLine: (String) -> Unit, viewModel: ServiceStatusViewModel = hiltViewModel(),
 ) {
     val lineId = (key as? LineStatusKey)?.lineId ?: (key as? LineTrainKey)?.lineId
     val trainNumber = (key as? LineTrainKey)?.trainNumber
-    val map = rememberStatusMap(lineId, trainNumber, updateId, stationId, onOpenLine, viewModel)
+    val map = rememberStatusMap(lineId, trainNumber, (key as? ServiceUpdateKey)?.updateId, stationId, onOpenLine, viewModel)
     ServiceStatusMap(map.lineIds, trainNumber, map.update, stationId, viewModel, insets, map.onTap, Modifier.fillMaxSize(), fadesIn = true)
 }
 

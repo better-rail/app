@@ -26,6 +26,7 @@ import { isRailApiConfigured, railApiFetch } from "../requests/rail-api"
 import { htmlToText } from "../requests/station-info"
 import { claudeBinding } from "../runtime"
 import { naiveNowMs } from "../siri/correlate"
+import { withAddedStops } from "./added-stops"
 import { type AnnouncementItem, type Extractor, extractDisruptions, normalizeExtraction } from "./extraction"
 import { ANNOUNCEMENTS_MAX_AGE_MS, type AnnouncementExtras, type AnnouncementsState, updatesFingerprintOf } from "./state"
 import { type AnnouncedUpdate, type UpdatesExtractor, extractUpdates, normalizeUpdates } from "./updates"
@@ -244,6 +245,8 @@ export type PollDeps = {
   fetch: (last?: AnnouncementExtras) => Promise<Announcements>
   extract: Extractor
   extractUpdates: UpdatesExtractor
+  /** Finds the trains of announced extra stops in the timetable; `previous` are the updates of the last poll. */
+  addedStops: (updates: AnnouncedUpdate[], previous?: AnnouncedUpdate[]) => Promise<AnnouncedUpdate[]>
   /** The stored state (the gatherer's storage). */
   previous: () => Promise<AnnouncementsState | null>
   write: (state: AnnouncementsState) => Promise<void>
@@ -255,6 +258,7 @@ const defaultDeps: Omit<PollDeps, "previous" | "write"> = {
   fetch: fetchAnnouncements,
   extract: extractDisruptions,
   extractUpdates,
+  addedStops: withAddedStops,
   nowNaiveMs: naiveNowMs,
   nowReal: () => new Date(),
 }
@@ -350,6 +354,8 @@ export const pollAnnouncements = async (
     const last = standIn(previous.updates, previous.updatesFingerprint, updatesFetchedAt)
     updates = { updates: last.kept, updatesFingerprint: last.fingerprint, updatesFetchedAt }
   }
+
+  if (updates.updates) updates.updates = await deps.addedStops(updates.updates, previous?.updates)
 
   const state: AnnouncementsState = { ...disruptions, ...updates, extras }
   await deps.write(state)

@@ -7,6 +7,7 @@ import SwiftUI
 struct ServiceStatusPanel: View {
     let density: StatusDensity
     let openLine: (String) -> Void
+    let openUpdate: (String) -> Void
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
@@ -14,9 +15,10 @@ struct ServiceStatusPanel: View {
     @State private var network = NetworkMonitor()
     @State private var taps = 0
 
-    init(density: StatusDensity, openLine: @escaping (String) -> Void) {
+    init(density: StatusDensity, openLine: @escaping (String) -> Void, openUpdate: @escaping (String) -> Void) {
         self.density = density
         self.openLine = openLine
+        self.openUpdate = openUpdate
     }
 
     var body: some View {
@@ -25,9 +27,12 @@ struct ServiceStatusPanel: View {
             updatedAt: status.dataUpdatedAt,
             userLineIds: environment.userLineIds,
             density: density,
-            openUpdateId: Binding(get: { router.openUpdateId }, set: { router.openUpdateId = $0 }),
             isOnUpdates: Binding(get: { router.isOnUpdates }, set: { router.isOnUpdates = $0 }),
             onSelectLine: select,
+            onSelectUpdate: { id in
+                taps += 1
+                openUpdate(id)
+            },
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
         // A newer catalogue of lines and stations is a new picture
@@ -69,31 +74,30 @@ struct LineListContent: View {
     var userLineIds: [String] = []
     var density = StatusDensity.full
     var onSelectLine: (String) -> Void = { _ in }
+    var onSelectUpdate: (String) -> Void = { _ in }
     var onRetry: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @State private var showsOthers = false
     @State private var tab: StatusTab
-    /// The announced change that is open, which the map shows
-    @Binding private var openUpdateId: String?
     @Binding private var isOnUpdates: Bool
 
     init(
         state: LoadState, updatedAt: Date? = nil, userLineIds: [String] = [], density: StatusDensity = .full,
-        openUpdateId: Binding<String?> = .constant(nil), isOnUpdates: Binding<Bool> = .constant(false),
-        onSelectLine: @escaping (String) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
+        isOnUpdates: Binding<Bool> = .constant(false), onSelectLine: @escaping (String) -> Void = { _ in },
+        onSelectUpdate: @escaping (String) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
     ) {
         self.state = state
         self.updatedAt = updatedAt
         self.userLineIds = userLineIds
         self.density = density
         self.onSelectLine = onSelectLine
+        self.onSelectUpdate = onSelectUpdate
         self.onRetry = onRetry
-        _openUpdateId = openUpdateId
         _isOnUpdates = isOnUpdates
         // Where it was before the Duo was folded, or in the card a line's led back to
-        _tab = State(initialValue: isOnUpdates.wrappedValue || openUpdateId.wrappedValue != nil ? .updates : .lines)
+        _tab = State(initialValue: isOnUpdates.wrappedValue ? .updates : .lines)
     }
 
     private var text: ServiceStatusText {
@@ -126,26 +130,15 @@ struct LineListContent: View {
         // Missing from an older server
         if let updates = snapshot.updates {
             StatusTabPicker(selection: $tab)
-                // Back on the lines, the map is about them again
-                .onChange(of: tab) {
-                    isOnUpdates = tab == .updates
-                    if tab == .lines { openUpdateId = nil }
-                }
-                // Taken down while it was open: it must not open by itself if it comes back
-                .onChange(of: updates.map(\.id)) { _, ids in
-                    if let id = openUpdateId, !ids.contains(id) { openUpdateId = nil }
-                }
+                .onChange(of: tab) { isOnUpdates = tab == .updates }
             switch tab {
             case .lines:
                 ForEach(updates.filter(\.prominent)) { update in
-                    ProminentUpdateCard(update: update, text: text, density: density) {
-                        openUpdateId = update.id
-                        tab = .updates
-                    }
+                    ProminentUpdateCard(update: update, text: text, density: density) { onSelectUpdate(update.id) }
                 }
                 list(snapshot)
             case .updates:
-                ServiceUpdatesList(updates: updates, text: text, density: density, openId: $openUpdateId)
+                ServiceUpdatesList(updates: updates, text: text, density: density, open: onSelectUpdate)
             }
         } else {
             list(snapshot)
