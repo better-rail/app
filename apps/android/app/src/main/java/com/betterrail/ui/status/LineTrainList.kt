@@ -74,7 +74,7 @@ internal val TrainKind.level: ServiceStatusLevel
 /**
  * The line page's trains that aren't running as scheduled (iOS LineTrainList.swift): one crisp row per train (number
  * badge, destination, and trailing status), with a filter by kind and a "Show more" fold when the list is long. A train
- * whose route changed opens its own detail page on tap.
+ * whose route changed opens its own detail page on tap; a cancelled one says when and where it was due to leave.
  *
  * [bleed] is the page's margin at either side, which the filter scrolls across.
  */
@@ -240,7 +240,9 @@ internal fun TrainListRow(
     val skin = BetterRailTheme.skin
     val opens = onSelect != null
     val statusText = remember(entry, texts) { texts.trainRowStatus(entry) }
-    val summary = remember(entry, line, texts) { texts.trainSummary(entry, line) }
+    val detail = remember(entry, line, opens, texts) {
+        texts.trainScheduled(entry) ?: if (!opens && entry.kind == TrainKind.PartlyCancelled) texts.trainSummary(entry, line) else null
+    }
     val description = remember(entry, line, texts) { texts.trainDescription(entry, line) }
     val statusColor = when (entry.kind) {
         TrainKind.Cancelled -> BetterRailTheme.colors.destroy
@@ -279,9 +281,9 @@ internal fun TrainListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!opens && entry.kind == TrainKind.PartlyCancelled) {
+            if (detail != null) {
                 Text(
-                    summary,
+                    detail,
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum").withSkin(skin.labelFont),
                     color = scheme.onSurfaceVariant,
                     maxLines = 2,

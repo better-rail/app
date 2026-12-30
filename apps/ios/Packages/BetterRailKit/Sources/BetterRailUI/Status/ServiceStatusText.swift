@@ -244,6 +244,15 @@ public struct ServiceStatusText {
         string("serviceStatus.trainList.to", stationName(entry.train.destinationStationId))
     }
 
+    /// "08:02 from Hadera - East": when and where a cancelled train was due to set out, which may be short of the line's
+    /// first station. Nothing for any other train
+    public func trainScheduled(_ entry: LineTrains.Entry) -> String? {
+        guard entry.kind == .cancelled else { return nil }
+        return string(
+            "serviceStatus.trainList.scheduled", Self.clockTime(entry.train.departureTime),
+            stationName(entry.train.originStationId))
+    }
+
     /// "19 min late" for a train that runs late; nothing for one on time, or one that doesn't run
     public func trainLateness(_ entry: LineTrains.Entry) -> String? {
         let minutes = entry.train.delayMinutes
@@ -325,8 +334,9 @@ public struct ServiceStatusText {
     /// What a row says, for VoiceOver: "Train 665, To Be'er Sheva, Starts at… · 8 min late"
     public func trainDescription(_ entry: LineTrains.Entry, on line: RailLine? = nil) -> String {
         [
-            string("serviceStatus.trainNumber", entry.train.trainNumber), trainHeading(entry), trainSummary(entry, on: line),
-        ].joined(separator: ", ")
+            string("serviceStatus.trainNumber", entry.train.trainNumber), trainHeading(entry), trainScheduled(entry),
+            trainSummary(entry, on: line),
+        ].compactMap(\.self).joined(separator: ", ")
     }
 
     /// The list's heading: "Affected trains", or with one kind of them which: "Delayed trains"

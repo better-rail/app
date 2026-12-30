@@ -8,6 +8,8 @@
     "alternativeToTitle": "Поезда до станции %{station}"
   },
   "serviceStatus": {
+    "stationsOnLine": "Станции линии",
+    "someTrainsEnd": "Для части поездов — конечная",
     "between": "Между %{from} и %{to}",
     "partlyCancelled": {
       "title": "Изменение маршрута",
@@ -23,6 +25,7 @@
       "delayed": "Опаздывают",
       "extra": "Дополнительные",
       "to": "До %{station}",
+      "scheduled": "Отправление: %{station}, %{time}",
       "startsAt": "Отправляется от %{station}",
       "late": "Опоздание %{minutes} мин",
       "skipsCount": "Пропускает %{count} ст.",

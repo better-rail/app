@@ -8,6 +8,8 @@
     "alternativeToTitle": "قطارات إلى %{station}"
   },
   "serviceStatus": {
+    "stationsOnLine": "محطات الخط",
+    "someTrainsEnd": "بعض القطارات تبدأ أو تنتهي هنا",
     "between": "بين %{from} و%{to}",
     "partlyCancelled": {
       "title": "تغيير المسار",
@@ -23,6 +25,7 @@
       "delayed": "متأخرة",
       "extra": "إضافية",
       "to": "إلى %{station}",
+      "scheduled": "%{time} من %{station}",
       "startsAt": "ينطلق من %{station}",
       "late": "تأخير %{minutes} د",
       "skipsCount": "يتخطى %{count} محطات",

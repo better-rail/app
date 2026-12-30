@@ -67,6 +67,8 @@
     "directions": "الاتجاهات"
   },
   "serviceStatus": {
+    "stationsOnLine": "محطات الخط",
+    "someTrainsEnd": "بعض القطارات تبدأ أو تنتهي هنا",
     "between": "بين %{from} و%{to}",
     "updatedJustNow": "تم التحديث الآن",
     "updatedMinutesAgo": {
@@ -99,6 +101,7 @@
       "delayed": "متأخرة",
       "extra": "إضافية",
       "to": "إلى %{station}",
+      "scheduled": "%{time} من %{station}",
       "startsAt": "ينطلق من %{station}",
       "late": "تأخير %{minutes} د",
       "skipsCount": "يتخطى %{count} محطات",

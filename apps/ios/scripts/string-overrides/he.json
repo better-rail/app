@@ -8,6 +8,8 @@
     "alternativeToTitle": "רכבות ל%{station}"
   },
   "serviceStatus": {
+    "stationsOnLine": "תחנות הקו",
+    "someTrainsEnd": "חלק מהרכבות מתחילות או מסיימות כאן",
     "between": "בין %{from} ל%{to}",
     "partlyCancelled": {
       "title": "שינוי מסלול",
@@ -23,6 +25,7 @@
       "delayed": "מאחרות",
       "extra": "נוספות",
       "to": "ל%{station}",
+      "scheduled": "%{time} מ%{station}",
       "startsAt": "מתחילה ב%{station}",
       "late": "איחור %{minutes} דק׳",
       "skipsCount": "מדלגת על %{count} תחנות",

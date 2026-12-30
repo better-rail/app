@@ -647,6 +647,8 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
     <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
     <string name="station_directions" formatted="false">الاتجاهات</string>
+    <string name="serviceStatus_stationsOnLine" formatted="false">محطات الخط</string>
+    <string name="serviceStatus_someTrainsEnd" formatted="false">بعض القطارات تبدأ أو تنتهي هنا</string>
     <string name="serviceStatus_between">بين %1$s و%2$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">تم التحديث الآن</string>
     <plurals name="serviceStatus_updatedMinutesAgo">
@@ -676,6 +678,7 @@
     <string name="serviceStatus_trainList_delayed" formatted="false">متأخرة</string>
     <string name="serviceStatus_trainList_extra" formatted="false">إضافية</string>
     <string name="serviceStatus_trainList_to">إلى %1$s</string>
+    <string name="serviceStatus_trainList_scheduled">%1$s من %2$s</string>
     <string name="serviceStatus_trainList_startsAt">ينطلق من %1$s</string>
     <string name="serviceStatus_trainList_late">تأخير %1$s د</string>
     <string name="serviceStatus_trainList_skipsCount">يتخطى %1$s محطات</string>

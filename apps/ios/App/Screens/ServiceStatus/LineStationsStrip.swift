@@ -37,6 +37,8 @@ struct LineStationsStrip: View {
                 (label, level.ink.color(for: colorScheme))
             } else if stop.irregular {
                 (Localized.string("serviceStatus.someTrainsSkip"), theme.colors.label.color)
+            } else if stop.isShortTerminal {
+                (Localized.string("serviceStatus.someTrainsEnd"), theme.colors.label.color)
             } else {
                 nil
             }

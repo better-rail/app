@@ -66,6 +66,8 @@
     "directions": "Маршрут"
   },
   "serviceStatus": {
+    "stationsOnLine": "Станции линии",
+    "someTrainsEnd": "Для части поездов — конечная",
     "between": "Между %{from} и %{to}",
     "updatedJustNow": "Обновлено только что",
     "updatedMinutesAgo": {
@@ -88,6 +90,7 @@
       "delayed": "Опаздывают",
       "extra": "Дополнительные",
       "to": "До %{station}",
+      "scheduled": "Отправление: %{station}, %{time}",
       "startsAt": "Отправляется от %{station}",
       "late": "Опоздание %{minutes} мин",
       "skipsCount": "Пропускает %{count} ст.",

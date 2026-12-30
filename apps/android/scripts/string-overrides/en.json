@@ -57,6 +57,8 @@
     "directions": "Directions"
   },
   "serviceStatus": {
+    "stationsOnLine": "Line stations",
+    "someTrainsEnd": "Some trains start or end here",
     "between": "Between %{from} and %{to}",
     "updatedJustNow": "Updated just now",
     "updatedMinutesAgo": {
@@ -81,6 +83,7 @@
       "delayed": "Delayed",
       "extra": "Extra",
       "to": "To %{station}",
+      "scheduled": "%{time} from %{station}",
       "startsAt": "Starts at %{station}",
       "late": "%{minutes} min late",
       "skipsCount": "Skips %{count} stations",

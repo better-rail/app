@@ -92,7 +92,12 @@ struct ServiceStatusTextTests {
         let cancelled = Entry(train: try train(#""status": "cancelled", "delayMinutes": 0"#), kind: .cancelled)
         #expect(english.trainNote(cancelled) == Note())
         #expect(english.trainLateness(cancelled) == nil)
-        #expect(english.trainDescription(cancelled) == "Train 221, To \(english.stationName("5900")), Cancelled")
+        // Where it was due to set out, which the line's stations beside it don't tell
+        let scheduled = "08:30 from \(nahariya)"
+        #expect(english.trainScheduled(cancelled) == scheduled)
+        #expect(english.trainScheduled(delayed) == nil)
+        #expect(
+            english.trainDescription(cancelled) == "Train 221, To \(english.stationName("5900")), \(scheduled), Cancelled")
 
         // Where a train starts instead is the news, when it leaves and where it doesn't run are for who asks
         let lateStart = Entry(
