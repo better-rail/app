@@ -159,7 +159,7 @@ extension MapEndpoint.Ring {
 struct MapEndpointsLayer: MapContent {
     let endpoints: [MapEndpoint]
     let isDark: Bool
-    static let diameter: CGFloat = 11
+    nonisolated static let diameter: CGFloat = 11
 
     var body: some MapContent {
         let ink: Color = isDark ? .white : Color(white: 0.1)

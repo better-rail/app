@@ -134,21 +134,17 @@ struct StatusHeadingRow<Heading: View>: View {
 }
 
 extension View {
-    /// A page that scrolls: on its grey, or over the map on nothing, where the sheet's own glass shows, and up to its end
-    /// however low the sheet is
-    func statusPage() -> some View { modifier(StatusPage()) }
+    /// The page's grey, or nothing over the map, where the sheet's own glass shows
+    func statusPageBackground() -> some View { modifier(StatusPageBackground()) }
 }
 
-private struct StatusPage: ViewModifier {
+private struct StatusPageBackground: ViewModifier {
     @Environment(\.isOverStatusMap) private var isOverStatusMap
-    @Environment(\.heightBelowSheet) private var heightBelowSheet
     @Environment(\.appTheme) private var theme
 
     func body(content: Content) -> some View {
         if isOverStatusMap {
-            content
-                .contentMargins(.bottom, heightBelowSheet)
-                .containerBackground(.clear, for: .navigation)
+            content.containerBackground(.clear, for: .navigation)
         } else {
             content.background(theme.colors.background)
         }

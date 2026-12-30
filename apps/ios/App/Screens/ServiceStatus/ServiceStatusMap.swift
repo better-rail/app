@@ -35,7 +35,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var detent = PresentationDetent.statusHalf
-    /// Where the sheet was before it came down for the map to show a station or an announced change
+    /// Where the sheet was before it came down for the map to show a station
     @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     /// The open announced change as it last was: one that is over or taken down stays while its page does
     @State private var update: ServiceUpdate?
@@ -95,8 +95,6 @@ struct ServiceStatusOverMap<Stack: View>: View {
 
     private var place: StatusSheetHeights<Route, PresentationDetent>.Place { .init(path: path, hasStation: stationId != nil) }
 
-    private var isUpdateOpen: Bool { if case .serviceUpdate = path.last { true } else { false } }
-
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
@@ -142,7 +140,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
         .onChange(of: place) { old, new in
             // A page to read or set things on needs more than the strip
             let height = detent == Self.strip && new.path != old.path ? .statusHalf : detent
-            detent = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: height, lowered: .statusHalf) ?? height
+            detent = heights.move(from: old, to: new, height: height, lowered: .statusHalf) ?? height
         }
         .task {
             for await state in await environment.observeServiceStatus() {
@@ -153,7 +151,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
     }
 }
 
-/// Lays a sheet's pages out as tall as it gets, wherever it is; they scroll clear of what is below its edge (`statusPage`).
+/// Lays a sheet's pages out as tall as it gets, wherever it is; they keep clear of what is below its edge (`aboveSheetEdge`).
 /// The sheet goes up and down as pages come and go, and UIKit has a page keep the height it came in with until it is there:
 /// laid out for the sheet half up, a page come back to would be cut off there, and its rest pop in once the sheet is up.
 private struct DrawnUpLayout: ViewModifier {
@@ -163,10 +161,22 @@ private struct DrawnUpLayout: ViewModifier {
         GeometryReader { sheet in
             let height = max(height, sheet.size.height)
             content
-                .environment(\.heightBelowSheet, height - sheet.size.height)
+                // A page has the screen's own inset at its foot, also there
+                .environment(\.heightBelowSheet, max(0, height - sheet.size.height - sheet.safeAreaInsets.bottom))
                 .frame(height: height, alignment: .top)
         }
     }
+}
+
+extension View {
+    /// Put on each page of a stack: what it scrolls ends, and what it has at its foot is, above the sheet's edge
+    func aboveSheetEdge() -> some View { modifier(AboveSheetEdge()) }
+}
+
+private struct AboveSheetEdge: ViewModifier {
+    @Environment(\.heightBelowSheet) private var heightBelowSheet
+
+    func body(content: Content) -> some View { content.safeAreaPadding(.bottom, heightBelowSheet) }
 }
 
 /// The rider's lines in their colours, side by side where they share a track, over the rest of the network in grey;
@@ -299,6 +309,8 @@ struct ServiceStatusMap: View {
     private struct Flight: Equatable {
         let id = UUID()
         let region: MKMapRect
+        /// The lines to show once it is there, when that isn't at once
+        var arriving: Picture?
 
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     }
@@ -329,7 +341,7 @@ struct ServiceStatusMap: View {
             .task(id: key(size: geometry.size)) { await draw(in: geometry.size) }
             .task(id: flight) {
                 // The map doesn't tell of its arrival where it already was, or once the sheet leaves it other room
-                guard flight != nil, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+                guard let flight, (try? await Task.sleep(for: .seconds(1.5))) != nil, flight == self.flight else { return }
                 land()
             }
         }
@@ -463,8 +475,8 @@ struct ServiceStatusMap: View {
 
     /// MapKit takes about a second to fly, whatever the animation says, and SwiftUI has it for done at once. The position
     /// set again meanwhile, even to the same place, would cut the flight short with a jump to its end.
-    private func fly(to region: MKMapRect) {
-        flight = Flight(region: region)
+    private func fly(to region: MKMapRect, arriving: Picture? = nil) {
+        flight = Flight(region: region, arriving: arriving)
         withAnimation(.smooth) { position = .rect(region) }
     }
 
@@ -472,10 +484,14 @@ struct ServiceStatusMap: View {
     private func land() {
         guard let flight else { return }
         self.flight = nil
+        if let arriving = flight.arriving { fade(to: arriving) }
         if let region = regionOverSheet, !region.isAbout(flight.region) { fly(to: region) }
     }
 
     // MARK: Drawing
+
+    /// The picture and its fade at once: between the two, the ones on their way out would be gone for a frame
+    private func fade(to next: Picture) { withAnimation(.easeOut(duration: 0.35)) { picture = next } }
 
     private var shown: [String: Shown] {
         let lines = lineIds.isEmpty ? RailLines.all : lineIds.compactMap(RailLines.line)
@@ -551,8 +567,10 @@ struct ServiceStatusMap: View {
             }
         }
         let isFirst = picture == nil
+        // Only news of the lines the map is on its way to
+        let isArriving = !moves && flight?.arriving != nil
         let fades =
-            picture.map {
+            isArriving || picture.map {
                 Set($0.drawing.tracks.map(\.id)) != Set(drawing.tracks.map(\.id)) || framed?.stationId != framing.stationId
                     || framed?.update != framing.update
             } ?? false
@@ -564,18 +582,27 @@ struct ServiceStatusMap: View {
                     Before(tracks: $0.drawing.tracks, endpoints: $0.endpoints, lineWidth: $0.drawing.lineWidth)
                 } : picture?.before,
             fadeStep: (picture?.fadeStep ?? 0) + (fades ? 1 : 0))
-        // The picture and its fade at once: between the two, the ones on their way out would be gone for a frame
-        if fades { withAnimation(.easeOut(duration: 0.35)) { picture = next } } else { picture = next }
+        if isArriving {
+            flight?.arriving = next
+            return
+        }
+        // Another page brings the sheet back up to half
+        let goal = moves ? region(of: drawing, in: size, covered: isOther ? halfCovered : covered) : nil
+        // From up close the lines stay as they are until the map is there: lanes for a whole country are far off the track
+        // up close, and MapKit is late to draw new lines while it zooms out, which leaves it without any
+        let isFromUpClose = picture.flatMap { region(of: $0.drawing, in: size, covered: covered) }
+            .flatMap { from in goal.map { $0.width > from.width * 3 } } ?? false
+        let waits = fades && isFromUpClose && !reduceMotion
+        if !waits { if fades { fade(to: next) } else { picture = next } }
         guard moves else { return }
         framed = framing
         zoomStep = nil
-        // Another page brings the sheet back up to half
-        guard let region = region(of: drawing, in: size, covered: isOther ? halfCovered : covered) else { return }
+        guard let goal else { return }
         if isFirst || reduceMotion {
             flight = nil
-            position = .rect(region)
+            position = .rect(goal)
         } else {
-            fly(to: region)
+            fly(to: goal, arriving: waits ? next : nil)
         }
     }
 

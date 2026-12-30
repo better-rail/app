@@ -29,7 +29,7 @@ struct ServiceStatusScreen: View {
                 .padding(.top, Spacing[3])
                 .padding(.bottom, Spacing[5])
         }
-        .statusPage()
+        .statusPageBackground()
         .statusNavigationBar(title: Localized.string("serviceStatus.title"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -77,7 +77,7 @@ struct LineScreen: View {
             .padding(.top, Spacing[3])
             .padding(.bottom, Spacing[5])
         }
-        .statusPage()
+        .statusPageBackground()
         // A line that isn't in the catalogue has its name on a band in the page
         .statusNavigationBar(title: RailLines.lineInForce(lineId)?.name(in: language) ?? "")
         .accessibilityElement(children: .contain)
@@ -98,7 +98,7 @@ struct ServiceUpdateScreen: View {
                 .padding(.top, Spacing[3])
                 .padding(.bottom, Spacing[5])
         }
-        .statusPage()
+        .statusPageBackground()
         .statusNavigationBar(title: Localized.string("serviceStatus.updates.tab"))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("service-update-screen")

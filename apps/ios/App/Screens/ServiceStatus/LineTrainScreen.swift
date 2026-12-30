@@ -40,7 +40,7 @@ struct LineTrainScreen: View {
             .padding(Spacing[4])
             .padding(.bottom, Spacing[2])
         }
-        .statusPage()
+        .statusPageBackground()
         .statusNavigationBar(title: Localized.string("serviceStatus.trainNumber", trainNumber))
         .haptic(.impactLight, trigger: taps)
         .task {

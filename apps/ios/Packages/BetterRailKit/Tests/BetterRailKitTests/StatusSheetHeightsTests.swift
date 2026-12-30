@@ -2,7 +2,7 @@ import Testing
 
 @testable import BetterRailKit
 
-/// The sheet over the status map as the rider goes from page to page. A page that starts with "update" is on the map.
+/// The sheet over the status map as the rider goes from page to page, and opens stations' cards over them
 struct StatusSheetHeightsTests {
     private enum Height { case strip, half, full }
 
@@ -13,28 +13,28 @@ struct StatusSheetHeightsTests {
 
         mutating func go(_ path: String..., station: Bool = false) -> Height {
             let next = StatusSheetHeights<String, Height>.Place(path: path, hasStation: station)
-            let isOnMap = path.last?.hasPrefix("update") == true
-            if let new = heights.move(from: place, to: next, isOnMap: isOnMap, height: height, lowered: .half) { height = new }
+            if let new = heights.move(from: place, to: next, height: height, lowered: .half) { height = new }
             place = next
             return height
         }
     }
 
-    @Test func aPageOnTheMapLowersTheSheetUntilBack() {
+    @Test func aStationLowersTheSheetUntilBack() {
         var sheet = Sheet()
-        #expect(sheet.go("update") == .half)
-        #expect(sheet.go("update", "line") == .half)
-        #expect(sheet.go("update") == .half)
-        #expect(sheet.go() == .full)
         #expect(sheet.go(station: true) == .half)
         #expect(sheet.go() == .full)
+        #expect(sheet.go("line") == .full)
+        #expect(sheet.go("line", station: true) == .half)
+        #expect(sheet.go("line") == .full)
     }
 
-    @Test func aSheetHalfUpStaysAsTheRiderHasIt() {
-        var sheet = Sheet(height: .half)
+    @Test func aPageLeavesTheSheetAsTheRiderHasIt() {
+        var sheet = Sheet()
+        #expect(sheet.go("update") == .full)
+        #expect(sheet.go("update", "line") == .full)
+        sheet.height = .half
         #expect(sheet.go("update") == .half)
-        sheet.height = .full
-        #expect(sheet.go() == .full)
+        #expect(sheet.go() == .half)
     }
 
     @Test func aStripComesUpForAStationAndGoesBack() {
@@ -52,30 +52,31 @@ struct StatusSheetHeightsTests {
         #expect(sheet.go("line") == .full)
     }
 
-    @Test func eachOfSeveralOpenChangesHasItsOwnHeight() {
+    @Test func eachOfSeveralStationsHasItsOwnHeight() {
         var sheet = Sheet()
-        #expect(sheet.go("update 1") == .half)
-        _ = sheet.go("update 1", "line")
+        #expect(sheet.go("line 1", station: true) == .half)
+        #expect(sheet.go("line 1", "update") == .half)
         sheet.height = .full
-        #expect(sheet.go("update 1", "line", station: true) == .half)
-        #expect(sheet.go("update 1", "line", "update 2") == .half)
-        #expect(sheet.go("update 1", "line") == .full)
+        #expect(sheet.go("line 1", "update", station: true) == .half)
+        #expect(sheet.go("line 1", "update", "line 2") == .half)
+        #expect(sheet.go("line 1", "update") == .full)
         sheet.height = .half
-        #expect(sheet.go("update 1") == .half)
-        #expect(sheet.go() == .full)
+        #expect(sheet.go("line 1") == .full)
     }
 
     @Test func backPastSeveralPagesAtOnce() {
         var sheet = Sheet()
-        _ = sheet.go("update 1")
+        _ = sheet.go(station: true)
+        _ = sheet.go("line")
         sheet.height = .full
-        _ = sheet.go("update 1", "update 2")
+        _ = sheet.go("line", station: true)
+        _ = sheet.go("line", "update")
         #expect(sheet.go() == .full)
     }
 
     @Test func aLineChosenOnTheMapKeepsTheSheetDown() {
         var sheet = Sheet()
-        _ = sheet.go("update")
+        _ = sheet.go(station: true)
         sheet.heights.forget()
         #expect(sheet.go("line") == .half)
         #expect(sheet.go() == .half)
