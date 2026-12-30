@@ -114,6 +114,9 @@ export type AnnouncedUpdate = {
  */
 const listedUntilMs = (w: UpdateWindow): number => (w.to === null ? Number.POSITIVE_INFINITY : windowEndMs(w))
 
+/** With no dates at all, an entrance or a path that is closed is how the station is by now, and no news to anyone. */
+const isUndated = (w: UpdateWindow): boolean => w.from === null && w.to === null
+
 /** Those of the stations that some line calls at, each once. */
 const calledAt = (stationIds: string[]): string[] =>
   [...new Set(stationIds)].filter((id) => RAIL_LINES.some((line) => line.stationIds.includes(id)))
@@ -132,7 +135,9 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
           ? "no usable window"
           : !hasText(u.title) || !hasText(u.summary)
             ? "no text"
-            : undefined
+            : u.category === "station" && windows.every(isUndated)
+              ? "a station as it has long been"
+              : undefined
     if (why) {
       logger.warn(logNames.announcements.updateDropped, { why, note: u.note, sources: u.sourceIds })
       continue

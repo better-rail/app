@@ -695,12 +695,20 @@ describe("normalizeUpdates", () => {
 
   test("a change that does not say since when is the same one at every reading", () => {
     const read = (now: number) =>
-      normalizeUpdates({ updates: [announcedUpdate({ category: "station", windows: [{ from: null, to: null }] })] }, now)
+      normalizeUpdates({ updates: [announcedUpdate({ category: "service", windows: [{ from: null, to: null }] })] }, now)
     expect(read(NOW)).toMatchObject([{ windows: [{ from: null, to: null }] }])
     expect(read(naive("2026-09-20T09:00:00"))[0].id).toBe(read(NOW)[0].id)
     // Over all the same, once its end is
     const ended = { updates: [announcedUpdate({ windows: [{ from: null, to: "2026-08-20T04:00:00" }] })] }
     expect(normalizeUpdates(ended, NOW)).toEqual([])
+  })
+
+  test("a station's closed path is news with a date only", () => {
+    const kept = (from: string | null, to: string | null) =>
+      normalizeUpdates({ updates: [announcedUpdate({ category: "station", windows: [{ from, to }] })] }, NOW).length
+    expect(kept(null, null)).toBe(0)
+    expect(kept("2026-05-01T00:00:00", null)).toBe(1)
+    expect(kept(null, "2026-08-23T04:00:00")).toBe(1)
   })
 
   test("two updates out of one announcement have ids of their own", () => {
@@ -719,7 +727,7 @@ describe("updatesAt", () => {
     const updates = at([
       titled("next week", "2026-08-27T22:00:00", "2026-08-30T04:00:00"),
       titled("tomorrow", "2026-08-21T00:00:00", "2026-08-22T04:00:00"),
-      titled("who knows", null, null, { category: "station" }),
+      titled("who knows", null, null, { category: "service" }),
       titled("since May", "2026-05-01T00:00:00", null, { category: "station" }),
       titled("today", "2026-08-20T08:00:00", "2026-08-20T12:00:00"),
     ])
