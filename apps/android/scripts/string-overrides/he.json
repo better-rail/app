@@ -57,6 +57,8 @@
     "directions": "הוראות הגעה"
   },
   "serviceStatus": {
+    "allLinesNoService": "אין שירות בכל הקווים",
+    "restRunningGood": "שירות תקין בשאר הקווים הפעילים",
     "stationsOnLine": "תחנות הקו",
     "someTrainsEnd": "חלק מהרכבות מתחילות או מסיימות כאן",
     "between": "בין %{from} ל%{to}",

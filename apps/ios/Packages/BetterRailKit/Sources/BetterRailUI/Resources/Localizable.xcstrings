@@ -9426,6 +9426,35 @@
         }
       }
     },
+    "serviceStatus.allLinesNoService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد خدمة على أي خط"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No service on any line"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין שירות בכל הקווים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет движения ни на одной линии"
+          }
+        }
+      }
+    },
     "serviceStatus.alternatives" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11191,6 +11220,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Остальные линии работают в штатном режиме"
+          }
+        }
+      }
+    },
+    "serviceStatus.restRunningGood" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمة منتظمة على باقي الخطوط العاملة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good service on the other running lines"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שירות תקין בשאר הקווים הפעילים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остальные действующие линии работают в штатном режиме"
           }
         }
       }

@@ -95,7 +95,7 @@ class StationStatusTest {
     }
 
     @Test
-    fun aLineWithNoTrainsAroundNowIsNotListed() {
+    fun aLineWithNoTrainsAroundNowIsListedLastAndLeftOffTheStationCard() {
         val snap = snapshot(
             listOf(
                 lineStatus("1", ServiceStatusLevel.GoodService),
@@ -105,9 +105,16 @@ class StationStatusTest {
             ),
         )
         assertEquals(listOf("1", "3", "7"), snap.runningLines.map { it.lineId })
+        assertEquals(listOf("1", "3", "7", "2"), snap.listedLines.map { it.lineId })
         val station = rail.stationStatus(snap, "3100", DayType.Weekday, DeparturesState.Unavailable, NOW)
         assertEquals(listOf("2", "7"), station.lines.map { it.line.id })
         assertEquals(listOf("7"), station.runningLines.map { it.line.id })
+    }
+
+    @Test
+    fun noLineIsListedWhenNothingRuns() {
+        val snap = snapshot(listOf(lineStatus("1", ServiceStatusLevel.NoService), lineStatus("2", ServiceStatusLevel.NoService)))
+        assertEquals(emptyList<LineStatus>(), snap.listedLines)
     }
 
     @Test

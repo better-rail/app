@@ -671,6 +671,8 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">The order may have gone through. Check for an SMS from Israel Railways before ordering again.</string>
     <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
     <string name="station_directions" formatted="false">Directions</string>
+    <string name="serviceStatus_allLinesNoService" formatted="false">No service on any line</string>
+    <string name="serviceStatus_restRunningGood" formatted="false">Good service on the other running lines</string>
     <string name="serviceStatus_stationsOnLine" formatted="false">Line stations</string>
     <string name="serviceStatus_someTrainsEnd" formatted="false">Some trains start or end here</string>
     <string name="serviceStatus_between">Between %1$s and %2$s</string>

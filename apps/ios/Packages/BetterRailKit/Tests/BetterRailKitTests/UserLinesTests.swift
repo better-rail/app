@@ -64,16 +64,21 @@ struct UserLinesTests {
         #expect(RailLines.callingOnlyAtNight(at: "3700").isEmpty)
     }
 
-    @Test func aLineWithNoTrainsAroundNowIsNotListed() {
+    @Test func aLineWithNoTrainsAroundNowIsListedLastAndLeftOffTheStationCard() {
         let snapshot = Fix.snapshot([
             Fix.lineStatus("1", .goodService), Fix.lineStatus("2", .noService), Fix.lineStatus("3", .unknown),
             Fix.lineStatus("7", .suspended),
         ])
-        #expect(snapshot.runningLines.map(\.lineId) == ["1", "3", "7"])
+        #expect(snapshot.listedLines.map(\.lineId) == ["1", "3", "7", "2"])
         let station = StationStatus(
             snapshot: snapshot, stationId: "3100", dayType: .weekday, departures: .unavailable, now: Fix.now)
         #expect(station.lines.map(\.id) == ["2", "7"])
         #expect(station.runningLines.map(\.id) == ["7"])
+    }
+
+    @Test func noLineIsListedWhenNothingRuns() {
+        let snapshot = Fix.snapshot([Fix.lineStatus("1", .noService), Fix.lineStatus("2", .noService)])
+        #expect(snapshot.listedLines.isEmpty)
     }
 
     @Test func noLineServesARouteBetweenStationsNoLineShares() {

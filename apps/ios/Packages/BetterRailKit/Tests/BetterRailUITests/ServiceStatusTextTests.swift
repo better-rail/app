@@ -281,7 +281,8 @@ struct ServiceStatusTextTests {
                     )
                 })
         }
-        #expect(try summary("goodService", "noService") == "Good service on the other lines")
+        #expect(try summary("goodService", "goodService") == "Good service on the other lines")
+        #expect(try summary("goodService", "noService") == "Good service on the other running lines")
         #expect(try summary("noService", "noService") == text().levelLabel(.noService))
         #expect(try summary("goodService", "unknown") == text().levelLabel(.unknown))
         #expect(try summary("unknown", "minorDelays") == "Disruption on 1 line")
@@ -339,7 +340,7 @@ struct ServiceStatusTextTests {
             return try text().networkHeadline(
                 decode(#"{"schemaVersion": 1, "generatedAt": "", "lines": [\#(lines.joined(separator: ", "))]}"#))
         }
-        #expect(try headline("noService", "noService") == "No service")
+        #expect(try headline("noService", "noService") == "No service on any line")
         #expect(try headline("noService", "goodService") == "Good service on all lines")
         #expect(try headline("goodService", "unknown") == text().levelLabel(.unknown))
         #expect(
