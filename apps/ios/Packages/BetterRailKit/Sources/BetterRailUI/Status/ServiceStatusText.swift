@@ -150,9 +150,11 @@ public struct ServiceStatusText {
 
     /// When a change is in force, as short as it can be said: "Until Fri, 8 Jan" or "Since Sat, 26 Dec" for one that
     /// is, "Fri, 8 Jan", "Fri, 8 Jan – Sat, 9 Jan 18:00" or "From Sun, 10 Jan" for one to come. A day's service runs
-    /// into the small hours of the next, so an end then is the day before's.
+    /// into the small hours of the next, so an end then is the day before's. Nothing for one in force that says neither.
     public func updateDates(_ update: ServiceUpdate) -> String? {
-        guard let from = IsraelTime.date(fromAPI: update.validity.from) else { return nil }
+        // One in force that doesn't say since when has been for long
+        let since = update.validity.from
+        guard let from = since == nil ? .distantPast : since.flatMap(IsraelTime.date(fromAPI:)) else { return nil }
         let calendar = IsraelTime.calendar
         let minutes = { (date: Date) in calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date) }
         let startsWithDay = minutes(from) <= 1
@@ -160,6 +162,7 @@ public struct ServiceStatusText {
             ? LocalizedDate.shortDay(from, language: language) : LocalizedDate.shortDayTime(from, language: language)
 
         guard let to = update.validity.to.flatMap(IsraelTime.date(fromAPI:)) else {
+            guard since != nil else { return nil }
             return update.status == .current
                 ? string("serviceStatus.updates.since", LocalizedDate.shortDay(from, language: language))
                 : string("serviceStatus.updates.from", start)

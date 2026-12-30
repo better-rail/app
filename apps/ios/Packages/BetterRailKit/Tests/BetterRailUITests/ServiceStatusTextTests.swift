@@ -73,12 +73,12 @@ struct ServiceStatusTextTests {
     }
 
     @Test func anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes() throws {
-        func dates(_ status: String, _ from: String, _ to: String?, in language: AppLanguage = .english) throws -> String? {
+        func dates(_ status: String, _ from: String?, _ to: String?, in language: AppLanguage = .english) throws -> String? {
             let update: ServiceUpdate = try decode(
                 #"""
                 {"id": "u", "status": "\#(status)", "prominent": false, "details": [], "lineIds": ["1", "999"], "closures": [], "closedStationIds": [],
                  "title": {"he": "א", "en": "A", "ru": "", "ar": ""}, "summary": {"he": "א", "en": "A", "ru": "", "ar": ""},
-                 "validity": {"from": "\#(from)", "to": \#(to.map { "\"\($0)\"" } ?? "null")}}
+                 "validity": {"from": \#(from.map { "\"\($0)\"" } ?? "null"), "to": \#(to.map { "\"\($0)\"" } ?? "null")}}
                 """#)
             let text = try text(language)
             #expect(text.updateLines(update).map(\.id) == ["1"])
@@ -100,6 +100,10 @@ struct ServiceStatusTextTests {
         // A fault past midnight that ends before the first trains
         #expect(try dates("current", "2027-01-08T01:00:00", "2027-01-08T03:00:00") == "Until Fri, 8 Jan 03:00")
         #expect(try dates("current", "soon", nil) == nil)
+        // Nobody said since when
+        #expect(try dates("current", nil, nil) == nil)
+        #expect(try dates("current", nil, "2027-01-09T04:00:00") == "Until Fri, 8 Jan")
+        #expect(try dates("current", nil, "2027-01-09T18:00:00") == "Until Sat, 9 Jan 18:00")
     }
 
     @Test func aRowOfTheTrainListSaysWhatBecameOfTheTrainInFewWords() throws {

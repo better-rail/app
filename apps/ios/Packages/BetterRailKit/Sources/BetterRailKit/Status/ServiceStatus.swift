@@ -160,7 +160,8 @@ public struct DisruptionSection: Sendable, Hashable, Decodable {
 public struct Disruption: Sendable, Hashable, Decodable, Identifiable {
     /// When an announced disruption is in force, on Israel's wall clock
     public struct Validity: Sendable, Hashable, Decodable {
-        public var from: String
+        /// nil on a change in force when Israel Railways doesn't say since when
+        public var from: String?
         /// nil when open-ended
         public var to: String?
     }

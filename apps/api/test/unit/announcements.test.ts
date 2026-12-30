@@ -693,6 +693,16 @@ describe("normalizeUpdates", () => {
     expect(reasonOf(null)).toBeUndefined()
   })
 
+  test("a change that does not say since when is the same one at every reading", () => {
+    const read = (now: number) =>
+      normalizeUpdates({ updates: [announcedUpdate({ category: "station", windows: [{ from: null, to: null }] })] }, now)
+    expect(read(NOW)).toMatchObject([{ windows: [{ from: null, to: null }] }])
+    expect(read(naive("2026-09-20T09:00:00"))[0].id).toBe(read(NOW)[0].id)
+    // Over all the same, once its end is
+    const ended = { updates: [announcedUpdate({ windows: [{ from: null, to: "2026-08-20T04:00:00" }] })] }
+    expect(normalizeUpdates(ended, NOW)).toEqual([])
+  })
+
   test("two updates out of one announcement have ids of their own", () => {
     const ids = normalizeUpdates({ updates: [announcedUpdate(), announcedUpdate()] }, NOW).map((u) => u.id)
     expect(new Set(ids).size).toBe(2)
@@ -702,19 +712,21 @@ describe("normalizeUpdates", () => {
 describe("updatesAt", () => {
   const at = (updates: ExtractedUpdate[], announced: AnnouncedDisruption[] = [], now = NOW) =>
     updatesAt(normalizeUpdates({ updates }, NOW), announced, now)
-  const titled = (en: string, from: string, to: string | null, more: Partial<ExtractedUpdate> = {}) =>
+  const titled = (en: string, from: string | null, to: string | null, more: Partial<ExtractedUpdate> = {}) =>
     announcedUpdate({ title: text(en), windows: [{ from, to }], ...more })
 
   test("what is in force first, the latest on top, then what is coming by date", () => {
     const updates = at([
       titled("next week", "2026-08-27T22:00:00", "2026-08-30T04:00:00"),
       titled("tomorrow", "2026-08-21T00:00:00", "2026-08-22T04:00:00"),
+      titled("who knows", null, null, { category: "station" }),
       titled("since May", "2026-05-01T00:00:00", null, { category: "station" }),
       titled("today", "2026-08-20T08:00:00", "2026-08-20T12:00:00"),
     ])
     expect(updates.map((u) => [u.title.en, u.status])).toEqual([
       ["today", "current"],
       ["since May", "current"],
+      ["who knows", "current"],
       ["tomorrow", "upcoming"],
       ["next week", "upcoming"],
     ])

@@ -216,8 +216,11 @@ export const ServiceUpdateSchema = z.object({
   closures: z.array(z.object({ lineId: z.string(), section: DisruptionSectionSchema })),
   /** The stations closed to passengers during `validity`, whether or not trains run through them. */
   closedStationIds: z.array(StationId),
-  /** The period it is in, or its next one (naive wall-clock); `to` is null when open-ended. */
-  validity: z.object({ from: NaiveIso, to: NaiveIso.nullable() }),
+  /**
+   * The period it is in, or its next one (naive wall-clock); `to` is null when open-ended, and `from` when it is in
+   * force and Israel Railways does not say since when.
+   */
+  validity: z.object({ from: NaiveIso.nullable(), to: NaiveIso.nullable() }),
   /** Israel Railways' page about it, when there is one. */
   link: z.string().url().optional(),
 })

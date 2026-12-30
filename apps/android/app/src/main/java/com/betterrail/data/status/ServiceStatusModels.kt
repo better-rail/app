@@ -128,9 +128,12 @@ data class DisruptionSection(
     val stationIds: List<String> = emptyList(),
 )
 
-/** When an announced disruption is in force (naive wall-clock); [to] is null when open-ended. */
+/**
+ * When an announced disruption is in force (naive wall-clock); [to] is null when open-ended, and [from] on a change in
+ * force when Israel Railways doesn't say since when.
+ */
 @Serializable
-data class DisruptionValidity(val from: String, val to: String? = null)
+data class DisruptionValidity(val from: String? = null, val to: String? = null)
 
 @Serializable
 data class Disruption(

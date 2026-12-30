@@ -31,16 +31,21 @@ sealed interface ServiceUpdateDates {
 /** Up to this hour an end is the end of the day before: a day's service runs into the small hours of the next. */
 private val SERVICE_DAY_END: LocalTime = LocalTime.of(4, 0)
 
-/** The change's dates, or null when its start doesn't read as a time. */
+/** The change's dates, or null when its start doesn't read as a time, or when it is in force and says neither start nor end. */
 val ServiceUpdate.dates: ServiceUpdateDates?
     get() {
-        val from = parseNaiveTime(validity.from) ?: return null
+        // One in force that doesn't say since when has been for long
+        val from = if (validity.from == null) LocalDateTime.MIN else parseNaiveTime(validity.from) ?: return null
         val startsWithDay = !from.toLocalTime().isAfter(LocalTime.of(0, 1, 59))
         val start = UpdateMoment(from.toLocalDate(), from.toLocalTime().takeUnless { startsWithDay })
         val isCurrent = status == ServiceUpdateStatus.Current
 
         val to: LocalDateTime = validity.to?.let(::parseNaiveTime)
-            ?: return if (isCurrent) ServiceUpdateDates.Since(start.day) else ServiceUpdateDates.From(start)
+            ?: return when {
+                validity.from == null -> null
+                isCurrent -> ServiceUpdateDates.Since(start.day)
+                else -> ServiceUpdateDates.From(start)
+            }
         val lastDay = to.toLocalDate().minusDays(1)
         val isOneDay = lastDay == start.day
         val endsWithDay = to.toLocalTime().withSecond(0) <= SERVICE_DAY_END && lastDay >= start.day && (startsWithDay || !isOneDay)

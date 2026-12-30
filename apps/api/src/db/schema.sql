@@ -272,7 +272,7 @@ CREATE TABLE IF NOT EXISTS update_history (
   line_ids           TEXT NOT NULL,            -- JSON array
   closures           TEXT NOT NULL,            -- the stretches with no trains (JSON array of lineId and section)
   closed_station_ids TEXT NOT NULL,            -- JSON array
-  valid_from         TEXT NOT NULL,            -- Israel wall-clock
+  valid_from         TEXT,                     -- Israel wall-clock. NULL when it was not said since when
   valid_to           TEXT,                     -- NULL when no end was given
   link               TEXT,
   first_seen_at      TEXT NOT NULL,

@@ -119,6 +119,9 @@ export type Extraction = z.infer<typeof ExtractionSchema>
 
 export type AnnouncedWindow = { from: string; to: string | null }
 
+/** That of a change in the Updates tab, which may be in force with nothing said of since when. */
+export type UpdateWindow = { from: string | null; to: string | null }
+
 /** An announced disruption after validation: catalogue ids only, windows in order. */
 export type AnnouncedDisruption = {
   /** Stable for the same announcement: the kind, stations and first window. */
@@ -163,20 +166,20 @@ export const shortHash = (parts: string[]): string => {
 }
 
 /** The windows that make sense and are not over yet by `endMs`, in order. */
-export const usableWindows = (
-  extracted: AnnouncedWindow[],
+export const usableWindows = <W extends UpdateWindow>(
+  extracted: W[],
   nowNaiveMs: number,
-  endMs: (w: AnnouncedWindow) => number = windowEndMs,
-): AnnouncedWindow[] => {
-  const windows: AnnouncedWindow[] = []
+  endMs: (w: W) => number = windowEndMs,
+): W[] => {
+  const windows: W[] = []
   for (const w of extracted) {
-    if (!isNaiveIso(w.from) || (w.to !== null && !isNaiveIso(w.to))) continue
-    if (w.to !== null && naiveMs(w.to) <= naiveMs(w.from)) continue
+    if ((w.from !== null && !isNaiveIso(w.from)) || (w.to !== null && !isNaiveIso(w.to))) continue
+    if (w.to !== null && naiveMs(w.to) <= windowStartMs(w)) continue
     // Over already: nothing to show.
     if (endMs(w) <= nowNaiveMs) continue
-    windows.push({ from: w.from, to: w.to })
+    windows.push(w)
   }
-  return windows.sort((a, b) => naiveMs(a.from) - naiveMs(b.from))
+  return windows.sort((a, b) => windowStartMs(a) - windowStartMs(b))
 }
 
 export const usableLink = (link: string | null): string | undefined => (link && /^https?:\/\//.test(link) ? link : undefined)
@@ -270,9 +273,8 @@ const runsStretch = (line: RailLineDefinition, a: string, b: string): boolean =>
   return corridor.some((stop) => stop.stationId === a) && corridor.some((stop) => stop.stationId === b)
 }
 
-export const windowStartMs = (w: AnnouncedWindow): number => naiveMs(w.from)
-export const windowEndMs = (w: AnnouncedWindow): number =>
-  w.to === null ? naiveMs(w.from) + OPEN_ENDED_WINDOW_MS : naiveMs(w.to)
+export const windowStartMs = (w: UpdateWindow): number => (w.from === null ? Number.NEGATIVE_INFINITY : naiveMs(w.from))
+export const windowEndMs = (w: UpdateWindow): number => (w.to === null ? windowStartMs(w) + OPEN_ENDED_WINDOW_MS : naiveMs(w.to))
 
 /** The window in force at `nowNaiveMs`, if any. */
 export const activeWindow = (d: AnnouncedDisruption, nowNaiveMs: number): AnnouncedWindow | undefined =>

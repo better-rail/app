@@ -48,7 +48,7 @@ class ServiceUpdatesTest {
         assertNull(json.decodeFromString<ServiceStatusSnapshot>("""{ "schemaVersion": 1, "lines": [] }""").updates)
     }
 
-    private fun dates(status: ServiceUpdateStatus, from: String, to: String?) =
+    private fun dates(status: ServiceUpdateStatus, from: String?, to: String?) =
         ServiceUpdate(id = "u", status = status, validity = DisruptionValidity(from, to)).dates
 
     private fun day(month: Int, day: Int) = LocalDate.of(if (month == 12) 2026 else 2027, month, day)
@@ -78,7 +78,7 @@ class ServiceUpdatesTest {
 
     @Test
     fun `a change in force says until when, or since when`() {
-        fun current(from: String, to: String?) = dates(ServiceUpdateStatus.Current, from, to)
+        fun current(from: String?, to: String?) = dates(ServiceUpdateStatus.Current, from, to)
 
         assertEquals(ServiceUpdateDates.Until(moment(1, 8)), current("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
         assertEquals(ServiceUpdateDates.Until(moment(12, 30, 13)), current("2026-12-30T07:08:07", "2026-12-30T13:00:00"))
@@ -86,5 +86,11 @@ class ServiceUpdatesTest {
         // A fault past midnight that ends before the first trains
         assertEquals(ServiceUpdateDates.Until(moment(1, 8, 3)), current("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
         assertNull(current("soon", null))
+        // Nobody said since when
+        assertNull(current(null, null))
+        assertEquals(ServiceUpdateDates.Until(moment(1, 8)), current(null, "2027-01-09T04:00:00"))
+        assertEquals(ServiceUpdateDates.Until(moment(1, 9, 18)), current(null, "2027-01-09T18:00:00"))
+        val sent = Json.decodeFromString<DisruptionValidity>("""{ "from": null, "to": null }""")
+        assertEquals(DisruptionValidity(null, null), sent)
     }
 }

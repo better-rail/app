@@ -27,9 +27,9 @@ import {
 } from "../types/service-status"
 import {
   type AnnouncedDisruption,
-  type AnnouncedWindow,
   type AnnouncementItem,
   LocalizedTextSchema,
+  type UpdateWindow,
   WEEKDAYS,
   WindowSchema,
   activeWindow,
@@ -68,7 +68,17 @@ const ExtractedUpdateSchema = z.object({
   closedStationIds: z
     .array(z.string())
     .describe("Catalogue ids of the stations closed to passengers. Empty when none are, or only a part of one is."),
-  windows: z.array(WindowSchema).describe("Every period it is in force."),
+  windows: z
+    .array(
+      WindowSchema.extend({
+        from: WindowSchema.shape.from
+          .nullable()
+          .describe(
+            "When it starts or started, in the same form. null when it is in force and the item does not say since when.",
+          ),
+      }),
+    )
+    .describe("Every period it is in force."),
   link: z.string().nullable().describe("The item's link, when it has one."),
   confidence: z.enum(["high", "medium", "low"]),
   note: z.string().describe("One line in English on how it was read, for the logs."),
@@ -93,7 +103,7 @@ export type AnnouncedUpdate = {
   details: LocalizedText[]
   lineIds: RailLineId[]
   closedStationIds: string[]
-  windows: AnnouncedWindow[]
+  windows: UpdateWindow[]
   link?: string
   sourceIds: string[]
 }
@@ -102,7 +112,7 @@ export type AnnouncedUpdate = {
  * An update with no end stays for as long as Israel Railways keeps it up: once it takes it down the feed is read again
  * without it. The map trusts one for a day only (`windowEndMs`), a line shown as cut having to be right.
  */
-const listedUntilMs = (w: AnnouncedWindow): number => (w.to === null ? Number.POSITIVE_INFINITY : windowEndMs(w))
+const listedUntilMs = (w: UpdateWindow): number => (w.to === null ? Number.POSITIVE_INFINITY : windowEndMs(w))
 
 /** Those of the stations that some line calls at, each once. */
 const calledAt = (stationIds: string[]): string[] =>
@@ -127,7 +137,7 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
       logger.warn(logNames.announcements.updateDropped, { why, note: u.note, sources: u.sourceIds })
       continue
     }
-    const key = shortHash([u.category, ...[...u.sourceIds].sort(), windows[0].from])
+    const key = shortHash([u.category, ...[...u.sourceIds].sort(), windows[0].from ?? ""])
     // The apps key their lists by id: two updates out of one announcement must not share it
     let id = `update:${key}`
     for (let n = 2; out.has(id); n++) id = `update:${key}-${n}`
@@ -180,7 +190,7 @@ const disruptionsOf = (u: AnnouncedUpdate, updates: AnnouncedUpdate[], announced
  */
 const mapOf = (
   u: AnnouncedUpdate,
-  window: AnnouncedWindow,
+  window: UpdateWindow,
   disruptions: AnnouncedDisruption[],
 ): Pick<ServiceUpdate, "lineIds" | "closures" | "closedStationIds"> => {
   const closed = new Set(u.closedStationIds)
@@ -206,9 +216,10 @@ const mapOf = (
 }
 
 /**
- * The updates as they stand at `nowNaiveMs`, each with the window it is in or else its next one: what is in force first
- * (the latest to start on top), then what is coming, by date. One in force that worsens service and that no
- * announced disruption shows on the lines right now is `prominent`: the lines alone would pass over it.
+ * The updates as they stand at `nowNaiveMs`, each with the window it is in or else its next one: what is in force
+ * first (the latest to start on top, those that do not say since when at the end), then what is coming, by date. One
+ * in force that worsens service and that no announced disruption shows on the lines right now is `prominent`: the
+ * lines alone would pass over it.
  *
  * `isOneFeed`: both were read out of the same feed. If not, an announcement may have become about other works in
  * between, and the update goes without the stretches.
@@ -246,7 +257,7 @@ export const updatesAt = (
       link: u.link,
     })
   }
-  const from = (u: ServiceUpdate) => Date.parse(`${u.validity.from}Z`)
+  const from = (u: ServiceUpdate) => windowStartMs(u.validity)
   return [...current.sort((a, b) => from(b) - from(a)), ...upcoming.sort((a, b) => from(a) - from(b))]
 }
 
@@ -273,8 +284,8 @@ TEXTS
 - summary: one or two short plain sentences with what matters most to a passenger: what is closed, cut, added or opened. Do not repeat the title or the reason.
 - details: the specifics the summary leaves out, one point each, each a short sentence of its own: what every named line does ("Modi'in–Nahariya trains run in two parts: Modi'in Center to Hadera West, and Haifa Hof HaCarmel to Nahariya"), which stations are closed, replacement shuttles and whether they are free, hours, until when. Usually two to six points. Give all the changes the page gives, but do not say anything twice, and leave out the reason, thanks, apologies and phrases that promise safety or better service.
 - Dates are shown beside the title, so mention one only when a point holds on some of the days, or to say when service returns to normal.
-- Say only what the item says. When it does not say what changes, say just that there are changes; never fill in a guess.
-- The same meaning in every language, each entirely in its own script: transliterate station and place names ("Modi'in Center", "Модиин-Центр", "موديعين مركز"), using the catalogue's English names, and never leave a Hebrew word inside the English, Russian or Arabic.
+- Say only what the item says. When it does not say what changes, say just that there are changes; never fill in a guess. An extra train for a match has a direction, a station or an hour only when the item gives one.
+- The same meaning in every language, each entirely in its own script: transliterate station and place names ("Modi'in Center", "Модиин-Центр", "موديعين مركز"), using the catalogue's English names but with no hyphen between a city and its station ("Tel Aviv HaShalom", "Haifa Hof HaKarmel", not "Tel Aviv - HaShalom"), and never leave a Hebrew word inside the English, Russian or Arabic.
 - Lines have no numbers for passengers: name one by its termini, never by the catalogue's line id.
 
 REASON
@@ -287,9 +298,10 @@ LINES
 
 WINDOWS
 - One window per continuous period; recurring works (several weekends) are several windows on one update.
+- Certain weekdays of a longer period are ONE window, from its first day to its last, and the weekdays go in details: "בימי ראשון - חמישי בלבד, בין התאריכים: 31.12.2026 - 29.11.2026" is 2026-11-29T00:00:00 to 2027-01-01T04:00:00, also when NOW is in the middle of it.
 - Dates are day.month.year: 8.1.27 is 2027-01-08. A date without a year is the next one from NOW, or the last when the text speaks of the past.
 - A day runs to 04:00 of the next one, because night trains belong to the evening before: "ביום שישי 8.1.27 בלבד" is Friday 00:00 to Saturday 04:00. An end the item gives always wins: "תשוב לסדרה במוצאי שבת" ends Saturday 18:00. Works of a Friday alone ("בלבד") still end Saturday 04:00 when service is said to return on Saturday night: no trains run in between.
-- "from" of something that has already started is the day it started. A permanent change (a new entrance, more trains) has "to": null.
+- "from" of something that has already started is the day it started. When the item does not say since when ("שביל הגישה סגור בשל עבודות הרכבת הקלה"), "from" is null: never today's date in its place, it may have been so for months. That alone does not make the confidence low. A permanent change (a new entrance, more trains) has "to": null.
 - The "api date" is often a template's and means nothing on its own.
 
 confidence "low" when you cannot tell what changes or when; such updates are not shown.
