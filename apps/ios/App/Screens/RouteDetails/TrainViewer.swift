@@ -11,8 +11,7 @@ final class TrainViewerState {
         let train: Train
         let cars: [TrainCar]
         let pictures: [String: TrainPicture]
-        /// The car on the row, which the train opens at
-        let car: Int
+        let pager: TrainPager
     }
 
     fileprivate(set) var opened: Opened?
@@ -29,15 +28,21 @@ final class TrainViewerState {
     func open(_ train: Train, pictures: [String: TrainPicture]) {
         let cars = train.cars
         guard opened == nil, cars.isIn(pictures) else { return }
-        show(Opened(train: train, cars: cars, pictures: pictures, car: car(in: cars, of: train.trainNumber)))
+        let pager = TrainPager(initial: car(in: cars, of: train.trainNumber), count: cars.count)
+        show(Opened(train: train, cars: cars, pictures: pictures, pager: pager))
     }
 
-    fileprivate func lookAt(_ car: Int) {
-        if let opened { cars[opened.train.trainNumber] = car }
+    /// The timeline reads this dictionary. Leave it alone while swiping through the train.
+    fileprivate func rememberCar() {
+        guard let opened else { return }
+        let number = opened.train.trainNumber
+        let current = opened.pager.current
+        if current != car(in: opened.cars, of: number) { cars[number] = current }
     }
 
     /// Back to the trip at once. The row has its train back before the viewer lets go of it.
     fileprivate func drop() {
+        rememberCar()
         covers = false
         Task { show(nil) }
     }
@@ -109,14 +114,6 @@ struct TrainViewerInCard: View {
     }
 }
 
-/// Where the rider is along the train: 0 at its first car, 1.5 halfway between the second and the third
-@MainActor @Observable
-private final class TrainPager {
-    var page: CGFloat
-
-    init(page: Int) { self.page = CGFloat(page) }
-}
-
 /// The open train over the whole screen or card, to look through car by car. The car on the station's row grows into place, the
 /// others rolling in and coupling to it, and the car the rider closes it at goes back to the row.
 private struct TrainViewer: View {
@@ -131,10 +128,7 @@ private struct TrainViewer: View {
     /// With Reduce Motion the open train fades in and out in place
     @State private var fade: CGFloat = 1
     @State private var isClosing = false
-    @State private var pager: TrainPager
     @State private var position: ScrollPosition
-    /// The car the train goes back to its row at
-    @State private var current: Int
     @State private var settled: Int
     @State private var images: [CarArt: UIImage] = [:]
     /// The top of the rails, in the window
@@ -145,10 +139,8 @@ private struct TrainViewer: View {
     init(state: TrainViewerState, opened: TrainViewerState.Opened) {
         self.state = state
         self.opened = opened
-        let car = opened.car
-        _pager = State(initialValue: TrainPager(page: car))
+        let car = opened.pager.initial
         _position = State(initialValue: ScrollPosition(idType: Int.self))
-        _current = State(initialValue: car)
         _settled = State(initialValue: car)
         let art = CarArt(opened.cars[car])
         // The row has it on screen; the others are read on the way
@@ -156,6 +148,7 @@ private struct TrainViewer: View {
     }
 
     private var cars: [TrainCar] { opened.cars }
+    private var pager: TrainPager { opened.pager }
     /// It travels the way the text reads, as on the row and in the header
     private var runsLeft: Bool { layoutDirection == .rightToLeft }
 
@@ -179,8 +172,7 @@ private struct TrainViewer: View {
             .modifier(FadesInLate(progress: progress))
             .background {
                 TrainScene(
-                    progress: progress, cars: cars, pictures: opened.pictures, images: images, pager: pager,
-                    onRow: current, card: { state.cards[opened.train.trainNumber] }, metre: metre, rails: rails,
+                    progress: progress, state: state, opened: opened, images: images, metre: metre, rails: rails,
                     runsLeft: runsLeft
                 )
                 .ignoresSafeArea()
@@ -221,6 +213,8 @@ private struct TrainViewer: View {
         guard !isClosing else { return }
         isClosing = true
         if reduceMotion {
+            // The row is visible through the fade.
+            state.rememberCar()
             withAnimation(.easeOut(duration: 0.25)) { fade = 0 } completion: { state.drop() }
         } else {
             withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.48)) { progress = 0 } completion: { state.drop() }
@@ -271,7 +265,7 @@ private struct TrainViewer: View {
 
     private func carPages(width: CGFloat, top: CGFloat) -> some View {
         let last = CGFloat(cars.count - 1)
-        let first = runsLeft ? CGFloat(opened.car) : last - CGFloat(opened.car)
+        let first = runsLeft ? CGFloat(pager.initial) : last - CGFloat(pager.initial)
         return ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(order, id: \.self) { index in
@@ -300,21 +294,16 @@ private struct TrainViewer: View {
             $0.containerSize.width > 0 && $0.contentSize.width > 0 ? $0.contentOffset.x / $0.containerSize.width : nil
         } action: { _, offset in
             guard let offset, !isClosing else { return }
-            pager.page = runsLeft ? offset : last - offset
-            let car = Int(min(max(pager.page, 0), last).rounded())
-            if car != current {
-                current = car
-                state.lookAt(car)
-            }
+            pager.move(to: runsLeft ? offset : last - offset)
         }
-        .onScrollPhaseChange { _, phase in if phase == .idle { settled = current } }
+        .onScrollPhaseChange { _, phase in if phase == .idle { settled = pager.current } }
         .environment(\.layoutDirection, .leftToRight)
     }
 
     /// How far under their place on the screen the rails are on the row
     private func rowDistance() -> CGFloat {
         guard let card = state.cards[opened.train.trainNumber] else { return 0 }
-        return card.minY + CarArt.top * card.width / CarArt(cars[current]).cardWidth - rails
+        return card.minY + CarArt.top * card.width / CarArt(cars[pager.current]).cardWidth - rails
     }
 
     private func travel(to car: Int) {
@@ -347,14 +336,9 @@ private struct ComesWithTrain: ViewModifier {
 private struct TrainScene: View {
     /// 0 on the row, 1 open
     var progress: CGFloat
-    @AnimatableIgnored let cars: [TrainCar]
-    @AnimatableIgnored let pictures: [String: TrainPicture]
+    @AnimatableIgnored let state: TrainViewerState
+    @AnimatableIgnored let opened: TrainViewerState.Opened
     @AnimatableIgnored let images: [CarArt: UIImage]
-    @AnimatableIgnored let pager: TrainPager
-    /// The car the row has
-    @AnimatableIgnored let onRow: Int
-    /// The picture's place on the row, in the window
-    @AnimatableIgnored let card: () -> CGRect?
     /// Points to the metre
     @AnimatableIgnored let metre: CGFloat
     @AnimatableIgnored let rails: CGFloat
@@ -363,67 +347,88 @@ private struct TrainScene: View {
     @AnimatableIgnored @Environment(\.appTheme) private var theme
     @AnimatableIgnored @Environment(\.colorScheme) private var colorScheme
 
+    private var cars: [TrainCar] { opened.cars }
+    private var pager: TrainPager { opened.pager }
+
     var body: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
-            let page = pager.page
+            let open = TrainPlace(scale: metre, front: proxy.size.width / 2, rails: rails - origin.y)
+            // Only observe the current car during the transition. Once open, the whole train moves together.
+            let onRow = progress == 1 ? pager.initial : pager.current
+            let row = progress == 1 ? nil : rowPlace(of: cars[onRow], origin: origin)
+            let place = row?.towards(open, progress) ?? open
+            let scale = (runsLeft ? -metre : metre) * (row == nil ? 1 : progress)
             Canvas { context, size in
-                draw(in: &context, size: size, origin: origin, page: page)
+                background(in: &context, size: size, rails: place.rails)
             }
+            train(at: place, onRow: onRow, fromRow: row != nil)
+                .compositingGroup()
+                .modifier(TrainOffset(cars: cars, pager: pager, scale: scale))
         }
+        .clipped()
         // Drawn in the window's own directions
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize, origin: CGPoint, page: CGFloat) {
-        let focus = cars.focus(at: page) * metre
-        let open = TrainPlace(
-            scale: metre, front: size.width / 2 + (runsLeft ? -focus : focus), rails: rails - origin.y)
-        let rowArt = CarArt(cars[onRow])
-        var place = open
-        var isFromRow = false
-        if let card = card(), card.width > 0, let picture = pictures[rowArt.rawValue] {
-            let bounds = card.offsetBy(dx: -origin.x, dy: -origin.y)
-            place = TrainPlace.onCard(bounds, art: rowArt, picture: picture, start: cars[onRow].start, runsLeft: runsLeft)
-                .towards(open, progress)
-            isFromRow = true
-        }
+    private func rowPlace(of car: TrainCar, origin: CGPoint) -> TrainPlace? {
+        let art = CarArt(car)
+        guard let card = state.cards[opened.train.trainNumber], card.width > 0, let picture = opened.pictures[art.rawValue]
+        else { return nil }
+        let bounds = card.offsetBy(dx: -origin.x, dy: -origin.y)
+        return TrainPlace.onCard(bounds, art: art, picture: picture, start: car.start, runsLeft: runsLeft)
+    }
 
+    private func background(in context: inout GraphicsContext, size: CGSize, rails: CGFloat) {
         var behind = context
         behind.opacity = min(progress * 2.5, 1)
         if colorScheme == .dark {
             behind.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.colors.secondaryBackground.color))
             context.opacity = progress * progress
             context.fill(
-                Path(CGRect(x: 0, y: place.rails, width: size.width, height: 2)),
+                Path(CGRect(x: 0, y: rails, width: size.width, height: 2)),
                 with: .color(RouteColors.line(.idle, theme: theme).color))
         } else {
-            Daylight.draw(in: &behind, size: size, rails: place.rails)
+            Daylight.draw(in: &behind, size: size, rails: rails)
         }
+    }
 
+    private func train(at place: TrainPlace, onRow: Int, fromRow: Bool) -> some View {
         let joined = min(max((progress - 0.1) / 0.4, 0), 1)
-        // From the last car, as each one's end hides behind the car ahead
-        for index in cars.indices.reversed() {
-            let art = CarArt(cars[index])
-            // The others close up on the row's car on the way
-            let start = cars[index].start + (1 - progress) * (1 - progress) * CGFloat(index - onRow) * 9
-            draw(art, at: place, start: start, opacity: index == onRow && isFromRow ? 1 : joined, in: &context, size: size)
-            if index > 0, art.hasBellows {
-                draw(.desiroBellows, at: place, start: start, opacity: joined, in: &context, size: size)
+        let gap = (1 - progress) * (1 - progress) * 9
+        return ZStack {
+            // From the last car, as each one's end hides behind the car ahead
+            ForEach(cars.indices.reversed(), id: \.self) { index in
+                let art = CarArt(cars[index])
+                let start = cars[index].start + gap * CGFloat(index - onRow)
+                part(art, at: place, start: start).opacity(index == onRow && fromRow ? 1 : joined)
+                if index > 0, art.hasBellows {
+                    part(.desiroBellows, at: place, start: start).opacity(joined)
+                }
             }
         }
     }
 
-    /// Nothing when it's out of view, or not read yet
-    private func draw(
-        _ art: CarArt, at place: TrainPlace, start: CGFloat, opacity: CGFloat, in context: inout GraphicsContext,
-        size: CGSize
-    ) {
-        guard opacity > 0, let picture = pictures[art.rawValue], let image = images[art] else { return }
-        let rect = place.rect(of: picture, start: start, runsLeft: runsLeft)
-        guard rect.maxX > 0, rect.minX < size.width else { return }
-        context.opacity = opacity
-        context.draw(Image(uiImage: image).interpolation(.high), in: rect)
+    @ViewBuilder private func part(_ art: CarArt, at place: TrainPlace, start: CGFloat) -> some View {
+        if let picture = opened.pictures[art.rawValue], let image = images[art] {
+            let rect = place.rect(of: picture, start: start, runsLeft: runsLeft)
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+        }
+    }
+}
+
+/// During a swipe only the translation changes. SwiftUI can reuse the images and the entire background.
+private struct TrainOffset: ViewModifier {
+    let cars: [TrainCar]
+    let pager: TrainPager
+    let scale: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(x: cars.focus(at: pager.page) * scale)
     }
 }
 
@@ -576,7 +581,7 @@ private struct WholeTrain: View {
                     if index != (runsLeft ? 0 : cars.count - 1) {
                         Color.clear.frame(width: isBetweenSets(runsLeft ? index : index + 1) ? 6 : 2, height: 1)
                     }
-                    WholeTrainCar(car: cars[index], index: index, pager: pager, runsLeft: runsLeft)
+                    WholeTrainCar(car: cars[index], highlight: pager.highlights[index], runsLeft: runsLeft)
                         .frame(height: 48)
                         .contentShape(.rect)
                         .onTapGesture { onSelect(index) }
@@ -624,15 +629,14 @@ private struct WholeTrain: View {
 
 private struct WholeTrainCar: View {
     let car: TrainCar
-    let index: Int
-    let pager: TrainPager
+    let highlight: TrainPager.Highlight
     let runsLeft: Bool
 
     @Environment(\.appTheme) private var theme
 
     var body: some View {
         // How much of the screen the car has
-        let near = min(max(1 - abs(pager.page - CGFloat(index)), 0), 1)
+        let near = highlight.fraction
         let left: CGFloat = (runsLeft ? car.cabAhead : car.cabBehind) ? 14 : 3
         let right: CGFloat = (runsLeft ? car.cabBehind : car.cabAhead) ? 14 : 3
         HStack(spacing: 2) {
