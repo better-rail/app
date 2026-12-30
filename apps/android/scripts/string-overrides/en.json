@@ -57,6 +57,7 @@
     "directions": "Directions"
   },
   "serviceStatus": {
+    "between": "Between %{from} and %{to}",
     "updatedJustNow": "Updated just now",
     "updatedMinutesAgo": {
       "one": "Updated 1 min ago",

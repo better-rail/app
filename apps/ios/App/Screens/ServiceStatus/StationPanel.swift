@@ -134,7 +134,6 @@ struct StationContent: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
-    @Environment(\.openURL) private var openURL
     @Environment(\.showStationSection) private var showSection
 
     private var text: ServiceStatusText {
@@ -207,7 +206,7 @@ struct StationContent: View {
                     information(info, palette: palette)
                     if let link = URL(string: info.link) {
                         Button {
-                            openURL(link)
+                            InAppBrowser.open(link)
                         } label: {
                             HStack(spacing: Spacing[3]) {
                                 Image(systemName: "safari")

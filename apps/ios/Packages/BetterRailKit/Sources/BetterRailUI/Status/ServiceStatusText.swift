@@ -110,6 +110,13 @@ public struct ServiceStatusText {
         }
     }
 
+    /// "Between Ashdod and Ashkelon" for a disruption's stretch, or the station alone when both ends are the same
+    public func disruptionStretch(_ section: DisruptionSection) -> String {
+        let from = stationName(section.fromStationId)
+        guard section.fromStationId != section.toStationId else { return from }
+        return string("serviceStatus.between", from, stationName(section.toStationId))
+    }
+
     /// Why the disruption is happening, when the announcement said (`disruptionReason`)
     public func disruptionReason(_ disruption: Disruption) -> String? {
         guard let reason = disruption.reason?.localized(in: language), !reason.isEmpty else { return nil }

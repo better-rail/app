@@ -6,14 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,10 +22,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,7 +39,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,8 +48,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betterrail.R
@@ -93,7 +91,6 @@ private fun DisruptionCard(
     inGroup: Boolean = false,
     onSelectTrain: ((lineId: String, trainNumber: Int) -> Unit)? = null,
 ) {
-    val colors = BetterRailTheme.colors
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val context = LocalContext.current
@@ -114,12 +111,23 @@ private fun DisruptionCard(
     val openTrain: (() -> Unit)? = selectTrain?.let { select -> disruption.trains.singleOrNull()?.let { train -> { select(train.trainNumber) } } }
     val shape = if (inGroup) RectangleShape else StatusCardShape
 
+    val footerLink = disruption.link?.takeIf { !inGroup }
+
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = if (inGroup) Color.Transparent else tint.compositeOver(statusCardContainer())),
         modifier = Modifier.fillMaxWidth().animateContentSize().clip(shape).tappable(openTrain),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = if (footerLink != null) 14.dp else 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
             val title = texts.disruptionTitle(disruption)
             val level = texts.levelLabel(disruption.level)
             Row(
@@ -142,11 +150,14 @@ private fun DisruptionCard(
             }
             val section = disruption.section
             if (summary != null && section != null && disruption.kind != DisruptionKind.SkippedStops) {
-                Stretch(
-                    from = texts.stationName(section.fromStationId),
-                    to = texts.stationName(section.toStationId),
-                    arrow = ink,
-                    inGroup = inGroup,
+                Text(
+                    texts.disruptionStretch(section),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = if (inGroup) FontWeight.SemiBold else FontWeight.Bold,
+                        fontSize = if (inGroup) 16.sp else 17.sp,
+                        lineHeight = if (inGroup) 22.sp else 23.sp,
+                    ).withSkin(skin.headingFont),
+                    color = scheme.onSurface,
                     modifier = Modifier.clearAndSetSemantics { contentDescription = summary },
                 )
             } else if (summary != null) {
@@ -198,77 +209,63 @@ private fun DisruptionCard(
                     }
                 }
             }
-            disruption.link?.let { link ->
-                TextButton(
-                    onClick = { ExternalActions.openLink(context, link) },
-                    modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
+            if (inGroup) {
+                disruption.link?.let { link ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button) { ExternalActions.openLink(context, link) }
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            stringResource(R.string.serviceStatus_moreInfo),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
+                            color = scheme.onSurface.copy(alpha = 0.92f),
+                        )
+                        ArrowOutward(scheme.onSurface.copy(alpha = 0.65f), Modifier.size(13.dp))
+                    }
+                }
+            }
+            }
+            if (footerLink != null) {
+                HorizontalDivider(thickness = 0.5.dp, color = scheme.onSurface.copy(alpha = 0.12f))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { ExternalActions.openLink(context, footerLink) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         stringResource(R.string.serviceStatus_moreInfo),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.buttonFont),
-                        color = colors.link,
+                        color = scheme.onSurface.copy(alpha = 0.92f),
                     )
+                    ArrowOutward(scheme.onSurface.copy(alpha = 0.65f), Modifier.size(13.dp))
                 }
             }
         }
     }
 }
 
-/**
- * The two ends of a stretch, with an arrow either way between them: on one line, a little smaller if that is what it
- * takes, else one over the other beside the arrow, never with the arrow left at the end of a line.
- */
+/** A small diagonal external-link arrow (iOS arrow.up.forward), mirrored in RTL. */
 @Composable
-private fun Stretch(from: String, to: String, arrow: Color, inGroup: Boolean, modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.onSurface
-    val base = MaterialTheme.typography.titleLarge.copy(fontWeight = if (inGroup) FontWeight.SemiBold else FontWeight.Bold)
-    val skinFont = BetterRailTheme.skin.headingFont
-    fun style(size: Int) = base.copy(fontSize = size.sp, lineHeight = (size * 1.36f).sp).withSkin(skinFont)
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
-        val room = constraints.maxWidth - with(LocalDensity.current) { (ArrowWidth + StretchGap * 2).roundToPx() }
-        val fitting = remember(from, to, room, base) {
-            (if (inGroup) listOf(16) else listOf(19, 17)).firstOrNull { size ->
-                listOf(from, to).sumOf { measurer.measure(it, style(size), maxLines = 1).size.width } <= room
-            }
-        }
-        if (fitting != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(StretchGap)) {
-                Text(from, style = style(fitting), color = color, maxLines = 1)
-                BothWays(arrow, Modifier.size(ArrowWidth, 12.dp))
-                Text(to, style = style(fitting), color = color, maxLines = 1)
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BothWays(arrow, Modifier.size(12.dp, ArrowWidth))
-                Column {
-                    Text(from, style = style(if (inGroup) 16 else 17), color = color)
-                    Text(to, style = style(if (inGroup) 16 else 17), color = color)
-                }
-            }
-        }
-    }
-}
-
-private val ArrowWidth = 17.dp
-private val StretchGap = 10.dp
-
-/** An arrow with a head at each end, along the longer side. */
-@Composable
-private fun BothWays(color: Color, modifier: Modifier) {
+private fun ArrowOutward(color: Color, modifier: Modifier) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier) {
-        val upright = size.height > size.width
-        val (length, breadth) = if (upright) size.height to size.width else size.width to size.height
-        fun at(along: Float, across: Float) = if (upright) Offset(across, along) else Offset(along, across)
-        val stroke = breadth * 0.17f
-        val head = breadth * 0.36f
-        fun line(from: Offset, to: Offset) = drawLine(color, from, to, stroke, StrokeCap.Round)
-        val (start, end) = stroke to length - stroke
-        line(at(start, breadth / 2), at(end, breadth / 2))
-        for (side in listOf(-head, head)) {
-            line(at(start, breadth / 2), at(start + head, breadth / 2 + side))
-            line(at(end, breadth / 2), at(end - head, breadth / 2 + side))
-        }
+        fun pt(x: Float, y: Float) = Offset(if (rtl) size.width - x else x, y)
+        val stroke = size.width * 0.15f
+        val pad = stroke
+        val far = size.width - pad
+        val head = size.width * 0.45f
+        drawLine(color, pt(pad, far), pt(far, pad), stroke, StrokeCap.Round)
+        drawLine(color, pt(far - head, pad), pt(far, pad), stroke, StrokeCap.Round)
+        drawLine(color, pt(far, pad), pt(far, pad + head), stroke, StrokeCap.Round)
     }
 }
 

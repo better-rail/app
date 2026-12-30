@@ -8,6 +8,7 @@
     "alternativeToTitle": "רכבות ל%{station}"
   },
   "serviceStatus": {
+    "between": "בין %{from} ל%{to}",
     "partlyCancelled": {
       "title": "שינוי מסלול",
       "departs": "יוצאת מ%{station} ב־%{time}",
