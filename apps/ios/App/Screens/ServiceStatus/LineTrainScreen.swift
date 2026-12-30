@@ -12,9 +12,11 @@ struct LineTrainScreen: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @Environment(\.appTheme) private var theme
-    @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
+    @State private var observedStatus = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var lastEntry: LineTrains.Entry?
     @State private var taps = 0
+
+    private var status: QueryState<ServiceStatusSnapshot> { observedStatus.bridged(by: environment.cachedServiceStatus) }
 
     private var resolvedLineId: String { RailLines.lineInForce(lineId)?.id ?? lineId }
 
@@ -43,7 +45,7 @@ struct LineTrainScreen: View {
         .haptic(.impactLight, trigger: taps)
         .task {
             for await state in await environment.observeServiceStatus() {
-                status = state
+                observedStatus = state
                 if let found = state.data?.line(resolvedLineId)?.trainList.entries.first(where: {
                     $0.train.trainNumber == trainNumber
                 }) {

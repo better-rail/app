@@ -77,19 +77,22 @@ struct ServiceStatusTests {
         }
         """
 
-    @Test func mapUsesRecentDisruptionsOnlyDuringInitialLoading() {
+    @Test func screensUseTheRecentStatusOnlyDuringInitialLoading() {
         let now = StatusFixture.now
         let closed = StatusFixture.snapshot([StatusFixture.lineStatus("6", .suspended)])
         let cached = QueryState(data: closed, dataUpdatedAt: now)
         let loading = QueryState<ServiceStatusSnapshot>(isFetching: true)
-        #expect(loading.mapSnapshot(fallback: cached, now: now) == closed)
+        let bridged = loading.bridged(by: cached, now: now)
+        #expect(bridged.data == closed)
+        #expect(bridged.dataUpdatedAt == now)
+        #expect(bridged.isFetching)
         let expiry = now.addingTimeInterval(QueryOptions.serviceStatus.cacheTime)
-        #expect(loading.mapSnapshot(fallback: cached, now: expiry) == nil)
+        #expect(loading.bridged(by: cached, now: expiry).data == nil)
 
         let offline = QueryState<ServiceStatusSnapshot>(error: URLError(.notConnectedToInternet))
-        #expect(offline.mapSnapshot(fallback: cached, now: now) == nil)
+        #expect(offline.bridged(by: cached, now: now).data == nil)
         let open = StatusFixture.snapshot([StatusFixture.lineStatus("6", .goodService)])
-        #expect(QueryState(data: open, isFetching: true).mapSnapshot(fallback: cached, now: now) == open)
+        #expect(QueryState(data: open, isFetching: true).bridged(by: cached, now: now).data == open)
     }
 
     @Test func statusDecodesWithItsDisruptionsWorstFirst() async throws {

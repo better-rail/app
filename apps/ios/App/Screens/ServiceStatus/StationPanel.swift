@@ -14,7 +14,7 @@ struct StationPanel: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
-    @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
+    @State private var observedStatus = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var departures = QueryState<StationDepartures?>(isFetching: true)
     @State private var page = QueryState<StationInfo?>(isFetching: true)
     /// Read again every minute, for what is open and which trains are still to come
@@ -62,7 +62,7 @@ struct StationPanel: View {
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
         .stationLimitAlert(isPresented: $showsLimit)
         .task {
-            for await state in await environment.observeServiceStatus() { status = state }
+            for await state in await environment.observeServiceStatus() { observedStatus = state }
         }
         .task(id: stationId) {
             departures = QueryState(isFetching: true)
@@ -81,6 +81,8 @@ struct StationPanel: View {
             }
         }
     }
+
+    private var status: QueryState<ServiceStatusSnapshot> { observedStatus.bridged(by: environment.cachedServiceStatus) }
 
     private struct PageKey: Hashable {
         var stationId: String

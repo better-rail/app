@@ -39,6 +39,11 @@ final class SentryCrashReporter: CrashReporter {
         SentrySDK.configureScope { $0.setTag(value: value, key: key) }
     }
 
+    func setReplayPaused(_ paused: Bool) {
+        guard SentrySDK.isEnabled else { return }
+        if paused { SentrySDK.replay.pause() } else { SentrySDK.replay.resume() }
+    }
+
     func close() {
         SentrySDK.close()
     }
