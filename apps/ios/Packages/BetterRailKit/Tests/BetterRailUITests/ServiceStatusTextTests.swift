@@ -340,7 +340,7 @@ struct ServiceStatusTextTests {
             return try text().networkHeadline(
                 decode(#"{"schemaVersion": 1, "generatedAt": "", "lines": [\#(lines.joined(separator: ", "))]}"#))
         }
-        #expect(try headline("noService", "noService") == "No service")
+        #expect(try headline("noService", "noService") == "No service on any line")
         #expect(try headline("noService", "goodService") == "Good service on all lines")
         #expect(try headline("goodService", "unknown") == text().levelLabel(.unknown))
         #expect(

@@ -647,6 +647,7 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ربما تم قبول الطلب. تحقق من وصول رسالة SMS من سكك حديد إسرائيل قبل طلب آخر.</string>
     <string name="station_railwaysSite" formatted="false">موقع قطارات إسرائيل</string>
     <string name="station_directions" formatted="false">الاتجاهات</string>
+    <string name="serviceStatus_allLinesNoService" formatted="false">لا توجد خدمة على أي خط</string>
     <string name="serviceStatus_restRunningGood" formatted="false">خدمة منتظمة على باقي الخطوط العاملة</string>
     <string name="serviceStatus_stationsOnLine" formatted="false">محطات الخط</string>
     <string name="serviceStatus_someTrainsEnd" formatted="false">بعض القطارات تبدأ أو تنتهي هنا</string>

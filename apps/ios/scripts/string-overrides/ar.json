@@ -8,6 +8,7 @@
     "alternativeToTitle": "قطارات إلى %{station}"
   },
   "serviceStatus": {
+    "allLinesNoService": "لا توجد خدمة على أي خط",
     "restRunningGood": "خدمة منتظمة على باقي الخطوط العاملة",
     "stationsOnLine": "محطات الخط",
     "someTrainsEnd": "بعض القطارات تبدأ أو تنتهي هنا",

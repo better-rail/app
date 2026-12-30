@@ -608,6 +608,7 @@ private fun networkSubtitle(snapshot: ServiceStatusSnapshot, texts: StatusTexts)
         level,
         when {
             level == ServiceStatusLevel.GoodService -> stringResource(R.string.serviceStatus_allLinesGood)
+            level == ServiceStatusLevel.NoService -> stringResource(R.string.serviceStatus_allLinesNoService)
             disruptedCount == 0 -> texts.levelLabel(level)
             disruptedCount == 1 -> stringResource(R.string.serviceStatus_disruptedLine)
             else -> stringResource(R.string.serviceStatus_disruptedLines, disruptedCount.toString())

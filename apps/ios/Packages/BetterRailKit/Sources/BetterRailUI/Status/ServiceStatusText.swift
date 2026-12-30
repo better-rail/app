@@ -45,7 +45,11 @@ public struct ServiceStatusText {
         if disrupted == 1 { return string("serviceStatus.disruptedLine") }
         if disrupted > 1 { return string("serviceStatus.disruptedLines", disrupted) }
         let level = snapshot.headlineLevel
-        return level == .goodService ? string("serviceStatus.allLinesGood") : levelLabel(level)
+        return switch level {
+        case .goodService: string("serviceStatus.allLinesGood")
+        case .noService: string("serviceStatus.allLinesNoService")
+        default: levelLabel(level)
+        }
     }
 
     /// The lines other than the rider's in a line: how many are disrupted, that they run well, or that nothing runs

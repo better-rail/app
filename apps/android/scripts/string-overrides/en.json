@@ -57,6 +57,7 @@
     "directions": "Directions"
   },
   "serviceStatus": {
+    "allLinesNoService": "No service on any line",
     "restRunningGood": "Good service on the other running lines",
     "stationsOnLine": "Line stations",
     "someTrainsEnd": "Some trains start or end here",

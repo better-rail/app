@@ -9426,6 +9426,35 @@
         }
       }
     },
+    "serviceStatus.allLinesNoService" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد خدمة على أي خط"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No service on any line"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אין שירות בכל הקווים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет движения ни на одной линии"
+          }
+        }
+      }
+    },
     "serviceStatus.alternatives" : {
       "extractionState" : "manual",
       "localizations" : {

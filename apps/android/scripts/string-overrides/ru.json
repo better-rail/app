@@ -66,6 +66,7 @@
     "directions": "Маршрут"
   },
   "serviceStatus": {
+    "allLinesNoService": "Нет движения ни на одной линии",
     "restRunningGood": "Остальные действующие линии работают в штатном режиме",
     "stationsOnLine": "Станции линии",
     "someTrainsEnd": "Для части поездов — конечная",
