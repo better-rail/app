@@ -251,7 +251,7 @@ struct LineListContent: View {
                 .contentShape(.rect)
             }
             .buttonStyle(StatusRowButtonStyle())
-            .accessibilityValue(summary)
+            .accessibilityValue(NativeStrings.string(showsOthers ? "buses.expanded" : "buses.collapsed"))
             .accessibilityHint(Localized.string(showsOthers ? "common.close" : "serviceStatus.allLines"))
             .accessibilityIdentifier("service-status-other-lines-toggle")
             if showsOthers {
