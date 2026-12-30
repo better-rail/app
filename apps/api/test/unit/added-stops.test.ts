@@ -126,6 +126,13 @@ describe("addedStopsAt", () => {
     expect(known([trips(198, [...DURING, ...AFTER], CALLING, LATE)])).toEqual([])
     expect(known([trips(198, [...DURING, ...AFTER], PAST)])).toEqual([])
     expect(known([trips(198, DURING, CALLING, LATE + 17)])).toEqual([])
+    // Or at an hour out of the change, on all of its days or on some
+    const evening = { from: "2026-12-29T18:00:00", to: "2026-12-29T20:00:00" }
+    const early = { ...train, offsetSec: 19 * 3600, window: evening }
+    const day = ["2026-12-29"]
+    expect(at([trips(198, day, CALLING, 19 * 60)], [evening], [early])).toEqual([early])
+    expect(at([trips(198, day, CALLING, 21 * 60)], [evening], [early])).toEqual([])
+    expect(at([trips(198, day, CALLING, 21 * 60), trips(198, ["2027-01-05"], PAST)], [evening], [early])).toEqual([])
     // What went for another period does not go for this one
     expect(at([], [{ ...SHOW, to: "2027-02-01T04:00:00" }], [train])).toEqual([])
   })

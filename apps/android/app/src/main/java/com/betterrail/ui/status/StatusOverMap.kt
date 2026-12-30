@@ -75,9 +75,8 @@ internal val LocalStatusOverMap = staticCompositionLocalOf { false }
 private const val STATUS_SHEET_PEEK_FRACTION = 0.52f
 private const val WARMUP_DELAY_MS = 450L
 
-/** Marks a page of the service status, with the line it is about, and the train on it, or the announced change */
-internal fun statusOverMap(lineId: String? = null, trainNumber: Int? = null, updateId: String? = null): Map<String, Any> =
-    listOfNotNull(PAGE to true, lineId?.let { LINE to it }, trainNumber?.let { TRAIN to it }, updateId?.let { UPDATE to it }).toMap()
+/** Marks a page of the service status, with the announced change it is about */
+internal fun statusOverMap(updateId: String? = null): Map<String, Any> = listOfNotNull(PAGE to true, updateId?.let { UPDATE to it }).toMap()
 
 /** Marks a station's card, which is on the sheet too when it is opened from one of those pages */
 internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION to stationId)
@@ -86,8 +85,6 @@ internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION
 internal val StatusSheetHandleRoom = 14.dp
 
 private const val PAGE = "betterrail.statusOverMap"
-private const val LINE = "betterrail.statusLine"
-private const val TRAIN = "betterrail.statusTrain"
 private const val UPDATE = "betterrail.statusUpdate"
 private const val STATION = "betterrail.statusStation"
 
@@ -102,14 +99,14 @@ internal class StatusOverMapStrategy(private val sheet: StatusSheetState, privat
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         val entry = entries.lastOrNull() ?: return null
         // Behind a station's card the map keeps the lines of the page it was opened from
-        val page = (if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry)?.takeIf { PAGE in it.metadata } ?: return null
-        return StatusOverMapScene(entry, page, entries.dropLast(1), sheet, transition)
+        val page = if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry
+        if (page == null || PAGE !in page.metadata) return null
+        return StatusOverMapScene(entry, entries.dropLast(1), sheet, transition)
     }
 }
 
 private class StatusOverMapScene(
     private val entry: NavEntry<NavKey>,
-    private val page: NavEntry<NavKey>,
     override val previousEntries: List<NavEntry<NavKey>>,
     private val sheet: StatusSheetState,
     private val transition: StatusPageTransition,
@@ -118,8 +115,7 @@ private class StatusOverMapScene(
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
         StatusOverMap(
-            sheet, page.metadata[LINE] as? String, page.metadata[TRAIN] as? Int, entry.metadata[STATION] as? String,
-            entry.metadata[UPDATE] as? String, depth = previousEntries.size,
+            sheet, entry.metadata[STATION] as? String, entry.metadata[UPDATE] as? String, depth = previousEntries.size,
         ) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
@@ -139,49 +135,43 @@ private class StatusOverMapScene(
     override fun hashCode() = entry.hashCode() * 31 + previousEntries.hashCode()
 }
 
-/** The sheet lowers for a station or an announced change and returns to its old height on Back, unless a map tap chose a line. */
-internal class StatusSheetState(
-    private var beforeStation: Triple<String?, Int?, Boolean>? = null,
-    /** How many pages were under the change's, and whether the sheet was drawn up over them */
-    private var beforeUpdate: Pair<Int, Boolean>? = null,
-) {
-    fun openStation(lineId: String?, trainNumber: Int?, expanded: Boolean): Boolean {
-        // Replacing a station or rotating the phone keeps the original height.
-        if (beforeStation != null) return false
-        beforeStation = Triple(lineId, trainNumber, expanded)
-        return expanded
+/**
+ * The sheet lowers for a station or an announced change, which it would hide on the map, and returns to its old height on the
+ * page that was opened from, however many were opened from it meanwhile, unless a map tap chose a line (iOS StatusSheetHeights).
+ */
+internal class StatusSheetState(private var before: List<Before> = emptyList()) {
+    /** How the sheet was when a page opened on [depth] others. */
+    internal data class Before(val depth: Int, val expanded: Boolean, val isStation: Boolean)
+
+    /** Where the sheet has to go now that a page on [depth] others shows: up (true), down (false) or nowhere. */
+    fun show(depth: Int, isStation: Boolean, isUpdate: Boolean, expanded: Boolean): Boolean? {
+        val left = before.filter { it.depth > depth }
+        before = before - left.toSet()
+        if (isStation || isUpdate) {
+            // Not when it is come back to, takes another's place or the phone rotated: the sheet is then as the rider has it
+            if (before.none { it.depth == depth }) {
+                before = before + Before(depth, expanded, isStation)
+                return if (expanded) false else null
+            }
+        } else {
+            before = before.filter { it.depth < depth }
+        }
+        // A station's card is drawn up to be read, and comes down again with it
+        return left.firstOrNull { it.depth == depth + 1 }?.let { if (it.expanded) true else if (it.isStation) false else null }
     }
 
     fun lineSelectedOnMap() {
-        beforeStation = null
-        beforeUpdate = null
-    }
-
-    /** Whether the sheet has to come down for the map to show the change whose page opened on [depth] others. */
-    fun openUpdate(depth: Int, expanded: Boolean): Boolean {
-        // Back from a line opened from it, or the phone rotated
-        if (beforeUpdate != null) return false
-        beforeUpdate = depth to expanded
-        return expanded
-    }
-
-    /** Whether the sheet goes back up, on a page with [depth] others under it: not on one opened from the change's. */
-    fun closeUpdate(depth: Int): Boolean {
-        val before = beforeUpdate?.takeIf { depth < it.first } ?: return false
-        beforeUpdate = null
-        return before.second
-    }
-
-    fun closeStation(lineId: String?, trainNumber: Int?): Boolean? {
-        val before = beforeStation ?: return null
-        beforeStation = null
-        return before.third.takeIf { before.first == lineId && before.second == trainNumber }
+        before = emptyList()
     }
 
     companion object {
-        val saver = Saver<StatusSheetState, Pair<Triple<String?, Int?, Boolean>?, Pair<Int, Boolean>?>>(
-            save = { it.beforeStation to it.beforeUpdate },
-            restore = { StatusSheetState(it.first, it.second) },
+        // In numbers, so that a state saved by another version of the app is only ignored
+        val saver = Saver<StatusSheetState, Any>(
+            save = { state -> ArrayList(state.before.flatMap { listOf(it.depth, if (it.expanded) 1 else 0, if (it.isStation) 1 else 0) }) },
+            restore = { saved ->
+                val numbers = (saved as? List<*>).orEmpty().filterIsInstance<Int>()
+                StatusSheetState(numbers.chunked(3).filter { it.size == 3 }.map { (depth, expanded, station) -> Before(depth, expanded == 1, station == 1) })
+            },
         )
     }
 }
@@ -189,23 +179,16 @@ internal class StatusSheetState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StatusOverMap(
-    state: StatusSheetState, lineId: String?, trainNumber: Int?, stationId: String?, updateId: String?, depth: Int, page: @Composable () -> Unit,
+    state: StatusSheetState, stationId: String?, updateId: String?, depth: Int, page: @Composable () -> Unit,
 ) {
     val scaffold = rememberBottomSheetScaffoldState()
     LaunchedEffect(stationId, updateId, depth) {
         val sheet = scaffold.bottomSheetState
         val expanded = sheet.targetValue == SheetValue.Expanded
-        // Opened from a station's card, a change leaves that waiting under it
-        if (updateId != null) {
-            if (state.openUpdate(depth, expanded)) sheet.partialExpand()
-            return@LaunchedEffect
-        }
-        val goesUp = state.closeUpdate(depth)
-        if (stationId != null) {
-            if (state.openStation(lineId, trainNumber, expanded)) sheet.partialExpand() else if (goesUp) sheet.expand()
-        } else {
-            val before = state.closeStation(lineId, trainNumber)
-            if (goesUp || before == true) sheet.expand() else if (before == false) sheet.partialExpand()
+        when (state.show(depth, isStation = stationId != null, isUpdate = updateId != null, expanded)) {
+            true -> sheet.expand()
+            false -> sheet.partialExpand()
+            null -> {}
         }
     }
     val density = LocalDensity.current
@@ -338,9 +321,8 @@ private fun rememberStatusMap(
     // From one straight to the next: the last stays in the state until the next is found
     val found = updates.collectAsStateWithLifecycle(initialValue = null).value?.takeIf { updateId != null }
     // As it last was: one that is over or taken down stays while its page does
-    var last by remember { mutableStateOf<ServiceUpdate?>(null) }
-    LaunchedEffect(found) { if (found != null) last = found }
-    val open = found ?: last?.takeIf { it.id == updateId }
+    LaunchedEffect(found) { if (found != null) viewModel.lastUpdate = found }
+    val open = found ?: viewModel.lastUpdate?.takeIf { it.id == updateId }
     val update = open?.takeIf { it.lines(rail).isNotEmpty() }
     val shown = remember(rail, lineId, userLineIds, update) {
         lineId?.let { listOf(rail.lineInForce(it)?.id ?: it) } ?: update?.lines(rail)?.map { it.id } ?: userLineIds

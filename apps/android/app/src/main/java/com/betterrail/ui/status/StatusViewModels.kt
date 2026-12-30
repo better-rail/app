@@ -1,5 +1,8 @@
 package com.betterrail.ui.status
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.betterrail.data.cache.QueryState
@@ -210,6 +213,9 @@ class ServiceStatusViewModel @Inject constructor(
     /** Already-routed picture for [lineIds], if cached: lets the map draw on its first frame without waiting for IO/Default. */
     fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null, update: ServiceUpdate? = null): StatusMapPicture? =
         if (trainNumber == null && update == null) pictures.peek(rail.value, status.value.data, lineIds) else null
+
+    /** The announced change that is open, as it last was: here it outlives a turn of the phone. */
+    var lastUpdate by mutableStateOf<ServiceUpdate?>(null)
 
     /** The announced change with this id, while there is one; null asks for none. */
     fun updateOnMap(updateId: String?): Flow<ServiceUpdate?> =

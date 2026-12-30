@@ -1,5 +1,6 @@
 package com.betterrail.ui.status
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.status.ServiceStatusSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,7 +12,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,53 +34,93 @@ class StatusMapTest {
         assertEquals(listOf(null), mapSnapshots(false, { null }, updates).toList())
     }
 
-    @Test
-    fun tappingSameLineOnMapKeepsSheetDown() {
-        val sheet = StatusSheetState()
-        assertTrue(sheet.openStation("6", null, expanded = true))
-        sheet.lineSelectedOnMap()
-        assertNull(sheet.closeStation("6", null))
+    /** The sheet as the rider goes from page to page, each on so many others. */
+    private class Sheet(var expanded: Boolean = true, val state: StatusSheetState = StatusSheetState()) {
+        fun page(depth: Int) = show(depth)
+        fun station(depth: Int) = show(depth, isStation = true)
+        fun update(depth: Int) = show(depth, isUpdate = true)
+
+        private fun show(depth: Int, isStation: Boolean = false, isUpdate: Boolean = false): Boolean {
+            state.show(depth, isStation, isUpdate, expanded)?.let { expanded = it }
+            return expanded
+        }
     }
 
     @Test
-    fun backFromAStationRestoresHeightOnlyOnItsOriginalPage() {
-        val sheet = StatusSheetState()
-        assertTrue(sheet.openStation("6", null, expanded = true))
-        assertFalse(sheet.openStation("6", null, expanded = false))
-        assertEquals(true, sheet.closeStation("6", null))
-        assertNull(sheet.closeStation("6", null))
-
-        assertFalse(sheet.openStation("6", 123, expanded = false))
-        assertEquals(false, sheet.closeStation("6", 123))
-        sheet.openStation("6", 123, expanded = true)
-        assertNull(sheet.closeStation("6", null))
+    fun aPageOnTheMapLowersTheSheetUntilBack() {
+        val sheet = Sheet()
+        assertTrue(sheet.page(1))
+        assertFalse(sheet.update(2))
+        assertFalse(sheet.page(3))
+        assertFalse(sheet.update(2))
+        assertTrue(sheet.page(1))
+        assertFalse(sheet.station(2))
+        // Another station in its place
+        assertFalse(sheet.station(2))
+        assertTrue(sheet.page(1))
     }
 
     @Test
-    fun anAnnouncedChangeLowersTheSheetUntilBack() {
-        val sheet = StatusSheetState()
-        assertTrue(sheet.openUpdate(depth = 2, expanded = true))
-        // A line opened from it, and back: the sheet stays as the rider has it
-        assertFalse(sheet.closeUpdate(depth = 3))
-        assertFalse(sheet.openUpdate(depth = 2, expanded = true))
-        assertTrue(sheet.closeUpdate(depth = 1))
-        assertFalse(sheet.closeUpdate(depth = 1))
-
-        assertFalse(sheet.openUpdate(depth = 2, expanded = false))
-        assertFalse(sheet.closeUpdate(depth = 1))
-
-        sheet.openUpdate(depth = 2, expanded = true)
-        sheet.lineSelectedOnMap()
-        assertFalse(sheet.closeUpdate(depth = 1))
+    fun aSheetHalfUpReturnsToItsHeightAfterAStationOnly() {
+        val sheet = Sheet(expanded = false)
+        sheet.station(2)
+        sheet.expanded = true
+        assertFalse(sheet.page(1))
+        sheet.update(2)
+        sheet.expanded = true
+        assertTrue(sheet.page(1))
     }
 
     @Test
-    fun aChangeOpenedFromAStationReturnsToItsHeight() {
-        val sheet = StatusSheetState()
-        assertTrue(sheet.openStation(null, null, expanded = true))
-        assertTrue(sheet.openUpdate(depth = 3, expanded = true))
-        assertTrue(sheet.closeUpdate(depth = 2))
-        assertFalse(sheet.openStation(null, null, expanded = true))
-        assertEquals(true, sheet.closeStation(null, null))
+    fun aChangeOpenedFromAStationReturnsToEachHeight() {
+        val sheet = Sheet()
+        assertFalse(sheet.station(2))
+        assertFalse(sheet.update(3))
+        assertFalse(sheet.station(2))
+        assertTrue(sheet.page(1))
+    }
+
+    @Test
+    fun eachOfSeveralOpenChangesHasItsOwnHeight() {
+        val sheet = Sheet()
+        assertFalse(sheet.update(2))
+        sheet.page(3)
+        sheet.expanded = true
+        assertFalse(sheet.station(4))
+        sheet.expanded = true
+        assertFalse(sheet.update(5))
+        assertTrue(sheet.station(4))
+        assertTrue(sheet.page(3))
+        sheet.expanded = false
+        assertFalse(sheet.update(2))
+        assertTrue(sheet.page(1))
+    }
+
+    @Test
+    fun aLineChosenOnTheMapKeepsTheSheetDown() {
+        val sheet = Sheet()
+        sheet.station(2)
+        sheet.update(3)
+        sheet.state.lineSelectedOnMap()
+        assertFalse(sheet.page(2))
+        assertFalse(sheet.page(1))
+    }
+
+    @Test
+    fun theSheetStateIsSavedAndAnotherVersionsIgnored() {
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any) = true
+        }
+        val sheet = Sheet()
+        sheet.station(2)
+        sheet.update(3)
+        val saved = with(StatusSheetState.saver) { scope.save(sheet.state) }!!
+        val restored = Sheet(expanded = false, state = StatusSheetState.saver.restore(saved)!!)
+        assertFalse(restored.update(3))
+        assertFalse(restored.station(2))
+        assertTrue(restored.page(1))
+
+        val old = StatusSheetState.saver.restore(Triple("6", null, true))!!
+        assertFalse(Sheet(expanded = false, state = old).page(1))
     }
 }

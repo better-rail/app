@@ -106,7 +106,9 @@ const verdictOn = (
   })
   const calling = new Set(own.map((c) => c.tripId + c.date))
   const doesCall = (r: Run) => calling.has(r.tripId + r.date)
-  if (!during.every(doesCall) || !seen.every((s) => isSameStop(s, seen[0]))) return { is: "not" }
+  // It may still stop there, moved to an hour the change is not in force
+  const callsIn = new Set(inWindow.map((c) => c.tripId + c.date))
+  if (!during.every((r) => callsIn.has(r.tripId + r.date)) || !seen.every((s) => isSameStop(s, seen[0]))) return { is: "not" }
 
   const weekdays = new Set(during.map((r) => weekday(r.date)))
   const outside = ofTrain.filter((r) => weekdays.has(weekday(r.date)) && !windows.some((w) => isDuring(r.date, offsetSec, w)))
