@@ -229,6 +229,11 @@ const rideOnTrains = (toVia: RailApiRouteItem[], onward: RailApiRouteItem[], [fi
  * Nothing the rail API offers is ever removed, even a journey an added change
  * beats: apps look up a ride the rider already chose in these same results, by
  * its exact trains, and it has to still be there.
+ *
+ * Each added change is marked `isAdded`. The proxy decides whether a search was asked after the last train on the rail
+ * API's own travels, before this runs (routes/proxy.ts `atCacheFriendlyHour`), and the native apps reuse an answer for
+ * another hour only where that decision would be the same, so they have to tell the two apart. A ride's own change
+ * (`rideOnTrains`) goes unmarked: a ride lookup stays on the server.
  */
 export const mergeShortcutTravels = (
   railTravels: RailApiRouteItem[],
@@ -249,7 +254,7 @@ export const mergeShortcutTravels = (
   // Ties by arrival: an added change often leaves on the same train as a slower rail API journey (Be'er Sheva-Center
   // -> Holon Junction on train 646, changing at Moshe Dayan for 13:56 or at Ashdod for 14:11), and a recurring
   // ride auto-starts the first journey at its departure time (devices/auto-start.ts `findTravel`).
-  return [...railTravels, ...added].sort(
+  return [...railTravels, ...added.map((travel) => ({ ...travel, isAdded: true }))].sort(
     (a, b) =>
       epochMs(a.departureTime) - epochMs(b.departureTime) ||
       epochMs(a.arrivalTime) - epochMs(b.arrivalTime) ||

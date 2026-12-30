@@ -58,6 +58,15 @@ test("adds the Pa'ate Modi'in change and keeps the rail API journey it beats", (
   expect(trainNumbers(mergeShortcutTravels(rail, viaPaateModiin, PAATE_MODIIN))).toEqual(["728-110", "558-110"])
 })
 
+test("marks the changes it adds, and leaves the rail API's own travels as they came", () => {
+  const merged = mergeShortcutTravels(rail, viaPaateModiin, PAATE_MODIIN)
+  expect(merged.map((t) => t.isAdded)).toEqual([undefined, true])
+  // The rail API's travel is the very object it sent, and the change found isn't written on.
+  expect(merged[0]).toBe(rail[0])
+  expect(merged[1]).toEqual({ ...viaPaateModiin[0], isAdded: true })
+  expect("isAdded" in viaPaateModiin[0]).toBe(false)
+})
+
 test("adds a Pa'ate Modi'in change a later direct train beats, for the apps to mark better to wait", () => {
   // December 2026: the peak-hour 18:33 to Modi'in reaches Tel Aviv-HaShalom after the 18:41 direct train.
   const HASHALOM = 4600
@@ -143,6 +152,15 @@ test("a ride lookup finds a ride on a Pa'ate Modi'in change, without looking int
   const searched = railApi()
   expect(trainNumbers(await lookUpRide([558, 110]))).toEqual(["728-110", "558-110"])
   expect(searched).toHaveLength(3)
+})
+
+test("a search's answer marks the added change and nothing else", async () => {
+  railApi()
+  const result = await shortcutChanges(search).addTo({ result: { travels: rail } })
+  expect(result.result.travels.map((t) => [t.trains.map((x) => x.trainNumber).join("-"), t.isAdded])).toEqual([
+    ["728-110", undefined],
+    ["558-110", true],
+  ])
 })
 
 // The Moshe Dayan change, from the December 8, 2026 timetable. Once an hour the
@@ -267,10 +285,14 @@ test("adds the Hof HaCarmel change onto the Eastern Line, only on the last train
 })
 
 test("of two changes alike, adds the first", () => {
-  const twice = [toHofHaCarmel[2], toHofHaCarmel[2]].map((first) => travel(first.trains[0], easternLine[0].trains[0]))
+  // Told apart by their seats, which the comparison doesn't read. The added one is a marked copy.
+  const twice = [toHofHaCarmel[2], toHofHaCarmel[2]].map((first, index) => ({
+    ...travel(first.trains[0], easternLine[0].trains[0]),
+    freeSeats: index,
+  }))
   const merged = mergeShortcutTravels([byTelAviv], twice, HOF_HACARMEL)
   expect(merged).toHaveLength(2)
-  expect(merged[1]).toBe(twice[0])
+  expect(merged[1]).toEqual({ ...twice[0], isAdded: true })
 })
 
 test("adds the Hof HaCarmel change off the Eastern Line too", async () => {

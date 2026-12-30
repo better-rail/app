@@ -90,6 +90,68 @@ struct RouteNormalizationTests {
     }
 }
 
+/// What an answer covers (`DayTimetable`), read from the rail API's own travels (Android `RouteLogicTest`).
+struct AddedTravelsTests {
+    /// An answer asked at 22:40: the rail API's last train left at 22:30, so it lists the next day's, and the server
+    /// added the 22:45
+    func lateAnswer(mark: String) throws -> DayTimetable {
+        let travel = { (number: Int, departure: String, extra: String) in
+            """
+            {"departureTime":"\(departure)","arrivalTime":"\(departure)","freeSeats":0,\(extra)"trains":[{\
+            "trainNumber":\(number),"orignStation":680,"destinationStation":2300,"departureTime":"\(departure)",\
+            "arrivalTime":"\(departure)","routeStations":[]}]}
+            """
+        }
+        let travels = [
+            travel(790, "2026-12-03T22:30:00", ""), travel(596, "2026-12-03T22:45:00", mark),
+            travel(702, "2026-12-04T05:26:00", ""),
+        ]
+        let json = #"{"result":{"travels":["# + travels.joined(separator: ",") + "]}}"
+        let response = try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Data(json.utf8))
+        let decoded = try #require(response.result?.travels)
+        #expect(decoded.count == 3)
+        return RouteNormalization.day(
+            from: decoded, alternative: nil, requestDay: try fixtureDay("2026-12-03"),
+            stations: try Stations.current.get())
+    }
+
+    @Test func whatAnAnswerCoversIsReadFromTheRailAPIsOwnTravelsNotTheChangesTheServerAdded() throws {
+        let asked = try fixtureTime("2026-12-03T22:40")
+        let day = try lateAnswer(mark: #""isAdded":true,"#)
+        #expect(day.lastDepartureOnDay == (try fixtureTime("2026-12-03T22:30")))
+        #expect(day.lastDeparture == (try fixtureTime("2026-12-04T05:26")))
+        #expect(!day.isTheDaysAnswer(asked: asked))
+        // The added change is still listed
+        #expect(day.routes.map(\.trainNumbers) == [[790], [596]])
+    }
+
+    @Test func anAnswerThatMarksNoTravelCountsThemAllAsBefore() throws {
+        let asked = try fixtureTime("2026-12-03T22:40")
+        for mark in ["", #""isAdded":false,"#, #""isAdded":null,"#] {
+            let day = try lateAnswer(mark: mark)
+            #expect(day.lastDepartureOnDay == (try fixtureTime("2026-12-03T22:45")))
+            #expect(day.isTheDaysAnswer(asked: asked))
+        }
+    }
+
+    @Test func anAnswerOfAddedChangesOnlyIsNeverAnotherTimes() throws {
+        let json = """
+            [{"departureTime":"2026-12-03T08:00:00","arrivalTime":"2026-12-03T08:30:00","isAdded":true,"trains":[{\
+            "trainNumber":1,"orignStation":3700,"destinationStation":2300,"departureTime":"2026-12-03T08:00:00",\
+            "arrivalTime":"2026-12-03T08:30:00","routeStations":[]}]}]
+            """
+        let travels = try JSONDecoder().decode([RailAPI.Travel].self, from: Data(json.utf8))
+        #expect(travels.map(\.isAdded) == [true])
+        let day = RouteNormalization.day(
+            from: travels, alternative: nil, requestDay: try fixtureDay("2026-12-03"),
+            stations: try Stations.current.get())
+        #expect(day.lastDeparture == nil)
+        #expect(!day.covers(try fixtureTime("2026-12-03T07:00")))
+        // It still has a journey to show, so it is kept as its own hour's
+        #expect(!day.isEmpty)
+    }
+}
+
 struct LenientDecodingTests {
     @Test func malformedTravelDoesNotDiscardTheDay() throws {
         let train = { (arrival: String) in

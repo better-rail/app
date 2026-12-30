@@ -59,8 +59,10 @@ class RouteApi @Inject constructor(
         fun mapDay(result: SearchTrainsResult, requestDate: LocalDate, isKnownStation: (Int) -> Boolean): DayTimetable {
             val isFallback = result.source == "gtfs"
             fun marked(routes: List<RouteItem>) = if (isFallback) routes.map { it.copy(isFallback = true) } else routes
-            // Every travel the answer came with counts, also one the app doesn't list: the server judges them all
-            val departures = result.travels.map { runCatching { LocalDateTime.parse(it.departureTime) }.getOrNull() }
+            // Every travel of the rail API's own counts, also one the app doesn't list: the server judges them all. The
+            // changes it adds afterwards don't (`isAdded`): one leaving after the last listed train isn't a train the
+            // server saw when it decided. A server that marks none is read as before.
+            val departures = result.travels.filter { it.isAdded != true }.map { runCatching { LocalDateTime.parse(it.departureTime) }.getOrNull() }
             val readable = departures.filterNotNull().takeIf { it.size == departures.size }
             return DayTimetable(
                 routes = marked(mapTravels(result.travels, requestDate, isKnownStation)),
