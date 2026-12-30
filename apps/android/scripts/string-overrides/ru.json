@@ -66,6 +66,7 @@
     "directions": "Маршрут"
   },
   "serviceStatus": {
+    "between": "Между %{from} и %{to}",
     "updatedJustNow": "Обновлено только что",
     "updatedMinutesAgo": {
       "other": "Обновлено %{count} мин. назад"

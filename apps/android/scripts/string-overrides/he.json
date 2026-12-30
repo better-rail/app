@@ -57,6 +57,7 @@
     "directions": "הוראות הגעה"
   },
   "serviceStatus": {
+    "between": "בין %{from} ל%{to}",
     "updatedJustNow": "עודכן עכשיו",
     "updatedMinutesAgo": {
       "one": "עודכן לפני דקה",

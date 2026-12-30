@@ -23,9 +23,8 @@ struct DisruptionCard: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
-    @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.displayScale) private var displayScale
 
     private static let maxTrainsShown = 12
 
@@ -61,6 +60,8 @@ struct DisruptionCard: View {
         }
     }
 
+    private var linkURL: URL? { disruption.link.flatMap(URL.init(string:)) }
+
     private var card: some View {
         let palette = StatusPalette(theme: theme, density: density)
         return Group {
@@ -74,6 +75,21 @@ struct DisruptionCard: View {
                     content(palette).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(Spacing[4])
+            } else if density == .full, let linkURL {
+                VStack(alignment: .leading, spacing: 0) {
+                    content(palette)
+                        .padding(.horizontal, Spacing[4])
+                        .padding(.top, Spacing[4])
+                        .padding(.bottom, 14)
+                    Rectangle()
+                        .fill(palette.text.opacity(0.12))
+                        .frame(height: 1 / displayScale)
+                    linkFooter(linkURL, palette: palette)
+                }
+                .statusCard(
+                    palette, padding: 0,
+                    tint: disruption.level.fill.color.opacity(colorScheme == .dark ? 0.2 : 0.09))
+                .clipShape(.rect(cornerRadius: 14, style: .continuous))
             } else {
                 content(palette)
                     .statusCard(
@@ -129,9 +145,9 @@ struct DisruptionCard: View {
     {
         if let summary = text.disruptionSummary(disruption, on: line) {
             if let section = disruption.section, disruption.kind != .skippedStops {
-                stretch(from: text.stationName(section.fromStationId), to: text.stationName(section.toStationId))
+                Text(text.disruptionStretch(section))
+                    .font(.heebo(inGroup ? 16 : 17, weight: inGroup ? .semibold : .bold))
                     .foregroundStyle(palette.text)
-                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(summary)
             } else {
                 Text(summary).font(.heebo(inGroup ? 16 : 17, weight: .semibold)).foregroundStyle(palette.text)
@@ -166,53 +182,48 @@ struct DisruptionCard: View {
             }
             .block(palette, onNotice: density == .full && !inGroup)
         }
-        if let link = disruption.link.flatMap(URL.init(string:)) {
+        if inGroup, let linkURL {
             Button {
-                openURL(link)
+                InAppBrowser.open(linkURL)
             } label: {
-                Text(Localized.string("serviceStatus.moreInfo"))
-                    .font(.heebo(14, weight: .semibold))
-                    .foregroundStyle(theme.colors.link)
-                    .padding(.vertical, Spacing[2])
+                linkRowLabel(palette: palette)
+                    .padding(.top, Spacing[2])
                     .contentShape(.rect)
             }
+            .contentShape(.interaction, .rect.inset(by: -Spacing[2]))
             .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
             .accessibilityAddTraits(.isLink)
             .accessibilityIdentifier("disruption-link")
         }
     }
 
-    /// The two ends of the stretch, with an arrow either way between them: on one line, a little smaller if that is what
-    /// it takes, else one over the other beside the arrow, never with the arrow left at the end of a line
-    private func stretch(from: String, to: String) -> some View {
-        let large: CGFloat = inGroup ? 16 : 19
-        return ViewThatFits(in: .horizontal) {
-            stretchLine(from: from, to: to, size: large)
-            if !inGroup { stretchLine(from: from, to: to, size: 17) }
-            HStack(spacing: Spacing[2]) {
-                Image(systemName: "arrow.up.and.down")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(disruption.level.ink)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(from)
-                    Text(to)
-                }
-                .font(.heebo(inGroup ? 16 : 17, weight: inGroup ? .semibold : .bold))
-            }
+    private func linkFooter(_ url: URL, palette: StatusPalette) -> some View {
+        Button {
+            InAppBrowser.open(url)
+        } label: {
+            linkRowLabel(palette: palette)
+                .padding(.horizontal, Spacing[4])
+                .padding(.vertical, 12)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
         }
+        .buttonStyle(PressedOpacityButtonStyle(opacity: 0.6))
+        .accessibilityAddTraits(.isLink)
+        .accessibilityIdentifier("disruption-link")
     }
 
-    private func stretchLine(from: String, to: String, size: CGFloat) -> some View {
-        // In the text, to keep to its middle at any size
-        let arrow = Text(Image(systemName: "arrow.left.and.right"))
-            .font(.heebo(size * 0.74, weight: .bold))
-            .baselineOffset(size * 0.08)
-            .foregroundStyle(disruption.level.ink)
-        // The names are set apart from the text around them, which has no letters of its own to say which way it runs
-        let text =
-            layoutDirection == .rightToLeft
-            ? Text("\u{200F}\(from)  \(arrow)  \(to)") : Text("\u{200E}\(from)  \(arrow)  \(to)")
-        return text.font(.heebo(size, weight: inGroup ? .semibold : .bold)).lineLimit(1)
+    private func linkRowLabel(palette: StatusPalette) -> some View {
+        HStack(spacing: Spacing[2]) {
+            Text(Localized.string("serviceStatus.moreInfo"))
+                .font(.heebo(14, weight: .semibold))
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.up.forward")
+                .font(.system(size: 12, weight: .semibold))
+                .opacity(0.65)
+                .flipsForRightToLeftLayoutDirection(true)
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(palette.text.opacity(0.92))
     }
 
     /// Where it came from and until when, as one line: "Until Mon 19 Oct 16:39 · Announced by Israel Railways"

@@ -67,6 +67,7 @@
     "directions": "الاتجاهات"
   },
   "serviceStatus": {
+    "between": "بين %{from} و%{to}",
     "updatedJustNow": "تم التحديث الآن",
     "updatedMinutesAgo": {
       "zero": "تم التحديث قبل %{count} دقيقة",

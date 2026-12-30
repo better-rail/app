@@ -8,6 +8,7 @@
     "alternativeToTitle": "Поезда до станции %{station}"
   },
   "serviceStatus": {
+    "between": "Между %{from} и %{to}",
     "partlyCancelled": {
       "title": "Изменение маршрута",
       "departs": "Отправление: %{station}, %{time}",
