@@ -54,6 +54,8 @@ class PlannerViewModel @Inject constructor(
     // list) or the activity only paused (a dialog, a link arriving): coming back to an unchanged planner doesn't search
     // again. Leaving the app clears it.
     private val prefetched = MutableStateFlow<Triple<String, String, LocalDateTime>?>(null)
+    // The searches run ahead for "now": once "now" has moved on and its search is in, the earlier ones are let go
+    private var nowSearches = emptyList<Triple<String, String, LocalDateTime>>()
     private val dateType = MutableStateFlow(DateType.entries.find { it.value == savedState.get<String>(KEY_DATE_TYPE) } ?: DateType.Departure)
     // Saved too: a process death in the background still counts toward the hour that resets a picked time
     private var backgroundedAt: Long? = savedState.get<Long>(KEY_BACKGROUNDED_AT)
@@ -140,18 +142,26 @@ class PlannerViewModel @Inject constructor(
                 }
             }
             combine(userData.routePlan, date, nowAnchor, userData.linkInProgress) { plan, picked, now, link ->
-                Triple(plan.origin?.id, plan.destination?.id, picked ?: now).takeUnless { link }
+                (Triple(plan.origin?.id, plan.destination?.id, picked ?: now) to (picked == null)).takeUnless { link }
             }
                 .distinctUntilChanged()
                 .collectLatest { planned ->
                     // A link being opened replaces the plan and the screen: nothing to search for the old one
-                    val (origin, destination, time) = planned ?: return@collectLatest
+                    val (origin, destination, time) = planned?.first ?: return@collectLatest
                     if (origin == null || destination == null || origin == destination) return@collectLatest
                     val key = Triple(origin, destination, time)
                     if (key == prefetched.value) return@collectLatest
                     // A cancelled or failed attempt must not suppress the next prefetch.
                     prefetched.value = null
-                    if (routes.prefetchSearch(origin, destination, time)) prefetched.value = key
+                    if (planned.second && key !in nowSearches) nowSearches = nowSearches + key
+                    if (!routes.prefetchSearch(origin, destination, time)) return@collectLatest
+                    prefetched.value = key
+                    // An idle planner's "now" moves every two minutes; Find only ever asks for the newest one
+                    if (planned.second) {
+                        val (current, passed) = nowSearches.partition { it.third == time }
+                        nowSearches = current
+                        passed.forEach { (o, d, t) -> routes.abandonSearch(o, d, t) }
+                    }
                 }
         }
     }

@@ -110,3 +110,16 @@ public struct SystemQueryClock: QueryClock {
         try await Task.sleep(for: .seconds(max(duration, 0)))
     }
 }
+
+/// A fetched value built from data fetched earlier (a timetable another query downloaded): `updatedAt` is when that
+/// data was fetched. The entry is as old as its data, so it turns stale and polls again when the data does, not a full
+/// interval after a fetch that only read it.
+public struct Dated<Value: Sendable>: Sendable {
+    public var value: Value
+    public var updatedAt: Date
+
+    public init(value: Value, updatedAt: Date) {
+        self.value = value
+        self.updatedAt = updatedAt
+    }
+}

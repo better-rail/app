@@ -142,7 +142,9 @@ struct PlannerScreen: View {
     private var isFocused: Bool { router.path.isEmpty && router.modals.isEmpty }
 
     private var prefetchKey: PrefetchKey {
-        PrefetchKey(plan: environment.settings.routePlan, time: environment.planner.date, isFocused: isFocused)
+        PrefetchKey(
+            plan: environment.settings.routePlan, time: environment.planner.date, isNow: environment.planner.isNow,
+            isFocused: isFocused)
     }
 
     // MARK: Actions
@@ -216,6 +218,8 @@ struct PlannerScreen: View {
     private struct PrefetchKey: Equatable {
         var plan: RoutePlan
         var time: Date
+        /// `time` is "now", which moves on while the planner is open
+        var isNow: Bool
         var isFocused: Bool
     }
 
@@ -225,8 +229,16 @@ struct PlannerScreen: View {
         let observation = await environment.routes.prefetchSearch(
             originId: originId, destinationId: destinationId, time: key.time)
         let searchKey = RouteSearchKey(originId: originId, destinationId: destinationId, time: key.time)
+        if key.isNow { environment.planner.ranAheadForNow(searchKey) }
         for await state in observation {
-            if let result = state.data { environment.planner.prefetchedSearch = (searchKey, result) }
+            guard let result = state.data else { continue }
+            environment.planner.prefetchedSearch = (searchKey, result)
+            // An idle planner's "now" moves every two minutes; Find Routes only ever asks for the newest one
+            if key.isNow {
+                for passed in environment.planner.passedNowSearches(before: searchKey) {
+                    await environment.routes.abandonSearch(passed)
+                }
+            }
         }
         observation.cancel()
     }

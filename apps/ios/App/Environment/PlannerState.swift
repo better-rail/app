@@ -17,6 +17,22 @@ final class PlannerState {
     /// The prefetch's latest result, so the list it opens draws its rows in the first frame, as RN's `useQuery` reads
     /// the cache synchronously
     @ObservationIgnored var prefetchedSearch: (key: RouteSearchKey, result: RouteSearchResult)?
+    /// The searches run ahead for "now": once "now" has moved on and its search is in, the earlier ones are let go
+    @ObservationIgnored private var nowSearches: [RouteSearchKey] = []
+
+    /// Searching at "now" rather than at a picked time
+    var isNow: Bool { time.isNow }
+
+    func ranAheadForNow(_ key: RouteSearchKey) {
+        if !nowSearches.contains(key) { nowSearches.append(key) }
+    }
+
+    /// With `key`'s search in: the searches of every "now" before it, which Find Routes never asks for again
+    func passedNowSearches(before key: RouteSearchKey) -> [RouteSearchKey] {
+        let passed = nowSearches.filter { $0.time != key.time }
+        nowSearches.removeAll { $0.time != key.time }
+        return passed
+    }
 
     /// "Now" goes on while the planner is open, and a picked time that has come becomes it
     func followClock() { refresh(maxAge: PlannerTime.openAge) }

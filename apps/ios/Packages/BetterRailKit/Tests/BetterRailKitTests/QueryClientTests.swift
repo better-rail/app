@@ -435,4 +435,77 @@ struct QueryClientTests {
         #expect(observer.last?.error is Down)
         observer.cancel()
     }
+
+    @Test func dataDatedBeforeItsFetchIsAsOldAsItSays() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let options = QueryOptions(staleTime: 60, refetchInterval: 60)
+        // Built from data fetched 50 s ago
+        let fetch: @Sendable (Int) async throws -> Dated<String> = { _ in
+            Dated(value: "v\(calls.increment())", updatedAt: clock.now.addingTimeInterval(-50))
+        }
+        let opened = clock.now
+        let observer = Recorder(await client.observe(Key(), options: options, fetchDated: fetch))
+        try await until { observer.last?.data == "v1" }
+        #expect(observer.last?.dataUpdatedAt == opened.addingTimeInterval(-50))
+
+        // Stale, and polled, a minute after its data's time rather than after its fetch
+        try await until { clock.deadlines.contains(opened.addingTimeInterval(10)) }
+        clock.advance(by: 9)
+        #expect(try await client.fetch(Key(), options: options, fetchDated: fetch) == "v1")
+        clock.advance(by: 1)
+        try await until { observer.last?.data == "v2" }
+        #expect(calls.value == 2)
+        observer.cancel()
+    }
+
+    @Test func dataOlderThanAPollIsNotPolledRightAfterItLanded() async throws {
+        let clock = QueryTestClock()
+        let client = QueryClient(clock: clock)
+        let calls = Counter()
+        let opened = clock.now
+        let observer = Recorder(
+            await client.observe(Key(), options: QueryOptions(refetchInterval: 60)) { _ in
+                Dated(value: "v\(calls.increment())", updatedAt: opened.addingTimeInterval(-500))
+            })
+        try await until { observer.last?.data == "v1" }
+        try await until { clock.deadlines.contains(opened.addingTimeInterval(QueryClient.minRepoll)) }
+        await settle()
+        #expect(calls.value == 1)
+        clock.advance(by: QueryClient.minRepoll)
+        try await until { observer.last?.data == "v2" }
+        observer.cancel()
+    }
+
+    @Test func anAbandonedEntryGoesOnceNoOneNeedsIt() async throws {
+        let client = QueryClient(clock: QueryTestClock())
+        let options = QueryOptions(cacheTime: 2 * 60 * 60)
+        struct Idle: QueryKey {
+            typealias Value = String
+            static let queryName = "idle"
+            var id: String
+        }
+
+        _ = try await client.fetch(Idle(id: "idle"), options: options) { "routes" }
+        #expect(await client.abandon(Idle(id: "idle")))
+        #expect(await client.data(for: Idle(id: "idle")) == nil)
+
+        // An observed entry is left alone
+        let observer = Recorder(await client.observe(Idle(id: "shown"), options: options) { "routes" })
+        try await until { observer.last?.data == "routes" }
+        #expect(await client.abandon(Idle(id: "shown")) == false)
+        #expect(await client.data(for: Idle(id: "shown")) == "routes")
+        observer.cancel()
+
+        // A fetch still running lands, and its entry goes with it
+        let gate = QueryGate<String>()
+        let leaving = Task { try await client.fetch(Idle(id: "slow"), options: options) { try await gate.wait() } }
+        try await until { gate.count == 1 }
+        #expect(await client.abandon(Idle(id: "slow")) == false)
+        gate.open(.success("late"))
+        #expect(try await leaving.value == "late")
+        try await until { await client.abandon(Idle(id: "slow")) }
+        #expect(await client.data(for: Idle(id: "slow")) == nil)
+    }
 }
