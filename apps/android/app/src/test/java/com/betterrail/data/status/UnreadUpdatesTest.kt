@@ -32,4 +32,13 @@ class UnreadUpdatesTest {
         assertEquals("new", seen.last())
         assertEquals("old-1", seen.first())
     }
+
+    @Test
+    fun `one on the list is never the one forgotten`() {
+        val old = List(SEEN_UPDATES_LIMIT) { "old-$it" }
+        val seen = seenUpdates(old, listOf("old-0", "new"))
+        assertFalse(hasUnreadUpdates(listOf("old-0", "new"), seen))
+        assertEquals(listOf("old-0", "new"), seen.takeLast(2))
+        assertEquals("old-2", seen.first())
+    }
 }

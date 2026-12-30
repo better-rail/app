@@ -26,4 +26,12 @@ struct UnreadUpdatesTests {
         #expect(seen.last == "new")
         #expect(seen.first == "old-1")
     }
+
+    @Test func oneOnTheListIsNeverTheOneForgotten() {
+        let old = (0..<UnreadUpdates.limit).map { "old-\($0)" }
+        let seen = UnreadUpdates.seen(old, showing: ["old-0", "new"])
+        #expect(!UnreadUpdates.hasUnread(["old-0", "new"], seen: seen))
+        #expect(seen.suffix(2) == ["old-0", "new"])
+        #expect(seen.first == "old-2")
+    }
 }

@@ -75,6 +75,14 @@ class TrackedStoreTest {
         assertEquals(false, ImportMerge.user(UserData(disableTelemetry = false), UserData(disableTelemetry = true)).disableTelemetry)
         assertEquals(true, ImportMerge.user(UserData(), UserData(disableTelemetry = true)).disableTelemetry)
     }
+
+    // Kept with the flags, not the settings: marking them there would count as the rider's edit and hold back the import
+    @Test
+    fun theSeenUpdatesStayThroughAnImport() {
+        val flags = ImportMerge.flags(AppFlags(seenServiceUpdateIds = listOf("works")), AppFlags(appLanguage = "he"))
+        assertEquals(listOf("works"), flags.seenServiceUpdateIds)
+        assertEquals("he", flags.appLanguage)
+    }
 }
 
 class SetAsideTest {

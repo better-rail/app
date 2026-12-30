@@ -1,5 +1,6 @@
 package com.betterrail.data.prefs
 
+import com.betterrail.data.status.seenUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +12,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,6 +42,8 @@ class UserDataRepository @Inject constructor(private val stores: AppStores) {
     val routePlan: Flow<RoutePlan> = stores.routePlan.data.catch { emit(RoutePlan()) }
     val recentSearches: Flow<RecentSearches> = stores.recentSearches.data.catch { emit(RecentSearches()) }
     val favorites: Flow<Favorites> = stores.favorites.data.catch { emit(Favorites()) }.onEach { lastFavorites = it }
+    /** The announced changes the list of them has shown before, by id */
+    val seenServiceUpdateIds: Flow<List<String>> = stores.appFlags.data.map { it.seenServiceUpdateIds }.catch { emit(emptyList()) }
 
     /** Starts the snapshots' publishers (once per process). Call after the startup gate. */
     fun startPublishing(scope: CoroutineScope) {
@@ -73,6 +78,14 @@ class UserDataRepository @Inject constructor(private val stores: AppStores) {
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         stores.settings.updateData(transform)
+    }
+
+    /** The list of announced changes has shown these. A write that fails leaves them new, to be marked the next time. */
+    suspend fun markServiceUpdatesSeen(ids: List<String>) {
+        try {
+            stores.appFlags.updateData { it.copy(seenServiceUpdateIds = seenUpdates(it.seenServiceUpdateIds, ids)) }
+        } catch (_: IOException) {
+        }
     }
 
     suspend fun setOrigin(id: String) = stores.routePlan.updateData { it.copy(origin = PlannedStation(id)) }

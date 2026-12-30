@@ -8,8 +8,9 @@ const val SEEN_UPDATES_LIMIT = 200
 fun hasUnreadUpdates(ids: List<String>, seen: List<String>): Boolean = ids.any { it !in seen }
 
 /**
- * [seen] once the list has shown [ids], the newest last. The ones no longer announced stay, so a change that is gone
- * from one reading and back in the next isn't new again.
+ * [seen] once the list has shown [showing], which go last: the oldest are forgotten first, never one that is on the
+ * list. The ones no longer announced stay, so a change that is gone from one reading and back in the next isn't new
+ * again.
  */
 fun seenUpdates(seen: List<String>, showing: List<String>): List<String> =
-    (seen + showing.filter { it !in seen }).takeLast(SEEN_UPDATES_LIMIT)
+    (seen.filter { it !in showing } + showing).takeLast(SEEN_UPDATES_LIMIT)

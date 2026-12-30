@@ -7,9 +7,10 @@ public enum UnreadUpdates {
         ids.contains { !seen.contains($0) }
     }
 
-    /// `seen` once the list has shown `ids`, the newest last. The ones no longer announced stay, so a change that is
-    /// gone from one reading and back in the next isn't new again.
+    /// `seen` once the list has shown `ids`, which go last: the oldest are forgotten first, never one that is on the
+    /// list. The ones no longer announced stay, so a change that is gone from one reading and back in the next isn't
+    /// new again.
     public static func seen(_ seen: [String], showing ids: [String]) -> [String] {
-        Array((seen + ids.filter { !seen.contains($0) }).suffix(limit))
+        Array((seen.filter { !ids.contains($0) } + ids).suffix(limit))
     }
 }

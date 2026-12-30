@@ -35,8 +35,6 @@ data class AppSettings(
      * permission or a new token can still be told to it
      */
     val stationAlertsToken: String? = null,
-    /** The announced changes the list of them has shown (`UnreadUpdates.kt`), by id. Native only: RN has none. */
-    val seenServiceUpdateIds: List<String> = emptyList(),
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
 }
@@ -187,6 +185,11 @@ data class AppFlags(
     val nativeApiBaseUrl: String? = null,
     val nativelyStoppedRideId: String? = null,
     val nativeUserLocale: String? = null,
+    /**
+     * The announced changes the list of them has shown (`UnreadUpdates.kt`), by id. Native only: RN has none. Here and
+     * not in the settings, whose every write counts as the rider's own change and holds back a pending import.
+     */
+    val seenServiceUpdateIds: List<String> = emptyList(),
 ) {
     val hasRideCopy: Boolean get() = nativeRideRoute != null || nativeRideId != null || nativeApiBaseUrl != null || nativelyStoppedRideId != null
 

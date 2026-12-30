@@ -39,7 +39,6 @@ import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
 import com.betterrail.data.status.stationStatusKind
 import com.betterrail.data.status.statusMapLines
-import com.betterrail.data.status.seenUpdates
 import com.betterrail.data.status.suggestedAlertLineIds
 import com.betterrail.data.status.trainList
 import com.betterrail.data.status.userDisruptions
@@ -205,14 +204,12 @@ class ServiceStatusViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialUserLineIds)
 
     /** The announced changes the list of them has shown before: any other puts a badge on its tab. Null until read. */
-    val seenUpdateIds: StateFlow<List<String>?> = userData.settings.map<AppSettings, List<String>?> { it.seenServiceUpdateIds }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), userData.lastSettings?.seenServiceUpdateIds)
+    val seenUpdateIds: StateFlow<List<String>?> = userData.seenServiceUpdateIds.map<List<String>, List<String>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The list of announced changes is showing these */
     fun markUpdatesSeen(ids: List<String>) {
-        viewModelScope.launch {
-            userData.updateSettings { it.copy(seenServiceUpdateIds = seenUpdates(it.seenServiceUpdateIds, ids)) }
-        }
+        viewModelScope.launch { userData.markServiceUpdatesSeen(ids) }
     }
 
     fun refresh() = repository.refreshServiceStatus()
