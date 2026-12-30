@@ -106,7 +106,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.sentry.android.replay.sentryReplayMask
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -331,7 +330,6 @@ fun VoucherOrderScreen(
                     .fillMaxWidth()
                     .height(56.dp)
                     .focusRequester(focus)
-                    .sentryReplayMask()
                     .semantics { contentType = ContentType.PhoneNumber }
                     .background(colors.inputBackground, shape)
                     .border(if (errorMessage != null) 1.5.dp else 0.5.dp, if (errorMessage != null) colors.error else colors.separator, shape)
@@ -510,26 +508,24 @@ fun VoucherCodeScreen(
     VoucherScaffold("", HeaderAction.Back, onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.voucher_codeTitle), style = skin.label(24f, FontWeight.Bold), color = colors.text)
-            Column(Modifier.sentryReplayMask(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                val changeNumber = stringResource(R.string.voucher_changeNumber)
-                Text(
-                    buildAnnotatedString {
-                        append(stringResource(R.string.voucher_codeSentTo, formatPhone(phone)))
-                        append("  ")
-                        withStyle(SpanStyle(color = colors.accentText, fontWeight = FontWeight.SemiBold)) { append(changeNumber) }
-                    },
-                    style = skin.label(15f).copy(lineHeight = 21.sp),
-                    color = colors.label,
-                    modifier = Modifier.padding(top = 0.dp).clickable(role = Role.Button, onClickLabel = changeNumber, onClick = onBack),
-                )
-                CodeInput(
-                    state = viewModel.codeInput,
-                    length = CODE_LENGTH,
-                    editable = !ui.verifying,
-                    hasError = ui.error != null && !ui.verifying,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-            }
+            val changeNumber = stringResource(R.string.voucher_changeNumber)
+            Text(
+                buildAnnotatedString {
+                    append(stringResource(R.string.voucher_codeSentTo, formatPhone(phone)))
+                    append("  ")
+                    withStyle(SpanStyle(color = colors.accentText, fontWeight = FontWeight.SemiBold)) { append(changeNumber) }
+                },
+                style = skin.label(15f).copy(lineHeight = 21.sp),
+                color = colors.label,
+                modifier = Modifier.padding(top = 0.dp).clickable(role = Role.Button, onClickLabel = changeNumber, onClick = onBack),
+            )
+            CodeInput(
+                state = viewModel.codeInput,
+                length = CODE_LENGTH,
+                editable = !ui.verifying,
+                hasError = ui.error != null && !ui.verifying,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
             if (ui.verifying) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally).size(36.dp), color = colors.label)
             ui.error?.let {
                 Text(errorText(it), style = skin.label(15f, FontWeight.SemiBold), color = colors.error, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

@@ -11,7 +11,6 @@ import com.betterrail.data.prefs.Voucher
 import com.betterrail.data.prefs.VouchersData
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.telemetry.FeatureFlags
-import com.betterrail.data.telemetry.Telemetry
 import com.betterrail.data.time.IsraelTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,9 +67,9 @@ sealed interface OrderState {
     data class Failed(val error: Throwable) : OrderState
 }
 
-/** RN trackVoucherFailure: the failure's safe category, and the session replay it can be watched in. */
+/** Track the failed step and a safe error category. */
 fun trackVoucherFailure(step: String, error: Throwable) {
-    Analytics.track("voucher_failed", mapOf("step" to step, "reason" to voucherErrorReason(error), "replay_id" to Telemetry.flushReplay()))
+    Analytics.track("voucher_failed", mapOf("step" to step, "reason" to voucherErrorReason(error)))
 }
 
 /** Booking closed between opening the flow and ordering: the kill switch went off, or the window passed. */

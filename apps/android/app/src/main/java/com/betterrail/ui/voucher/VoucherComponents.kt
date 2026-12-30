@@ -84,7 +84,6 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import io.sentry.android.replay.sentryReplayMask
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -299,16 +298,14 @@ fun BoardingPass(hero: @Composable () -> Unit, code: String, passengers: String,
             Box(Modifier.size(NOTCH.dp).offsetHalf(start = false).background(notchColor, androidx.compose.foundation.shape.CircleShape))
         }
         Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.sentryReplayMask(), horizontalAlignment = Alignment.CenterHorizontally) {
-                QrCode(code, 180.dp)
-                // Selectable, as RN's, so the rider can copy it
-                SelectionContainer {
-                    Text(
-                        formatConfirmationCode(code),
-                        style = TextStyle(fontFamily = Heebo, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, fontFeatureSettings = "tnum"),
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
-                }
+            QrCode(code, 180.dp)
+            // Selectable, as RN's, so the rider can copy it
+            SelectionContainer {
+                Text(
+                    formatConfirmationCode(code),
+                    style = TextStyle(fontFamily = Heebo, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, fontFeatureSettings = "tnum"),
+                    modifier = Modifier.padding(top = 16.dp),
+                )
             }
             Text(passengers, style = TextStyle(fontFamily = Heebo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.Black), modifier = Modifier.padding(top = 6.dp))
         }

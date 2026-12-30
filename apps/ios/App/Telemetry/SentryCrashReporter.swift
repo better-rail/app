@@ -2,8 +2,7 @@ import BetterRailKit
 import Foundation
 import Sentry
 
-/// sentry-cocoa with RN's settings (`app/_layout.tsx`): replays 10% of sessions and every session with an error, with
-/// text and images unmasked. The DSN is the `SENTRY_DSN` build setting (Sentry project `better-rail/ios`).
+/// Crash reports for `better-rail/ios`. The DSN comes from the `SENTRY_DSN` build setting.
 final class SentryCrashReporter: CrashReporter {
     private let dsn: String?
 
@@ -15,10 +14,9 @@ final class SentryCrashReporter: CrashReporter {
         guard let dsn, !SentrySDK.isEnabled else { return }
         SentrySDK.start { options in
             options.dsn = dsn
-            options.sessionReplay.sessionSampleRate = 0.1
-            options.sessionReplay.onErrorSampleRate = 1
-            options.sessionReplay.maskAllText = false
-            options.sessionReplay.maskAllImages = false
+            // Even buffering replay for errors takes snapshots on the main thread.
+            options.sessionReplay.sessionSampleRate = 0
+            options.sessionReplay.onErrorSampleRate = 0
         }
     }
 
@@ -37,11 +35,6 @@ final class SentryCrashReporter: CrashReporter {
     func setTag(_ value: String, key: String) {
         guard SentrySDK.isEnabled else { return }
         SentrySDK.configureScope { $0.setTag(value: value, key: key) }
-    }
-
-    func setReplayPaused(_ paused: Bool) {
-        guard SentrySDK.isEnabled else { return }
-        if paused { SentrySDK.replay.pause() } else { SentrySDK.replay.resume() }
     }
 
     func close() {

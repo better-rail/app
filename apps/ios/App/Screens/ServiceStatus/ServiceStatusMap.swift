@@ -104,11 +104,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
         }
         // The screen itself is put up without an animation (`Router.present`)
         .opacity(isShown ? 1 : 0)
-        .onAppear {
-            environment.telemetry.pauseReplay()
-            withAnimation(.easeOut(duration: 0.25)) { isShown = true }
-        }
-        .onDisappear { environment.telemetry.resumeReplay() }
+        .onAppear { withAnimation(.easeOut(duration: 0.25)) { isShown = true } }
         .presentationBackground(.clear)
         // With the map's fade, not in the unanimated presentation it would otherwise be part of
         .sheet(isPresented: $isShown) {
