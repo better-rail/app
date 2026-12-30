@@ -16,45 +16,15 @@ import { DurableObject } from "cloudflare:workers"
 import { config } from "../config"
 import { logNames, logger } from "../logs"
 import { bindRuntime, type Env } from "../runtime"
-import { type StationAlertStore, createStationAlertStore, stationAlertItems } from "../station-alerts/store"
+import { type StationAlertStore, createStationAlertStore } from "../station-alerts/store"
 import { type CheckSummary, runStationAlertsCheck } from "../station-alerts/watcher"
 import type { StationAlertSubscription } from "../types/station-alerts"
 import { AlarmTasks } from "../utils/alarm-tasks"
-import type { SubscriptionStore } from "../utils/subscription-store"
 
 /** The alerts Durable Object's name — there is exactly one. */
 export const ALERTS_NAME = "alerts"
 
 const MAX_BACKOFF_MS = 10 * 60_000
-
-type Items<S, I> = {
-  itemsOf: (subscription: S) => I[]
-  keyOf: (item: I) => string
-  withItems: (subscription: S, items: I[]) => S
-}
-
-/**
- * Replace the device's whole subscription. The app sends its full list every time; one entry
- * per key (the last wins), and what the device was told so far is kept only for the items that
- * stay, so re-adding one later starts it afresh.
- */
-const replaceSubscription = async <S extends { token: string; provider: string }, I, M>(
-  store: SubscriptionStore<S & { updatedAt: string }, Record<string, M>>,
-  items: Items<S, I>,
-  subscription: S,
-  subscribedLog: string,
-) => {
-  const byKey = new Map(items.itemsOf(subscription).map((item) => [items.keyOf(item), item]))
-  const kept = [...byKey.values()]
-  await store.writeSubscription({ ...items.withItems(subscription, kept), updatedAt: new Date().toISOString() })
-
-  const memory = await store.readMemory(subscription.token)
-  if (memory) {
-    const remaining = Object.fromEntries(Object.entries(memory).filter(([key]) => byKey.has(key)))
-    if (Object.keys(remaining).length !== Object.keys(memory).length) await store.writeMemory(subscription.token, remaining)
-  }
-  logger.info(subscribedLog, { provider: subscription.provider, items: kept.length })
-}
 
 export class AlertsDO extends DurableObject<Env> {
   private readonly stationAlerts: StationAlertStore = createStationAlertStore(this.ctx.storage)
@@ -90,7 +60,10 @@ export class AlertsDO extends DurableObject<Env> {
 
   /** PUT /station-alerts */
   async subscribeStationAlerts(subscription: StationAlertSubscription): Promise<void> {
-    await replaceSubscription(this.stationAlerts, stationAlertItems, subscription, logNames.stationAlerts.subscribed)
+    // The app sends its full list every time; one entry per station, the last wins
+    const stations = [...new Map(subscription.stations.map((choice) => [choice.stationId, choice])).values()]
+    await this.stationAlerts.writeSubscription({ ...subscription, stations, updatedAt: new Date().toISOString() })
+    logger.info(logNames.stationAlerts.subscribed, { provider: subscription.provider, items: stations.length })
   }
 
   /** DELETE /station-alerts: forget the device. */

@@ -61,12 +61,10 @@ Suggestions, the picker, bell and switch all default to lines connecting the sta
 
 ## What the alerts say
 
-Rules in `apps/api/src/station-alerts/derive.ts` apply to these alerts.
+Only two things are worth a push (`apps/api/src/station-alerts/`). Single trains are not, however late, and nor is an all-clear.
 
-- **Single train** alerts name the time and destination for cancellations or delays of at least 15 minutes. Skip delay warnings near arrival. Repeat only for a much longer delay, cancellation or reinstatement. A train calling at several followed stations is told of once, at the first one it reaches.
-- **Severe delays** group three or more such delays and give the longest delay.
-- **Closures and planned works** name the affected stretch.
-- **Good service has resumed** follows only closures or severe delays, once no trains at the station are delayed or cancelled.
+- **Severe delays** (`severe.ts`): at least three trains of a followed line 25 minutes late or cancelled at once, or two on a line with no more than a train an hour each way, on average over the two hours around then. Trains cancelled on part of their route do not count. One alert covers every followed line that has them (it names three and counts the rest), whatever the number of followed stations, and a line is not told of again until it was calm for two hours.
+- **Announcements and pop-ups** (`announced.ts`): each once, when Israel Railways publishes it, to those who follow a line or station it names, or to everyone when it names neither (nobody, if it is about a station we cannot tell). Only a fault or a pop-up already in force goes out outside 08:00–22:00. Planned works are followed by a reminder the evening before, to those who follow a line they are on.
 
 ---
 

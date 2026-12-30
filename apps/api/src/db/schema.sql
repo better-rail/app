@@ -285,9 +285,9 @@ CREATE TABLE IF NOT EXISTS alert_history (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   sent_at    TEXT    NOT NULL,                 -- UTC
   station_id TEXT    NOT NULL,
-  push       TEXT    NOT NULL,                 -- disruption (a closure) / trains / cleared / upcoming (the evening before)
-  level      TEXT    NOT NULL,                 -- the station's service status level at the time
-  subject    TEXT    NOT NULL,                 -- the closure, or the train numbers (comma-separated)
+  push       TEXT    NOT NULL,                 -- severe / announcement / upcoming (the evening before). Until 2027 also disruption (a closure) / trains / cleared
+  level      TEXT    NOT NULL,                 -- how bad it is, as a service status level
+  subject    TEXT    NOT NULL,                 -- the line ids (comma-separated), the update's id, or the works'
   provider   TEXT    NOT NULL,                 -- ios / android
   locale     TEXT    NOT NULL,
   title      TEXT    NOT NULL,

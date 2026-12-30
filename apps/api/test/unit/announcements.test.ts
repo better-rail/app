@@ -383,6 +383,25 @@ describe("pollAnnouncements", () => {
     return { calls, written, deps }
   }
 
+  test("the updates carry their own items' stations, even when the disruptions cannot be read", async () => {
+    const { deps } = setup([{ ...item("u1", "works"), stationIds: ["3600"] }])
+    const first = await pollAnnouncements({ ...deps, previous: async () => null })
+    let state: AnnouncementsState | undefined
+    const changed = pollAnnouncements({
+      ...deps,
+      previous: async () => first,
+      fetch: async () => ({ items: [{ ...item("u1", "changed"), stationIds: ["3700"] }], extras }),
+      extract: async () => {
+        throw new Error("refused")
+      },
+      write: async (written) => void (state = written),
+    })
+    expect(changed).rejects.toThrow("refused")
+    await changed.catch(() => {})
+    expect(first.updates?.[0].taggedStationIds).toEqual(["3600"])
+    expect(state?.updates?.[0].taggedStationIds).toEqual(["3700"])
+  })
+
   test("an unchanged feed is not read again; a changed one is, and the result stored", async () => {
     const { calls, written, deps } = setup([item("1", "works")])
 

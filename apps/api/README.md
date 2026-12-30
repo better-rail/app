@@ -125,7 +125,7 @@ One-time, from `apps/api` with `wrangler login` done:
    `workers.dev` URL while staging, `https://api.better-rail.co.il` after cutover; the ingest container posts the feed
    back to it. Secrets (`bunx wrangler secret put <NAME>`): `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY_CONTENT`,
    `APN_ENV`, `FIREBASE_ADMIN_AUTH` (both key files may be given base64-encoded: `base64 -w0 AuthKey.p8 | bunx wrangler
-secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
+   secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
    `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN`, `INGEST_TOKEN` (`openssl rand -hex 32`), `SENTRY_DSN`
    (optionally `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`). The values are the
    Railway variables of the same names; `SIRI_CA_PEM` / `SIRI_TLS_INSECURE` (and `PROXY_URL`, if the rail API is ever relayed) move to the egress proxy.
@@ -297,13 +297,21 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   `bunx wrangler d1 execute better-rail --remote --command "SELECT …"`.
 
 - **Station alerts**: the alerts object checks every subscription each
-  `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and the SIRI snapshot and pushes (a plain
-  APNs alert, a data-only FCM message) for closures on followed lines and upcoming trains cancelled or delayed
-  by at least 15 minutes. Alerts identify trains by time and destination,
-  and a train calling at several of a device's stations is told of once, at the first of them. Only closures and severe delays affecting
-  several trains get an all-clear (`src/station-alerts/derive.ts`). Each subscription tracks past alerts and is
-  removed if the push service rejects its token. D1 `alert_history` stores device counts per message, station and
-  check without device identifiers.
+  `STATION_ALERTS_CHECK_SECONDS` (default 60) against the service status and pushes (a plain APNs alert, a data-only
+  FCM message) for two things only, on the lines and stations the device follows:
+  - severe delays, when at least three of a line's trains are 25 minutes late or cancelled at once, or two on a line with
+    no more than a train an hour each way, on average over the two hours around then (`src/station-alerts/severe.ts`).
+    Trains cancelled on part of their route do not count. A line is told of once, and again only after two hours without
+    severe delays; there is no all-clear. One alert names up to three lines and counts the rest;
+  - what Israel Railways announces, pop-ups included, once when it is published (`src/station-alerts/announced.ts`), and
+    a reminder the evening before works on a followed line (`src/station-alerts/upcoming.ts`). Only a fault or a
+    pop-up already in force goes out outside 08:00–22:00. An item of the feed is told of once per period, even when
+    it holds several changes. One that names no line or station goes to everyone, unless it is about a station. A
+    device's first check takes what is up by then as known.
+
+  A subscription is removed if the push service rejects its token. D1 `alert_history` stores device counts per message,
+  station and check without device identifiers.
+
 - **Logs and errors**: Workers Logs (observability is on) and Sentry (`SENTRY_DSN`); push tokens are scrubbed as before.
 
 ## Behaviour notes
