@@ -128,8 +128,11 @@ struct NotificationsSetupScreen: View {
             } header: {
                 Text(Localized.string("stationAlerts.stations"))
             } footer: {
-                if isFull {
-                    Text(NativeStrings.string("stationAlerts.stationLimit"))
+                VStack(alignment: .leading, spacing: Spacing[2]) {
+                    if isFull {
+                        Text(NativeStrings.string("stationAlerts.stationLimit"))
+                    }
+                    Text(NativeStrings.string("stationAlerts.whatYouGet"))
                 }
             }
 
