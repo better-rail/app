@@ -36,6 +36,7 @@ import {
   worstLevel,
 } from "../types/service-status"
 import { toIsoString } from "../utils/gtfs-time"
+import { type SnapshotOptions, createSnapshotCache } from "../utils/snapshot-cache"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
 import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
 import {
@@ -669,7 +670,6 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
 // --- the request-facing wrapper ------------------------------------------------------
 
 const STATUS_CACHE_TTL_MS = 10_000
-let statusCache: { promise: Promise<ServiceStatusSnapshot | null>; expiresAt: number } | undefined
 
 /** Where the gatherer's findings are read from: over RPC, except by the gatherer itself (its own storage). */
 export type GathererSources = {
@@ -719,19 +719,14 @@ const computeServiceStatus = async (): Promise<ServiceStatusSnapshot | null> => 
   return input && deriveServiceStatus(input)
 }
 
-/** The current status, recomputed at most every few seconds. Null when there is no active feed. */
-export const getServiceStatus = (): Promise<ServiceStatusSnapshot | null> => {
-  const now = Date.now()
-  if (statusCache && statusCache.expiresAt > now) return statusCache.promise
-  const promise = computeServiceStatus()
-  promise.catch(() => {
-    statusCache = undefined // don't cache failures
-  })
-  statusCache = { promise, expiresAt: now + STATUS_CACHE_TTL_MS }
-  return promise
-}
+const statusCache = createSnapshotCache("service-status", STATUS_CACHE_TTL_MS, computeServiceStatus)
+
+/**
+ * The current status, recomputed at most every few seconds. Null when there is no active feed. `shared` also takes
+ * the one another isolate of the data centre derived (utils/snapshot-cache.ts).
+ */
+export const getServiceStatus = (options?: SnapshotOptions): Promise<ServiceStatusSnapshot | null> =>
+  statusCache.get("network", options)
 
 /** Tests: drop the cached status. */
-export const invalidateServiceStatusCache = () => {
-  statusCache = undefined
-}
+export const invalidateServiceStatusCache = (options?: SnapshotOptions) => statusCache.clear(options)

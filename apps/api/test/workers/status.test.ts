@@ -22,10 +22,10 @@ const jsonInit = (method: string, body: unknown) => ({
 const TOKEN = "a".repeat(64)
 
 // The Worker runs in this isolate, so its per-isolate caches outlive a test's feed.
-beforeEach(() => {
+beforeEach(async () => {
   invalidateActiveFeedCache()
-  invalidateServiceStatusCache()
-  invalidateDeparturesCache()
+  await invalidateServiceStatusCache()
+  await invalidateDeparturesCache()
 })
 
 describe("service status", () => {
@@ -79,6 +79,25 @@ describe("service status", () => {
       })
 
       expect((await SELF.fetch(`${api}/stations/1/departures`)).status).toBe(404)
+    })
+
+    it("answers from the snapshot another isolate derived", async () => {
+      const status = await (await SELF.fetch(`${api}/service-status`)).json()
+      const departures = await (await SELF.fetch(`${api}/stations/3700/departures`)).json()
+
+      // As an isolate that has derived nothing, where deriving would find no feed.
+      await invalidateServiceStatusCache({ shared: false })
+      await invalidateDeparturesCache({ shared: false })
+      for (const table of ["stop_times", "calendar_dates", "trips", "feeds"]) await env.DB.prepare(`DELETE FROM ${table}`).run()
+      invalidateActiveFeedCache()
+
+      const again = await SELF.fetch(`${api}/service-status`)
+      expect(again.status).toBe(200)
+      expect(again.headers.get("cache-control")).toBe("public, max-age=15")
+      expect(await again.json()).toEqual(status)
+      expect(await (await SELF.fetch(`${api}/stations/3700/departures`)).json()).toEqual(departures)
+      // A station nobody asked for has no snapshot to take.
+      expect((await SELF.fetch(`${api}/stations/2300/departures`)).status).toBe(503)
     })
 
     it("answers 503 for a station page while the rail API is unset, 404 for an unknown station", async () => {
