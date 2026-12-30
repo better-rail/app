@@ -1,6 +1,6 @@
 /**
  * reasons.test.ts — the cause of a change, out of the words Israel Railways really puts it in
- * (its WhatsApp and Telegram channels, March to September 2026).
+ * (its WhatsApp and Telegram channels, March to September 2026, and its updates of December).
  */
 import { describe, expect, test } from "bun:test"
 
@@ -18,6 +18,13 @@ describe("meaningfulReason", () => {
     ["לצורך עבודות תחזוקה חיוניות", "עבודות תחזוקה", "Maintenance works"],
     ["עבודות תשתית עבור שיפור השירות הרכבתי", "עבודות תשתית", "Infrastructure works"],
     ["עבודות תשתית מצילות חיים באזור באר שבע", "עבודות תשתית", "Infrastructure works"],
+    [
+      "לצורך עבודות לשדרוג ותחזוקת תשתיות המסילה, לטובת שיפור בטיחות הנסיעה והשירות הרכבתי",
+      "עבודות תשתית",
+      "Infrastructure works",
+    ],
+    ["עבודות תחזוקה בטיחותיות ומצילות חיים", "עבודות תחזוקה", "Maintenance works"],
+    ["לצורך תרגיל בטחוני, לשיפור מוכנות לשעת חירום בקו לירושלים", "תרגיל ביטחוני", "Security exercise"],
     ["בשל שריפה בקרבת המסילה", "שריפה ליד המסילה", "Fire near the track"],
     ["תקלה של חברת חשמל", "תקלת חשמל", "Power failure"],
     ["תקלה בחשמול", "תקלה בחשמול", "Electrification fault"],
