@@ -123,6 +123,16 @@ struct RouteListIndexTests {
         #expect(try JSONDecoder().decode(RouteItem.self, from: try JSONEncoder().encode(route)) == route)
     }
 
+    @Test func aRouteWithAnImpossibleDepartureStillDecodes() throws {
+        var route = try route("2026-12-09T05:10", 109)
+        route.departureTime = Date(timeIntervalSinceReferenceDate: 1e17)
+        #expect(route.id == "\(Int64.max)-109")
+        let decoded = try JSONDecoder().decode(RouteItem.self, from: try JSONEncoder().encode(route))
+        #expect(decoded.id == route.id)
+        route.departureTime = Date(timeIntervalSinceReferenceDate: -1e17)
+        #expect(route.id == "\(Int64.min)-109")
+    }
+
     // MARK: The list's index
 
     @Test func rowsKeepTheirIdsAndPlaces() throws {

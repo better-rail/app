@@ -188,7 +188,10 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
     }
 
     private static func id(departureTime: Date, trains: [Train]) -> String {
-        let milliseconds = Int64((departureTime.timeIntervalSince1970 * 1000).rounded())
+        // Worked out as a route is decoded, so a time no `Int64` holds must not trap: a stored route with one would
+        // crash on every launch
+        let instant = (departureTime.timeIntervalSince1970 * 1000).rounded()
+        let milliseconds = Int64(exactly: instant) ?? (instant < 0 ? .min : .max)
         return "\(milliseconds)-\(trains.map { String($0.trainNumber) }.joined(separator: ","))"
     }
 
