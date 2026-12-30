@@ -2,9 +2,9 @@
  * upcoming.ts — the evening-before notice about planned works. Pure: feed it
  * what Israel Railways announced (service-status/extraction.ts) and the clock.
  *
- * The live alerts (derive.ts) speak of what is wrong at a station right now, so
- * works announced days ahead used to reach a rider only once they had begun. In
- * the evening, a station whose works reach the rider tomorrow is told about them.
+ * An announcement goes out when it is published (announced.ts), often weeks
+ * ahead. In the evening, a rider is reminded of the works that reach a line
+ * they follow tomorrow, wherever on the line these are.
  *
  * It is the day of the works that has to be one the rider asked for, not the day
  * the notice goes out: someone travelling Sunday to Thursday hears on Saturday
@@ -15,15 +15,21 @@ import catalogue from "../../../../packages/catalogue/lines.json"
 import {
   type AnnouncedDisruption,
   type AnnouncedWindow,
+  type UpdateWindow,
   announcedOnLine,
   windowEndMs,
   windowStartMs,
 } from "../service-status/extraction"
 import { RAIL_LINES } from "../status/lines"
-import { type Disruption, type ServiceStatusLevel, compareLevels } from "../types/service-status"
+import {
+  type Disruption,
+  type DisruptionSection,
+  type LocalizedText,
+  type ServiceStatusLevel,
+  compareLevels,
+} from "../types/service-status"
 import { DAY_TYPES, type DayType } from "../types/station-alerts"
 import { NIGHT_UNTIL_MINUTES, currentDayType } from "./day-type"
-import type { AlertHeadline, AlertMemory, StationAlertState } from "./derive"
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -69,6 +75,13 @@ const firstMoments = (window: AnnouncedWindow): Partial<Record<DayType, number>>
   return first
 }
 
+/** Whether the period has any of the days in it. One with an end missing may last for all of them. */
+export const touchesDays = ({ from, to }: UpdateWindow, dayTypes: DayType[]): boolean => {
+  if (from === null || to === null) return true
+  const first = firstMoments({ from, to })
+  return dayTypes.some((dayType) => first[dayType] !== undefined)
+}
+
 /** The catalogue lines whose trains call at the station on that kind of day. */
 const linesCalling = (stationId: string, dayType: DayType) => {
   const pattern = catalogue.patterns[dayType]
@@ -97,6 +110,14 @@ export const upcomingWorks = (announced: AnnouncedDisruption[], nowNaiveMs: numb
     .flatMap((disruption) => disruption.windows.map((window) => ({ disruption, window, first: firstMoments(window) })))
     .filter(({ first }) => DAY_TYPES.some((dayType) => isTomorrow(first[dayType], nowNaiveMs)))
 
+export type AlertHeadline = {
+  id: string
+  lineId: string
+  kind: Disruption["kind"]
+  section: DisruptionSection
+  reason?: LocalizedText
+}
+
 export type UpcomingNotice = {
   /** The worst of the works, which the notice is about. */
   headline: AlertHeadline
@@ -104,6 +125,8 @@ export type UpcomingNotice = {
   /** When they first reach a day the rider asked for (naive). */
   at: number
   window: AnnouncedWindow
+  /** The feed's items it comes from. */
+  sourceIds: string[]
 }
 
 /** What to tell a station's follower this evening about the works ahead, if anything. */
@@ -122,7 +145,7 @@ export const upcomingNotice = (
       for (const line of linesCalling(choice.stationId, dayType)) {
         if (choice.lineIds && !choice.lineIds.includes(line.id)) continue
         const onLine = announcedOnLine(line, disruption, window)
-        if (!onLine?.section?.stationIds.includes(choice.stationId)) continue
+        if (!onLine?.section) continue
         onLines.set(line.id, { disruption: onLine, at: Math.min(at, onLines.get(line.id)?.at ?? at) })
       }
     }
@@ -131,42 +154,17 @@ export const upcomingNotice = (
     if (!isTomorrow(at, nowNaiveMs)) continue
     for (const [lineId, onLine] of onLines) {
       if (onLine.at !== at) continue
-      const { id, kind, source, level, section, reason } = onLine.disruption
+      const { id, kind, level, section, reason } = onLine.disruption
       const order = notice ? compareLevels(level, notice.level) || notice.at - at : 1
       if (order <= 0 || !section) continue
-      const { fromStationId, toStationId } = section
       notice = {
-        headline: { id, lineId, kind, source, section: { fromStationId, toStationId }, reason },
+        headline: { id, lineId, kind, section, reason },
         level,
         at,
         window,
+        sourceIds: disruption.sourceIds,
       }
     }
   }
   return notice
 }
-
-/**
- * What to remember of a notice that went out, beside the works told of before that are not over.
- * Only the period it spoke of: recurring works share one id, and the rest were not mentioned.
- */
-export const rememberNotice = (
-  before: AlertMemory | undefined,
-  { headline, level, window }: UpcomingNotice,
-  evening: string,
-  nowNaiveMs: number,
-): NonNullable<AlertMemory["upcoming"]> => {
-  const told = { id: headline.id, level, from: windowStartMs(window), until: windowEndMs(window) }
-  const standing = (before?.upcoming?.works ?? []).filter(
-    (w) => nowNaiveMs < w.until && !(w.id === told.id && w.from === told.from),
-  )
-  return { evening, works: [...standing, told] }
-}
-
-/** Whether the state is the works the device was told of the evening before, no worse than it was told. */
-export const wasForetold = (memory: AlertMemory | undefined, state: StationAlertState, nowNaiveMs: number): boolean =>
-  state.kind === "planned" &&
-  (memory?.upcoming?.works ?? []).some(
-    (w) =>
-      w.id === state.headline?.id && w.from <= nowNaiveMs && nowNaiveMs < w.until && compareLevels(state.level, w.level) <= 0,
-  )

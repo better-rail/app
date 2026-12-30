@@ -113,6 +113,8 @@ export type AnnouncedUpdate = {
   windows: UpdateWindow[]
   link?: string
   sourceIds: string[]
+  /** The stations Israel Railways tagged its items with, for the alerts. Missing from what was read before 2027. */
+  taggedStationIds?: string[]
 }
 
 /**

@@ -143,7 +143,13 @@ export const sendApnNotification = (deviceToken: string, aps: Record<string, unk
  */
 export const sendApnAlert = (
   deviceToken: string,
-  options: { alert: { title: string; body: string }; data: Record<string, unknown>; collapseId: string; sound?: string },
+  options: {
+    alert: { title: string; body: string }
+    data: Record<string, unknown>
+    collapseId: string
+    threadId?: string
+    sound?: string
+  },
 ) =>
   post({
     deviceToken,
@@ -152,7 +158,7 @@ export const sendApnAlert = (
     priority: "immediate",
     collapseId: options.collapseId,
     body: {
-      aps: { alert: options.alert, sound: options.sound ?? "default", "thread-id": options.collapseId },
+      aps: { alert: options.alert, sound: options.sound ?? "default", "thread-id": options.threadId ?? options.collapseId },
       ...options.data,
     },
   })

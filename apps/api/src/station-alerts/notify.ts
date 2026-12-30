@@ -11,7 +11,6 @@ import { logNames, logger } from "../logs"
 import { sendApnAlert } from "../push/apns"
 import { type FcmMessage, sendFcmNotification } from "../push/fcm"
 import type { AlertProvider } from "../types/station-alerts"
-import { type AlertPush, trainsOf } from "./derive"
 import type { AlertMessage } from "./message"
 
 export type SendResult = "sent" | "failed" | "unregistered"
@@ -35,7 +34,7 @@ export const sendAlertPush = async (
 ): Promise<SendResult> => {
   if (provider === "ios") {
     try {
-      await sendApnAlert(token, { alert: { title: message.title, body: message.body }, collapseId, data })
+      await sendApnAlert(token, { alert: { title: message.title, body: message.body }, collapseId, threadId: data.type, data })
       return "sent"
     } catch (error) {
       const reason = (error as { reason?: string })?.reason
@@ -61,38 +60,15 @@ export const sendAlertPush = async (
   }
 }
 
-/** Separate train notifications keep a later delay from replacing an earlier cancellation. */
+/**
+ * `stage` tells one kind of alert from another: a newer one of the same stage takes the older one's place on the
+ * screen. Android goes by the station as well.
+ */
 export const sendStationAlert = (
   token: string,
   provider: AlertProvider,
   stationId: string,
   message: AlertMessage,
-  push: AlertPush,
-) => {
-  const first = push.type === "trains" && !push.severeDelays ? trainsOf(push)[0] : undefined
-  const stage = first && `train-${first.trainNumber}`
-  return sendAlertPush(
-    token,
-    provider,
-    message,
-    { type: "station-alert", stationId, ...(stage && { stage }) },
-    [`station-${stationId}`, stage].filter(Boolean).join("-"),
-  )
-}
-
-/** The evening-before notice. Kept apart from the station's live alerts, so neither takes the other off the screen. */
-export const sendUpcomingNotice = (
-  token: string,
-  provider: AlertProvider,
-  stationId: string,
-  message: AlertMessage,
-  ttlMs: number,
-) =>
-  sendAlertPush(
-    token,
-    provider,
-    message,
-    { type: "station-alert", stationId, stage: "upcoming" },
-    `station-${stationId}-upcoming`,
-    ttlMs,
-  )
+  stage: string,
+  ttlMs?: number,
+) => sendAlertPush(token, provider, message, { type: "station-alert", stationId, stage }, stage, ttlMs)

@@ -3,8 +3,7 @@
  * in a Durable Object's storage, for the station alerts.
  *
  * Two key ranges, both by the device's push token: one holds what each device
- * asked for, the other what it was told per item (a station). A
- * device that unsubscribes, or whose token the push service rejects, loses both.
+ * asked for, the other what it was told. A device that unsubscribes, or whose token the push service rejects, loses both.
  * What the redis hashes were on the Bun server; the watcher reads every
  * subscription each cycle, which is one `list` here.
  */
@@ -15,7 +14,6 @@ export type SubscriptionStore<S extends { token: string }, M> = {
   /** Forget the device: its subscription and what it was told. */
   removeSubscription: (token: string) => Promise<void>
   readMemories: () => Promise<Map<string, M>>
-  readMemory: (token: string) => Promise<M | undefined>
   writeMemory: (token: string, memory: M) => Promise<void>
 }
 
@@ -41,7 +39,6 @@ export const createSubscriptionStore = <S extends { token: string }, M>(
       for (const [key, memory] of await storage.list<M>({ prefix: `${prefix}:mem:` })) memories.set(tokenOf(key, "mem"), memory)
       return memories
     },
-    readMemory: (token) => storage.get<M>(memoryKey(token)),
     writeMemory: async (token, memory) => {
       await storage.put(memoryKey(token), memory)
     },
