@@ -21,9 +21,9 @@ class DayTimetable(
     /** The open stations' trains the server added for the asked stations' empty hours; only the route list shows them */
     val alternative: List<RouteItem>,
     /**
-     * The latest departure among every travel the answer came with, also those the app doesn't list: what the server
-     * compares an asked time with (apps/api `asksAfterTheLastTrain`). Null when a travel's time can't be read, and
-     * the answer is then never taken for another time's.
+     * The latest departure among the rail API's own travels in the answer, also those the app doesn't list: what the
+     * server compares an asked time with (apps/api `asksAfterTheLastTrain`). The changes the server adds afterwards
+     * are left out. Null when a travel's time can't be read, and the answer is then never taken for another time's.
      */
     val lastDeparture: LocalDateTime?,
     /** The latest of those departures on the asked date itself */

@@ -209,6 +209,111 @@ struct RouteRepositoryDayReuseTests {
         #expect(!departures(morning.routes).contains("2026-12-14T00:30:00"))
     }
 
+    /// A pair the server adds changes to (apps/api `rail-shortcuts.ts`): the rail API's last listed train leaves at 22:30,
+    /// and the server adds a change at 22:45, after deciding which trains to list. Its answers are decoded and mapped
+    /// as the app's own are, which is where an added change is told from a listed train.
+    final class AddingServer: Sendable {
+        static let daytime = ["06:15", "08:15", "12:15", "17:15", "22:30"]
+
+        let asked = Mutex<[String]>([])
+        /// False for a server from before it marked them
+        let marksAdded: Bool
+
+        init(marksAdded: Bool = true) {
+            self.marksAdded = marksAdded
+        }
+
+        static func travel(_ date: String, _ hour: String, from: Int, to: Int, mark: String = "") -> String {
+            let departure = "\(date)T\(hour):00"
+            let arrival = "\(date)T\(hour.prefix(3))\((Int(hour.suffix(2)) ?? 0) + 10):00"
+            let number = (Int(hour.prefix(2)) ?? 0) * 100 + (Int(hour.suffix(2)) ?? 0)
+            return """
+                {"departureTime":"\(departure)","arrivalTime":"\(arrival)","freeSeats":0,\(mark)"trains":[{\
+                "trainNumber":\(number),"orignStation":\(from),"destinationStation":\(to),\
+                "departureTime":"\(departure)","arrivalTime":"\(arrival)","routeStations":[]}]}
+                """
+        }
+
+        var getDay: RouteRepository.GetDay {
+            { originId, destinationId, date, hour, _ in
+                self.asked.withLock { $0.append("\(date) \(hour)") }
+                let from = try #require(Int(originId))
+                let to = try #require(Int(destinationId))
+                let day = try fixtureDay(date)
+                let tomorrow = try #require(IsraelTime.calendar.date(byAdding: .day, value: 1, to: day))
+                let next = RouteSearch.apiDateAndHour(tomorrow).date
+                var travels = Self.daytime.map { Self.travel(date, $0, from: from, to: to) }
+                // After the rail API's last train the next day's are listed too: the change added below doesn't count
+                if !Self.daytime.contains(where: { $0 >= hour }) {
+                    travels += (["00:30"] + Self.daytime).map { Self.travel(next, $0, from: from, to: to) }
+                }
+                let mark = self.marksAdded ? #""isAdded":true,"# : ""
+                travels.insert(Self.travel(date, "22:45", from: from, to: to, mark: mark), at: Self.daytime.count)
+                let json = #"{"result":{"travels":["# + travels.joined(separator: ",") + "]}}"
+                let response = try JSONDecoder().decode(RailAPI.SearchResponse.self, from: Data(json.utf8))
+                return RouteNormalization.day(
+                    from: try #require(response.result?.travels), alternative: nil, requestDay: day,
+                    stations: try Stations.current.get())
+            }
+        }
+    }
+
+    func repository(_ server: AddingServer) -> RouteRepository {
+        RouteRepository(client: QueryClient(clock: clock), getDay: server.getDay)
+    }
+
+    @Test func aSearchAfterTheLastListedTrainDownloadsItsOwnHourThoughAnAddedChangeLeavesLater() async throws {
+        let server = AddingServer()
+        let routes = repository(server)
+
+        let morning = try await searched(routes, "10:00")
+        #expect(departures(morning.routes).contains("2026-12-13T22:45:00"))
+        // The server decided on the rail API's own trains: 22:40 is after the last of them, whatever it added later
+        let late = try await searched(routes, "22:40")
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 10:00", "2026-12-13 22:40"])
+        #expect(departures(late.routes).contains("2026-12-13T22:45:00"))
+        #expect(departures(late.routes).contains("2026-12-14T00:30:00"))
+        #expect(late == (try await searched(repository(AddingServer()), "22:40")))
+    }
+
+    @Test func aSearchBeforeTheLastListedTrainReadsTheDayOfAPairWithAddedChanges() async throws {
+        let server = AddingServer()
+        let routes = repository(server)
+
+        _ = try await searched(routes, "10:00")
+        let evening = try await searched(routes, "22:20")
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 10:00"])
+        #expect(departures(evening.routes).contains("2026-12-13T22:45:00"))
+        #expect(evening == (try await searched(repository(AddingServer()), "22:20")))
+    }
+
+    @Test func anAnswerAfterTheLastListedTrainWithALaterAddedChangeIsNotTakenForTheDays() async throws {
+        let server = AddingServer()
+        let routes = repository(server)
+
+        // It has a journey on the asked day after the asked time, but only the one the server added
+        _ = try await searched(routes, "22:40")
+        let morning = try await searched(routes, "10:00")
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 22:40", "2026-12-13 10:00"])
+        #expect(!departures(morning.routes).contains("2026-12-14T00:30:00"))
+        #expect(morning == (try await searched(repository(AddingServer()), "10:00")))
+    }
+
+    @Test func anAnswerOfAServerThatMarksNoAddedChangeIsReadAsBefore() async throws {
+        let server = AddingServer(marksAdded: false)
+        let routes = repository(server)
+
+        // Nothing tells the added change from a listed train, so it counts as one
+        _ = try await searched(routes, "10:00")
+        _ = try await searched(routes, "22:40")
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 10:00"])
+
+        let other = repository(server)
+        _ = try await searched(other, "22:40")
+        _ = try await searched(other, "10:00")
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 10:00", "2026-12-13 22:40"])
+    }
+
     @Test func anAnswerAfterTheLastTrainIsReadAgainForUnderAMinute() async throws {
         let server = Server()
         let routes = repository(server)

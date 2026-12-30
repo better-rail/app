@@ -30,8 +30,10 @@ public enum RouteNormalization {
                 return route
             }
         }
-        // Every travel the answer came with counts, also one the app doesn't list: the server judges them all
-        let departures = travels.map { IsraelTime.date(fromAPI: $0.departureTime) }
+        // Every travel of the rail API's own counts, also one the app doesn't list: the server judges them all. The
+        // changes it adds afterwards don't (`isAdded`): one leaving after the last listed train isn't a train the
+        // server saw when it decided. A server that marks none is read as before.
+        let departures = travels.filter { $0.isAdded != true }.map { IsraelTime.date(fromAPI: $0.departureTime) }
         let readable = departures.contains(nil) ? nil : departures.compactMap { $0 }
         let calendar = IsraelTime.calendar
         return DayTimetable(

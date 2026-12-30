@@ -54,7 +54,15 @@ class RouteRepositoryDayReuseTest {
         /** Whether the change station's connection after midnight is found */
         var overnight = true
 
-        private val daytime = listOf(LocalTime.of(6, 15), LocalTime.of(8, 15), LocalTime.of(12, 15), LocalTime.of(17, 15), LocalTime.of(23, 10))
+        /** The rail API's own trains of a day */
+        var daytime = listOf(LocalTime.of(6, 15), LocalTime.of(8, 15), LocalTime.of(12, 15), LocalTime.of(17, 15), LocalTime.of(23, 10))
+        /**
+         * The changes the server adds to the rail API's travels (apps/api `rail-shortcuts.ts`), by departure. It adds
+         * them after deciding which trains to list, so they don't count as a train after the asked time.
+         */
+        var added = emptyList<LocalTime>()
+        /** False for a server from before it marked them */
+        var marksAdded = true
 
         private fun travel(departure: LocalDateTime, from: Int, to: Int) = ApiTravel(
             departureTime = "$departure:00",
@@ -75,7 +83,7 @@ class RouteRepositoryDayReuseTest {
             val asked = date.atTime(LocalTime.parse(request.hour))
             fun trains(on: LocalDate, times: List<LocalTime> = daytime) = times.map { travel(on.atTime(it), request.fromStation, request.toStation) }
             val today = trains(date)
-            val travels = when {
+            val own = when {
                 // Joined at the change station: a train that connects after midnight is found only from 18:00
                 request.viaStation != null -> today + if (asked.hour >= 18 && overnight) trains(date.plusDays(1), listOf(LocalTime.of(0, 40))) else emptyList()
                 // Sent to the rail API as asked, which answers a night hour with its own trains
@@ -84,6 +92,10 @@ class RouteRepositoryDayReuseTest {
                 today.none { LocalDateTime.parse(it.departureTime) >= asked } -> today + trains(date.plusDays(1), listOf(LocalTime.of(0, 30)) + daytime)
                 else -> today
             }
+            val changes = if (request.viaStation != null) emptyList() else added.map {
+                travel(date.atTime(it), request.fromStation, request.toStation).copy(isAdded = if (marksAdded) true else null)
+            }
+            val travels = (own + changes).sortedBy { it.departureTime }
             // The night line's trains from the open station, which only the route list shows
             val alternative = ApiAlternativeTravels(3700, request.toStation, listOf(travel(date.atTime(2, 5), 3700, request.toStation)))
             return SearchTrainsResponse(SearchTrainsResult(travels, alternative.takeIf { request.viaStation == null && request.fromStation == 4600 }))
@@ -200,6 +212,69 @@ class RouteRepositoryDayReuseTest {
         assertEquals(listOf("2026-12-13 23:30", "2026-12-13 10:00"), server.asked())
         assertEquals(uncached(at(10)), morning)
         assertFalse(morning.routes.any { it.departureTime == day.plusDays(1).atTime(0, 30) })
+    }
+
+    /** A pair the server adds changes to: the rail API's last listed train leaves at 22:30, an added change at 22:45. */
+    private fun withALateAddedChange(marked: Boolean = true) = Server().apply {
+        daytime = daytime.dropLast(1) + LocalTime.of(22, 30)
+        added = listOf(LocalTime.of(22, 45))
+        marksAdded = marked
+    }
+
+    @Test
+    fun aSearchAfterTheLastListedTrainDownloadsItsOwnHourThoughAnAddedChangeLeavesLater() = runTest {
+        val server = withALateAddedChange()
+        val routes = repository(server)
+
+        val morning = routes.searched(at(10))
+        assertTrue(morning.routes.any { it.departureTime == at(22, 45) })
+        // The server decided on the rail API's own trains: 22:40 is after the last of them, whatever it added later
+        val late = routes.searched(at(22, 40))
+        assertEquals(listOf("2026-12-13 10:00", "2026-12-13 22:40"), server.asked())
+        assertTrue(late.routes.any { it.departureTime == at(22, 45) })
+        assertTrue(late.routes.any { it.departureTime == day.plusDays(1).atTime(0, 30) })
+        assertEquals(repository(withALateAddedChange()).searched(at(22, 40)), late)
+    }
+
+    @Test
+    fun aSearchBeforeTheLastListedTrainReadsTheDayOfAPairWithAddedChanges() = runTest {
+        val server = withALateAddedChange()
+        val routes = repository(server)
+
+        routes.searched(at(10))
+        val evening = routes.searched(at(22, 20))
+        assertEquals(listOf("2026-12-13 10:00"), server.asked())
+        assertTrue(evening.routes.any { it.departureTime == at(22, 45) })
+        assertEquals(repository(withALateAddedChange()).searched(at(22, 20)), evening)
+    }
+
+    @Test
+    fun anAnswerAfterTheLastListedTrainWithALaterAddedChangeIsNotTakenForTheDays() = runTest {
+        val server = withALateAddedChange()
+        val routes = repository(server)
+
+        // It has a journey on the asked day after the asked time, but only the one the server added
+        routes.searched(at(22, 40))
+        val morning = routes.searched(at(10))
+        assertEquals(listOf("2026-12-13 22:40", "2026-12-13 10:00"), server.asked())
+        assertFalse(morning.routes.any { it.departureTime == day.plusDays(1).atTime(0, 30) })
+        assertEquals(repository(withALateAddedChange()).searched(at(10)), morning)
+    }
+
+    @Test
+    fun anAnswerOfAServerThatMarksNoAddedChangeIsReadAsBefore() = runTest {
+        val server = withALateAddedChange(marked = false)
+        val routes = repository(server)
+
+        // Nothing tells the added change from a listed train, so it counts as one
+        routes.searched(at(10))
+        routes.searched(at(22, 40))
+        assertEquals(listOf("2026-12-13 10:00"), server.asked())
+
+        val other = repository(server)
+        other.searched(at(22, 40))
+        other.searched(at(10))
+        assertEquals(listOf("2026-12-13 10:00", "2026-12-13 22:40"), server.asked())
     }
 
     @Test
