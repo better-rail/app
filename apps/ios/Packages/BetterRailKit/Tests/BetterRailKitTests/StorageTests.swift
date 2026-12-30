@@ -263,6 +263,27 @@ struct StorageTests {
         #expect(temp.defaults.object(forKey: SettingsStore.Key.busTransitApp) == nil)
     }
 
+    @Test func theSeenUpdatesSurviveARelaunchAndAnImportAndGoWithTheData() async throws {
+        let temp = try TempStorage()
+        defer { temp.remove() }
+        let store = temp.settings()
+        await store.load()
+        try store.markServiceUpdatesSeen(["works"])
+        try store.markServiceUpdatesSeen(["works", "entrance"])
+        // Bookkeeping, not a preference the rider changed
+        #expect(store.editedKeys().isEmpty)
+
+        let reopened = temp.settings()
+        await reopened.load()
+        #expect(reopened.settings.seenServiceUpdateIds == ["works", "entrance"])
+        // RN has no such settings to bring
+        #expect(try await reopened.importLegacy(settings: AppSettings()) == .imported)
+        #expect(reopened.settings.seenServiceUpdateIds == ["works", "entrance"])
+
+        try await reopened.reset()
+        #expect(reopened.settings.seenServiceUpdateIds == [])
+    }
+
     @Test func settingsArentReadOrWrittenBeforeProtectedDataIsAvailable() async throws {
         let temp = try TempStorage()
         defer { temp.remove() }

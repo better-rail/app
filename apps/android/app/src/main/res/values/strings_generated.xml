@@ -712,6 +712,7 @@
     <string name="serviceStatus_updates_since">Since %1$s</string>
     <string name="serviceStatus_updates_from">From %1$s</string>
     <string name="serviceStatus_updates_empty" formatted="false">No announced changes right now</string>
+    <string name="serviceStatus_updates_unread" formatted="false">New updates</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
     <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

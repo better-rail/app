@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -68,22 +70,39 @@ import com.betterrail.ui.theme.BetterRailTheme
 /** The two halves of the service status: how the lines are running, and what was announced. */
 internal enum class StatusTab { Lines, Updates }
 
+/** [hasUnread]: a change was announced that the list of them hasn't shown yet, which puts a red dot after "Updates". */
 @Composable
-internal fun StatusTabPicker(selected: StatusTab, onSelect: (StatusTab) -> Unit) {
+internal fun StatusTabPicker(selected: StatusTab, hasUnread: Boolean = false, onSelect: (StatusTab) -> Unit) {
     val skin = BetterRailTheme.skin
+    val unread = stringResource(R.string.serviceStatus_updates_unread)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         StatusTab.entries.forEachIndexed { index, tab ->
             SegmentedButton(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
                 shape = SegmentedButtonDefaults.itemShape(index, StatusTab.entries.size),
+                // No tick on the chosen one: its fill says so, and the words stay where they are
+                icon = {},
             ) {
-                Text(
-                    stringResource(if (tab == StatusTab.Lines) R.string.serviceStatus_updates_tabLines else R.string.serviceStatus_updates_tab),
-                    style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Box {
+                    Text(
+                        stringResource(if (tab == StatusTab.Lines) R.string.serviceStatus_updates_tabLines else R.string.serviceStatus_updates_tab),
+                        style = MaterialTheme.typography.labelLarge.withSkin(skin.labelFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (tab == StatusTab.Updates && hasUnread) {
+                        // Past the words' end, which stay centred with or without it
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(x = 13.dp)
+                                .size(7.dp)
+                                .background(BetterRailTheme.colors.destroy, CircleShape)
+                                .semantics { contentDescription = unread },
+                        )
+                    }
+                }
             }
         }
     }

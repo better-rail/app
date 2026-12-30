@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -85,6 +86,7 @@ import com.betterrail.data.status.LineStatus
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceStatusSnapshot
+import com.betterrail.data.status.hasUnreadUpdates
 import com.betterrail.data.status.isDisrupted
 import com.betterrail.data.status.listedLines
 import com.betterrail.data.status.overallLevel
@@ -237,6 +239,7 @@ fun ServiceStatusScreen(
     val rail by viewModel.rail.collectAsStateWithLifecycle()
     val state by viewModel.status.collectAsStateWithLifecycle()
     val userLineIds by viewModel.userLineIds.collectAsStateWithLifecycle()
+    val seenUpdateIds by viewModel.seenUpdateIds.collectAsStateWithLifecycle()
     val settings by notificationsViewModel.settings.collectAsStateWithLifecycle()
     val alertsPermission = rememberPushPermission(Channels.STATION_ALERTS)
     val followedCount = settings?.stationAlerts.orEmpty().count { viewModel.stations[it.stationId] != null }
@@ -304,7 +307,13 @@ fun ServiceStatusScreen(
                 data != null -> {
                     val updates = data.updates
                     // Missing from an older server
-                    if (updates != null) StatusTabPicker(tab) { tab = it }
+                    if (updates != null) {
+                        val ids = updates.map { it.id }
+                        val hasUnread = tab == StatusTab.Lines && seenUpdateIds?.let { hasUnreadUpdates(ids, it) } == true
+                        StatusTabPicker(tab, hasUnread) { tab = it }
+                        // On their list they are seen, and so is one announced while it is up
+                        if (tab == StatusTab.Updates) LaunchedEffect(ids) { viewModel.markUpdatesSeen(ids) }
+                    }
                     if (updates != null && tab == StatusTab.Updates) {
                         ServiceUpdatesList(updates, rail, texts, openUpdate)
                     } else {

@@ -35,6 +35,8 @@ data class AppSettings(
      * permission or a new token can still be told to it
      */
     val stationAlertsToken: String? = null,
+    /** The announced changes the list of them has shown (`UnreadUpdates.kt`), by id. Native only: RN has none. */
+    val seenServiceUpdateIds: List<String> = emptyList(),
 ) {
     val activeFilterCount: Int get() = (if (hideSlowTrains) 1 else 0) + (if (maxChanges != null) 1 else 0)
 }

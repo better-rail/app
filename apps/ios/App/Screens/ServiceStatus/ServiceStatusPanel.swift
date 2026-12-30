@@ -28,11 +28,13 @@ struct ServiceStatusPanel: View {
             userLineIds: environment.userLineIds,
             density: density,
             isOnUpdates: Binding(get: { router.isOnUpdates }, set: { router.isOnUpdates = $0 }),
+            seenUpdateIds: environment.settings.settings.seenServiceUpdateIds,
             onSelectLine: select,
             onSelectUpdate: { id in
                 taps += 1
                 openUpdate(id)
             },
+            onSeeUpdates: { try? environment.settings.markServiceUpdatesSeen($0) },
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
         // A newer catalogue of lines and stations is a new picture
@@ -73,8 +75,12 @@ struct LineListContent: View {
     /// The rider's own lines, brought up first in this order
     var userLineIds: [String] = []
     var density = StatusDensity.full
+    /// The announced changes the list of them has shown before: any other puts a badge on its tab
+    var seenUpdateIds: [String] = []
     var onSelectLine: (String) -> Void = { _ in }
     var onSelectUpdate: (String) -> Void = { _ in }
+    /// The list of announced changes is showing these
+    var onSeeUpdates: ([String]) -> Void = { _ in }
     var onRetry: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
@@ -85,15 +91,18 @@ struct LineListContent: View {
 
     init(
         state: LoadState, updatedAt: Date? = nil, userLineIds: [String] = [], density: StatusDensity = .full,
-        isOnUpdates: Binding<Bool> = .constant(false), onSelectLine: @escaping (String) -> Void = { _ in },
-        onSelectUpdate: @escaping (String) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
+        isOnUpdates: Binding<Bool> = .constant(false), seenUpdateIds: [String] = [],
+        onSelectLine: @escaping (String) -> Void = { _ in }, onSelectUpdate: @escaping (String) -> Void = { _ in },
+        onSeeUpdates: @escaping ([String]) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
     ) {
         self.state = state
         self.updatedAt = updatedAt
         self.userLineIds = userLineIds
         self.density = density
+        self.seenUpdateIds = seenUpdateIds
         self.onSelectLine = onSelectLine
         self.onSelectUpdate = onSelectUpdate
+        self.onSeeUpdates = onSeeUpdates
         self.onRetry = onRetry
         _isOnUpdates = isOnUpdates
         // Where it was before the Duo was folded, or in the card a line's led back to
@@ -129,8 +138,13 @@ struct LineListContent: View {
     @ViewBuilder private func content(_ snapshot: ServiceStatusSnapshot) -> some View {
         // Missing from an older server
         if let updates = snapshot.updates {
-            StatusTabPicker(selection: $tab)
+            let ids = updates.map(\.id)
+            StatusTabPicker(selection: $tab, hasUnread: tab == .lines && UnreadUpdates.hasUnread(ids, seen: seenUpdateIds))
                 .onChange(of: tab) { isOnUpdates = tab == .updates }
+                // On their list they are seen, and so is one announced while it is up
+                .onChange(of: tab == .updates ? ids : nil, initial: true) { _, shown in
+                    if let shown { onSeeUpdates(shown) }
+                }
             switch tab {
             case .lines:
                 ForEach(updates.filter(\.prominent)) { update in

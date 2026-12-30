@@ -44,7 +44,8 @@
       "planned": "Coming up",
       "since": "Since %{date}",
       "from": "From %{date}",
-      "empty": "No announced changes right now"
+      "empty": "No announced changes right now",
+      "unread": "New updates"
     }
   }
 }
