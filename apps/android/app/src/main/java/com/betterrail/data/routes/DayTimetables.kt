@@ -1,8 +1,11 @@
 package com.betterrail.data.routes
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -104,21 +107,36 @@ class DayTimetables(
         val isTheDaysAnswer = day.isTheDaysAnswer(asked)
     }
 
+    private class Flight(val asked: LocalDateTime, val entry: Deferred<Entry>)
+
+    /** What a slot holds for a request: its entry, or the fetch to wait for and whether this request started it */
+    private class Found(val entry: Entry?, val flight: Flight?, val own: Boolean)
+
     private val lock = Any()
     // Least recently stored first
     private val entries = LinkedHashMap<Slot, Entry>()
-    private val inFlight = HashMap<Slot, Deferred<Entry>>()
+    private val inFlight = HashMap<Slot, Flight>()
     // Bumped by clear; a fetch that started before it isn't kept
     private var generation = 0
 
-    suspend fun get(request: DayRequest, reads: Reads = Reads()): DayTimetable {
+    /** `keep`: asked when a fetch lands, false if its caller began before a reset and the answer must not be kept. */
+    suspend fun get(request: DayRequest, reads: Reads = Reads(), keep: () -> Boolean = { true }): DayTimetable {
         val asked = request.copy(time = request.time.truncatedTo(ChronoUnit.MINUTES))
         val exact = Slot(asked.originId, asked.destinationId, asked.time.toLocalDate(), asked.viaStationId, asked.time.toLocalTime())
-        // This hour's own answer first: one asked after the last train is kept as its hour's, not as the day's
-        var entry: Entry? = if (asked.sharesTheDay) fresh(exact) else null
-        // Twice: a fetch joined in flight can turn out to be another hour's own answer, and the day is then asked for
-        if (asked.sharesTheDay) repeat(2) { entry = entry ?: theDays(exact.copy(time = null), asked, reads) }
-        return (entry ?: read(exact, asked, reads).first).also { reads.read(it.fetchedAt) }.day
+        var entry: Entry? = null
+        if (asked.sharesTheDay) {
+            // This hour's own answer first, here or on its way: one asked after the last train is kept as its hour's
+            entry = own(exact)
+            // Twice: a fetch joined in flight can turn out to be another hour's own answer, and the day is then asked for
+            repeat(2) { entry = entry ?: theDays(exact.copy(time = null), asked, reads, keep) }
+        }
+        return (entry ?: read(exact, asked, reads, keep)).also { reads.read(it.fetchedAt) }.day
+    }
+
+    /** The request's own answer isn't read again: the timetable may answer differently now (an empty change-station result). */
+    fun drop(request: DayRequest) {
+        val time = request.time.truncatedTo(ChronoUnit.MINUTES)
+        synchronized(lock) { entries.remove(Slot(request.originId, request.destinationId, time.toLocalDate(), request.viaStationId, time.toLocalTime())) }
     }
 
     /** "Delete all data": nothing fetched before it is kept or handed to a later request. */
@@ -133,57 +151,85 @@ class DayTimetables(
 
     // ---------------------------------------------------------------------
 
-    private fun fresh(slot: Slot): Entry? = synchronized(lock) {
-        val now = clock()
-        entries.values.removeAll { now - it.fetchedAt >= FRESH_MS }
-        entries[slot]?.also { trace("HIT", slot) }
+    /** The slot's answer if it is here or being fetched; never starts a fetch. */
+    private suspend fun own(slot: Slot): Entry? {
+        val flight = synchronized(lock) {
+            readable(slot)?.let {
+                trace("HIT", slot)
+                return it
+            }
+            inFlight[slot]?.also { trace("JOIN_IN_FLIGHT", slot) }
+        }
+        return flight?.entry?.await()
     }
 
     /** The day's own timetable if it answers `request` too; null when only the request's own hour can. */
-    private suspend fun theDays(slot: Slot, request: DayRequest, reads: Reads): Entry? {
-        val (entry, own) = read(slot, request, reads) { it.covers(request.time) } ?: return null
+    private suspend fun theDays(slot: Slot, request: DayRequest, reads: Reads, keep: () -> Boolean): Entry? {
+        val found = find(slot, request, reads, keep) { it.covers(request.time) } ?: return null
+        val entry = found.entry ?: try {
+            found.flight!!.entry.await()
+        } catch (failure: Exception) {
+            if (found.own || found.flight?.asked == request.time) throw failure
+            // Another hour's download failing says nothing of this one, which then asks for itself
+            currentCoroutineContext().ensureActive()
+            return null
+        }
         // The answer to this very request is its answer, whatever it turned out to cover
-        return entry.takeIf { own || it.asked == request.time || (it.isTheDaysAnswer && it.day.covers(request.time)) }
+        return entry.takeIf { found.own || it.asked == request.time || (it.isTheDaysAnswer && it.day.covers(request.time)) }
     }
 
-    private suspend fun read(slot: Slot, request: DayRequest, reads: Reads): Pair<Entry, Boolean> = read(slot, request, reads) { true }!!
+    private suspend fun read(slot: Slot, request: DayRequest, reads: Reads, keep: () -> Boolean): Entry =
+        find(slot, request, reads, keep) { true }!!.let { it.entry ?: it.flight!!.entry.await() }
 
     /**
-     * The slot's fresh entry, the fetch in flight for it, or a new fetch of `request`; with whether that fetch is this
-     * call's own. Null when the fresh entry doesn't answer the request (`answers`).
+     * The slot's fresh entry, the fetch in flight for it, or a new fetch of `request`. Null when the fresh entry
+     * doesn't answer the request (`answers`).
      */
-    private suspend fun read(slot: Slot, request: DayRequest, reads: Reads, answers: (DayTimetable) -> Boolean): Pair<Entry, Boolean>? {
-        var own = false
-        val running = synchronized(lock) {
-            val now = clock()
-            entries.values.removeAll { now - it.fetchedAt >= FRESH_MS }
-            entries[slot]?.let { fresh ->
-                trace(if (answers(fresh.day)) "HIT" else "NOT_COVERED", slot)
-                return if (answers(fresh.day)) fresh to false else null
-            }
-            inFlight[slot]?.also { trace("JOIN_IN_FLIGHT", slot) } ?: run {
-                own = true
-                trace("FETCH", slot)
-                val started = generation
-                lateinit var fetching: Deferred<Entry>
-                fetching = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
-                    try {
-                        val day = fetch(request)
-                        val now = clock()
-                        Entry(day, reads.landed(now), request.time).also { store(slot, it, started) }
-                    } finally {
-                        synchronized(lock) { if (inFlight[slot] === fetching) inFlight.remove(slot) }
-                    }
-                }
-                inFlight[slot] = fetching
-                fetching.also { it.start() }
-            }
+    private fun find(slot: Slot, request: DayRequest, reads: Reads, keep: () -> Boolean, answers: (DayTimetable) -> Boolean): Found? = synchronized(lock) {
+        readable(slot)?.let { fresh ->
+            trace(if (answers(fresh.day)) "HIT" else "NOT_COVERED", slot)
+            return if (answers(fresh.day)) Found(fresh, null, false) else null
         }
-        return running.await() to own
+        inFlight[slot]?.let {
+            trace("JOIN_IN_FLIGHT", slot)
+            return Found(null, it, false)
+        }
+        trace("FETCH", slot)
+        val started = generation
+        lateinit var flight: Flight
+        flight = Flight(request.time, scope.async(start = CoroutineStart.LAZY) {
+            try {
+                val day = fetch(request)
+                Entry(day, reads.landed(clock()), request.time).also { store(slot, it, started, keep) }
+            } finally {
+                synchronized(lock) { if (inFlight[slot] === flight) inFlight.remove(slot) }
+            }
+        })
+        inFlight[slot] = flight
+        flight.entry.start()
+        Found(null, flight, true)
     }
 
-    private fun store(slot: Slot, entry: Entry, started: Int) = synchronized(lock) {
-        if (generation != started || entry.day.isEmpty) return
+    /**
+     * The slot's entry while it is fresh and no newer answer holds some of its trains. An hour's own answer (before
+     * 04:00, after the last train) lists trains the day's answer lists too, so with two of them here only the newer
+     * is read: an older one would put back what the newer one changed (a platform, a delay). Two days' own answers
+     * share no train, and a change station's journeys are only its own.
+     */
+    private fun readable(slot: Slot): Entry? {
+        val now = clock()
+        entries.values.removeAll { now - it.fetchedAt >= FRESH_MS }
+        val entry = entries[slot] ?: return null
+        if (slot.viaStationId != null) return entry
+        val outdated = entries.any { (other, its) ->
+            its.fetchedAt > entry.fetchedAt && other.viaStationId == null && other.originId == slot.originId &&
+                other.destinationId == slot.destinationId && (slot.time != null || other.time != null)
+        }
+        return entry.takeUnless { outdated }
+    }
+
+    private fun store(slot: Slot, entry: Entry, started: Int, keep: () -> Boolean) = synchronized(lock) {
+        if (generation != started || !keep() || entry.day.isEmpty) return
         // An answer that isn't the day's own (asked after the last train) is only its hour's
         val kept = if (slot.time == null && !entry.isTheDaysAnswer) slot.copy(time = entry.asked.toLocalTime()) else slot
         entries.remove(kept)

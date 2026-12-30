@@ -49,6 +49,10 @@ class RouteRepositoryDayReuseTest {
         val requests = ArrayList<SearchTrainsRequest>()
         var platform = 1
         var gate: CompletableDeferred<Unit>? = null
+        /** Dates without a train */
+        var closed = emptySet<LocalDate>()
+        /** Whether the change station's connection after midnight is found */
+        var overnight = true
 
         private val daytime = listOf(LocalTime.of(6, 15), LocalTime.of(8, 15), LocalTime.of(12, 15), LocalTime.of(17, 15), LocalTime.of(23, 10))
 
@@ -67,12 +71,13 @@ class RouteRepositoryDayReuseTest {
             requests += request
             gate?.await()
             val date = LocalDate.parse(request.date)
+            if (date in closed) return SearchTrainsResponse(SearchTrainsResult(emptyList()))
             val asked = date.atTime(LocalTime.parse(request.hour))
             fun trains(on: LocalDate, times: List<LocalTime> = daytime) = times.map { travel(on.atTime(it), request.fromStation, request.toStation) }
             val today = trains(date)
             val travels = when {
                 // Joined at the change station: a train that connects after midnight is found only from 18:00
-                request.viaStation != null -> today + if (asked.hour >= 18) trains(date.plusDays(1), listOf(LocalTime.of(0, 40))) else emptyList()
+                request.viaStation != null -> today + if (asked.hour >= 18 && overnight) trains(date.plusDays(1), listOf(LocalTime.of(0, 40))) else emptyList()
                 // Sent to the rail API as asked, which answers a night hour with its own trains
                 asked.hour < 4 -> trains(date, listOf(LocalTime.of(3, 30))) + today
                 // After the day's last train the rail API adds the next day's
@@ -325,6 +330,92 @@ class RouteRepositoryDayReuseTest {
         assertEquals(uncached(at(23, 30)), late.await())
         assertEquals(uncached(at(10)), morning.await())
         assertEquals(listOf("2026-12-13 23:30", "2026-12-13 10:00"), server.asked())
+    }
+
+    @Test
+    fun aSearchWhoseJoinedDownloadFailsAsksForItsOwn() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val server = Server().apply { this.gate = gate }
+        val routes = repository(server)
+
+        val late = async { routes.prefetchSearch("3700", "2300", at(23, 30)) }
+        val morning = async { routes.searched(at(10)) }
+        runCurrent()
+        assertEquals(1, server.requests.size)
+        // The late search's download times out; the morning's own request is still to be made
+        server.gate = null
+        gate.completeExceptionally(java.io.InterruptedIOException("timeout"))
+        assertFalse(late.await())
+        assertEquals(uncached(at(10)), morning.await())
+        assertEquals(listOf("2026-12-13 23:30", "2026-12-13 10:00"), server.asked())
+    }
+
+    @Test
+    fun aLateSearchJoinsItsOwnHoursDownloadWhenTheDayHasGoneStale() = runTest {
+        val server = Server()
+        val routes = repository(server)
+
+        routes.searched(at(10))
+        advanceTimeBy(59_000)
+        val gate = CompletableDeferred<Unit>()
+        server.gate = gate
+        val late = async { routes.searched(at(23, 30)) }
+        runCurrent()
+        assertEquals(2, server.requests.size)
+        // The day turns a minute old while the late hour's own download runs; the same minute is asked again
+        advanceTimeBy(1_000)
+        val again = async { routes.searched(at(23, 30).plusSeconds(20)) }
+        runCurrent()
+        gate.complete(Unit)
+        assertEquals(late.await().routes, again.await().routes)
+        assertEquals(listOf("2026-12-13 10:00", "2026-12-13 23:30"), server.asked())
+    }
+
+    @Test
+    fun aTripIsNotOpenedFromADayOlderThanItsListsAnswer() = runTest {
+        val server = Server()
+        val routes = repository(server)
+        fun platform(routes: List<RouteItem>?) = routes?.first { it.departureTime == at(8, 15) }?.trains?.first()?.originPlatform
+
+        routes.searched(at(10))
+        advanceTimeBy(40_000)
+        // The platform changes, and a night search of the same day downloads its own answer, which lists the train too
+        server.platform = 5
+        assertEquals(5, platform(routes.searched(at(3, 30)).routes))
+
+        // The day from before the change is neither what the trip opens with nor what the newer list is patched with
+        assertEquals(5, platform(routes.trip(at(8, 15))))
+        assertEquals(5, platform(routes.peekSearch("3700", "2300", at(3, 30))?.routes))
+        assertEquals("2026-12-13 08:15", server.asked().last())
+    }
+
+    @Test
+    fun aChangeStationWithoutAReplacementIsAskedAgain() = runTest {
+        val server = Server().apply { overnight = false }
+        val routes = repository(server)
+
+        // The trains it did get end before the asked one, and they don't stand in for the next answer
+        assertNull(routes.routeVia("3700", "2300", at(23, 30), "4600"))
+        server.overnight = true
+        assertEquals(day.plusDays(1).atTime(0, 40), routes.routeVia("3700", "2300", at(23, 30), "4600")?.departureTime)
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun aSearchFromBeforeAResetKeepsNoneOfItsDays() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val server = Server().apply { this.gate = gate; closed = setOf(day) }
+        val routes = repository(server)
+
+        val search = async { routes.prefetchSearch("3700", "2300", at(10)) }
+        runCurrent()
+        routes.forget()
+        server.gate = null
+        gate.complete(Unit)
+        search.await()
+        // It went on to the next day, after the reset
+        assertEquals(listOf("2026-12-13 10:00", "2026-12-14 10:00"), server.asked())
+        assertEquals(0, routes.keptDayCount())
     }
 
     @Test

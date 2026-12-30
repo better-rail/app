@@ -233,6 +233,9 @@ public actor QueryClient {
         (entries[key]?.state.data as? Box<Key.Value>)?.value
     }
 
+    /// Whether the key has an entry, with or without data (tests)
+    func hasEntry<Key: QueryKey>(for key: Key) -> Bool { entries[key] != nil }
+
     /// Callers waiting on the key's fetch (tests)
     func waiterCount<Key: QueryKey>(for key: Key) -> Int {
         entries[key]?.inFlight?.waiters.count ?? 0
@@ -480,6 +483,11 @@ public actor QueryClient {
             entry.state.isFetching = false
             for waiter in inFlight.waiters.values { waiter.resume(throwing: error) }
             onError?(entry.name, error)
+            if entry.isAbandoned, entry.observers.isEmpty {
+                if entries[entry.key] === entry { entries[entry.key] = nil }
+                discard(entry)
+                return
+            }
         }
         broadcast(entry)
         if entry.observers.isEmpty {

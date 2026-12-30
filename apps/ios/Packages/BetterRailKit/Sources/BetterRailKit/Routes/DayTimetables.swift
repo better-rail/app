@@ -132,6 +132,8 @@ public actor DayTimetables {
 
     private struct InFlight {
         let id: UUID
+        /// The hour it asks for
+        let hour: String
         let task: Task<Void, Never>
         var waiters: [UUID: CheckedContinuation<Entry, any Error>] = [:]
     }
@@ -162,16 +164,29 @@ public actor DayTimetables {
         if request.sharesTheDay, let asked = request.time {
             var day = exact
             day.hour = nil
-            // This hour's own answer first: one asked after the last train is kept as its hour's, not as the day's
-            purge()
-            entry = entries[exact]
+            // This hour's own answer first, here or on its way: one asked after the last train is kept as its hour's
+            if let fresh = readable(exact) {
+                entry = fresh
+            } else if inFlight[exact] != nil {
+                entry = try await wait(for: exact)
+            }
             // Twice: a fetch joined in flight can turn out to be another hour's own answer, and the day is then asked for
             for _ in 0..<2 where entry == nil { entry = try await theDays(day, request: request, asked: asked, reads: reads) }
         }
         let found: Entry
-        if let entry { found = entry } else { found = try await read(exact, request: request, reads: reads).entry }
+        if let entry { found = entry } else { found = try await read(exact, request: request, reads: reads) }
         reads.read(found.fetchedAt)
         return found.day
+    }
+
+    /// The request's own answer isn't read again: the timetable may answer differently now (an empty change-station
+    /// result).
+    public func drop(_ request: DayRequest) {
+        let slot = Slot(
+            originId: request.originId, destinationId: request.destinationId, date: request.date,
+            viaStationId: request.viaStationId, hour: request.hour)
+        entries[slot] = nil
+        stored.removeAll { $0 == slot }
     }
 
     /// How many timetables are kept (tests)
@@ -181,23 +196,46 @@ public actor DayTimetables {
 
     /// The day's own timetable if it answers `request` too; nil when only the request's own hour can.
     private func theDays(_ slot: Slot, request: DayRequest, asked: Date, reads: Reads) async throws -> Entry? {
-        purge()
         // A fresh day that doesn't reach the asked time: the search is after its last train
-        if let fresh = entries[slot], !fresh.day.covers(asked) { return nil }
-        let (entry, own) = try await read(slot, request: request, reads: reads)
+        if let fresh = readable(slot) { return fresh.day.covers(asked) ? fresh : nil }
+        let joined = inFlight[slot]?.hour
+        if joined == nil { start(slot, request: request, reads: reads) }
+        let entry: Entry
+        do {
+            entry = try await wait(for: slot)
+        } catch {
+            guard let joined, joined != request.hour, !(error is CancellationError) else { throw error }
+            // Another hour's download failing says nothing of this one, which then asks for itself
+            try Task.checkCancellation()
+            return nil
+        }
         // The answer to this very request is its answer, whatever it turned out to cover
-        if own || entry.hour == request.hour || (entry.isTheDaysAnswer && entry.day.covers(asked)) { return entry }
+        if joined == nil || entry.hour == request.hour || (entry.isTheDaysAnswer && entry.day.covers(asked)) {
+            return entry
+        }
         return nil
     }
 
-    /// The slot's fresh entry, the fetch in flight for it, or a new fetch of `request`; with whether that fetch is this
-    /// call's own.
-    private func read(_ slot: Slot, request: DayRequest, reads: Reads) async throws -> (entry: Entry, own: Bool) {
+    /// The slot's fresh entry, the fetch in flight for it, or a new fetch of `request`.
+    private func read(_ slot: Slot, request: DayRequest, reads: Reads) async throws -> Entry {
+        if let fresh = readable(slot) { return fresh }
+        if inFlight[slot] == nil { start(slot, request: request, reads: reads) }
+        return try await wait(for: slot)
+    }
+
+    /// The slot's entry while it is fresh and no newer answer holds some of its trains. An hour's own answer (before
+    /// 04:00, after the last train) lists trains the day's answer lists too, so with two of them here only the newer
+    /// is read: an older one would put back what the newer one changed (a platform, a delay). Two days' own answers
+    /// share no train, and a change station's journeys are only its own.
+    private func readable(_ slot: Slot) -> Entry? {
         purge()
-        if let fresh = entries[slot] { return (fresh, false) }
-        let own = inFlight[slot] == nil
-        if own { start(slot, request: request, reads: reads) }
-        return (try await wait(for: slot), own)
+        guard let entry = entries[slot] else { return nil }
+        if slot.viaStationId != nil { return entry }
+        let outdated = entries.contains { other, its in
+            its.fetchedAt > entry.fetchedAt && other.viaStationId == nil && other.originId == slot.originId
+                && other.destinationId == slot.destinationId && (slot.hour != nil || other.hour != nil)
+        }
+        return outdated ? nil : entry
     }
 
     private func start(_ slot: Slot, request: DayRequest, reads: Reads) {
@@ -208,7 +246,7 @@ public actor DayTimetables {
             do { result = .success(try await fetch(request)) } catch { result = .failure(error) }
             self.land(slot, id: id, request: request, result: result, reads: reads)
         }
-        inFlight[slot] = InFlight(id: id, task: task)
+        inFlight[slot] = InFlight(id: id, hour: request.hour, task: task)
     }
 
     private func land(_ slot: Slot, id: UUID, request: DayRequest, result: Result<DayTimetable, any Error>, reads: Reads) {

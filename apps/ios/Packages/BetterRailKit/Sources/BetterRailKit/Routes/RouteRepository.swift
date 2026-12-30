@@ -278,7 +278,16 @@ public struct RouteRepository: Sendable {
             let routes = try await dayRoutes(
                 originId: key.originId, destinationId: key.destinationId, time: key.departureTime,
                 viaStationId: key.viaStationId, reads: reads, epoch: epoch)
-            return dated(ReplaceChangeStation.replacement(in: routes, departureTime: key.departureTime), reads)
+            let replacement = ReplaceChangeStation.replacement(in: routes, departureTime: key.departureTime)
+            // Asked again, an empty replacement asks the server again: its timetable isn't read from here
+            if replacement == nil {
+                let (date, hour) = RouteSearch.apiDateAndHour(key.departureTime)
+                await days.drop(
+                    DayRequest(
+                        originId: key.originId, destinationId: key.destinationId, date: date, hour: hour,
+                        viaStationId: key.viaStationId))
+            }
+            return dated(replacement, reads)
         }
     }
 }

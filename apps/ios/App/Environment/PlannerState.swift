@@ -24,8 +24,14 @@ final class PlannerState {
     var isNow: Bool { time.isNow }
 
     func ranAheadForNow(_ key: RouteSearchKey) {
-        if !nowSearches.contains(key) { nowSearches.append(key) }
+        guard !nowSearches.contains(key) else { return }
+        nowSearches.append(key)
+        // Bounded: with no connection none of them comes in, and none is let go
+        nowSearches.removeFirst(max(0, nowSearches.count - Self.maxNowSearches))
     }
+
+    /// An hour of an idle planner's searches for "now"
+    private static let maxNowSearches = 30
 
     /// With `key`'s search in: the searches of every "now" before it, which Find Routes never asks for again
     func passedNowSearches(before key: RouteSearchKey) -> [RouteSearchKey] {

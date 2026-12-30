@@ -16,6 +16,8 @@ struct RouteRepositoryDayReuseTests {
 
         let asked = Mutex<[String]>([])
         let platform = Mutex(1)
+        /// Whether the change station's connection after midnight is found
+        let overnight = Mutex(true)
         /// Holds every answer until the test opens it
         let gate: QueryGate<Bool>?
 
@@ -59,7 +61,7 @@ struct RouteRepositoryDayReuseTests {
                 var listed = today
                 if viaStation != nil {
                     // Joined at the change station: a train that connects after midnight is found only from 18:00
-                    if hour >= "18:00" { travels += try trains(next, ["00:40"]) }
+                    if hour >= "18:00", self.overnight.withLock({ $0 }) { travels += try trains(next, ["00:40"]) }
                     listed = travels
                 } else if hour < "04:00" {
                     // Sent to the rail API as asked, which answers a night hour with its own trains
@@ -340,6 +342,93 @@ struct RouteRepositoryDayReuseTests {
         #expect(try await late.value == (try await uncached("23:30")))
         #expect(try await morning.value == (try await uncached("10:00")))
         #expect(server.asked.withLock { $0 } == ["2026-12-13 23:30", "2026-12-13 10:00"])
+    }
+
+    @Test func aSearchWhoseJoinedDownloadFailsAsksForItsOwn() async throws {
+        let server = Server(gated: true)
+        let routes = repository(server)
+        let gate = try #require(server.gate)
+
+        let late = Recorder(
+            await routes.prefetchSearch(originId: "3700", destinationId: "2300", time: try at("23:30")))
+        try await until { gate.count == 1 }
+        let morning = Task { try await searched(routes, "10:00") }
+        await settle()
+        #expect(server.count == 1)
+        // The late search's download times out; the morning's own request is still to be made
+        gate.open(.failure(URLError(.timedOut)))
+        try await until { gate.count == 1 && server.count == 2 }
+        gate.open(.success(true))
+        #expect(try await morning.value == (try await uncached("10:00")))
+        #expect(late.last?.data == nil)
+        late.cancel()
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 23:30", "2026-12-13 10:00"])
+    }
+
+    @Test func aLateSearchJoinsItsOwnHoursDownloadWhenTheDayHasGoneStale() async throws {
+        let server = Server(gated: true)
+        let routes = repository(server)
+        let gate = try #require(server.gate)
+
+        let morning = Task { try await searched(routes, "10:00") }
+        try await until { gate.count == 1 }
+        gate.open(.success(true))
+        _ = try await morning.value
+        clock.advance(by: 59)
+        let late = Task { try await searched(routes, "23:30") }
+        try await until { gate.count == 1 && server.count == 2 }
+        // The day turns a minute old while the late hour's own download runs; the same minute is asked again
+        clock.advance(by: 1)
+        let again = Recorder(
+            await routes.prefetchSearch(
+                originId: "3700", destinationId: "2300", time: try at("23:30").addingTimeInterval(20)))
+        await settle()
+        #expect(server.count == 2)
+        gate.open(.success(true))
+        let first = try await late.value
+        try await until { again.last?.data != nil && again.last?.isFetching == false }
+        #expect(again.last?.data?.routes == first.routes)
+        again.cancel()
+        #expect(server.asked.withLock { $0 } == ["2026-12-13 10:00", "2026-12-13 23:30"])
+    }
+
+    @Test func aTripIsNotOpenedFromADayOlderThanItsListsAnswer() async throws {
+        let server = Server()
+        let routes = repository(server)
+        func platform(_ routes: [RouteItem]?) -> Int? {
+            routes?.first { $0.departureTimeString == "2026-12-13T08:15:00" }?.trains.first?.originPlatform
+        }
+
+        _ = try await searched(routes, "10:00")
+        clock.advance(by: 40)
+        // The platform changes, and a night search of the same day downloads its own answer, which lists the train too
+        server.platform.withLock { $0 = 5 }
+        let night = try await searched(routes, "03:30")
+        #expect(platform(night.routes) == 5)
+
+        // The day from before the change is neither what the trip opens with nor what the newer list is patched with
+        let route = try #require(night.routes.first { $0.departureTimeString == "2026-12-13T08:15:00" })
+        #expect(platform(try await trip(routes, route)) == 5)
+        let search = await routes.cachedSearch(originId: "3700", destinationId: "2300", time: try at("03:30"))
+        #expect(platform(search?.routes) == 5)
+        #expect(server.asked.withLock { $0 }.last == "2026-12-13 08:15")
+    }
+
+    @Test func aChangeStationWithoutAReplacementIsAskedAgain() async throws {
+        let server = Server()
+        server.overnight.withLock { $0 = false }
+        let routes = repository(server)
+        let route = try server.travel("2026-12-13", "23:30", from: 3700, to: 2300)
+        func replacement() async throws -> RouteItem? {
+            try await routes.changeStationRoute(
+                for: route, originId: "3700", destinationId: "2300", viaStationId: "4600")
+        }
+
+        // The trains it did get end before the asked one, and they don't stand in for the next answer
+        #expect(try await replacement() == nil)
+        server.overnight.withLock { $0 = true }
+        #expect(try await replacement()?.departureTimeString == "2026-12-14T00:40:00")
+        #expect(server.count == 2)
     }
 
     @Test func anAnswerWithoutTrainsIsAskedAgain() async throws {

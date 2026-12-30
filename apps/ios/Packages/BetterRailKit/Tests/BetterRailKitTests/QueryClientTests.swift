@@ -505,7 +505,15 @@ struct QueryClientTests {
         #expect(await client.abandon(Idle(id: "slow")) == false)
         gate.open(.success("late"))
         #expect(try await leaving.value == "late")
-        try await until { await client.abandon(Idle(id: "slow")) }
         #expect(await client.data(for: Idle(id: "slow")) == nil)
+
+        // As does one that fails
+        let failing = QueryGate<String>()
+        let failed = Task { try await client.fetch(Idle(id: "failing"), options: options) { try await failing.wait() } }
+        try await until { failing.count == 1 }
+        #expect(await client.abandon(Idle(id: "failing")) == false)
+        failing.open(.failure(URLError(.timedOut)))
+        await #expect(throws: URLError.self) { try await failed.value }
+        #expect(await client.hasEntry(for: Idle(id: "failing")) == false)
     }
 }

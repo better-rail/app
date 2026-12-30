@@ -83,7 +83,8 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
         started: Int = generation,
         withAlternative: Boolean = false,
     ): List<RouteItem> {
-        val routes = days.get(DayRequest(originId, destinationId, time, viaStationId), reads).routes(withAlternative)
+        // A search that began before a reset keeps nothing here either, also for the days it asks for after it
+        val routes = days.get(DayRequest(originId, destinationId, time, viaStationId), reads) { generation == started }.routes(withAlternative)
         return (if (viaStationId == null) routes else routes.map { it.copy(viaStationId = viaStationId) })
             .also { synchronized(this) { if (generation == started) remember(it) } }
     }
@@ -201,7 +202,10 @@ class RouteRepository @Inject constructor(private val api: RouteApi, private val
     private suspend fun replacement(key: ChangeStationKey): Dated<RouteItem?> {
         val reads = DayTimetables.Reads()
         val options = getRoutes(key.originId, key.destinationId, key.departure, key.viaStationId, reads)
-        return dated(options.firstOrNull { it.departureTime == key.departure } ?: options.firstOrNull { it.departureTime > key.departure }, reads)
+        val replacement = options.firstOrNull { it.departureTime == key.departure } ?: options.firstOrNull { it.departureTime > key.departure }
+        // Asked again, an empty replacement asks the server again: its timetable isn't read from here
+        if (replacement == null) days.drop(DayRequest(key.originId, key.destinationId, key.departure, key.viaStationId))
+        return dated(replacement, reads)
     }
 
     companion object {

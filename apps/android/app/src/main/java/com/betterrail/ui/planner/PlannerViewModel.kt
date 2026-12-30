@@ -153,7 +153,8 @@ class PlannerViewModel @Inject constructor(
                     if (key == prefetched.value) return@collectLatest
                     // A cancelled or failed attempt must not suppress the next prefetch.
                     prefetched.value = null
-                    if (planned.second && key !in nowSearches) nowSearches = nowSearches + key
+                    // Bounded: with no connection none of them comes in, and none is let go
+                    if (planned.second && key !in nowSearches) nowSearches = (nowSearches + key).takeLast(MAX_NOW_SEARCHES)
                     if (!routes.prefetchSearch(origin, destination, time)) return@collectLatest
                     prefetched.value = key
                     // An idle planner's "now" moves every two minutes; Find only ever asks for the newest one
@@ -170,6 +171,8 @@ class PlannerViewModel @Inject constructor(
         private const val KEY_DATE = "date"
         private const val KEY_DATE_TYPE = "dateType"
         private const val KEY_BACKGROUNDED_AT = "backgroundedAt"
+        /** An hour of an idle planner's searches for "now" */
+        private const val MAX_NOW_SEARCHES = 30
 
         /** "Now" moves on once it's [maxAge] old, or at once when the clock went back past it. */
         fun refreshedAnchor(anchor: LocalDateTime, now: LocalDateTime, maxAge: Duration): LocalDateTime =
