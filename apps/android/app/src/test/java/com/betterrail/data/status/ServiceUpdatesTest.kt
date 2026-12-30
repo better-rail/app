@@ -1,0 +1,90 @@
+package com.betterrail.data.status
+
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ServiceUpdatesTest {
+    // As the app reads the API
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    // The iOS app's ServiceStatusTests.announcedChangesDecodeAndMayBeMissing
+    @Test
+    fun `announced changes decode and may be missing`() {
+        val snapshot = json.decodeFromString<ServiceStatusSnapshot>(
+            """
+            { "schemaVersion": 1, "generatedAt": "2026-12-16T10:00:00.000Z", "lines": [], "updates": [
+              { "id": "update:1", "category": "disruption", "status": "upcoming", "prominent": false,
+                "title": { "he": "שינויים בקו החוף", "en": "Changes on the coastal line", "ru": "", "ar": "" },
+                "reason": { "he": "עבודות תשתית", "en": "Infrastructure works", "ru": "", "ar": "" },
+                "summary": { "he": "תחנת בנימינה תיסגר", "en": "Binyamina is closed", "ru": "", "ar": "" },
+                "details": [{ "he": "היסעים ללא עלות", "en": "Shuttles are free", "ru": "", "ar": "" }],
+                "lineIds": ["1", "2", "3"], "closedStationIds": ["2800"],
+                "closures": [{ "lineId": "1", "section": { "fromStationId": "2300", "toStationId": "3100", "stationIds": ["2800"] } }],
+                "validity": { "from": "2027-01-08T00:00:00", "to": "2027-01-09T04:00:00" },
+                "link": "https://www.rail.co.il?page=binyamina-080127" },
+              { "id": "update:2", "category": "something new", "status": "something new", "prominent": true,
+                "title": { "he": "א", "en": "A", "ru": "", "ar": "" }, "summary": { "he": "א", "en": "A", "ru": "", "ar": "" },
+                "details": [], "lineIds": [], "validity": { "from": "2026-12-16T00:00:00", "to": null } }
+            ] }
+            """,
+        )
+        val updates = snapshot.updates.orEmpty()
+        assertEquals(listOf(ServiceUpdateStatus.Upcoming, ServiceUpdateStatus.Current), updates.map { it.status })
+        assertEquals(listOf(false, true), updates.map { it.prominent })
+        assertEquals(listOf("Infrastructure works", null), updates.map { it.reason?.en })
+        assertEquals(listOf("Shuttles are free"), updates[0].details.map { it.en })
+        assertEquals("2027-01-09T04:00:00", updates[0].validity.to)
+        assertEquals(listOf("1"), updates[0].closures.map { it.lineId })
+        assertEquals("3100", updates[0].closures[0].section.toStationId)
+        assertEquals(listOf("2800"), updates[0].closedStationIds)
+        assertEquals(emptyList<LineClosure>(), updates[1].closures)
+        assertNull(updates[1].link)
+        assertNull(updates[1].validity.to)
+        // An older server sends none
+        assertNull(json.decodeFromString<ServiceStatusSnapshot>("""{ "schemaVersion": 1, "lines": [] }""").updates)
+    }
+
+    private fun dates(status: ServiceUpdateStatus, from: String, to: String?) =
+        ServiceUpdate(id = "u", status = status, validity = DisruptionValidity(from, to)).dates
+
+    private fun day(month: Int, day: Int) = LocalDate.of(if (month == 12) 2026 else 2027, month, day)
+
+    private fun moment(month: Int, day: Int, hour: Int? = null) = UpdateMoment(day(month, day), hour?.let { LocalTime.of(it, 0) })
+
+    // The iOS app's ServiceStatusTextTests.anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes
+    @Test
+    fun `a change to come says when in as few words as it takes`() {
+        fun upcoming(from: String, to: String?) = dates(ServiceUpdateStatus.Upcoming, from, to)
+
+        // One day of service, which ends in the small hours of the next
+        assertEquals(ServiceUpdateDates.Day(day(1, 8)), upcoming("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
+        assertEquals(
+            ServiceUpdateDates.Hours(day(1, 8), LocalTime.MIDNIGHT, LocalTime.NOON),
+            upcoming("2027-01-08T00:00:00", "2027-01-08T12:00:00"),
+        )
+        assertEquals(ServiceUpdateDates.Range(moment(1, 8), moment(1, 9, 18)), upcoming("2027-01-08T00:00:00", "2027-01-09T18:00:00"))
+        assertEquals(ServiceUpdateDates.Range(moment(1, 7, 22), moment(1, 9)), upcoming("2027-01-07T22:00:00", "2027-01-10T04:00:00"))
+        assertEquals(ServiceUpdateDates.Range(moment(1, 7, 22), moment(1, 8, 4)), upcoming("2027-01-07T22:00:00", "2027-01-08T04:00:00"))
+        assertEquals(
+            ServiceUpdateDates.Hours(day(1, 7), LocalTime.of(20, 0), LocalTime.of(23, 30)),
+            upcoming("2027-01-07T20:00:00", "2027-01-07T23:30:00"),
+        )
+        assertEquals(ServiceUpdateDates.From(moment(1, 10)), upcoming("2027-01-10T00:00:00", null))
+    }
+
+    @Test
+    fun `a change in force says until when, or since when`() {
+        fun current(from: String, to: String?) = dates(ServiceUpdateStatus.Current, from, to)
+
+        assertEquals(ServiceUpdateDates.Until(moment(1, 8)), current("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
+        assertEquals(ServiceUpdateDates.Until(moment(12, 30, 13)), current("2026-12-30T07:08:07", "2026-12-30T13:00:00"))
+        assertEquals(ServiceUpdateDates.Since(day(12, 26)), current("2026-12-26T18:00:00", null))
+        // A fault past midnight that ends before the first trains
+        assertEquals(ServiceUpdateDates.Until(moment(1, 8, 3)), current("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
+        assertNull(current("soon", null))
+    }
+}

@@ -703,6 +703,13 @@
     <string name="serviceStatus_trainList_extraTrain" formatted="false">Extra train</string>
     <string name="serviceStatus_trainList_notStopping" formatted="false">Not stopping</string>
     <string name="serviceStatus_trainList_notStoppingBetween">Trains are not calling at %1$s stations, %2$s to %3$s</string>
+    <string name="serviceStatus_updates_tab" formatted="false">Updates</string>
+    <string name="serviceStatus_updates_tabLines" formatted="false">Lines</string>
+    <string name="serviceStatus_updates_now" formatted="false">Now</string>
+    <string name="serviceStatus_updates_planned" formatted="false">Coming up</string>
+    <string name="serviceStatus_updates_since">Since %1$s</string>
+    <string name="serviceStatus_updates_from">From %1$s</string>
+    <string name="serviceStatus_updates_empty" formatted="false">No announced changes right now</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Notifications are off for Better Rail, so you won\'t get alerts for the stations below.</string>
     <string name="stationAlerts_stationLimit" formatted="false">You can get alerts for up to 30 stations. Remove a station to add another.</string>
 </resources>

@@ -56,6 +56,21 @@ struct ServiceStatusTests {
               ],
               "trains": { "active": 3, "delayed": 0, "cancelled": 0, "maxDelayMinutes": 0 },
               "line": { "badge": "6", "color": "#0072BC", "name": { "he": "ו", "en": "F" }, "stationIds": [] } }
+          ],
+          "updates": [
+            { "id": "update:1", "category": "disruption", "status": "upcoming", "prominent": false,
+              "title": { "he": "שינויים בקו החוף", "en": "Changes on the coastal line", "ru": "", "ar": "" },
+              "reason": { "he": "עבודות תשתית", "en": "Infrastructure works", "ru": "", "ar": "" },
+              "summary": { "he": "תחנת בנימינה תיסגר", "en": "Binyamina is closed", "ru": "", "ar": "" },
+              "details": [{ "he": "היסעים ללא עלות", "en": "Shuttles are free", "ru": "", "ar": "" }],
+              "lineIds": ["1", "2", "3"], "closedStationIds": ["2820", "2800"],
+              "closures": [
+                { "lineId": "1", "section": { "fromStationId": "2300", "toStationId": "3100", "stationIds": ["2300", "2800", "2820", "3100"] } }],
+              "validity": { "from": "2027-01-08T00:00:00", "to": "2027-01-09T04:00:00" },
+              "link": "https://www.rail.co.il?page=binyamina-080127" },
+            { "id": "update:2", "category": "something new", "status": "something new", "prominent": true,
+              "title": { "he": "א", "en": "A", "ru": "", "ar": "" }, "summary": { "he": "א", "en": "A", "ru": "", "ar": "" },
+              "details": [], "lineIds": [], "closures": [], "closedStationIds": [], "validity": { "from": "2026-12-16T00:00:00", "to": null } }
           ]
         }
         """
@@ -93,6 +108,21 @@ struct ServiceStatusTests {
         #expect(offline.bridged(by: cached, now: now).data == nil)
         let open = StatusFixture.snapshot([StatusFixture.lineStatus("6", .goodService)])
         #expect(QueryState(data: open, isFetching: true).bridged(by: cached, now: now).data == open)
+    }
+
+    @Test func announcedChangesDecodeAndMayBeMissing() throws {
+        let decoder = JSONDecoder()
+        let updates = try #require(
+            try decoder.decode(ServiceStatusSnapshot.self, from: Data(Self.snapshot.utf8)).updates)
+        #expect(updates.map(\.status) == [.upcoming, .current])
+        #expect(updates.map(\.prominent) == [false, true])
+        #expect(updates[0].reason?.localized(in: .english) == "Infrastructure works" && updates[1].reason == nil)
+        #expect(updates[0].details.map { $0.localized(in: .russian) } == ["Shuttles are free"])
+        #expect(updates[0].validity.to == "2027-01-09T04:00:00")
+        #expect(updates[1].link == nil && updates[1].validity.to == nil)
+        // An older server sends none
+        let older = Data(#"{"schemaVersion": 1, "generatedAt": "2026-12-16T10:00:00.000Z", "lines": []}"#.utf8)
+        #expect(try decoder.decode(ServiceStatusSnapshot.self, from: older).updates == nil)
     }
 
     @Test func statusDecodesWithItsDisruptionsWorstFirst() async throws {

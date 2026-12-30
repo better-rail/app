@@ -125,7 +125,7 @@ One-time, from `apps/api` with `wrangler login` done:
    `workers.dev` URL while staging, `https://api.better-rail.co.il` after cutover; the ingest container posts the feed
    back to it. Secrets (`bunx wrangler secret put <NAME>`): `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_KEY_CONTENT`,
    `APN_ENV`, `FIREBASE_ADMIN_AUTH` (both key files may be given base64-encoded: `base64 -w0 AuthKey.p8 | bunx wrangler
-   secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
+secret put APPLE_KEY_CONTENT`, same for the service-account JSON), `SIRI_URL`, `SIRI_KEY`, `SIRI_DEBUG_TOKEN`, `RAIL_URL`, `RAIL_API_KEY`,
    `EGRESS_PROXY_URL`, `EGRESS_PROXY_TOKEN`, `INGEST_TOKEN` (`openssl rand -hex 32`), `SENTRY_DSN`
    (optionally `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`). The values are the
    Railway variables of the same names; `SIRI_CA_PEM` / `SIRI_TLS_INSECURE` (and `PROXY_URL`, if the rail API is ever relayed) move to the egress proxy.
@@ -254,10 +254,16 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   redeploy.
 - **Fares**: weekly cron, Monday 03:00 UTC; `POST /internal/fares/pull` for an immediate refresh.
 - **Service status**: the gatherer arms itself from the same minute cron once `RAIL_URL` / `RAIL_API_KEY` are set.
-  Every `ANNOUNCEMENTS_POLL_SECONDS` (default 300) it fetches Israel Railways' `railupdates` feed in Hebrew and
-  English and, only when the feed changed, has `ANTHROPIC_MODEL` (default `claude-opus-5-5`, structured output)
-  read the whole list into disruptions, each checked against the line catalogue before it is kept
-  (`src/service-status/extraction.ts`). Every `TIMETABLE_CHECK_SECONDS` (default 300) the trains due within
+  Every `ANNOUNCEMENTS_POLL_SECONDS` (default 300) it fetches what Israel Railways announces: its `railupdates` feed in
+  Hebrew and English, the text of each update's page (`GetUmbracoContentsByLanguage`, matched by update id; over 4 MB, so
+  only when the feed changed or the last copy is half an hour old) and the pop-ups of its home page (`PopUpMessages`).
+  Only when any of it changed, `ANTHROPIC_MODEL` (default `claude-opus-5-5`, structured output) reads it all twice: into
+  the disruptions the map shows, each checked against the line catalogue before it is kept
+  (`src/service-status/extraction.ts`), and into the list of every announced change, current and upcoming, for the apps'
+  Updates tab (`src/service-status/updates.ts`; `updates` in `GET /service-status`). An update in force that no line can
+  show is marked `prominent`, and the apps put it above the lines. For the map, each also has the stretches it closes on each
+  line (`closures`, taken from the first reading's disruptions out of the same items) and its closed stations. Israel Railways reuses an update for the next works and
+  leaves its other languages behind, so Hebrew is what counts, and English is only used when its link is the same. Every `TIMETABLE_CHECK_SECONDS` (default 300) the trains due within
   `TIMETABLE_WINDOW_MINUTES` (default 120) are looked up in Israel Railways' own timetable with a greedy cover of
   station-pair searches; a scheduled train missing from it is cancelled, one with fewer stops skips them, one the
   schedule lacks is extra, and the result is trusted for `TIMETABLE_STALE_SECONDS` (default 900).
@@ -276,9 +282,11 @@ proxy on the host whose IP MOT registered if GTFS mode is ever enabled.
   - `train_change_history`: a row whenever something about a train became known or changed (cancelled, added, a skipped
     stop, where it ends, a platform, its delay), and in `notice_min` how long before the scheduled departure. It starts as
     far ahead as the timetable check looks (`TIMETABLE_WINDOW_MINUTES`, default 120), so notice longer than that shows as that.
-  - `notice_history`: Israel Railways' service updates and the messages on its trains, word for word, every
+  - `notice_history`: Israel Railways' service updates with their pages, its pop-ups and the messages on its trains, word for word, every
     `NOTICES_POLL_SECONDS` (default 900; `src/service-status/notices.ts`). It gives causes nowhere else, and not for every
     delay. It needs no Claude; the `reason` of an announced disruption does.
+  - `update_history`: beside it, every change as the Updates tab of the apps showed it: its texts in the four languages, the
+    reason (worded in `src/service-status/reasons.ts`), the lines, and the stretches and stations closed. `notice_ids` are the `update_id`s in `notice_history` it was read from.
 
   `actual_arrival_time`, of a train and of each stop, is the scheduled time plus the delay there.
 

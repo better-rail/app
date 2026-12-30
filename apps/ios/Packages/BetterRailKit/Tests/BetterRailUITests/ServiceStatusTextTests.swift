@@ -72,6 +72,36 @@ struct ServiceStatusTextTests {
         #expect(english.stopNote(LineStop(stationId: "2200")) == nil)
     }
 
+    @Test func anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes() throws {
+        func dates(_ status: String, _ from: String, _ to: String?, in language: AppLanguage = .english) throws -> String? {
+            let update: ServiceUpdate = try decode(
+                #"""
+                {"id": "u", "status": "\#(status)", "prominent": false, "details": [], "lineIds": ["1", "999"], "closures": [], "closedStationIds": [],
+                 "title": {"he": "א", "en": "A", "ru": "", "ar": ""}, "summary": {"he": "א", "en": "A", "ru": "", "ar": ""},
+                 "validity": {"from": "\#(from)", "to": \#(to.map { "\"\($0)\"" } ?? "null")}}
+                """#)
+            let text = try text(language)
+            #expect(text.updateLines(update).map(\.id) == ["1"])
+            return text.updateDates(update)
+        }
+        // One day of service, which ends in the small hours of the next
+        #expect(try dates("upcoming", "2027-01-08T00:00:00", "2027-01-09T04:00:00") == "Fri, 8 Jan")
+        #expect(try dates("upcoming", "2027-01-08T00:00:00", "2027-01-08T12:00:00") == "Fri, 8 Jan \u{2066}00:00–12:00\u{2069}")
+        #expect(try dates("upcoming", "2027-01-08T00:00:00", "2027-01-09T18:00:00") == "Fri, 8 Jan – Sat, 9 Jan 18:00")
+        #expect(try dates("upcoming", "2027-01-07T22:00:00", "2027-01-10T04:00:00") == "Thu, 7 Jan 22:00 – Sat, 9 Jan")
+        #expect(try dates("upcoming", "2027-01-07T22:00:00", "2027-01-08T04:00:00") == "Thu, 7 Jan 22:00 – Fri, 8 Jan 04:00")
+        #expect(try dates("upcoming", "2027-01-07T20:00:00", "2027-01-07T23:30:00") == "Thu, 7 Jan \u{2066}20:00–23:30\u{2069}")
+        #expect(try dates("upcoming", "2027-01-10T00:00:00", nil) == "From Sun, 10 Jan")
+        // In force: only its end matters, or since when it has been when it has none
+        #expect(try dates("current", "2027-01-08T00:00:00", "2027-01-09T04:00:00") == "Until Fri, 8 Jan")
+        #expect(try dates("current", "2026-12-30T07:08:07", "2026-12-30T13:00:00") == "Until Wed, 30 Dec 13:00")
+        #expect(try dates("current", "2026-12-26T18:00:00", nil) == "Since Sat, 26 Dec")
+        #expect(try dates("current", "2026-12-22T00:00:00", nil, in: .hebrew) == "החל מ\u{2068}יום ג׳, 22 דצמ׳\u{2069}")
+        // A fault past midnight that ends before the first trains
+        #expect(try dates("current", "2027-01-08T01:00:00", "2027-01-08T03:00:00") == "Until Fri, 8 Jan 03:00")
+        #expect(try dates("current", "soon", nil) == nil)
+    }
+
     @Test func aRowOfTheTrainListSaysWhatBecameOfTheTrainInFewWords() throws {
         typealias Entry = LineTrains.Entry
         typealias Note = ServiceStatusText.TrainNote

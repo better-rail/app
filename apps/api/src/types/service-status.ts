@@ -151,7 +151,7 @@ export const DisruptionSchema = z.object({
    */
   partlyCancelled: z.literal(true).optional(),
   source: z.enum(DISRUPTION_SOURCES),
-  /** Why, as Israel Railways put it ("infrastructure works near Zevulun"). Announcements only. */
+  /** Why, in a few words ("Infrastructure works"), when Israel Railways says. Announcements only. */
   reason: LocalizedTextSchema.optional(),
   /** Ways around it Israel Railways offers, when it does. Announcements only. */
   alternatives: z.array(TravelAlternativeSchema).optional(),
@@ -183,6 +183,45 @@ export const LineStatusSchema = z.object({
   }),
 })
 
+/** What an announced change is about: service worse than usual, trains added or retimed, or something at a station. */
+export const SERVICE_UPDATE_CATEGORIES = ["disruption", "service", "station"] as const
+
+export type ServiceUpdateCategory = (typeof SERVICE_UPDATE_CATEGORIES)[number]
+
+/**
+ * A change Israel Railways announced, in force or still to come, for the Updates tab. It does not count towards any
+ * level: what of it the lines can show is also in their disruptions while it lasts.
+ */
+export const ServiceUpdateSchema = z.object({
+  /** Stable for the same announcement and unique in the list, for list keys. */
+  id: z.string(),
+  category: z.enum(SERVICE_UPDATE_CATEGORIES),
+  status: z.enum(["current", "upcoming"]),
+  /** In force, bad for service, and on no line: the status screen shows it above the lines too. */
+  prominent: z.boolean(),
+  /** A few words, without the dates. */
+  title: LocalizedTextSchema,
+  /** Why, in a few words ("Infrastructure works"), when Israel Railways says. */
+  reason: LocalizedTextSchema.optional(),
+  /** A sentence or two. */
+  summary: LocalizedTextSchema,
+  /** The specifics, a point each. */
+  details: z.array(LocalizedTextSchema),
+  /** The catalogue lines whose trains change. */
+  lineIds: z.array(z.string()),
+  /**
+   * The stretches with no trains during `validity`, for the map: one of `lineIds` and the part of it. As in a
+   * disruption, the section is inclusive; its ends are where trains turn back, unless they are the line's own.
+   */
+  closures: z.array(z.object({ lineId: z.string(), section: DisruptionSectionSchema })),
+  /** The stations closed to passengers during `validity`, whether or not trains run through them. */
+  closedStationIds: z.array(StationId),
+  /** The period it is in, or its next one (naive wall-clock); `to` is null when open-ended. */
+  validity: z.object({ from: NaiveIso, to: NaiveIso.nullable() }),
+  /** Israel Railways' page about it, when there is one. */
+  link: z.string().url().optional(),
+})
+
 export const ServiceStatusSnapshotSchema = z.object({
   schemaVersion: z.literal(1),
   /** Real UTC time the response was computed. */
@@ -212,6 +251,8 @@ export const ServiceStatusSnapshotSchema = z.object({
   }),
   /** One entry per catalogue line, in catalogue order. */
   lines: z.array(LineStatusSchema),
+  /** Every announced change: in force now first, then upcoming by date. */
+  updates: z.array(ServiceUpdateSchema),
 })
 
 export type LocalizedText = z.infer<typeof LocalizedTextSchema>
@@ -219,6 +260,7 @@ export type TravelAlternative = z.infer<typeof TravelAlternativeSchema>
 export type AffectedTrain = z.infer<typeof AffectedTrainSchema>
 export type DisruptionSection = z.infer<typeof DisruptionSectionSchema>
 export type Disruption = z.infer<typeof DisruptionSchema>
+export type ServiceUpdate = z.infer<typeof ServiceUpdateSchema>
 export type LineStatus = z.infer<typeof LineStatusSchema>
 export type ServiceStatusSnapshot = z.infer<typeof ServiceStatusSnapshotSchema>
 

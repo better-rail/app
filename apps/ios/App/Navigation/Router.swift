@@ -36,6 +36,9 @@ final class Router {
     /// In the map layout, the train open up close, over the stack it was opened in, its bar included: a cover would take
     /// the whole screen, map and all. `level` is the stack's, 0 for the main one.
     private(set) var openTrain: (viewer: TrainViewerState, level: Int)?
+    /// The announced change that is open in the service status's list, one at a time, which its map shows. It goes along
+    /// as the Duo is folded and unfolded, and stays under a line's page for the way back.
+    var openUpdateId: String?
     @ObservationIgnored private var moving: Task<Void, Never>?
 
     /// The screen on top
@@ -75,6 +78,7 @@ final class Router {
         if let list = path.firstIndex(of: .serviceStatus) {
             if route == .serviceStatus { path.removeSubrange((list + 1)...) }
         } else {
+            openUpdateId = nil
             path.append(.serviceStatus)
         }
         if path.last != route { path.append(route) }
@@ -120,7 +124,10 @@ final class Router {
             }
         } else {
             if isSplit, list == .serviceStatus {
-                if !isStatusInCard { path.append(list) }
+                if !isStatusInCard {
+                    openUpdateId = nil
+                    path.append(list)
+                }
             } else if listIndex == nil {
                 present(PresentedModal(root: list, isSplit: isSplit))
             }
@@ -133,6 +140,7 @@ final class Router {
     /// The service status over its map goes up in place, unanimated: the system holds its sheet back until the screen
     /// under it has arrived, so that screen is there at once and the map fades in as the sheet rises
     private func present(_ modal: PresentedModal) {
+        if modal.root == .serviceStatus { openUpdateId = nil }
         if modal.root == .serviceStatus, modal.coversScreen {
             unanimated { modals.append(modal) }
         } else {

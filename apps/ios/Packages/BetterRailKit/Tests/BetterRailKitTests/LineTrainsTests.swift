@@ -229,8 +229,27 @@ struct LineTrainsTests {
         let segments = partial.runningSegments(on: line6)
         #expect(segments.count == 2)
         #expect(segments[0].first == line6.stationIds.first)
-        #expect(segments[0].last == "4690")
-        #expect(segments[1].first == "9600")
+        // Trains turn back at the two ends of the stretch, so they are still served
+        #expect(segments[0].last == "9800")
+        #expect(segments[1].first == "5900")
         #expect(segments[1].last == line6.stationIds.last)
+    }
+
+    @Test func aLineRunsToTheEndsOfWhatIsAnnouncedAndUpToWhatTheLiveFeedLeavesOut() throws {
+        let line6 = try #require(RailLines.line("6"))
+        let ids = line6.stationIds
+        func ends(_ stationIds: [String], _ kind: DisruptionKind, from: String? = nil) -> [[String?]] {
+            var closure = StatusFixture.disruption("c", .partSuspended, stationIds, kind: kind)
+            if let from { closure.section?.fromStationId = from }
+            return StatusFixture.lineStatus("6", .partSuspended, [closure]).runningSegments(on: line6).map { [$0.first, $0.last] }
+        }
+        // Two neighbours: both have trains, and none between them
+        #expect(ends([ids[3], ids[4]], .suspension) == [[ids[0], ids[3]], [ids[4], ids[ids.count - 1]]])
+        // Nobody turns back at the line's own end
+        #expect(ends(Array(ids[..<3]), .suspension) == [[ids[2], ids[ids.count - 1]]])
+        #expect(ends([ids[3], ids[4]], .cancellations) == [[ids[0], ids[2]], [ids[5], ids[ids.count - 1]]])
+        #expect(ends(Array(ids[5...]), .curtailment) == [[ids[0], ids[4]]])
+        // A single station left out goes with the last one served
+        #expect(ends([ids[ids.count - 1]], .curtailment, from: ids[ids.count - 2]) == [[ids[0], ids[ids.count - 2]]])
     }
 }

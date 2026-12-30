@@ -11,6 +11,8 @@
  * stretch counts for every line whose track it is on, the express lines that run
  * through its stations without stopping included (`corridorOf`).
  *
+ * What passengers read about the same updates, one by one, is updates.ts.
+ *
  * Two halves, so the tests can run without a model:
  * - `extractDisruptions` builds the prompt and calls Claude (structured output);
  * - `normalizeExtraction` and `announcedDisruptionsForLine` are pure.
@@ -33,6 +35,7 @@ import {
   type TravelAlternative,
 } from "../types/service-status"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId, corridorOf } from "../status/lines"
+import { REASON_PROMPT, meaningfulReason } from "./reasons"
 
 // --- what the model is given ---------------------------------------------------------
 
@@ -46,6 +49,10 @@ export type AnnouncementItem = {
   stationIds: string[]
   he: { header: string; content: string }
   en?: { header: string; content: string }
+  /** The text of its page on Israel Railways' site (Hebrew), where the stations, lines and times usually are. */
+  details?: string
+  /** Set for a pop-up of its site's home page rather than a service update: the period it is shown (naive wall-clock). */
+  popup?: { from: string | null; to: string | null }
 }
 
 // --- what the model returns ------------------------------------------------------------
@@ -57,7 +64,7 @@ export type AnnouncedKind = (typeof ANNOUNCED_KINDS)[number]
 
 // Strict structured output: every field required, `null` where there is nothing to say.
 // The four languages, as types/service-status.ts LocalizedTextSchema has them (zod 4 here, see the import).
-const LocalizedTextSchema = z.object({
+export const LocalizedTextSchema = z.object({
   he: z.string(),
   en: z.string(),
   ru: z.string(),
@@ -66,7 +73,7 @@ const LocalizedTextSchema = z.object({
 
 const NaiveIsoDescription = 'Israel local wall-clock time as "YYYY-MM-DDTHH:MM:SS", no timezone'
 
-const WindowSchema = z.object({
+export const WindowSchema = z.object({
   from: z.string().describe(`When the disruption starts. ${NaiveIsoDescription}.`),
   to: z
     .string()
@@ -92,7 +99,9 @@ const ExtractedDisruptionSchema = z.object({
       "Every catalogue line the disruption affects, from the STATIONS index (lines calling at the stations), minus lines the update says run normally. Never empty.",
     ),
   windows: z.array(WindowSchema).describe("Every period it is in force; one per weekend for recurring works."),
-  reason: LocalizedTextSchema.describe("Why, in a short phrase without dates or station names, in all four languages."),
+  reason: LocalizedTextSchema.nullable().describe(
+    "Why, as a label of a few words in all four languages; null when no cause is given.",
+  ),
   alternatives: z.array(ExtractedAlternativeSchema),
   link: z.string().nullable().describe("The update's link, when it has one."),
   confidence: z.enum(["high", "medium", "low"]),
@@ -123,7 +132,8 @@ export type AnnouncedDisruption = {
   /** Only these lines, when the announcement names some; otherwise every line through the stations. */
   lineIds: RailLineId[]
   windows: AnnouncedWindow[]
-  reason: LocalizedText
+  /** What is being done or what happened; missing when Israel Railways does not say. */
+  reason?: LocalizedText
   alternatives: TravelAlternative[]
   link?: string
   sourceIds: string[]
@@ -135,11 +145,15 @@ export const OPEN_ENDED_WINDOW_MS = 24 * 60 * 60_000
 const NAIVE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/
 const naiveMs = (iso: string): number => Date.parse(`${iso}Z`)
 
+/** Written as asked, and a time there is: not the 40th of a 13th month, which would compare as neither past nor future. */
+const isNaiveIso = (iso: string): boolean =>
+  NAIVE_ISO.test(iso) && !Number.isNaN(naiveMs(iso)) && new Date(naiveMs(iso)).toISOString().startsWith(iso)
+
 const stationById = new Map(stations.map((s) => [s.id, s]))
 const lineIds = new Set<string>(RAIL_LINES.map((l) => l.id))
 
 /** A stable ten-hex-digit key for an announcement (FNV-1a, 64-bit): an identity, nothing cryptographic. */
-const shortHash = (parts: string[]): string => {
+export const shortHash = (parts: string[]): string => {
   let hash = 0xcbf29ce484222325n
   for (const char of parts.join("|")) {
     hash ^= BigInt(char.codePointAt(0) ?? 0)
@@ -147,6 +161,25 @@ const shortHash = (parts: string[]): string => {
   }
   return hash.toString(16).padStart(16, "0").slice(0, 10)
 }
+
+/** The windows that make sense and are not over yet by `endMs`, in order. */
+export const usableWindows = (
+  extracted: AnnouncedWindow[],
+  nowNaiveMs: number,
+  endMs: (w: AnnouncedWindow) => number = windowEndMs,
+): AnnouncedWindow[] => {
+  const windows: AnnouncedWindow[] = []
+  for (const w of extracted) {
+    if (!isNaiveIso(w.from) || (w.to !== null && !isNaiveIso(w.to))) continue
+    if (w.to !== null && naiveMs(w.to) <= naiveMs(w.from)) continue
+    // Over already: nothing to show.
+    if (endMs(w) <= nowNaiveMs) continue
+    windows.push({ from: w.from, to: w.to })
+  }
+  return windows.sort((a, b) => naiveMs(a.from) - naiveMs(b.from))
+}
+
+export const usableLink = (link: string | null): string | undefined => (link && /^https?:\/\//.test(link) ? link : undefined)
 
 /**
  * The model's output checked against the catalogue. Whatever does not fit is dropped
@@ -163,25 +196,17 @@ export const normalizeExtraction = (extraction: Extraction, nowNaiveMs: number):
       continue
     }
 
-    const windows: AnnouncedWindow[] = []
-    for (const w of d.windows) {
-      if (!NAIVE_ISO.test(w.from) || (w.to !== null && !NAIVE_ISO.test(w.to))) continue
-      if (w.to !== null && naiveMs(w.to) <= naiveMs(w.from)) continue
-      // Over already: nothing to show.
-      if (windowEndMs(w) <= nowNaiveMs) continue
-      windows.push({ from: w.from, to: w.to })
-    }
-    windows.sort((a, b) => naiveMs(a.from) - naiveMs(b.from))
+    const windows = usableWindows(d.windows, nowNaiveMs)
     if (windows.length === 0) {
       drop("no usable window")
       continue
     }
 
-    const link = d.link && /^https?:\/\//.test(d.link) ? d.link : undefined
+    const link = usableLink(d.link)
     const base = {
       lineIds: [] as RailLineId[],
       windows,
-      reason: d.reason,
+      reason: meaningfulReason(d.reason),
       alternatives: d.alternatives,
       link,
       sourceIds: d.sourceIds,
@@ -332,7 +357,7 @@ export const announcedDisruptionsForLine = (
 
 // --- the prompt ----------------------------------------------------------------------
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
 /**
  * The catalogue as the model sees it: every line with its stations in order (ids with Hebrew and
@@ -377,7 +402,7 @@ ${index.join("\n")}`
 export const systemPrompt = (nowNaiveMs: number): string => {
   const now = new Date(nowNaiveMs)
   const nowIso = now.toISOString().slice(0, 19)
-  return `You read Israel Railways' published service updates (Hebrew, sometimes with an English version) and extract the disruptions to train service they describe, for a live status map of the network. You answer only with the structured output.
+  return `You read Israel Railways' published service updates and the pop-ups of its website (Hebrew, sometimes with an English version) and extract the disruptions to train service they describe, for a live status map of the network. You answer only with the structured output.
 
 NOW: ${nowIso} Israel local time, a ${WEEKDAYS[now.getUTCDay()]}. All times you output are Israel local wall-clock time in the same "YYYY-MM-DDTHH:MM:SS" form, never UTC.
 
@@ -389,6 +414,18 @@ WHAT COUNTS AS A DISRUPTION
 WHAT DOES NOT COUNT — return nothing for these
 - extra trains for concerts, matches and festivals; holiday, Shabbat and daylight-saving timetables; new lines, new stations, more frequent trains; fares, refunds, vouchers, free travel, app validation; escalators, elevators, entrances, access paths and station-facility works, especially when the update says train traffic is unaffected ("אין שינוי בתנועת הרכבות"); general information pages ("מידע על מערך ההיסעים"); an update saying traffic has resumed ("חודשה תנועת הרכבות") ends a disruption rather than creating one.
 - passenger caps and voucher schemes on the Jerusalem line are not disruptions.
+
+AREAS
+- Never guess a stretch from an area ("באזור בנימינה") or a line named alone ("בקו החוף"): when neither the update nor its page says which stations, return nothing for it.
+
+PAGES
+- "page" is the text of the update's page on the site. The feed's text is often only a summary of it ("יחולו שינויים זמניים"), and the page has the stations, lines and hours: read both, and where they differ the page wins. Pages also carry boilerplate (compensation, call centre numbers, apologies), which is not about this update.
+- Works listed line by line give one suspension per line, or per lines cut at the same two stations. "במתכונת מפוצלת בין תחנות A ו-B, ובין תחנות C ו-D" means that line's trains run A–B and C–D, so it has no service between B and C, the two inner ends. "רכבות בקו X–Y תחלנה ותסיימנה את נסיעתן בתחנה Z" means no service beyond Z on that line.
+- When a page names the lines like that, lineIds is exactly those lines, not every line on the track.
+- Worked example. Stations קיסריה-פרדס חנה and בנימינה closed; "רכבות בקו מודיעין מרכז–נהריה תופעלנה במתכונת מפוצלת בין תחנות מודיעין מרכז וחדרה מערב, ובין תחנות חיפה חוף הכרמל ונהריה"; "רכבות בקו באר שבע מרכז-נהריה … בין תחנות באר שבע מרכז והרצליה, ובין תחנות חיפה חוף הכרמל ונהריה"; "רכבות בקו אשקלון בנימינה תחלנה ותסיימנה את נסיעתן בתחנה חדרה מערב" yields three suspensions with the same windows, reason and alternatives: 3100→2300 with lineIds ["1"]; 3500→2300 with lineIds ["3"]; 3100→2800 with lineIds ["2"]. The closed stations lie on those stretches, so no skippedStops entry.
+
+POP-UPS
+- An item marked "pop-up" is shown on the home page during the period given. It is usually about an incident going on now. When its text gives no times of its own, its window is exactly that period. When it does (a pop-up about next Friday's works), the window is the one in the text.
 
 WINDOWS
 - One window per continuous period. Recurring works (several weekends) are several windows on one disruption.
@@ -407,9 +444,9 @@ STATIONS AND LINES
 - Worked example. "תופסק תנועת הרכבות בין חיפה מרכז לכיוון הצפון … הרכבות יתחילו ויסיימו את נסיעתן בתחנת חיפה מרכז השמונה. תחנות סגורות לשירות: נהריה, עכו, קריית מוצקין, קריית חיים, חוצות המפרץ, מרכזית המפרץ, כרמיאל, אחיהוד, וקו העמק" yields three suspensions, all with the same windows, reason and alternatives: 2100→1600 with lineIds ["1", "3"]; 2100→1840 with lineIds ["3X", "4"]; 2100→1280 with lineIds ["11"]. The closed stations all lie on those stretches, so no skippedStops entry is needed.
 
 REASON AND ALTERNATIVES
-- reason: a label of a few words (at most five or so in each language) on why, as the update gives it, without dates or station names: "עבודות תשתית", "שריפה בקרבת המסילה", "תקלה בתשתית החשמל". Keep the name the update gives the works — a project, a line, a place — because passengers know them by it, but as a label, not a sentence: "עבודות מסילת 431" / "Line 431 works", "חשמול קו העמק" / "Valley line electrification", not "חיבור מסילת 431 לרשת המסילות הארצית". Drop Israel Railways' stock qualifiers, which add no information: "עבודות תשתית מצילות חיים החיוניות לבטיחות הנסיעה" is just "עבודות תשתית" / "Infrastructure works". Give the same meaning in Hebrew, English, Russian and Arabic.
+${REASON_PROMPT}
 - Every translation is entirely in its own script: transliterate station and place names ("Modi'in Center", "Модиин-Центр", "موديعين مركز", "كريات جات"), never leave a Hebrew word inside the English, Russian or Arabic text.
-- reason and every alternative description are shown to passengers as a line of their own, so write each as a sentence-case phrase: a capital first letter in English and Russian ("Essential maintenance works", "Shuttles from Haifa to the northern stations"), no trailing full stop.
+- Every alternative description is shown to passengers as a line of its own, so write it as a sentence-case phrase: a capital first letter in English and Russian ("Shuttles from Haifa to the northern stations"), no trailing full stop.
 - alternatives: only what the update actually offers. Israel Railways' own replacement buses ("היסעים", "מערך היסעים") are mode "shuttle", free when "ללא עלות"; reinforced public bus lines ("יתוגברו קווי אוטובוס") are mode "bus"; a train routing to use instead ("ניתן לנסוע בקו העובר דרך קריית גת") is mode "train"; light rail is "lightRail". Say between which stations when the update does. Empty when none is offered.
 - link: the update's link, if any.
 - confidence "low" when you had to guess stations or dates; such disruptions are not shown.
@@ -417,15 +454,19 @@ REASON AND ALTERNATIVES
 ${catalogueText()}`
 }
 
+/** The updates as the model is given them, here and in updates.ts. */
 export const userPrompt = (items: AnnouncementItem[]): string => {
   const blocks = items.map((item) => {
     const lines = [
       `id: ${item.id}`,
-      `api date: ${item.date}`,
+      item.popup
+        ? `pop-up, shown: ${item.popup.from ?? "from now"} to ${item.popup.to ?? "no end given"}`
+        : `api date: ${item.date}`,
       `link: ${item.link ?? "none"}`,
       `tagged stations: ${item.stationIds.length ? item.stationIds.join(", ") : "none"}`,
       `he: ${item.he.header}\n${item.he.content}`,
     ]
+    if (item.details) lines.push(`page: ${item.details}`)
     if (item.en) lines.push(`en: ${item.en.header}\n${item.en.content}`)
     return lines.join("\n")
   })
@@ -445,12 +486,28 @@ export const claudeClient = (apiKey = config.anthropicApiKey, binding = claudeBi
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
 type Effort = (typeof EFFORTS)[number]
 
+/** What the settings say about effort, for a request's output_config. */
+export const effortConfig = (): { effort?: Effort } => {
+  const effort = EFFORTS.find((e) => e === config.anthropicEffort)
+  return effort ? { effort } : {}
+}
+
+/** Why a response has nothing to read, as an error. */
+export const noOutputError = (response: {
+  model: string
+  stop_reason: string | null
+  stop_details?: { explanation?: string | null } | null
+}): Error =>
+  new Error(
+    `Claude returned no structured output (model ${response.model}, stop reason ${response.stop_reason}${
+      response.stop_details?.explanation ? `: ${response.stop_details.explanation}` : ""
+    })`,
+  )
+
 /** The disruptions the model reads out of the updates, before validation. */
 export const extractDisruptions: Extractor = async (items, nowNaiveMs) => {
-  const { anthropicModel: model, anthropicEffort } = config
-  const effort = EFFORTS.find((e) => e === anthropicEffort) as Effort | undefined
   const response = await claudeClient().beta.messages.parse({
-    model,
+    model: config.anthropicModel,
     max_tokens: 16000,
     // A request a safety classifier declines is re-run server-side on Anthropic's recommended fallback model.
     betas: ["server-side-fallback-2026-07-01"],
@@ -458,16 +515,11 @@ export const extractDisruptions: Extractor = async (items, nowNaiveMs) => {
     system: systemPrompt(nowNaiveMs),
     messages: [{ role: "user", content: userPrompt(items) }],
     output_config: {
-      ...(effort ? { effort } : {}),
+      ...effortConfig(),
       format: betaZodOutputFormat(ExtractionSchema),
     },
   })
   const parsed = response.parsed_output
-  if (response.stop_reason === "refusal" || !parsed)
-    throw new Error(
-      `Claude returned no structured output (model ${response.model}, stop reason ${response.stop_reason}${
-        response.stop_details?.explanation ? `: ${response.stop_details.explanation}` : ""
-      })`,
-    )
+  if (response.stop_reason === "refusal" || !parsed) throw noOutputError(response)
   return parsed
 }

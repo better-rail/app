@@ -34,6 +34,15 @@
       "extraTrain": "Дополнительный поезд",
       "notStopping": "Без остановки",
       "notStoppingBetween": "Поезда не останавливаются на %{count} ст.: %{from} – %{to}"
+    },
+    "updates": {
+      "tab": "Обновления",
+      "tabLines": "Линии",
+      "now": "Сейчас",
+      "planned": "Скоро",
+      "since": "С %{date}",
+      "from": "С %{date}",
+      "empty": "Сейчас нет объявленных изменений"
     }
   }
 }

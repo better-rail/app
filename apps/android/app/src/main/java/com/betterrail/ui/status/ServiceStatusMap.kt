@@ -20,6 +20,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.status.ServiceUpdate
 import com.betterrail.data.status.StatusMapLine
 import com.betterrail.data.status.linesAt
 import com.betterrail.data.tracks.TrackCoordinate
@@ -52,8 +53,12 @@ class StatusMapPicture(
     val network: List<StatusMapLine>,
     /** The station the map is on, rather than on all of the lines */
     val station: StatusMapLine.End? = null,
+    /** The announced change whose lines are in front, as they run while it lasts */
+    val updateId: String? = null,
+    /** What that change closes, which the map is on rather than on all of the lines */
+    val closed: List<TrackCoordinate> = emptyList(),
 ) {
-    fun at(station: StatusMapLine.End?) = StatusMapPicture(lineIds, trainNumber, lines, network, station)
+    fun at(station: StatusMapLine.End?) = StatusMapPicture(lineIds, trainNumber, lines, network, station, updateId, closed)
 }
 
 private val BLOCK_TOUCHES = View.OnTouchListener { _, _ -> true }
@@ -61,11 +66,13 @@ private val BLOCK_TOUCHES = View.OnTouchListener { _, _ -> true }
 /**
  * The rider's lines in their colours over the rest of the network in grey, or every line when [lineIds] is empty (iOS
  * ServiceStatusMap.swift). It glides to other lines when they change, and to the station with [stationId] while its card is open.
+ * With an [update], [lineIds] are its lines: cut where it cuts them, with the stations it closes.
  */
 @Composable
 internal fun ServiceStatusMap(
     lineIds: List<String>,
     trainNumber: Int?,
+    update: ServiceUpdate?,
     stationId: String?,
     viewModel: ServiceStatusViewModel,
     insets: MapInsets,
@@ -80,23 +87,23 @@ internal fun ServiceStatusMap(
     val isDark = BetterRailTheme.colors.isDark
     val language = currentLanguage()
     val live = shown && interactive
-    val pictures = remember(viewModel, lineIds, trainNumber, live) {
-        viewModel.mapPicture(lineIds, trainNumber, live)
+    val pictures = remember(viewModel, lineIds, trainNumber, live, update) {
+        viewModel.mapPicture(lineIds, trainNumber, live, update)
     }
-    val picture by pictures.collectAsStateWithLifecycle(initialValue = viewModel.cachedMapPicture(lineIds, trainNumber))
+    val picture by pictures.collectAsStateWithLifecycle(initialValue = viewModel.cachedMapPicture(lineIds, trainNumber, update))
     LaunchedEffect(isDark, language) { controller.setLook(isDark, language, viewModel.stations) }
     LaunchedEffect(insets) { controller.setInsets(insets) }
     val tapped by rememberUpdatedState(onTap)
     LaunchedEffect(controller) { controller.onTap = { tapped(it) } }
     var wasShown by remember { mutableStateOf(shown) }
     LaunchedEffect(shown) {
-        if (shown && !wasShown) controller.prepareForShow(lineIds, trainNumber, stationId)
+        if (shown && !wasShown) controller.prepareForShow(lineIds, trainNumber, update?.id, stationId)
         wasShown = shown
     }
     val station = remember(stationId) { stationId?.let(viewModel::stationOnMap) }
-    LaunchedEffect(picture, station, lineIds) {
+    LaunchedEffect(picture, station, lineIds, update?.id) {
         // A line opened from the station: the map goes from the one right to the other, once that is laid out
-        picture?.takeIf { it.lineIds == lineIds }?.let { controller.setPicture(it.at(station)) }
+        picture?.takeIf { it.lineIds == lineIds && it.updateId == update?.id }?.let { controller.setPicture(it.at(station)) }
     }
     // Over another map it comes in once there is a map to see, not as a blank
     var isLoaded by remember { mutableStateOf(controller.isStyleLoaded) }
@@ -139,16 +146,19 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     /** The lines under a finger, the nearest first */
     var onTap: (List<String>) -> Unit = {}
 
-    override val framedPoints get() = picture?.station?.let { around(it.coordinate) } ?: picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
+    override val framedPoints get() = picture?.station?.let { around(it.coordinate) }
+        ?: picture?.closed?.takeIf { it.isNotEmpty() }?.let { places -> places.singleOrNull()?.let { around(it) } ?: places }
+        ?: picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
 
     /** Re-opens freshly framed without gliding from a previous session's pan or line */
-    fun prepareForShow(lineIds: List<String>, trainNumber: Int?, stationId: String?) {
+    fun prepareForShow(lineIds: List<String>, trainNumber: Int?, updateId: String?, stationId: String?) {
         fading?.cancel()
         before = null
         fade = 1f
         movedByUser = false
         val current = picture
-        snapNext = current == null || current.lineIds != lineIds || current.trainNumber != trainNumber || current.station?.stationId != stationId
+        snapNext = current == null || current.lineIds != lineIds || current.trainNumber != trainNumber || current.updateId != updateId ||
+            current.station?.stationId != stationId
         resetFraming()
         frame(animated = false)
     }
@@ -162,11 +172,13 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     fun setPicture(picture: StatusMapPicture) {
         val last = this.picture
         val changesStation = picture.station?.stationId != last?.station?.stationId
-        val changed = picture.lineIds != last?.lineIds || picture.trainNumber != last?.trainNumber || changesStation
+        // Also when the same one comes to close something else
+        val changesUpdate = picture.updateId != last?.updateId || picture.closed != last?.closed.orEmpty()
+        val changed = picture.lineIds != last?.lineIds || picture.trainNumber != last?.trainNumber || changesUpdate || changesStation
         this.picture = picture
         val snap = snapNext
         snapNext = false
-        val fades = !snap && last != null && (last.lineSet != picture.lineSet || changesStation)
+        val fades = !snap && last != null && (last.lineSet != picture.lineSet || changesUpdate || changesStation)
         if (last != null && fades) {
             before = last
             entering = picture.lineSet - last.lineSet
@@ -181,7 +193,7 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         redraw()
         if (fades) startFade()
         if (changed) {
-            // Other lines or a station are gone to whatever the map was moved to before
+            // Other lines, a change or a station are gone to whatever the map was moved to before
             movedByUser = false
             frame(animated = !snap && last != null)
         }

@@ -243,7 +243,31 @@ class LineTrainsTest {
         )
         val segments = LineStatus(lineId = "6", level = ServiceStatusLevel.PartSuspended, disruptions = listOf(closure)).runningSegments(line6)
         assertEquals(2, segments.size)
-        assertEquals(line6.stationIds.first() to "4690", segments[0].first() to segments[0].last())
-        assertEquals("9600" to line6.stationIds.last(), segments[1].first() to segments[1].last())
+        // Trains turn back at the two ends of the stretch, so they are still served
+        assertEquals(line6.stationIds.first() to "9800", segments[0].first() to segments[0].last())
+        assertEquals("5900" to line6.stationIds.last(), segments[1].first() to segments[1].last())
+    }
+
+    @Test
+    fun `a line runs to the ends of what is announced and up to what the live feed leaves out`() {
+        val ids = line6.stationIds
+        fun ends(stationIds: List<String>, kind: DisruptionKind, from: String = stationIds.first()): List<Pair<String, String>> {
+            val closure = Disruption(
+                id = "c",
+                kind = kind,
+                level = ServiceStatusLevel.PartSuspended,
+                section = DisruptionSection(from, stationIds.last(), stationIds),
+            )
+            return LineStatus(lineId = "6", level = ServiceStatusLevel.PartSuspended, disruptions = listOf(closure))
+                .runningSegments(line6).map { it.first() to it.last() }
+        }
+        // Two neighbours: both have trains, and none between them
+        assertEquals(listOf(ids[0] to ids[3], ids[4] to ids.last()), ends(listOf(ids[3], ids[4]), DisruptionKind.Suspension))
+        // Nobody turns back at the line's own end
+        assertEquals(listOf(ids[2] to ids.last()), ends(ids.take(3), DisruptionKind.Suspension))
+        assertEquals(listOf(ids[0] to ids[2], ids[5] to ids.last()), ends(listOf(ids[3], ids[4]), DisruptionKind.Cancellations))
+        assertEquals(listOf(ids[0] to ids[4]), ends(ids.drop(5), DisruptionKind.Curtailment))
+        // A single station left out goes with the last one served
+        assertEquals(listOf(ids[0] to ids[ids.lastIndex - 1]), ends(listOf(ids.last()), DisruptionKind.Curtailment, from = ids[ids.lastIndex - 1]))
     }
 }

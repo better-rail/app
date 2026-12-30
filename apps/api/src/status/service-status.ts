@@ -38,7 +38,7 @@ import {
 import { toIsoString } from "../utils/gtfs-time"
 import { type SnapshotOptions, createSnapshotCache } from "../utils/snapshot-cache"
 import { type AnnouncedDisruption, announcedDisruptionsForLine } from "../service-status/extraction"
-import { type AnnouncementsState, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
+import { type AnnouncementsState, areOfOneFeed, getAnnouncementsState, getTimetableCheck } from "../service-status/state"
 import {
   type ExtraTrain,
   type TimetableCheck,
@@ -46,6 +46,7 @@ import {
   lostStops,
   usableTimetableCheck,
 } from "../service-status/timetable"
+import { type AnnouncedUpdate, updatesAt } from "../service-status/updates"
 import { RAIL_LINES, type RailLineDefinition, type RailLineId } from "./lines"
 
 // --- windows ----------------------------------------------------------------------
@@ -570,6 +571,10 @@ export type ServiceStatusInput = {
   snapshot: SiriSnapshot | null
   /** Israel Railways' announced disruptions (see service-status/announcements.ts); none when the service is off. */
   announced?: AnnouncedDisruption[]
+  /** Every change it announced, in passengers' words (same source). */
+  updates?: AnnouncedUpdate[]
+  /** The updates and the disruptions were read out of the same feed (see service-status/state.ts). */
+  areUpdatesOfOneFeed?: boolean
   /** Real UTC time the announcements were last read, for the response. */
   announcementsUpdatedAt?: string | null
   /** Israel Railways' timetable against the schedule (see service-status/timetable.ts); none when the service is off. */
@@ -604,6 +609,8 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     trips,
     snapshot,
     announced = [],
+    updates = [],
+    areUpdatesOfOneFeed = true,
     announcementsUpdatedAt = null,
     timetable = null,
     nowNaiveMs,
@@ -664,6 +671,7 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     timetable: { checkedAt: timetable ? new Date(timetable.updatedAt).toISOString() : null, available: timetableAvailable },
     network: { level: network, counts },
     lines,
+    updates: updatesAt(updates, announced, nowNaiveMs, areUpdatesOfOneFeed),
   }
 }
 
@@ -704,6 +712,9 @@ export const loadServiceStatusInput = async (
     trips,
     snapshot,
     announced: announcements?.disruptions ?? [],
+    // Missing until they are first read
+    updates: announcements?.updates ?? [],
+    areUpdatesOfOneFeed: !announcements || areOfOneFeed(announcements),
     announcementsUpdatedAt: announcements?.fetchedAt ?? null,
     // Trip ids mean nothing outside their feed: right after a feed swap, a check of the previous one would name none
     // of these trips, and so seem to confirm the trains it had found cancelled.

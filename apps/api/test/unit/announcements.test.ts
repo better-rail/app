@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, spyOn, test } from "bun:test"
 
 import type { DayTrips, TripData } from "../../src/requests/gtfs-route-api"
 import type { SiriSnapshot, TrainRealtime } from "../../src/siri/types"
@@ -9,12 +9,15 @@ import {
   announcedDisruptionsForLine,
   claudeClient,
   normalizeExtraction,
+  userPrompt,
 } from "../../src/service-status/extraction"
-import { fingerprintOf, pollAnnouncements } from "../../src/service-status/announcements"
-import type { AnnouncementsState } from "../../src/service-status/state"
+import { fetchAnnouncements, fetchPopups, fingerprintOf, pollAnnouncements } from "../../src/service-status/announcements"
+import type { AnnouncementExtras, AnnouncementsState } from "../../src/service-status/state"
+import { type ExtractedUpdate, normalizeUpdates, updatesAt } from "../../src/service-status/updates"
 import { RAIL_LINES, corridorOf, railLineById } from "../../src/status/lines"
 import { THROUGH_STATIONS } from "../../src/status/through-stations"
 import { deriveServiceStatus } from "../../src/status/service-status"
+import { type ServiceUpdate, ServiceStatusSnapshotSchema } from "../../src/types/service-status"
 import { parseOffsetSec, toEpochMs } from "../../src/utils/gtfs-time"
 
 const DATE = "2026-08-20"
@@ -40,6 +43,22 @@ const extracted = (overrides: Partial<Extraction["disruptions"][number]> = {}): 
 })
 
 const NOW = naive("2026-08-20T09:00:00")
+
+const announcedUpdate = (overrides: Partial<ExtractedUpdate> = {}): ExtractedUpdate => ({
+  sourceIds: ["u1"],
+  category: "disruption",
+  title: text("Changes on the coastal line"),
+  reason: null,
+  summary: text("Binyamina is closed"),
+  details: [],
+  lineIds: ["1", "2", "3"],
+  closedStationIds: [],
+  windows: [{ from: "2026-08-20T00:01:00", to: "2026-08-23T04:00:00" }],
+  link: null,
+  confidence: "high",
+  note: "test",
+  ...overrides,
+})
 
 describe("normalizeExtraction", () => {
   test("keeps a suspension between two stations a line runs, with its windows in order", () => {
@@ -334,15 +353,25 @@ describe("pollAnnouncements", () => {
     expect(await fingerprintOf([item("1", "x"), item("2", "z")])).not.toBe(a)
   })
 
-  test("an unchanged feed is not read again; a changed one is, and the result stored", async () => {
-    const items = [item("1", "works")]
-    let extractCalls = 0
+  test("the fingerprint changes with an update's page and a pop-up's period", async () => {
+    const a = await fingerprintOf([item("1", "x")])
+    expect(await fingerprintOf([{ ...item("1", "x"), details: "Binyamina is closed" }])).not.toBe(a)
+    expect(await fingerprintOf([{ ...item("1", "x"), popup: { from: "2026-08-20T08:00:00", to: null } }])).not.toBe(a)
+  })
+
+  const extras: AnnouncementExtras = { popups: [], pages: {}, pagesAt: null, pagesFor: null }
+  const setup = (items: AnnouncementItem[]) => {
+    const calls = { extract: 0, updates: 0 }
     const written: AnnouncementsState[] = []
     const deps = {
-      fetch: async () => items,
+      fetch: async () => ({ items, extras }),
       extract: async () => {
-        extractCalls += 1
+        calls.extract += 1
         return { disruptions: [extracted()] }
+      },
+      extractUpdates: async () => {
+        calls.updates += 1
+        return { updates: [announcedUpdate()] }
       },
       write: async (state: AnnouncementsState) => {
         written.push(state)
@@ -350,22 +379,496 @@ describe("pollAnnouncements", () => {
       nowNaiveMs: () => NOW,
       nowReal: () => new Date(NOW_REAL),
     }
+    return { calls, written, deps }
+  }
+
+  test("an unchanged feed is not read again; a changed one is, and the result stored", async () => {
+    const { calls, written, deps } = setup([item("1", "works")])
 
     const first = await pollAnnouncements({ ...deps, previous: async () => null })
-    expect(extractCalls).toBe(1)
+    expect(calls).toEqual({ extract: 1, updates: 1 })
     expect(first.disruptions).toHaveLength(1)
+    expect(first.updates).toHaveLength(1)
     expect(first.items).toEqual([{ id: "1", header: "header 1" }])
 
     const second = await pollAnnouncements({ ...deps, previous: async () => first, nowReal: () => new Date(NOW_REAL + 60_000) })
-    expect(extractCalls).toBe(1)
+    expect(calls).toEqual({ extract: 1, updates: 1 })
     expect(second.disruptions).toBe(first.disruptions)
+    expect(second.updates).toBe(first.updates)
     expect(second.fetchedAt).not.toBe(first.fetchedAt)
     expect(second.extractedAt).toBe(first.extractedAt)
 
-    await pollAnnouncements({ ...deps, fetch: async () => [item("1", "works, changed")], previous: async () => first })
-    expect(extractCalls).toBe(2)
+    await pollAnnouncements({
+      ...deps,
+      fetch: async () => ({ items: [item("1", "works, changed")], extras }),
+      previous: async () => first,
+    })
+    expect(calls).toEqual({ extract: 2, updates: 2 })
     expect(written).toHaveLength(3)
   })
+
+  test("a reading that fails takes nothing from the other, and is the only one done again", async () => {
+    const { calls, written, deps } = setup([item("u1", "works")])
+    const failing = () => Promise.reject(new Error("overloaded"))
+
+    await expect(pollAnnouncements({ ...deps, previous: async () => null, extractUpdates: failing })).rejects.toThrow(
+      "overloaded",
+    )
+    expect(written).toHaveLength(1)
+    expect(written[0].disruptions).toHaveLength(1)
+    expect(written[0].updates).toBeUndefined()
+
+    const both = await pollAnnouncements({ ...deps, previous: async () => written[0] })
+    expect(calls).toEqual({ extract: 1, updates: 1 })
+    expect(both.updates).toHaveLength(1)
+
+    // The other way round, on a changed feed: the last disruptions stay, still marked as of the old feed
+    const changed = { ...deps, fetch: async () => ({ items: [item("u1", "changed")], extras }) }
+    await expect(pollAnnouncements({ ...changed, previous: async () => both, extract: failing })).rejects.toThrow("overloaded")
+    expect(written[2]).toMatchObject({ fingerprint: both.fingerprint, disruptions: both.disruptions })
+    await pollAnnouncements({ ...changed, previous: async () => written[2] })
+    expect(calls).toEqual({ extract: 2, updates: 2 })
+
+    // An update taken down goes, even when the feed cannot be read again
+    const gone = { ...deps, fetch: async () => ({ items: [item("u2", "other")], extras }), extractUpdates: failing }
+    await expect(pollAnnouncements({ ...gone, previous: async () => both })).rejects.toThrow("overloaded")
+    expect(written.at(-1)?.updates).toEqual([])
+  })
+
+  const overloaded = () => Promise.reject(new Error("overloaded"))
+  const read = (deps: ReturnType<typeof setup>["deps"], previous: AnnouncementsState | null, more: object = {}) =>
+    pollAnnouncements({ ...deps, previous: async () => previous, ...more })
+
+  test("the updates are stored also when the first reading of the disruptions fails, but not when both do", async () => {
+    const { calls, written, deps } = setup([item("u1", "works")])
+    await expect(read(deps, null, { extract: overloaded, extractUpdates: overloaded })).rejects.toThrow("overloaded")
+    expect(written).toEqual([])
+
+    await expect(read(deps, null, { extract: overloaded })).rejects.toThrow("overloaded")
+    expect(written[0]).toMatchObject({ disruptions: [], updates: [{ sourceIds: ["u1"] }] })
+    expect((await read(deps, written[0])).disruptions).toHaveLength(1)
+    expect(calls).toEqual({ extract: 1, updates: 1 })
+  })
+
+  test("what went with an announcement that could not be read again comes back with it", async () => {
+    const { calls, written, deps } = setup([item("u1", "works")])
+    const first = await read(deps, null)
+    const without = {
+      fetch: async () => ({ items: [item("u2", "other")], extras }),
+      extract: overloaded,
+      extractUpdates: overloaded,
+    }
+    await expect(read(deps, first, without)).rejects.toThrow("overloaded")
+    expect(written.at(-1)).toMatchObject({ disruptions: [], updates: [] })
+
+    const back = await read(deps, written.at(-1)!)
+    expect([back.disruptions.length, back.updates?.length]).toEqual([1, 1])
+    expect(calls).toEqual({ extract: 2, updates: 2 })
+  })
+
+  test("a reading does not stand in for failing ones for ever", async () => {
+    const { written, deps } = setup([item("u1", "works")])
+    const first = await read(deps, null)
+    const failing = (days: number) => ({
+      fetch: async () => ({ items: [item("u1", "changed")], extras }),
+      extract: overloaded,
+      extractUpdates: overloaded,
+      nowReal: () => new Date(NOW_REAL + days * 24 * 60 * 60_000),
+    })
+    await expect(read(deps, first, failing(2))).rejects.toThrow("overloaded")
+    expect(written.at(-1)).toMatchObject({ disruptions: first.disruptions, updates: first.updates })
+    await expect(read(deps, written.at(-1)!, failing(4))).rejects.toThrow("overloaded")
+    expect(written.at(-1)).toMatchObject({ disruptions: [], updates: [] })
+  })
+
+  test("a link is one of the announcement's, whatever the model wrote", async () => {
+    const link = "https://www.rail.co.il/?page=works"
+    const links = async (written: string | null, items: AnnouncementItem[]) => {
+      const { deps } = setup(items)
+      const state = await read(deps, null, {
+        extract: async () => ({ disruptions: [extracted({ link: written })] }),
+        extractUpdates: async () => ({ updates: [announcedUpdate({ link: written })] }),
+      })
+      return [state.disruptions[0].link, state.updates?.[0].link]
+    }
+    const mine = { ...item("u1", "works"), link }
+    expect(await links(link, [mine])).toEqual([link, link])
+    expect(await links("https://evil.test/", [mine])).toEqual([link, link])
+    expect(await links("https://evil.test/", [item("u1", "works"), { ...mine, id: "u2" }])).toEqual([undefined, undefined])
+    expect(await links(null, [mine])).toEqual([undefined, undefined])
+  })
+})
+
+// --- what is fetched -------------------------------------------------------------------
+
+describe("fetchAnnouncements", () => {
+  const LINK = "https://www.rail.co.il?page=binyamina-080127"
+  const update = (overrides: object = {}) => ({
+    updateId: "u1",
+    date: "01.01.2026",
+    updateHeader: "שינויים בקו החוף",
+    updateContent: "יחולו שינויים",
+    updateLink: LINK,
+    stations: [],
+    ...overrides,
+  })
+  const element = (contentTypeAlias: string, rest: object) => ({ contentTypeAlias, ...rest })
+  const contents = {
+    railWeb: {
+      contents: [
+        { contentTypeAlias: "home" },
+        {
+          contentTypeAlias: "updates",
+          updates: [
+            {
+              id: "u1",
+              updatePage: {
+                isNotPublishedPage: false,
+                elements: [
+                  element("richTextEditor", { text: "<p>תחנת <strong>בנימינה</strong> תיסגר</p><ul><li>קו 1</li></ul>" }),
+                  element("titleAndDescription", { title: { text: "היסעים" }, description: "<p>ללא&nbsp;עלות</p>" }),
+                  element("row", { imagesAndLinks: [] }),
+                ],
+              },
+            },
+            { id: "over", updatePage: { elements: [element("richTextEditor", { text: "ישן" })] } },
+          ],
+        },
+      ],
+    },
+  }
+  const popup = {
+    id: 1128,
+    title: "שינויים בתנועת הרכבות",
+    messageBody: '<p>עקב תקלה</p><a href="https://www.rail.co.il/?a=1&amp;b=2">כאן</a>',
+    startDate: "2020-12-30T07:08:07.743",
+    endDate: "2099-12-30T13:00:00",
+  }
+
+  const saved = { url: process.env.RAIL_URL, key: process.env.RAIL_API_KEY }
+  let spy: { mockRestore: () => void } | undefined
+  afterEach(() => {
+    spy?.mockRestore()
+    for (const [name, value] of [
+      ["RAIL_URL", saved.url],
+      ["RAIL_API_KEY", saved.key],
+    ] as const)
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+  })
+
+  /** Answers each endpoint with `answers`' entry for it, 404 where there is none; returns the paths asked for. */
+  const serve = (answers: { he?: object[]; en?: object[]; pages?: object; popups?: object[] }): string[] => {
+    process.env.RAIL_URL = "https://rail.test"
+    process.env.RAIL_API_KEY = "key"
+    const asked: string[] = []
+    spy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      asked.push(url)
+      const body = url.includes("PopUpMessages")
+        ? answers.popups && { result: answers.popups }
+        : url.includes("GetUmbracoContents")
+          ? answers.pages
+          : { result: (url.includes("LanguageId=English") ? answers.en : answers.he) ?? [] }
+      return body ? Response.json(body) : new Response(null, { status: 404 })
+    }) as unknown as typeof fetch)
+    return asked
+  }
+
+  test("an update comes with the text of its page, and the pop-ups with theirs", async () => {
+    serve({ he: [update()], pages: contents, popups: [popup, { ...popup, id: 1, endDate: "2020-12-30T13:00:00" }] })
+    const { items, extras } = await fetchAnnouncements()
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({ id: "u1", link: LINK, details: "תחנת בנימינה תיסגר\n\nקו 1\n\nהיסעים\n\nללא עלות" })
+    expect(items[1]).toMatchObject({
+      id: "popup-1128",
+      link: "https://www.rail.co.il/?a=1&b=2",
+      popup: { from: "2020-12-30T07:08:07", to: "2099-12-30T13:00:00" },
+    })
+    expect(Object.keys(extras.pages)).toEqual(["u1"])
+    expect(userPrompt(items)).toContain("page: תחנת בנימינה תיסגר")
+  })
+
+  test("a pop-up that does not say since when is the same one at the next poll", async () => {
+    serve({ he: [], pages: contents, popups: [{ ...popup, startDate: null }] })
+    const [first, second] = [await fetchPopups(NOW), await fetchPopups(NOW + 60_000)]
+    expect(first[0].popup?.from).toBeNull()
+    expect(await fingerprintOf(second)).toBe(await fingerprintOf(first))
+    expect(userPrompt(first)).toContain("shown: from now to 2099-12-30T13:00:00")
+  })
+
+  test("the English of a page's last use is left out", async () => {
+    const en = { updateHeader: "Closure of Atlit Station", updateContent: "19.9.25" }
+    serve({
+      he: [update(), update({ updateId: "u2" })],
+      en: [update({ ...en, updateLink: "https://www.rail.co.il?page=atlit-190925" }), update({ ...en, updateId: "u2" })],
+      pages: contents,
+      popups: [],
+    })
+    const { items } = await fetchAnnouncements()
+    expect(items.map((i) => i.en?.header)).toEqual([undefined, "Closure of Atlit Station"])
+  })
+
+  test("pages and pop-ups that cannot be fetched are stood in for by the last ones", async () => {
+    serve({ he: [update()], pages: contents, popups: [popup] })
+    const first = await fetchAnnouncements()
+    spy?.mockRestore()
+
+    // Another update in the feed, so the pages are asked for again
+    serve({ he: [update(), update({ updateId: "u2" })] })
+    const { items } = await fetchAnnouncements(first.extras)
+    expect(items.map((i) => [i.id, Boolean(i.details)])).toEqual([
+      ["u1", true],
+      ["u2", false],
+      ["popup-1128", false],
+    ])
+    spy?.mockRestore()
+
+    // The same update about the next works: the last ones' page is not its own
+    serve({ he: [update({ updateContent: "עבודות אחרות" })] })
+    const reused = await fetchAnnouncements(first.extras)
+    expect(reused.items[0].details).toBeUndefined()
+    expect(reused.extras).toMatchObject({ pages: {}, pagesFor: {} })
+    spy?.mockRestore()
+
+    serve({ he: [update()] })
+    expect((await fetchAnnouncements()).items.map((i) => [i.id, i.details])).toEqual([["u1", undefined]])
+  })
+
+  test("the pages are not fetched again for the same feed, until they are old", async () => {
+    const asked = serve({ he: [update()], pages: contents, popups: [] })
+    const pageFetches = () => asked.filter((url) => url.includes("GetUmbracoContents")).length
+    const { extras } = await fetchAnnouncements()
+    const again = await fetchAnnouncements(extras)
+    expect(pageFetches()).toBe(1)
+    expect(again.items[0].details).toBeTruthy()
+    await fetchAnnouncements({ ...extras, pagesAt: new Date(Date.now() - 31 * 60_000).toISOString() })
+    expect(pageFetches()).toBe(2)
+  })
+})
+
+// --- the Updates tab -------------------------------------------------------------------
+
+describe("normalizeUpdates", () => {
+  test("keeps catalogue ids only, and only full texts and links", () => {
+    const [u] = normalizeUpdates(
+      {
+        updates: [
+          announcedUpdate({
+            lineIds: ["3", "1", "99"],
+            details: [text("Shuttles are free"), { ...text("Half"), ru: "" }],
+            link: "rail.co.il",
+          }),
+        ],
+      },
+      NOW,
+    )
+    expect(u).toMatchObject({ lineIds: ["1", "3"], details: [text("Shuttles are free")] })
+    expect(u.link).toBeUndefined()
+  })
+
+  test("drops what is over, unsure or untranslated, and keeps an old change with no end", () => {
+    const kept = normalizeUpdates(
+      {
+        updates: [
+          announcedUpdate({ windows: [{ from: "2026-08-01T00:00:00", to: "2026-08-02T04:00:00" }] }),
+          announcedUpdate({ confidence: "low" }),
+          announcedUpdate({ windows: [{ from: "2026-13-40T00:00:00", to: null }] }),
+          announcedUpdate({ windows: [{ from: "2026-08-20T00:00:00", to: "2026-09-31T04:00:00" }] }),
+          announcedUpdate({ summary: { ...text("x"), ar: " " } }),
+          announcedUpdate({ category: "station", windows: [{ from: "2026-05-01T00:00:00", to: null }] }),
+        ],
+      },
+      NOW,
+    )
+    expect(kept.map((u) => u.category)).toEqual(["station"])
+  })
+
+  test("says why without Israel Railways' praise, and nothing when that was all", () => {
+    const reasonOf = (reason: ExtractedUpdate["reason"]) =>
+      normalizeUpdates({ updates: [announcedUpdate({ reason })] }, NOW)[0].reason
+    const praised = { ...text("Life-saving infrastructure works"), he: "עבודות תשתית מצילות חיים" }
+    expect(reasonOf(praised)).toMatchObject({ he: "עבודות תשתית", en: "Infrastructure works" })
+    expect(reasonOf({ ...text("For better service"), he: "עבור שיפור השירות הרכבתי" })).toBeUndefined()
+    expect(reasonOf(null)).toBeUndefined()
+  })
+
+  test("two updates out of one announcement have ids of their own", () => {
+    const ids = normalizeUpdates({ updates: [announcedUpdate(), announcedUpdate()] }, NOW).map((u) => u.id)
+    expect(new Set(ids).size).toBe(2)
+  })
+})
+
+describe("updatesAt", () => {
+  const at = (updates: ExtractedUpdate[], announced: AnnouncedDisruption[] = [], now = NOW) =>
+    updatesAt(normalizeUpdates({ updates }, NOW), announced, now)
+  const titled = (en: string, from: string, to: string | null, more: Partial<ExtractedUpdate> = {}) =>
+    announcedUpdate({ title: text(en), windows: [{ from, to }], ...more })
+
+  test("what is in force first, the latest on top, then what is coming by date", () => {
+    const updates = at([
+      titled("next week", "2026-08-27T22:00:00", "2026-08-30T04:00:00"),
+      titled("tomorrow", "2026-08-21T00:00:00", "2026-08-22T04:00:00"),
+      titled("since May", "2026-05-01T00:00:00", null, { category: "station" }),
+      titled("today", "2026-08-20T08:00:00", "2026-08-20T12:00:00"),
+    ])
+    expect(updates.map((u) => [u.title.en, u.status])).toEqual([
+      ["today", "current"],
+      ["since May", "current"],
+      ["tomorrow", "upcoming"],
+      ["next week", "upcoming"],
+    ])
+  })
+
+  test("an update without a reason has the one of the disruption it is about", () => {
+    const announced = normalizeExtraction({ disruptions: [extracted({ reason: text("Line 431 works") })] }, NOW)
+    const own = text("Fire near the track")
+    expect(at([announcedUpdate({ lineIds: ["2"] })], announced)[0].reason?.en).toBe("Line 431 works")
+    expect(at([announcedUpdate({ lineIds: ["2"], reason: own })], announced)[0].reason?.en).toBe("Fire near the track")
+    expect(at([announcedUpdate({ lineIds: ["2"], sourceIds: ["other"] })], announced)[0].reason).toBeUndefined()
+  })
+
+  test("recurring works show the weekend they are in, or the next", () => {
+    const weekends = announcedUpdate({
+      windows: [
+        { from: "2026-08-20T22:00:00", to: "2026-08-23T04:00:00" },
+        { from: "2026-08-27T22:00:00", to: "2026-08-30T04:00:00" },
+      ],
+    })
+    const seen = (now: string) => at([weekends], [], naive(now)).map((u) => [u.status, u.validity.from])
+    expect(seen("2026-08-21T10:00:00")).toEqual([["current", "2026-08-20T22:00:00"]])
+    expect(seen("2026-08-24T10:00:00")).toEqual([["upcoming", "2026-08-27T22:00:00"]])
+    expect(seen("2026-08-30T04:00:00")).toEqual([])
+  })
+
+  test("prominent only while in force, bad for service, and on no line", () => {
+    const fault = titled("fault", "2026-08-20T08:00:00", "2026-08-20T12:00:00")
+    const prominent = (u: ExtractedUpdate, announced: AnnouncedDisruption[] = [], now = NOW) =>
+      at([u], announced, now)[0].prominent
+    expect(prominent(fault)).toBe(true)
+    expect(prominent({ ...fault, category: "service" })).toBe(false)
+    expect(prominent(titled("later", "2026-08-21T08:00:00", null))).toBe(false)
+    // A disruption from the same announcement is on the lines now
+    expect(prominent(fault, normalizeExtraction({ disruptions: [extracted()] }, NOW))).toBe(false)
+    // …but not when it only starts later
+    const later = extracted({ windows: [{ from: "2026-08-27T22:00:00", to: "2026-08-30T04:00:00" }] })
+    expect(prominent(fault, normalizeExtraction({ disruptions: [later] }, NOW))).toBe(true)
+    // One announcement with a fault everywhere and works on a line: the works are on the map, the fault is not
+    const both = at(
+      [
+        { ...fault, lineIds: [] },
+        titled("works", "2026-08-20T08:00:00", "2026-08-20T12:00:00", { lineIds: ["6", "7", "8", "9"] }),
+      ],
+      normalizeExtraction({ disruptions: [extracted()] }, NOW),
+    )
+    const [everywhere, works] = ["fault", "works"].map((title) => both.find((u) => u.title.en === title)!)
+    expect(everywhere).toMatchObject({ prominent: true, lineIds: [], closures: [] })
+    expect(works.prominent).toBe(false)
+    expect(works.closures.length).toBeGreaterThan(0)
+    // With no end, for a day; it stays in the list
+    const open = titled("open", "2026-08-20T08:00:00", null)
+    expect(prominent(open)).toBe(true)
+    expect(prominent(open, [], naive("2026-08-21T09:00:00"))).toBe(false)
+  })
+
+  describe("on the map", () => {
+    const windows = [{ from: "2026-08-20T00:00:00", to: "2026-08-21T04:00:00" }]
+    const cut = (
+      fromStationId: string,
+      toStationId: string,
+      lineId: string,
+      more: Partial<Extraction["disruptions"][number]> = {},
+    ) => extracted({ fromStationId, toStationId, lineIds: [lineId], windows, ...more })
+    const works = [cut("3100", "2300", "1"), cut("3500", "2300", "3"), cut("3100", "2800", "2")]
+    const shown = (u: Partial<ExtractedUpdate>, disruptions = works) =>
+      at([announcedUpdate({ windows, ...u })], normalizeExtraction({ disruptions }, NOW))[0]
+    const ends = (u: ServiceUpdate) =>
+      u.closures.map((c) => [c.lineId, ...[c.section.fromStationId, c.section.toStationId].sort()])
+
+    test("an update has the stretches its announcement cuts, on its lines, and its closed stations", () => {
+      const u = shown({ lineIds: ["1", "2"], closedStationIds: ["2800", "2820", "2800", "99"] })
+      expect(u.lineIds).toEqual(["1", "2"])
+      expect(ends(u)).toEqual([
+        ["1", "2300", "3100"],
+        ["2", "2800", "3100"],
+      ])
+      expect(u.closedStationIds).toEqual(["2800", "2820"])
+    })
+
+    test("one that names no line has the lines that are cut, or that call at a closed station", () => {
+      expect(shown({ lineIds: [] }).lineIds).toEqual(["1", "2", "3"])
+      const skipped = extracted({
+        kind: "skippedStops",
+        fromStationId: null,
+        toStationId: null,
+        stationIds: ["2820"],
+        lineIds: ["2"],
+        windows,
+      })
+      const u = shown({ lineIds: [] }, [skipped])
+      expect([u.closures, u.closedStationIds]).toEqual([[], ["2820"]])
+      expect(u.lineIds).toContain("2")
+    })
+
+    test("nothing of another announcement, another weekend, or for a change at a station", () => {
+      const later = [{ from: "2026-08-27T22:00:00", to: "2026-08-30T04:00:00" }]
+      expect(
+        shown(
+          {},
+          works.map((d) => ({ ...d, sourceIds: ["other"] })),
+        ).closures,
+      ).toEqual([])
+      expect(
+        shown(
+          {},
+          works.map((d) => ({ ...d, windows: later })),
+        ).closures,
+      ).toEqual([])
+      expect(shown({ category: "station", lineIds: [] })).toMatchObject({ lineIds: [], closures: [], closedStationIds: [] })
+    })
+  })
+
+  test("no stretches out of an older reading of the disruptions", () => {
+    const updates = normalizeUpdates({ updates: [announcedUpdate({ closedStationIds: ["2800"] })] }, NOW)
+    const works = normalizeExtraction(
+      { disruptions: [extracted({ fromStationId: "3100", toStationId: "2300", lineIds: ["1"] })] },
+      NOW,
+    )
+    expect(updatesAt(updates, works, NOW)[0].closures).toHaveLength(1)
+    expect(updatesAt(updates, works, NOW, false)[0]).toMatchObject({ closures: [], closedStationIds: ["2800"] })
+  })
+
+  test("the snapshot lists them", () => {
+    const status = deriveServiceStatus({
+      trips: table(line2Train(230)),
+      snapshot: null,
+      updates: normalizeUpdates({ updates: [announcedUpdate()] }, NOW),
+      nowNaiveMs: NOW,
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+    })
+    expect(status.updates).toMatchObject([{ status: "current", prominent: true, lineIds: ["1", "2", "3"] }])
+    expect(ServiceStatusSnapshotSchema.safeParse(status).error).toBeUndefined()
+  })
+})
+
+// The works of 8.1.27 around Binyamina, as their page lists them (one line each, cut at different stations)
+test("works listed line by line cut each line at its own stations", () => {
+  const windows = [{ from: "2026-08-20T00:00:00", to: "2026-08-21T04:00:00" }]
+  const cut = (fromStationId: string, toStationId: string, lineId: string) =>
+    extracted({ fromStationId, toStationId, lineIds: [lineId], windows })
+  const announced = normalizeExtraction(
+    { disruptions: [cut("3100", "2300", "1"), cut("3500", "2300", "3"), cut("3100", "2800", "2")] },
+    NOW,
+  )
+  const ends = (id: "1" | "2" | "3") =>
+    announcedDisruptionsForLine(railLineById.get(id)!, announced, NOW).map((d) =>
+      [d.section?.fromStationId, d.section?.toStationId].sort(),
+    )
+  expect(announced).toHaveLength(3)
+  expect(ends("1")).toEqual([["2300", "3100"]])
+  expect(ends("3")).toEqual([["2300", "3500"]])
+  expect(ends("2")).toEqual([["2800", "3100"]])
 })
 
 test("claudeClient goes through the binding only when there is no key", async () => {

@@ -24,10 +24,14 @@ import com.betterrail.data.status.OpenState
 import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.ServiceStatusLevel
+import com.betterrail.data.status.ServiceUpdate
+import com.betterrail.data.status.ServiceUpdateDates
 import com.betterrail.data.status.StationStatusKind
 import com.betterrail.data.status.TrainKind
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
+import com.betterrail.data.status.UpdateMoment
+import com.betterrail.data.status.dates
 import com.betterrail.data.status.parseNaiveTime
 import com.betterrail.data.status.stationRows
 import com.betterrail.data.status.stationRun
@@ -310,6 +314,26 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
     fun disruptionUntil(disruption: Disruption): String? {
         val to = disruption.validity?.to?.let(::parseNaiveTime) ?: return null
         return string(R.string.serviceStatus_until, to.format(DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", locale)))
+    }
+
+    /** Why a change is made, when the announcement said. */
+    fun updateReason(update: ServiceUpdate): String? = update.reason?.let(::localizedText)?.takeIf { it.isNotEmpty() }
+
+    /** When an announced change is in force: "Until Fri, 8 Jan", "Since Sat, 26 Dec", "Fri, 8 Jan – Sat, 9 Jan 18:00". */
+    fun updateDates(update: ServiceUpdate): String? {
+        val day = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
+        val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+        fun words(moment: UpdateMoment) = listOfNotNull(moment.day.format(day), moment.time?.format(clock)).joinToString(" ")
+        return when (val dates = update.dates) {
+            null -> null
+            is ServiceUpdateDates.Since -> string(R.string.serviceStatus_updates_since, dates.day.format(day))
+            is ServiceUpdateDates.Until -> string(R.string.serviceStatus_until, words(dates.end))
+            is ServiceUpdateDates.From -> string(R.string.serviceStatus_updates_from, words(dates.start))
+            is ServiceUpdateDates.Day -> dates.day.format(day)
+            // The clock reads left to right, in a right-to-left sentence too
+            is ServiceUpdateDates.Hours -> "${dates.day.format(day)} \u2066${dates.from.format(clock)}–${dates.to.format(clock)}\u2069"
+            is ServiceUpdateDates.Range -> "${words(dates.start)} – ${words(dates.end)}"
+        }
     }
 
     /** A day of the week (1 = Sunday … 7 = Saturday), short, in the app language. */

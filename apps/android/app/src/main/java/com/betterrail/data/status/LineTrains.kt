@@ -218,37 +218,37 @@ fun LineStatus.trainList(): LineTrains {
  * The stretches of [line] where trains still run, split around closed stretches (suspensions, curtailments, or
  * cancelled stretches). Empty when the whole line is suspended.
  */
-fun LineStatus.runningSegments(line: RailLine): List<List<String>> {
-    val ids = line.stationIds
-    if (ids.isEmpty() || level == ServiceStatusLevel.Suspended) return emptyList()
-    val closed = HashSet<String>()
-    for (disruption in disruptions) {
-        if (disruption.partlyCancelled) continue
-        if (!disruption.kind.stopsService && disruption.kind != DisruptionKind.Cancellations) continue
-        val section = disruption.section ?: continue
-        if (section.stationIds.isNotEmpty()) {
-            closed += section.stationIds
-        } else {
-            val from = ids.indexOf(section.fromStationId)
-            val to = ids.indexOf(section.toStationId)
-            if (from >= 0 && to >= 0) closed += ids.subList(minOf(from, to), maxOf(from, to) + 1)
-        }
-    }
-    if (closed.isEmpty()) return listOf(ids)
+fun LineStatus.runningSegments(line: RailLine): List<List<String>> =
+    if (level == ServiceStatusLevel.Suspended) emptyList() else line.segmentsAround(disruptions.mapNotNull { it.gap(line) })
+
+/**
+ * The stretches of the line outside the [gaps], each from the last station with trains before it to the first one after
+ * it, as places in [RailLine.stationIds]; one that reaches past an end of the line leaves nothing there.
+ */
+internal fun RailLine.segmentsAround(gaps: List<IntRange>): List<List<String>> {
     val segments = mutableListOf<List<String>>()
-    var current = mutableListOf<String>()
-    for (id in ids) {
-        if (id in closed) {
-            if (current.isNotEmpty()) {
-                segments += current
-                current = mutableListOf()
-            }
-        } else {
-            current += id
-        }
+    var start = 0
+    for (gap in gaps.sortedBy { it.first }) {
+        if (gap.first > start) segments += stationIds.slice(start..gap.first)
+        start = maxOf(start, gap.last)
     }
-    if (current.isNotEmpty()) segments += current
+    if (start < stationIds.lastIndex) segments += stationIds.slice(start..stationIds.lastIndex)
     return segments
+}
+
+/**
+ * Where it leaves [line] without trains, for [segmentsAround]. An announced suspension names the stations trains turn
+ * back at; the live feed only the ones left without trains, so its gap begins and ends beside them.
+ */
+private fun Disruption.gap(line: RailLine): IntRange? {
+    if (partlyCancelled || (!kind.stopsService && kind != DisruptionKind.Cancellations)) return null
+    val section = section ?: return null
+    fun places(ids: List<String>) = ids.map(line.stationIds::indexOf).filter { it >= 0 }
+    val ends = places(listOf(section.fromStationId, section.toStationId))
+    if (kind == DisruptionKind.Suspension && ends.size == 2 && ends[0] != ends[1]) return ends.min()..ends.max()
+    val closed = if (section.stationIds.isEmpty()) ends else places(section.stationIds)
+    if (closed.isEmpty()) return null
+    return closed.min() - 1..closed.max() + 1
 }
 
 /**

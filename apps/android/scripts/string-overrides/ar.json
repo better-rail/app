@@ -110,6 +110,15 @@
       "extraTrain": "قطار إضافي",
       "notStopping": "بدون توقف",
       "notStoppingBetween": "القطارات لا تتوقف في %{count} محطات، من %{from} إلى %{to}"
+    },
+    "updates": {
+      "tab": "التحديثات",
+      "tabLines": "الخطوط",
+      "now": "الآن",
+      "planned": "قريبًا",
+      "since": "منذ %{date}",
+      "from": "ابتداءً من %{date}",
+      "empty": "لا توجد تغييرات معلنة حاليًا"
     }
   },
   "stationAlerts": {

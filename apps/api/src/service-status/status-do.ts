@@ -7,7 +7,8 @@
  * status (status/service-status.ts):
  *
  * - announcements.ts: Israel Railways' published service updates, read into
- *   planned disruptions by a Claude model whenever they change;
+ *   planned disruptions, and into the list of announced changes, by a Claude
+ *   model whenever they change;
  * - timetable.ts: Israel Railways' own timetable compared with the GTFS
  *   schedule, for trains gone missing (cancelled), lost stops or extra runs.
  *
@@ -26,14 +27,18 @@ import { logNames, logger } from "../logs"
 import { isRailApiConfigured } from "../requests/rail-api"
 import { bindRuntime, type Env } from "../runtime"
 import { AlarmTasks } from "../utils/alarm-tasks"
-import { isAnnouncementsConfigured, pollAnnouncements } from "./announcements"
+import { fetchAnnouncements, isAnnouncementsConfigured, pollAnnouncements } from "./announcements"
 import { createHistoryRecorder } from "./history"
 import { recordNotices } from "./notices"
-import { ANNOUNCEMENTS_KEY, type AnnouncementsState, TIMETABLE_DETAILS_KEY, TIMETABLE_KEY } from "./state"
+import {
+  ANNOUNCEMENTS_KEY,
+  ANNOUNCEMENTS_MAX_AGE_MS,
+  type AnnouncementsState,
+  TIMETABLE_DETAILS_KEY,
+  TIMETABLE_KEY,
+} from "./state"
 import { type TimetableCheck, type TimetableDetails, carryDelays, runTimetableCheck } from "./timetable"
 
-/** Refreshed every poll; the backstop that clears stale disruptions when the gatherer is gone for good. */
-const ANNOUNCEMENTS_TTL_MS = 3 * 24 * 60 * 60_000
 /** The check is only trusted while fresh (timetableStaleSeconds); the TTL just tidies up after the gatherer. */
 const TIMETABLE_TTL_MS = 60 * 60_000
 const MAX_BACKOFF_MS = 30 * 60_000
@@ -68,7 +73,9 @@ export class ServiceStatusDO extends DurableObject<Env> {
       run: () =>
         pollAnnouncements({
           previous: () => this.readStamped<AnnouncementsState>(ANNOUNCEMENTS_KEY),
-          write: (state) => this.writeStamped(ANNOUNCEMENTS_KEY, state, ANNOUNCEMENTS_TTL_MS, logNames.announcements.writeFailed),
+          // The expiry is the backstop for when the gatherer is gone for good
+          write: (state) =>
+            this.writeStamped(ANNOUNCEMENTS_KEY, state, ANNOUNCEMENTS_MAX_AGE_MS, logNames.announcements.writeFailed),
         }),
       log: { failed: logNames.announcements.extractFailed, recovered: logNames.announcements.recovered },
     },
@@ -106,7 +113,12 @@ export class ServiceStatusDO extends DurableObject<Env> {
       everyMs: () => config.noticesPollSeconds * 1000,
       maxBackoffMs: MAX_BACKOFF_MS,
       initialDelayMs: 45_000,
-      run: () => recordNotices(() => this.getTimetableCheck()),
+      run: () =>
+        recordNotices(
+          () => this.getTimetableCheck(),
+          () => this.getAnnouncements(),
+          async () => (await fetchAnnouncements((await this.getAnnouncements())?.extras)).items,
+        ),
       log: { failed: logNames.statusHistory.noticesFailed, recovered: logNames.statusHistory.noticesRecovered },
     },
   ])

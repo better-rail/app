@@ -18,6 +18,7 @@ import com.betterrail.data.status.RailLines
 import com.betterrail.data.status.RailLinesRepository
 import com.betterrail.data.status.ServiceStatusRepository
 import com.betterrail.data.status.ServiceStatusSnapshot
+import com.betterrail.data.status.ServiceUpdate
 import com.betterrail.data.status.StationInfo
 import com.betterrail.data.status.StationInfoLookup
 import com.betterrail.data.status.StationStatus
@@ -27,9 +28,11 @@ import com.betterrail.data.status.StatusMapLine
 import com.betterrail.data.status.UserDisruption
 import com.betterrail.data.status.UserRoute
 import com.betterrail.data.status.alertLevel
+import com.betterrail.data.status.closedPlaces
 import com.betterrail.data.status.WallClock
 import com.betterrail.data.status.currentDayType
 import com.betterrail.data.status.dayTypeForStation
+import com.betterrail.data.status.lines
 import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.status.stationStatus
 import com.betterrail.data.status.stationStatusKind
@@ -65,6 +68,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -137,6 +141,21 @@ class StatusMapPictureCache internal constructor(private val networkProvider: ()
             statusMapLines(back, ranks, null, network, rail),
         )
     }
+
+    /** Computes the picture of an announced change on its [lineIds] without replacing the cached line picture. */
+    fun forUpdate(rail: RailLines, lineIds: List<String>, update: ServiceUpdate): StatusMapPicture? {
+        val network = networkProvider() ?: return null
+        val ranks = rail.map?.ranks.orEmpty()
+        val (front, back) = rail.lines.partition { it.id in lineIds }
+        return StatusMapPicture(
+            lineIds,
+            null,
+            statusMapLines(front, ranks, null, network, rail, update = update),
+            statusMapLines(back, ranks, null, network, rail),
+            updateId = update.id,
+            closed = update.closedPlaces(front, network),
+        )
+    }
 }
 
 /** Warming the map must not start a second poller alongside the planner's glance. */
@@ -190,14 +209,26 @@ class ServiceStatusViewModel @Inject constructor(
     }
 
     /** Already-routed picture for [lineIds], if cached: lets the map draw on its first frame without waiting for IO/Default. */
-    fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null): StatusMapPicture? =
-        if (trainNumber == null) pictures.peek(rail.value, status.value.data, lineIds) else null
+    fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null, update: ServiceUpdate? = null): StatusMapPicture? =
+        if (trainNumber == null && update == null) pictures.peek(rail.value, status.value.data, lineIds) else null
+
+    /** The announced change with this id, while there is one that has lines for the map to show; null asks for none. */
+    fun updateOnMap(updateId: String?): Flow<ServiceUpdate?> =
+        if (updateId == null) {
+            flowOf(null)
+        } else {
+            combine(rail, repository.serviceStatus()) { rail, status ->
+                status.data?.updates?.firstOrNull { it.id == updateId && it.lines(rail).isNotEmpty() }
+            }.distinctUntilChanged()
+        }
 
     /**
      * These lines over the rest of the network, or all of it when there are none, drawn again as the status or the catalogue changes; with
-     * a [trainNumber], that train of the one line. A train that is over drops out of the status and stays as it was.
+     * a [trainNumber], that train of the one line. A train that is over drops out of the status and stays as it was. With an
+     * [update], its lines as they run while it lasts.
      */
-    fun mapPicture(lineIds: List<String>, trainNumber: Int?, live: Boolean): Flow<StatusMapPicture> {
+    fun mapPicture(lineIds: List<String>, trainNumber: Int?, live: Boolean, update: ServiceUpdate? = null): Flow<StatusMapPicture> {
+        if (update != null) return rail.mapNotNull { pictures.forUpdate(it, lineIds, update) }.flowOn(Dispatchers.Default)
         var train: LineTrainEntry? = null
         val snapshots = mapSnapshots(live, repository::cachedServiceStatus, repository.serviceStatus())
         return combine(rail, snapshots, ::Pair).mapNotNull { (rail, snapshot) ->

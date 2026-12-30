@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -223,12 +224,16 @@ internal fun RowSeparator(startPadding: Dp = 16.dp) {
  * Every line's status (RN service-status-screen.tsx and line-list.tsx): a headline card for the whole network,
  * the rider's own lines first, then the disrupted ones, worst first, and one row saying the rest run well. Under the
  * rider's own lines the others fold away, and opening the fold names every one of them. Tap a line for its details.
+ * Beside the lines, what Israel Railways announced ([ServiceUpdatesList]), of which one can be open, [openUpdateId]: the
+ * map shows that one.
  */
 @Composable
 fun ServiceStatusScreen(
     onClose: () -> Unit,
     onSelectLine: (String) -> Unit,
     onOpenNotifications: () -> Unit,
+    openUpdateId: String?,
+    onOpenUpdate: (String?) -> Unit,
     viewModel: ServiceStatusViewModel = hiltViewModel(),
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
 ) {
@@ -243,6 +248,12 @@ fun ServiceStatusScreen(
     val texts = rememberStatusTexts(viewModel.stations, rail)
     val haptics = rememberHaptics()
     val data = state.data
+    var tab by rememberSaveable { mutableStateOf(StatusTab.Lines) }
+    // Taken down while it was open: it must not open by itself if it comes back
+    LaunchedEffect(data, openUpdateId) {
+        val updates = data?.updates
+        if (openUpdateId != null && updates != null && updates.none { it.id == openUpdateId }) onOpenUpdate(null)
+    }
     val select = { lineId: String ->
         haptics.perform(HapticFeedbackType.ContextClick)
         Analytics.track("service_status_line_pressed", mapOf("lineId" to lineId, "source" to "list"))
@@ -294,7 +305,26 @@ fun ServiceStatusScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when {
-                data != null -> LineList(data, state.dataUpdatedAt, userLineIds, rail, texts, select)
+                data != null -> {
+                    val updates = data.updates
+                    // Missing from an older server
+                    if (updates != null) StatusTabPicker(tab) {
+                        tab = it
+                        // Its page is the map's too, which goes back to the lines
+                        if (it == StatusTab.Lines) onOpenUpdate(null)
+                    }
+                    if (updates != null && tab == StatusTab.Updates) {
+                        ServiceUpdatesList(updates, openUpdateId, rail, texts, onOpenUpdate)
+                    } else {
+                        updates.orEmpty().filter { it.prominent }.forEach { update ->
+                            ProminentUpdateCard(update, texts) {
+                                onOpenUpdate(update.id)
+                                tab = StatusTab.Updates
+                            }
+                        }
+                        LineList(data, state.dataUpdatedAt, userLineIds, rail, texts, select)
+                    }
+                }
                 state.error != null && !state.isFetching && offline -> NoInternet()
                 state.error != null && !state.isFetching -> StatusError(onRetry = viewModel::refresh)
                 else -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {

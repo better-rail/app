@@ -223,6 +223,44 @@ data class NetworkStatus(
 )
 
 @Serializable
+enum class ServiceUpdateStatus {
+    @SerialName("current") Current,
+    @SerialName("upcoming") Upcoming,
+}
+
+/** A stretch of a line without trains, and where they turn back: its two ends, unless the line ends there too. */
+@Serializable
+data class LineClosure(val lineId: String, val section: DisruptionSection)
+
+/**
+ * A change Israel Railways announced, in force or still to come: works, a fault, more trains, a new entrance. What of
+ * it a line can show is also in the line's disruptions while it lasts.
+ */
+@Serializable
+data class ServiceUpdate(
+    val id: String,
+    val status: ServiceUpdateStatus = ServiceUpdateStatus.Current,
+    /** In force, bad for service, and on no line: shown above the lines too */
+    val prominent: Boolean = false,
+    val title: LocalizedText = LocalizedText(),
+    /** Why, in a few words, when Israel Railways says */
+    val reason: LocalizedText? = null,
+    val summary: LocalizedText = LocalizedText(),
+    /** The specifics, a point each */
+    val details: List<LocalizedText> = emptyList(),
+    /** The lines whose trains change */
+    val lineIds: List<String> = emptyList(),
+    /** Where no trains run on them meanwhile */
+    val closures: List<LineClosure> = emptyList(),
+    /** The stations no train calls at meanwhile */
+    val closedStationIds: List<String> = emptyList(),
+    /** The period it is in, or its next one */
+    val validity: DisruptionValidity,
+    /** Israel Railways' page about it */
+    val link: String? = null,
+)
+
+@Serializable
 data class ServiceStatusSnapshot(
     val schemaVersion: Int,
     val generatedAt: String = "",
@@ -234,6 +272,8 @@ data class ServiceStatusSnapshot(
     val timetable: TimetableState? = null,
     val network: NetworkStatus = NetworkStatus(),
     val lines: List<LineStatus> = emptyList(),
+    /** Every announced change, what is in force first, then by date; missing from older servers */
+    val updates: List<ServiceUpdate>? = null,
 )
 
 // --- Station info: a station's page from Israel Railways, cleaned up by the server ---------------------------
