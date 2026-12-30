@@ -188,10 +188,10 @@ export const addedStopTexts = (stops: AddedStop[]): LocalizedText[] => {
       .map((v) => ({ n: v.trainNumber, to: v.toStationId === stop.toStationId ? undefined : stationName(v.toStationId) }))
     const beside = (write: (v: (typeof variants)[number]) => string) => variants.map((v) => ` (${write(v)})`).join("")
     return {
-      he: `רכבת ${n} מ${from.he} ל${to.he}${beside((v) => `בחלק מהימים ${v.n}${v.to ? ` ל${v.to.he}` : ""}`)}: עצירה ב${at.he} בשעה ${time}.`,
-      en: `Train ${n} from ${from.en} to ${to.en}${beside((v) => `on some days ${v.n}${v.to ? ` to ${v.to.en}` : ""}`)}: stops at ${at.en} at ${time}.`,
-      ru: `Поезд ${n}, ${from.ru} → ${to.ru}${beside((v) => `в некоторые дни ${v.n}${v.to ? ` → ${v.to.ru}` : ""}`)}: остановка ${at.ru} в ${time}.`,
-      ar: `القطار ${n} من ${from.ar} إلى ${to.ar}${beside((v) => `في بعض الأيام ${v.n}${v.to ? ` إلى ${v.to.ar}` : ""}`)}: يتوقف في ${at.ar} الساعة ${time}.`,
+      he: `רכבת ${n} מ${from.he} ל${to.he}${beside((v) => `בחלק מהימים ${v.n}${v.to ? ` ל${v.to.he}` : ""}`)} עוצרת ב${at.he} בשעה ${time}.`,
+      en: `Train ${n} from ${from.en} to ${to.en}${beside((v) => `on some days ${v.n}${v.to ? ` to ${v.to.en}` : ""}`)} stops at ${at.en} at ${time}.`,
+      ru: `Поезд ${n} ${from.ru} – ${to.ru}${beside((v) => `в некоторые дни ${v.n}${v.to ? ` до станции ${v.to.ru}` : ""}`)} останавливается на станции ${at.ru} в ${time}.`,
+      ar: `القطار ${n} من ${from.ar} إلى ${to.ar}${beside((v) => `في بعض الأيام ${v.n}${v.to ? ` إلى ${v.to.ar}` : ""}`)} يتوقف في ${at.ar} الساعة ${time}.`,
     }
   })
 }

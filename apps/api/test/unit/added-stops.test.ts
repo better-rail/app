@@ -116,18 +116,18 @@ describe("withAddedStops", () => {
     const addedStops = { feedId: "47", stationIds: [HASHALOM], trains: [train] }
     const [shown] = updatesAt([update({ addedStops })], [], Date.parse("2026-12-30T09:00:00Z"))
     expect(shown.details.map((d) => d.he)).toEqual([
-      "רכבת 198 ממודיעין מרכז לנהריה: עצירה בתל אביב השלום בשעה 00:24.",
+      "רכבת 198 ממודיעין מרכז לנהריה עוצרת בתל אביב השלום בשעה 00:24.",
       "Sundays to Thursdays",
     ])
-    expect(addedStopTexts([train])[0].en).toBe("Train 198 from Modi'in Center to Nahariya: stops at Tel Aviv HaShalom at 00:24.")
+    expect(addedStopTexts([train])[0].en).toBe("Train 198 from Modi'in Center to Nahariya stops at Tel Aviv HaShalom at 00:24.")
   })
 
   test("a train that is another on some days is one point", () => {
     const late = { ...train, trainNumber: 701, time: "00:51", fromStationId: "3500", toStationId: "680" }
     const short = { ...late, trainNumber: 9701, toStationId: "8600" }
     expect(addedStopTexts([train, short, late]).map((t) => t.en)).toEqual([
-      "Train 198 from Modi'in Center to Nahariya: stops at Tel Aviv HaShalom at 00:24.",
-      "Train 701 from Herzliya to Jerusalem Yitzhak Navon (on some days 9701 to Ben Gurion Airport): stops at Tel Aviv HaShalom at 00:51.",
+      "Train 198 from Modi'in Center to Nahariya stops at Tel Aviv HaShalom at 00:24.",
+      "Train 701 from Herzliya to Jerusalem Yitzhak Navon (on some days 9701 to Ben Gurion Airport) stops at Tel Aviv HaShalom at 00:51.",
     ])
   })
 })
