@@ -403,6 +403,7 @@ describe("the service status history", () => {
         {
           id: "update:1",
           category: "disruption",
+          isFault: false,
           title: text(title),
           reason: text("Infrastructure works"),
           summary: text("No trains"),
@@ -416,6 +417,7 @@ describe("the service status history", () => {
         {
           id: "update:2",
           category: "station",
+          isFault: false,
           title: text("Old"),
           summary: text("Old"),
           details: [],

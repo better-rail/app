@@ -31,6 +31,8 @@ export const ANNOUNCEMENTS_MAX_AGE_MS = 3 * 24 * 60 * 60_000
 /** The parts of the announcements that come from other endpoints than the feed itself. */
 export type AnnouncementExtras = {
   popups: AnnouncementItem[]
+  /** Real UTC time the pop-ups were fetched; missing until they are. */
+  popupsAt?: string
   /** The text of the updates' pages, by update id. */
   pages: Record<string, string>
   /** Real UTC time the pages were fetched, and what the updates were then: a fingerprint by update id; null until they are. */

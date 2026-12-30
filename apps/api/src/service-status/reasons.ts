@@ -97,8 +97,10 @@ const PRAISE = [
   /[,\s]*(?:ה?חיוני(?:ות|ת)|ה?הכרחי(?:ות|ת))(?:\s+ל[^,.;]*)?/g,
   /[,\s]*(?:ו?(?:לצורך|לטובת|עבור|למען|לשם)\s+)?ל?(?:שיפור|שדרוג|קידום)\s+ה?(?:שירות|בטיחות|מוכנות|חוו?י?ית)[^,.;]*/g,
   /[,\s]*(?:לצורך|לטובת|עבור|למען|לשם)\s+(?:ה?בטיחות|שמירה על|ה?נוסעים|רווחת)[^,.;]*/g,
-  /^\s*ה?בטיחות(?:\s+ה?(?:נסיעה|נוסעים))?\s*$/g,
 ]
+
+/** The whole of a reason that is only what it is good for. */
+const ONLY_PRAISE = /^(?:ה?בטיחות(?:\s+ה?(?:נסיעה|נוסעים))?|(?:היערכות\s+ל)?ה?גידול(?:\s+\S+)?\s+במספר\s+ה?נוסעים)$/
 
 const said = (text: string): LocalizedText | undefined => {
   const known = REASONS.find((r) => r.he === text || r.said?.includes(text))
@@ -117,13 +119,14 @@ export const meaningfulReason = (reason: LocalizedText | null): LocalizedText | 
     .replace(OPENING, "")
     .replace(/^[\s,.;]+|[\s,.;]+$/g, "")
     .replace(/\s+/g, " ")
-  if (!he) return undefined
+  if (!he || ONLY_PRAISE.test(he)) return undefined
   const known = said(he)
   if (known) return known
   if (he === given) return { ...reason, he }
-  // The translations have the praise too: what it opens with is worded in all four, when it is a known one
+  // The translations have the praise too: what it opens with is worded in all four, when it is a known one and only
+  // where it is or how it is done comes after, not the works' own name ("עבודות מסילת 431")
   const opening = REASONS.flatMap((r) => [r.he, ...(r.said ?? [])])
-    .filter((text) => he.startsWith(`${text} `))
+    .filter((text) => he.startsWith(`${text} ב`) || he.startsWith(`${text} ו`))
     .sort((a, b) => b.length - a.length)[0]
   return (opening && said(opening)) || { ...reason, he }
 }

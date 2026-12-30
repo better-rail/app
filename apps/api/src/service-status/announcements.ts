@@ -146,6 +146,9 @@ export const fetchPages = async (): Promise<Record<string, string>> => {
 /** The pages come with the whole site's content, over 4 MB of it: not every poll, unless the feed changed. */
 const PAGES_MAX_AGE_MS = 30 * 60_000
 
+/** How long a pop-up that gives no end is still there for when they cannot be fetched: it may have been taken down. */
+const OPEN_POPUP_MAX_AGE_MS = 60 * 60_000
+
 export type Announcements = { items: AnnouncementItem[]; extras: AnnouncementExtras }
 
 /**
@@ -154,20 +157,23 @@ export type Announcements = { items: AnnouncementItem[]; extras: AnnouncementExt
  * does not take anything down and pay for another reading.
  */
 export const fetchAnnouncements = async (last?: AnnouncementExtras): Promise<Announcements> => {
+  let popupsAt: string | undefined = new Date().toISOString()
   const [updates, popups] = await Promise.all([
     fetchServiceUpdates(),
     fetchPopups().catch((error) => {
       logger.warn(logNames.announcements.popupsFailed, { error })
+      popupsAt = last?.popupsAt
       const now = naiveNowMs()
-      return (last?.popups ?? []).filter((item) => item.popup?.to && isShown(item, now))
+      const isRecent = popupsAt !== undefined && Date.now() - Date.parse(popupsAt) < OPEN_POPUP_MAX_AGE_MS
+      return (last?.popups ?? []).filter((item) => (item.popup?.to || isRecent) && isShown(item, now))
     }),
   ])
   const pages = await pagesOf(updates, last)
   const items = [...updates.map((item) => (pages.pages[item.id] ? { ...item, details: pages.pages[item.id] } : item)), ...popups]
-  return { items, extras: { ...pages, popups } }
+  return { items, extras: { ...pages, popups, popupsAt } }
 }
 
-type Pages = Omit<AnnouncementExtras, "popups">
+type Pages = Omit<AnnouncementExtras, "popups" | "popupsAt">
 
 /**
  * The pages of these updates: the last ones fetched while they are recent and the feed is the same. When they cannot be

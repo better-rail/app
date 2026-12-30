@@ -34,6 +34,8 @@ describe("meaningfulReason", () => {
 
   test("a cause of its own keeps its words", () => {
     expect(read("עבודות מסילת 431")).toEqual({ he: "עבודות מסילת 431", en: "given", ru: "given", ar: "given" })
+    expect(read("עבודות מסילת 431 מצילות חיים")?.he).toBe("עבודות מסילת 431")
+    expect(read("בשל עבודות חשמול קו העמק, החיוניות לבטיחות הנסיעה")?.he).toBe("עבודות חשמול קו העמק")
     expect(read("הקמת מתקן ההתפלה גליל מערבי")?.he).toBe("הקמת מתקן ההתפלה גליל מערבי")
   })
 
@@ -44,6 +46,9 @@ describe("meaningfulReason", () => {
     "שיפור השירות",
     "בטיחות הנסיעה",
     "לטובת הנוסעים",
+    "בשל בטיחות הנוסעים",
+    "היערכות לגידול במספר הנוסעים",
+    "לאור הגידול הצפוי במספר הנוסעים",
   ])("tells a passenger nothing: %s", (said) => {
     expect(read(said)).toBeUndefined()
   })

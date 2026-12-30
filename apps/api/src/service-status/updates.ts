@@ -56,6 +56,11 @@ const ExtractedUpdateSchema = z.object({
     .describe(
       "disruption = service is worse than usual (works, closures, delays, a fault); service = trains added or the timetable changed; station = something at a station (an entrance, an access path, a lift)",
     ),
+  isFault: z
+    .boolean()
+    .describe(
+      "true when something broke or happened, now or a while ago: a fault, a fire, an accident, a security incident, a lift or an escalator out of order. false for anything planned, and for a path or an entrance closed for works.",
+    ),
   title: LocalizedTextSchema.describe("What it is about, in a few words, without dates. Same meaning in every language."),
   reason: LocalizedTextSchema.nullable().describe(
     "Why, as a label of a few words in all four languages; null when no cause is given.",
@@ -96,6 +101,8 @@ export type AnnouncedUpdate = {
   /** Stable for the same announcement: its sources, category and first window. */
   id: string
   category: ServiceUpdateCategory
+  /** Something broke or happened, as against what was planned. */
+  isFault: boolean
   title: LocalizedText
   /** What is being done or what happened; missing when Israel Railways does not say. */
   reason?: LocalizedText
@@ -114,13 +121,11 @@ export type AnnouncedUpdate = {
  */
 const listedUntilMs = (w: UpdateWindow): number => (w.to === null ? Number.POSITIVE_INFINITY : windowEndMs(w))
 
-/** With no dates at all, an entrance or a path that is closed is how the station is by now, and no news to anyone. */
+/**
+ * With no dates at all, an entrance or a path that is closed is how the station is by now, and no news to anyone. A
+ * fault is, a lift out of order too.
+ */
 const isUndated = (w: UpdateWindow): boolean => w.from === null && w.to === null
-
-/** A fault is news with no dates too: a lift out of order. */
-const FAULT = /תקל|מושבת|מקולקל|(?:לא|אינו|אינה|אינם|אינן)\s+(?:פועל|עובד)/
-const tellsOfFault = (u: ExtractedUpdate): boolean =>
-  [u.title, u.reason, u.summary, ...u.details].some((text) => text && FAULT.test(text.he))
 
 /** Those of the stations that some line calls at, each once. */
 const calledAt = (stationIds: string[]): string[] =>
@@ -130,7 +135,7 @@ const hasText = (text: LocalizedText): boolean => [text.he, text.en, text.ru, te
 
 /** The model's updates checked: read with confidence, written in every language, not over, naming only what exists. */
 export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: number): AnnouncedUpdate[] => {
-  const out = new Map<string, AnnouncedUpdate>()
+  const out: AnnouncedUpdate[] = []
   for (const u of extraction.updates) {
     const windows = usableWindows(u.windows, nowNaiveMs, listedUntilMs)
     const why =
@@ -140,7 +145,7 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
           ? "no usable window"
           : !hasText(u.title) || !hasText(u.summary)
             ? "no text"
-            : u.category === "station" && windows.every(isUndated) && !tellsOfFault(u)
+            : u.category === "station" && windows.every(isUndated) && !u.isFault
               ? "a station as it has long been"
               : undefined
     if (why) {
@@ -148,12 +153,10 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
       continue
     }
     const key = shortHash([u.category, ...[...u.sourceIds].sort(), windows[0].from ?? ""])
-    // The apps key their lists by id: two updates out of one announcement must not share it
-    let id = `update:${key}`
-    for (let n = 2; out.has(id); n++) id = `update:${key}-${n}`
-    out.set(id, {
-      id,
+    out.push({
+      id: `update:${key}`,
       category: u.category,
+      isFault: u.isFault,
       title: u.title,
       reason: meaningfulReason(u.reason),
       summary: u.summary,
@@ -165,7 +168,21 @@ export const normalizeUpdates = (extraction: UpdatesExtraction, nowNaiveMs: numb
       sourceIds: u.sourceIds,
     })
   }
-  return [...out.values()]
+  return withOwnIds(out)
+}
+
+/**
+ * The apps key their lists by id, and keep the open one open by it: two updates out of one announcement must not share
+ * it, nor swap theirs when the next reading has them in another order.
+ */
+const withOwnIds = (updates: AnnouncedUpdate[]): AnnouncedUpdate[] => {
+  const scope = (u: AnnouncedUpdate) => JSON.stringify([u.lineIds, [...u.closedStationIds].sort(), u.windows, u.title.he])
+  return updates.map((u) => {
+    const rank = updates.filter((other) => other.id === u.id && scope(other) < scope(u)).length
+    const twins = updates.slice(0, updates.indexOf(u)).filter((other) => other.id === u.id && scope(other) === scope(u)).length
+    const n = rank + twins + 1
+    return n === 1 ? u : { ...u, id: `${u.id}-${n}` }
+  })
 }
 
 const shareItem = (a: { sourceIds: string[] }, b: { sourceIds: string[] }) => a.sourceIds.some((id) => b.sourceIds.includes(id))
@@ -227,21 +244,23 @@ const mapOf = (
 
 /**
  * The updates as they stand at `nowNaiveMs`, each with the window it is in or else its next one: what is in force
- * first, the latest to start on top, then what is coming, by date. Of those that do not say since when, what worsens
- * service goes first of all and the rest last. One in force that worsens service and that no announced disruption shows
- * on the lines right now is `prominent`: the lines alone would pass over it.
+ * first, the latest to start on top, then what is coming, by date. Of those that do not say since when, a fault goes
+ * first of all and the rest last. One in force that worsens service and that no announced disruption shows on the lines
+ * right now is `prominent`: the lines alone would pass over it.
  *
  * `isOneFeed`: both were read out of the same feed. If not, an announcement may have become about other works in
- * between, and the update goes without the stretches.
+ * between, and the update goes without the stretches. `onLines` are the announced disruptions some line shows now,
+ * which a line without trains around does not: planned works are left at that, a fault is not.
  */
 export const updatesAt = (
   updates: AnnouncedUpdate[],
   announced: AnnouncedDisruption[],
   nowNaiveMs: number,
   isOneFeed = true,
+  onLines?: ReadonlySet<string>,
 ): ServiceUpdate[] => {
-  const current: ServiceUpdate[] = []
-  const upcoming: ServiceUpdate[] = []
+  const current: { update: ServiceUpdate; start: number }[] = []
+  const upcoming: typeof current = []
   for (const u of updates) {
     // In order, so the first not over is the one in force or else the next
     const window = u.windows.find((w) => listedUntilMs(w) > nowNaiveMs)
@@ -249,16 +268,19 @@ export const updatesAt = (
     const inForce = windowStartMs(window) <= nowNaiveMs
     const list = inForce ? current : upcoming
     const disruptions = disruptionsOf(u, updates, announced)
-    list.push({
+    const isOnLines = disruptions.some(
+      (d) => activeWindow(d, nowNaiveMs) && (!u.isFault || (isOneFeed && (!onLines || onLines.has(d.id)))),
+    )
+    const update: ServiceUpdate = {
       id: u.id,
       category: u.category,
       status: inForce ? "current" : "upcoming",
       prominent:
         inForce &&
         u.category === "disruption" &&
-        // With no dates to go by, for as long as Israel Railways has it up
-        (isUndated(window) || windowEndMs(window) > nowNaiveMs) &&
-        !disruptions.some((d) => activeWindow(d, nowNaiveMs)),
+        // A fault with no dates to go by, for as long as Israel Railways has it up
+        (isUndated(window) ? u.isFault : windowEndMs(window) > nowNaiveMs) &&
+        !isOnLines,
       title: u.title,
       reason: u.reason ?? (isOneFeed ? disruptions.find((d) => d.reason)?.reason : undefined),
       summary: u.summary,
@@ -266,12 +288,13 @@ export const updatesAt = (
       ...mapOf(u, window, isOneFeed ? disruptions : []),
       validity: { from: window.from, to: window.to },
       link: u.link,
-    })
+    }
+    // With nothing said of since when, a fault is of now, and anything else of long ago
+    list.push({ update, start: window.from === null && u.isFault ? Number.POSITIVE_INFINITY : windowStartMs(window) })
   }
-  // With nothing said of since when, trouble is of now, and anything else of long ago
-  const from = (u: ServiceUpdate) =>
-    u.validity.from === null && u.category === "disruption" ? Number.POSITIVE_INFINITY : windowStartMs(u.validity)
-  return [...current.sort((a, b) => from(b) - from(a)), ...upcoming.sort((a, b) => from(a) - from(b))]
+  current.sort((a, b) => b.start - a.start)
+  upcoming.sort((a, b) => a.start - b.start)
+  return [...current, ...upcoming].map(({ update }) => update)
 }
 
 // --- the prompt ----------------------------------------------------------------------
@@ -294,7 +317,7 @@ WHAT TO LIST
 
 TEXTS
 - title: a label of a few words, sentence case, no dates, no trailing full stop, naming the line, area or station: "שינויים בקו החוף" / "Changes on the coastal line"; "כניסה חדשה לתחנת ירושלים יצחק נבון" / "New entrance at Jerusalem Yitzhak Navon".
-- summary: one or two short plain sentences with what matters most to a passenger: what is closed, cut, added or opened. Do not repeat the title or the reason.
+- summary: one or two short plain sentences with what matters most to a passenger: what is closed, cut, added or opened. Do not repeat the title or the reason. When the lines are cut at different places, do not give one line's stretch as if it were all of them: say that the lines are cut, and leave the stretches to the details.
 - details: the specifics the summary leaves out, one point each, each a short sentence of its own: what every named line does ("Modi'in–Nahariya trains run in two parts: Modi'in Center to Hadera West, and Haifa Hof HaCarmel to Nahariya"), which stations are closed, replacement shuttles and whether they are free, hours, until when. Usually two to six points. Give all the changes the page gives, but do not say anything twice, and leave out the reason, thanks, apologies and phrases that promise safety or better service.
 - Dates are shown beside the title, so mention one only when a point holds on some of the days, or to say when service returns to normal.
 - Say only what the item says. When it does not say what changes, say just that there are changes; never fill in a guess. An extra train for a match has a direction, a station or an hour only when the item gives one.
@@ -314,6 +337,7 @@ WINDOWS
 - Certain weekdays of a longer period are ONE window, from its first day to its last, and the weekdays go in details: "בימי ראשון - חמישי בלבד, בין התאריכים: 31.12.2026 - 29.11.2026" is 2026-11-29T00:00:00 to 2027-01-01T04:00:00, also when NOW is in the middle of it.
 - Dates are day.month.year: 8.1.27 is 2027-01-08. A date without a year is the next one from NOW, or the last when the text speaks of the past.
 - A day runs to 04:00 of the next one, because night trains belong to the evening before: "ביום שישי 8.1.27 בלבד" is Friday 00:00 to Saturday 04:00. An end the item gives always wins: "תשוב לסדרה במוצאי שבת" ends Saturday 18:00. Works of a Friday alone ("בלבד") still end Saturday 04:00 when service is said to return on Saturday night: no trains run in between.
+- "מוצ"ש" starts Saturday 18:00: "החל ממוצ"ש, 26.12.26" is from 2026-12-26T18:00:00, and trains added "במוצ"ש" run from then to Sunday 04:00.
 - "from" of something that has already started is the day it started. When the item does not say since when ("שביל הגישה סגור בשל עבודות הרכבת הקלה"), "from" is null: never today's date in its place, it may have been so for months. That alone does not make the confidence low. A permanent change (a new entrance, more trains) has "to": null.
 - The "api date" is often a template's and means nothing on its own.
 

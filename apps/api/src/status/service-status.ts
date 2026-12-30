@@ -662,6 +662,10 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     if (network === "noService" || compareLevels(line.level, network) > 0) network = line.level
   }
 
+  const announcedOnLines = new Set(
+    lines.flatMap((line) => line.disruptions.filter((d) => d.source === "announcement").map((d) => d.id)),
+  )
+
   return {
     schemaVersion: 1,
     generatedAt: new Date(nowRealMs).toISOString(),
@@ -671,7 +675,7 @@ export const deriveServiceStatus = (input: ServiceStatusInput): ServiceStatusSna
     timetable: { checkedAt: timetable ? new Date(timetable.updatedAt).toISOString() : null, available: timetableAvailable },
     network: { level: network, counts },
     lines,
-    updates: updatesAt(updates, announced, nowNaiveMs, areUpdatesOfOneFeed),
+    updates: updatesAt(updates, announced, nowNaiveMs, areUpdatesOfOneFeed, announcedOnLines),
   }
 }
 

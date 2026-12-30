@@ -39,6 +39,8 @@ final class Router {
     /// The announced change that is open in the service status's list, one at a time, which its map shows. It goes along
     /// as the Duo is folded and unfolded, and stays under a line's page for the way back.
     var openUpdateId: String?
+    /// The service status is on its announced changes rather than its lines, with one open or not; goes along like it
+    var isOnUpdates = false
     @ObservationIgnored private var moving: Task<Void, Never>?
 
     /// The screen on top
@@ -78,10 +80,16 @@ final class Router {
         if let list = path.firstIndex(of: .serviceStatus) {
             if route == .serviceStatus { path.removeSubrange((list + 1)...) }
         } else {
-            openUpdateId = nil
+            startOnLines()
             path.append(.serviceStatus)
         }
         if path.last != route { path.append(route) }
+    }
+
+    /// The service status opens anew
+    private func startOnLines() {
+        openUpdateId = nil
+        isOnUpdates = false
     }
 
     /// The service status is open in the card beside the map
@@ -125,7 +133,7 @@ final class Router {
         } else {
             if isSplit, list == .serviceStatus {
                 if !isStatusInCard {
-                    openUpdateId = nil
+                    startOnLines()
                     path.append(list)
                 }
             } else if listIndex == nil {
@@ -140,7 +148,7 @@ final class Router {
     /// The service status over its map goes up in place, unanimated: the system holds its sheet back until the screen
     /// under it has arrived, so that screen is there at once and the map fades in as the sheet rises
     private func present(_ modal: PresentedModal) {
-        if modal.root == .serviceStatus { openUpdateId = nil }
+        if modal.root == .serviceStatus { startOnLines() }
         if modal.root == .serviceStatus, modal.coversScreen {
             unanimated { modals.append(modal) }
         } else {

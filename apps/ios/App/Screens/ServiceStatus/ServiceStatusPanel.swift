@@ -26,6 +26,7 @@ struct ServiceStatusPanel: View {
             userLineIds: environment.userLineIds,
             density: density,
             openUpdateId: Binding(get: { router.openUpdateId }, set: { router.openUpdateId = $0 }),
+            isOnUpdates: Binding(get: { router.isOnUpdates }, set: { router.isOnUpdates = $0 }),
             onSelectLine: select,
             onRetry: { Task { await environment.refetchServiceStatus() } }
         )
@@ -76,11 +77,12 @@ struct LineListContent: View {
     @State private var tab: StatusTab
     /// The announced change that is open, which the map shows
     @Binding private var openUpdateId: String?
+    @Binding private var isOnUpdates: Bool
 
     init(
         state: LoadState, updatedAt: Date? = nil, userLineIds: [String] = [], density: StatusDensity = .full,
-        openUpdateId: Binding<String?> = .constant(nil), onSelectLine: @escaping (String) -> Void = { _ in },
-        onRetry: @escaping () -> Void = {}
+        openUpdateId: Binding<String?> = .constant(nil), isOnUpdates: Binding<Bool> = .constant(false),
+        onSelectLine: @escaping (String) -> Void = { _ in }, onRetry: @escaping () -> Void = {}
     ) {
         self.state = state
         self.updatedAt = updatedAt
@@ -89,8 +91,9 @@ struct LineListContent: View {
         self.onSelectLine = onSelectLine
         self.onRetry = onRetry
         _openUpdateId = openUpdateId
-        // One still open from before the Duo was folded, or from the card a line's led back to
-        _tab = State(initialValue: openUpdateId.wrappedValue == nil ? .lines : .updates)
+        _isOnUpdates = isOnUpdates
+        // Where it was before the Duo was folded, or in the card a line's led back to
+        _tab = State(initialValue: isOnUpdates.wrappedValue || openUpdateId.wrappedValue != nil ? .updates : .lines)
     }
 
     private var text: ServiceStatusText {
@@ -124,7 +127,10 @@ struct LineListContent: View {
         if let updates = snapshot.updates {
             StatusTabPicker(selection: $tab)
                 // Back on the lines, the map is about them again
-                .onChange(of: tab) { if tab == .lines { openUpdateId = nil } }
+                .onChange(of: tab) {
+                    isOnUpdates = tab == .updates
+                    if tab == .lines { openUpdateId = nil }
+                }
                 // Taken down while it was open: it must not open by itself if it comes back
                 .onChange(of: updates.map(\.id)) { _, ids in
                     if let id = openUpdateId, !ids.contains(id) { openUpdateId = nil }

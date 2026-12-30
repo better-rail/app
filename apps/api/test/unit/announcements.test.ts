@@ -47,6 +47,7 @@ const NOW = naive("2026-08-20T09:00:00")
 const announcedUpdate = (overrides: Partial<ExtractedUpdate> = {}): ExtractedUpdate => ({
   sourceIds: ["u1"],
   category: "disruption",
+  isFault: false,
   title: text("Changes on the coastal line"),
   reason: null,
   summary: text("Binyamina is closed"),
@@ -635,6 +636,24 @@ describe("fetchAnnouncements", () => {
     expect((await fetchAnnouncements()).items.map((i) => [i.id, i.details])).toEqual([["u1", undefined]])
   })
 
+  test("a pop-up with no end outlives a failed request, but not for long", async () => {
+    serve({ he: [update()], pages: contents, popups: [{ ...popup, endDate: null }] })
+    const { extras } = await fetchAnnouncements()
+    spy?.mockRestore()
+
+    serve({ he: [update()], pages: contents })
+    const ids = async (popupsAt: string | undefined) => (await fetchAnnouncements({ ...extras, popupsAt })).items.map((i) => i.id)
+    expect(await ids(extras.popupsAt)).toEqual(["u1", "popup-1128"])
+    // Failing again counts from the last time they were there
+    expect((await fetchAnnouncements(extras)).extras.popupsAt).toBe(extras.popupsAt)
+    expect(await ids(new Date(Date.now() - 61 * 60_000).toISOString())).toEqual(["u1"])
+    expect(await ids(undefined)).toEqual(["u1"])
+    spy?.mockRestore()
+
+    serve({ he: [update()], pages: contents, popups: [] })
+    expect((await fetchAnnouncements(extras)).items.map((i) => i.id)).toEqual(["u1"])
+  })
+
   test("the pages are not fetched again for the same feed, until they are old", async () => {
     const asked = serve({ he: [update()], pages: contents, popups: [] })
     const pageFetches = () => asked.filter((url) => url.includes("GetUmbracoContents")).length
@@ -709,18 +728,20 @@ describe("normalizeUpdates", () => {
     expect(kept(null, null)).toBe(0)
     expect(kept("2026-05-01T00:00:00", null)).toBe(1)
     expect(kept(null, "2026-08-23T04:00:00")).toBe(1)
-    // A fault is news without one
-    const undated = { category: "station" as const, windows: [{ from: null, to: null }] }
-    const broken = [
-      announcedUpdate({ ...undated, summary: { ...text("The lift is out of order"), he: "המעלית ברציף 1 מושבתת" } }),
-      announcedUpdate({ ...undated, reason: { ...text("Lift fault"), he: "תקלה במעלית" } }),
-    ]
-    expect(normalizeUpdates({ updates: broken }, NOW)).toHaveLength(2)
+    // A fault is news without one, however it is worded
+    const lift = announcedUpdate({ category: "station", isFault: true, windows: [{ from: null, to: null }] })
+    expect(normalizeUpdates({ updates: [lift] }, NOW)).toHaveLength(1)
   })
 
   test("two updates out of one announcement have ids of their own", () => {
     const ids = normalizeUpdates({ updates: [announcedUpdate(), announcedUpdate()] }, NOW).map((u) => u.id)
     expect(new Set(ids).size).toBe(2)
+    // Each keeps its own when they come in another order
+    const idOf = (order: string[][]) =>
+      Object.fromEntries(
+        normalizeUpdates({ updates: order.map((lineIds) => announcedUpdate({ lineIds })) }, NOW).map((u) => [u.lineIds[0], u.id]),
+      )
+    expect(idOf([["6"], ["1"], ["9"]])).toEqual(idOf([["9"], ["6"], ["1"]]))
   })
 })
 
@@ -735,7 +756,7 @@ describe("updatesAt", () => {
       titled("next week", "2026-08-27T22:00:00", "2026-08-30T04:00:00"),
       titled("tomorrow", "2026-08-21T00:00:00", "2026-08-22T04:00:00"),
       titled("who knows", null, null, { category: "service" }),
-      titled("fault", null, null),
+      titled("fault", null, null, { isFault: true }),
       titled("since May", "2026-05-01T00:00:00", null, { category: "station" }),
       titled("today", "2026-08-20T08:00:00", "2026-08-20T12:00:00"),
     ])
@@ -799,10 +820,42 @@ describe("updatesAt", () => {
     expect(prominent(open)).toBe(true)
     expect(prominent(open, [], naive("2026-08-21T09:00:00"))).toBe(false)
     // With no dates at all, for as long as it is announced, unless the lines show it
-    const undated = titled("undated", null, null)
+    const undated = titled("undated", null, null, { isFault: true })
     expect(prominent(undated)).toBe(true)
     expect(prominent(undated, [], naive("2026-08-21T09:00:00"))).toBe(true)
     expect(prominent(undated, normalizeExtraction({ disruptions: [extracted()] }, NOW))).toBe(false)
+    expect(prominent({ ...undated, isFault: false })).toBe(false)
+  })
+
+  test("a fault is prominent unless a line shows that very one", () => {
+    const announced = normalizeExtraction({ disruptions: [extracted()] }, NOW)
+    const prominent = (isFault: boolean, isOneFeed: boolean, onLines?: string[]) =>
+      updatesAt(
+        normalizeUpdates({ updates: [announcedUpdate({ isFault })] }, NOW),
+        announced,
+        NOW,
+        isOneFeed,
+        onLines && new Set(onLines),
+      )[0].prominent
+    expect(prominent(true, true, [announced[0].id])).toBe(false)
+    // At night, no line has trains to show it by; works can wait for the morning
+    expect(prominent(true, true, [])).toBe(true)
+    expect(prominent(false, true, [])).toBe(false)
+    // What the lines show may be what the announcement was about before
+    expect(prominent(true, false, [announced[0].id])).toBe(true)
+    expect(prominent(false, false, [announced[0].id])).toBe(false)
+    // And as the snapshot has it, with no trains at all
+    const status = deriveServiceStatus({
+      trips: table(),
+      snapshot: snapshot({}),
+      announced,
+      updates: normalizeUpdates({ updates: [announcedUpdate({ isFault: true })] }, NOW),
+      nowNaiveMs: ts("09:00"),
+      nowRealMs: NOW_REAL,
+      serviceDate: DATE,
+    })
+    expect(status.lines.every((l) => l.disruptions.length === 0)).toBe(true)
+    expect(status.updates?.[0].prominent).toBe(true)
   })
 
   describe("on the map", () => {
