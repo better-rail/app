@@ -99,7 +99,7 @@ internal fun ServiceUpdatesList(updates: List<ServiceUpdate>, rail: RailLines, t
     }
     val (current, upcoming) = updates.partition { it.status == ServiceUpdateStatus.Current }
     listOf(R.string.serviceStatus_updates_now to current, R.string.serviceStatus_updates_planned to upcoming).forEach { (title, group) ->
-        if (group.isNotEmpty()) StatusSection(stringResource(title)) { ServiceUpdateRows(group, rail, texts, onOpen) }
+        if (group.isNotEmpty()) StatusSection(stringResource(title)) { ServiceUpdateRows(group, rail, texts, onOpen, brief = true) }
     }
     AnnouncedFootnote()
 }
@@ -126,19 +126,32 @@ private fun AnnouncedFootnote() {
     )
 }
 
-/** Changes in a card, a row each: here on the list of all of them, and on a station's card. */
+/** Changes in a card, a row each: here on the list of all of them, in brief, and on a station's card. */
 @Composable
-internal fun ServiceUpdateRows(updates: List<ServiceUpdate>, rail: RailLines, texts: StatusTexts, onOpen: (String) -> Unit) {
+internal fun ServiceUpdateRows(
+    updates: List<ServiceUpdate>,
+    rail: RailLines,
+    texts: StatusTexts,
+    onOpen: (String) -> Unit,
+    brief: Boolean = false,
+) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         updates.forEachIndexed { index, update ->
-            ServiceUpdateRow(update, rail, texts, statusGroupedItemShape(index, updates.size)) { onOpen(update.id) }
+            ServiceUpdateRow(update, rail, texts, statusGroupedItemShape(index, updates.size), brief) { onOpen(update.id) }
         }
     }
 }
 
-/** A change: what, when, on which lines, why, and in short what it means. */
+/** A change: what, when and on which lines, and unless [brief], why and in short what it means. */
 @Composable
-private fun ServiceUpdateRow(update: ServiceUpdate, rail: RailLines, texts: StatusTexts, shape: Shape, onClick: () -> Unit) {
+private fun ServiceUpdateRow(
+    update: ServiceUpdate,
+    rail: RailLines,
+    texts: StatusTexts,
+    shape: Shape,
+    brief: Boolean,
+    onClick: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     Surface(
@@ -158,15 +171,18 @@ private fun ServiceUpdateRow(update: ServiceUpdate, rail: RailLines, texts: Stat
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
                     color = scheme.onSurface,
                 )
-                DatesAndReason(update, update.lines(rail), texts, MaterialTheme.typography.bodyMedium)
-                Text(
-                    texts.localizedText(update.summary),
-                    style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
-                    color = scheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                UpdateDates(update, update.lines(rail), texts, MaterialTheme.typography.bodyMedium)
+                if (!brief) {
+                    UpdateReason(update, texts, MaterialTheme.typography.bodyMedium)
+                    Text(
+                        texts.localizedText(update.summary),
+                        style = MaterialTheme.typography.bodyMedium.withSkin(skin.labelFont),
+                        color = scheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
             RowChevron()
         }
@@ -183,9 +199,9 @@ private fun RowChevron() {
     )
 }
 
-/** When a change is, with the colours of its [lines], and why */
+/** When a change is, with the colours of its [lines] */
 @Composable
-private fun DatesAndReason(update: ServiceUpdate, lines: List<RailLine>, texts: StatusTexts, style: TextStyle) {
+private fun UpdateDates(update: ServiceUpdate, lines: List<RailLine>, texts: StatusTexts, style: TextStyle) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,8 +215,13 @@ private fun DatesAndReason(update: ServiceUpdate, lines: List<RailLine>, texts: 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { lines.forEach { LineDot(it) } }
     }
+}
+
+/** Why a change is, when it says */
+@Composable
+private fun UpdateReason(update: ServiceUpdate, texts: StatusTexts, style: TextStyle) {
     texts.updateReason(update)?.let { reason ->
-        Text(reason, style = style.withSkin(skin.labelFont), color = scheme.onSurfaceVariant)
+        Text(reason, style = style.withSkin(BetterRailTheme.skin.labelFont), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -261,7 +282,8 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
             color = scheme.onSurface,
             modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
         )
-        DatesAndReason(update, lines, texts, MaterialTheme.typography.bodyLarge)
+        UpdateDates(update, lines, texts, MaterialTheme.typography.bodyLarge)
+        UpdateReason(update, texts, MaterialTheme.typography.bodyLarge)
         Text(
             texts.localizedText(update.summary),
             style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
