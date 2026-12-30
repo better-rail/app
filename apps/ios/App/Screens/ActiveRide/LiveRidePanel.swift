@@ -116,7 +116,7 @@ struct ArrivalAlarmMenu: View {
 
     var body: some View {
         let menu = Menu {
-            Section(Localized.string("ride.alarmMenuTitle")) {
+            Section {
                 ForEach(ArrivalAlarms.leadMinutes, id: \.self) { minutes in
                     Button {
                         onLeadMinutes(minutes)
