@@ -6,6 +6,9 @@ extension ServiceUpdate {
     /// Its lines in this build's catalogue; a map shows nothing of a change that has none
     public var lines: [RailLine] { lineIds.compactMap(RailLines.line) }
 
+    /// The one station a change with no lines is about, for a map to go to
+    public var loneStationId: String? { lines.isEmpty && stationIds?.count == 1 ? stationIds?.first : nil }
+
     /// It has a stretch or a station closed, which a map can mark
     public var hasClosures: Bool { !closures.isEmpty || !closedStationIds.isEmpty }
 

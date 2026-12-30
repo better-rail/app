@@ -55,4 +55,32 @@ class StatusMapTest {
         sheet.openStation("6", 123, expanded = true)
         assertNull(sheet.closeStation("6", null))
     }
+
+    @Test
+    fun anAnnouncedChangeLowersTheSheetUntilBack() {
+        val sheet = StatusSheetState()
+        assertTrue(sheet.openUpdate(depth = 2, expanded = true))
+        // A line opened from it, and back: the sheet stays as the rider has it
+        assertFalse(sheet.closeUpdate(depth = 3))
+        assertFalse(sheet.openUpdate(depth = 2, expanded = true))
+        assertTrue(sheet.closeUpdate(depth = 1))
+        assertFalse(sheet.closeUpdate(depth = 1))
+
+        assertFalse(sheet.openUpdate(depth = 2, expanded = false))
+        assertFalse(sheet.closeUpdate(depth = 1))
+
+        sheet.openUpdate(depth = 2, expanded = true)
+        sheet.lineSelectedOnMap()
+        assertFalse(sheet.closeUpdate(depth = 1))
+    }
+
+    @Test
+    fun aChangeOpenedFromAStationReturnsToItsHeight() {
+        val sheet = StatusSheetState()
+        assertTrue(sheet.openStation(null, null, expanded = true))
+        assertTrue(sheet.openUpdate(depth = 3, expanded = true))
+        assertTrue(sheet.closeUpdate(depth = 2))
+        assertFalse(sheet.openStation(null, null, expanded = true))
+        assertEquals(true, sheet.closeStation(null, null))
+    }
 }

@@ -289,9 +289,9 @@ struct RouteMapPane: View {
         ) { _, next in
             updateMarks = UpdateMarks(next, model: serviceMap)
         }
-        .onChange(of: openUpdate, initial: true) {
+        .onChange(of: announced, initial: true) {
             serviceMap.update = openUpdate
-            if let openUpdate { lastUpdate = openUpdate }
+            if let announced { lastUpdate = announced }
         }
         // The lines of the service status page in the card, once they are laid out, and what was there before after it
         .task(
@@ -717,12 +717,14 @@ struct RouteMapPane: View {
         return TrainRoute.Key(line: openTrain.line, entry: entry, language: language)
     }
 
-    /// The announced change whose page is open in the card. Nil for one that has no lines: there is nothing of it to show.
-    private var openUpdate: ServiceUpdate? {
+    /// The announced change whose page is open in the card
+    private var announced: ServiceUpdate? {
         guard case .serviceUpdate(let id) = router.path.last else { return nil }
-        let live = serviceMap.status?.updates?.first { $0.id == id }
-        return (live ?? lastUpdate.flatMap { $0.id == id ? $0 : nil }).flatMap { $0.lines.isEmpty ? nil : $0 }
+        return serviceMap.status?.updates?.first { $0.id == id } ?? lastUpdate.flatMap { $0.id == id ? $0 : nil }
     }
+
+    /// The same, when it has lines to show
+    private var openUpdate: ServiceUpdate? { announced.flatMap { $0.lines.isEmpty ? nil : $0 } }
 
     /// What a change closes, or its lines when that is nothing
     private func area(of update: ServiceUpdate) -> MKMapRect? {
@@ -753,8 +755,10 @@ struct RouteMapPane: View {
         return environment.userLineIds
     }
 
-    /// The station whose card is open over that page
-    private var statusStation: Int? { statusLines == nil ? nil : router.statusStationId.flatMap(Int.init) }
+    /// The station whose card is open over that page, or that the open announced change is about
+    private var statusStation: Int? {
+        statusLines == nil ? nil : (router.statusStationId ?? announced?.loneStationId).flatMap(Int.init)
+    }
 
     /// Where that station is, those lines are, or the train's route; the whole network when they are none in particular
     private var statusArea: MKMapRect? {
