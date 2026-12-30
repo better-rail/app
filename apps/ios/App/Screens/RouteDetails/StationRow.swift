@@ -165,11 +165,31 @@ private struct TrainLine: View {
 
 /// A car of the train, which faces the way the rider travels: its back in line with the text, its front at the screen's
 /// margin.
-@Animatable
 private struct CarOnRow: View {
+    let art: CarArt
+    let picture: TrainPicture
+    /// How far it still has to pull in, 0 to 1
+    let away: CGFloat
+
+    /// The picture's image once it's read, and whose it is: reading it in `body` held up the trip's first frame
+    @State private var loaded: (file: URL, image: UIImage)?
+
+    var body: some View {
+        let image = TrainImages.cached(picture) ?? (loaded?.file == picture.file ? loaded?.image : nil)
+        CarImageOnRow(art: art, picture: picture, image: image, away: away)
+            .task(id: picture.file) {
+                // Kept here too, as the cache may let go of it
+                if let image = await TrainImages.load(picture) { loaded = (picture.file, image) }
+            }
+    }
+}
+
+@Animatable
+private struct CarImageOnRow: View {
     @AnimatableIgnored let art: CarArt
     @AnimatableIgnored let picture: TrainPicture
-    /// How far it still has to pull in, 0 to 1
+    /// Nothing until it's read
+    @AnimatableIgnored let image: UIImage?
     var away: CGFloat
 
     @AnimatableIgnored @Environment(\.isTrainPressed) private var isPressed
@@ -179,7 +199,7 @@ private struct CarOnRow: View {
             .aspectRatio(art.cardWidth / CarArt.height, contentMode: .fit)
             .overlay {
                 GeometryReader { proxy in
-                    if let image = TrainImages.image(picture) {
+                    if let image {
                         Image(uiImage: image)
                             .resizable()
                             .interpolation(.high)
