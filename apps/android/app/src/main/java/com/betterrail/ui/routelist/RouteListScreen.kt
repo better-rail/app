@@ -95,6 +95,8 @@ import com.betterrail.ui.status.RouteListDisruptionCard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.betterrail.data.ride.currentDelay
+import com.betterrail.data.ride.epochMs
 import com.betterrail.data.ride.isOnRideTrains
 import com.betterrail.ui.ride.RideViewModel
 import com.betterrail.R
@@ -381,8 +383,11 @@ internal fun RouteList(
     // A fast scroller only pays off on a long list
     val showHourIndex = hourEntries.size >= 4
     val showHeader = ui.settings.showRouteCardHeader
-    val dashedLines = remember(data, ui.settings.hideSlowTrains) { showsDashedLines(data, ui.settings.hideSlowTrains) }
     val now = rememberClock()
+    val nowMs = now.epochMs()
+    val dashedLines = remember(data, ui.settings.hideSlowTrains, nowMs) {
+        showsDashedLines(data, ui.settings.hideSlowTrains) { currentDelay(it, nowMs) }
+    }
     val twelveHour = use12HourClock()
     // The list stays put across filter changes, so re-anchor on the closest train
     var firstFilter by remember { mutableStateOf(true) }
@@ -442,7 +447,8 @@ internal fun RouteList(
                                 showDashedLines = dashedLines,
                                 showHeader = showHeader,
                                 hideSlowTrains = ui.settings.hideSlowTrains,
-                                isPast = isRouteInThePast(route.trains.last().arrivalTime, route.trains.last().delay, now),
+                                isPast = isRouteInThePast(route, now),
+                                delay = currentDelay(route, nowMs),
                                 onClick = { onOpenRoute(route) },
                                 onLongClick = { menu = true },
                                 isActiveRide = isOnRideTrains(rideRoute, route),

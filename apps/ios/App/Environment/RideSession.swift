@@ -215,10 +215,8 @@ final class RideSession {
         }
     }
 
-    /// RN's `arrivalOf`: the arrival with the last train's delay
-    static func arrival(of route: RouteItem) -> Date {
-        route.arrivalTime.addingTimeInterval(TimeInterval(route.trains.last?.delay ?? 0) * 60)
-    }
+    /// RN's `arrivalOf`: the arrival by the last train's forecast at the rider's stop
+    static func arrival(of route: RouteItem) -> Date { route.expectedArrival }
 
     // MARK: Errors
 

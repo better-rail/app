@@ -14,6 +14,9 @@ struct RouteCard: View {
     /// The live ride is on this route's trains: the card turns green
     var isActiveRide = false
     var isPast = false
+    /// The delay on the card, the route's own when nil. The list passes the one at the rider's next stop
+    /// (`RouteItem.currentDelay`)
+    var delay: Int?
     /// Open in the split layout's detail column: outlined in the accent color
     var isSelected = false
     /// Set when the rider holds a voucher for this route: a gold card, with a ticket labelled this by the departure
@@ -33,7 +36,8 @@ struct RouteCard: View {
     private var changes: Int { route.trains.count - 1 }
     private var routeBadge: RouteBadge? { RouteBadge(route, hideSlowTrains: hideSlowTrains) }
     // More than one of the route badge, delay and changes crowds the row
-    private var isCrowded: Bool { RouteList.isCrowded(route, hideSlowTrains: hideSlowTrains) }
+    private var shownDelay: Int { delay ?? route.delay }
+    private var isCrowded: Bool { RouteList.isCrowded(route, hideSlowTrains: hideSlowTrains, delay: shownDelay) }
     private var showTrainInfoHeader: Bool { showTrainInfo && route.trains.first != nil }
 
     var body: some View {
@@ -168,7 +172,8 @@ struct RouteCard: View {
                 .minimumScaleFactor(0.75)
                 .dynamicTypeSize(...DynamicTypeSize.large)
             RouteIndicators(
-                route: route, changes: changes, badge: routeBadge, isActiveRide: isActiveRide, language: language)
+                route: route, delay: shownDelay, changes: changes, badge: routeBadge, isActiveRide: isActiveRide,
+                language: language)
         }
     }
 }
@@ -192,6 +197,7 @@ enum RouteBadge {
 /// `route-indicators.tsx`: changes, delay, cancellation and the route badge under the duration.
 private struct RouteIndicators: View {
     let route: RouteItem
+    let delay: Int
     let changes: Int
     let badge: RouteBadge?
     let isActiveRide: Bool
@@ -202,13 +208,13 @@ private struct RouteIndicators: View {
     var body: some View {
         if route.isCancelled {
             CancelledBadge()
-        } else if badge == nil && route.delay <= 0 {
+        } else if badge == nil && delay <= 0 {
             changesText
         } else if badge == nil && changes == 0 {
-            DelayBadge(delay: route.delay)
+            DelayBadge(delay: delay)
         } else if badge != nil && changes > 0 {
             // Keep the delay with the transfer count, leaving both time columns unchanged.
-            if route.delay > 0 {
+            if delay > 0 {
                 stacked
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -224,7 +230,7 @@ private struct RouteIndicators: View {
     private var stacked: some View {
         VStack(spacing: 1) {
             HStack(spacing: Spacing[1]) {
-                if route.delay > 0 { DelayBadge(delay: route.delay, compact: true).fixedSize() }
+                if delay > 0 { DelayBadge(delay: delay, compact: true).fixedSize() }
                 changesText
             }
             routeBadge
@@ -234,7 +240,7 @@ private struct RouteIndicators: View {
     private var inline: some View {
         HStack(spacing: Spacing[2]) {
             HStack(spacing: Spacing[1]) {
-                if route.delay > 0 { DelayBadge(delay: route.delay, compact: true) }
+                if delay > 0 { DelayBadge(delay: delay, compact: true) }
                 routeBadge
             }
             if changes > 0 { changesText }
@@ -263,7 +269,7 @@ private struct RouteIndicators: View {
 
     // Theme label fonts run wider than Heebo, so there the badge shrinks as soon as it sits next to the changes
     private var shortRouteBadge: some View {
-        let crowded = changes > 0 && (route.delay > 0 || theme.hasFont(.label))
+        let crowded = changes > 0 && (delay > 0 || theme.hasFont(.label))
         return RouteBadgeLabel(
             text: Localized.string(crowded ? "routes.shortRouteCompact" : "routes.shortRoute"),
             size: labelSize,

@@ -19,6 +19,7 @@ struct RouteListView: View {
     let hideSlowTrains: Bool
     let maxChanges: Int?
     let hourIndexEnabled: Bool
+    /// The cards have room for their dashed lines (the list still drops them when one card is crowded)
     let showsDashedLines: Bool
     /// The day whose header shows a spinner
     let loadingDay: Date?
@@ -203,6 +204,10 @@ private struct RouteListScroller: View {
     var body: some View {
         let showsHourIndex = showsHourIndex
         let openingId = openingTarget?.id
+        // One card without room for them takes them off every card
+        let showsDashedLines =
+            list.showsDashedLines
+            && RouteList.showsDashedLines(list.data, hideSlowTrains: list.hideSlowTrains) { $0.currentDelay(at: now) }
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 // Keyed by date, so a section isn't a String scroll target itself
@@ -219,7 +224,7 @@ private struct RouteListScroller: View {
                                         } else {
                                             false
                                         }
-                                    routeRow(route)
+                                    routeRow(route, showsDashedLines: showsDashedLines)
                                         .alternativeRunTrain(
                                             isFirst: isFirst,
                                             isLast: RouteList.endsAlternativeGroup(list.data, index: row.index)
@@ -227,7 +232,7 @@ private struct RouteListScroller: View {
                                         .reportsTop(row.id == openingId, report)
                                         .id(row.id)
                                 } else {
-                                    routeRow(route).padding(.bottom, Spacing[3])
+                                    routeRow(route, showsDashedLines: showsDashedLines).padding(.bottom, Spacing[3])
                                         .reportsTop(row.id == openingId, report)
                                         .id(row.id)
                                 }
@@ -403,19 +408,17 @@ private struct RouteListScroller: View {
                 language: language))
     }
 
-    private func routeRow(_ route: RouteItem) -> some View {
+    private func routeRow(_ route: RouteItem, showsDashedLines: Bool) -> some View {
         let state = list.row(route)
-        let last = route.trains.last
         return Button {
             list.onOpen(route)
         } label: {
             RouteCard(
                 route: route, showTrainInfo: list.showTrainInfo, hideSlowTrains: list.hideSlowTrains,
                 isActiveRide: state.isActiveRide,
-                isPast: ClockFormat.isRouteInThePast(
-                    arrivalTime: last?.arrivalTime ?? route.arrivalTime, delayMinutes: route.delay, now: now),
+                isPast: route.isInThePast(now: now), delay: route.currentDelay(at: now),
                 isSelected: state.isSelected, voucherLabel: state.voucherLabel,
-                showsDashedLines: list.showsDashedLines,
+                showsDashedLines: showsDashedLines,
                 isGrouped: route.alternative != nil)
         }
         .buttonStyle(.unstyled)

@@ -59,11 +59,6 @@ public enum ClockFormat {
         return clock(minutesOfDay: ((minutes % 1440) + 1440) % 1440, use12Hour: use12Hour)
     }
 
-    /// `isRouteInThePast`: the arrival, pushed by the delay, is behind `now`.
-    public static func isRouteInThePast(arrivalTime: Date, delayMinutes: Int, now: Date) -> Bool {
-        now > arrivalTime.addingTimeInterval(TimeInterval(delayMinutes) * 60)
-    }
-
     private static func clock(minutesOfDay: Int, use12Hour: Bool) -> String {
         let hour = minutesOfDay / 60
         let minute = minutesOfDay % 60

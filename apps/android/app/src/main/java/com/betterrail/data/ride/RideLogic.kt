@@ -64,6 +64,14 @@ fun rideStateDelay(route: RouteItem, nextStationId: Int, now: Long): Int {
     return departureDelay(train)
 }
 
+/**
+ * The delay a route's card shows at [now], counted as a ride on it would: the boarding station's forecast until the
+ * train leaves it, then the forecast for where the rider gets off. The train's own delay stops growing once it is held
+ * up between stations.
+ */
+fun currentDelay(route: RouteItem, now: Long): Int =
+    if (route.trains.isEmpty()) route.delay else rideStateDelay(route, findClosestStationInRoute(route, now), now)
+
 /** The station the ride is heading to next. */
 fun findClosestStationInRoute(route: RouteItem, now: Long): Int {
     for (train in route.trains) {

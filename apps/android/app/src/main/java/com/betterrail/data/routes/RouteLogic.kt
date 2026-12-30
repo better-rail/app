@@ -152,7 +152,7 @@ private suspend fun previousEveningRoutes(getRoutes: suspend (LocalDateTime) -> 
     } catch (e: Exception) {
         return emptyList()
     }
-    return routes.filter { it.departureTime < dayStart && it.arrivalTime.plusMinutes((it.trains.lastOrNull()?.delay ?: 0).toLong()) > requestedTime }
+    return routes.filter { it.departureTime < dayStart && expectedArrival(it) > requestedTime }
 }
 
 /** Looks up to three days ahead when the requested day has no trains. */
@@ -425,16 +425,19 @@ fun scrollAnchor(data: List<RouteListItem>, index: Int): Int {
     return anchor
 }
 
-/** More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines. */
-fun isCrowded(route: RouteItem, hideSlowTrains: Boolean): Boolean {
+/**
+ * More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines.
+ * [delay] is the one the card shows.
+ */
+fun isCrowded(route: RouteItem, hideSlowTrains: Boolean, delay: Int = route.delay): Boolean {
     if (route.isCancelled) return false
     val badge = route.overtakenBy != null || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
-    return listOf(badge, route.delay > 0, route.trains.size > 1).count { it } > 1
+    return listOf(badge, delay > 0, route.trains.size > 1).count { it } > 1
 }
 
 /** The list's cards draw their dashed lines only when all of them can, so a card without them doesn't stand out. */
-fun showsDashedLines(data: List<RouteListItem>, hideSlowTrains: Boolean): Boolean =
-    data.none { it is RouteListItem.Route && isCrowded(it.route, hideSlowTrains) }
+fun showsDashedLines(data: List<RouteListItem>, hideSlowTrains: Boolean, delayOf: (RouteItem) -> Int = { it.delay }): Boolean =
+    data.none { it is RouteListItem.Route && isCrowded(it.route, hideSlowTrains, delayOf(it.route)) }
 
 /** The row to open the list on: the train closest to the requested time, with the headers above it ([scrollAnchor]). */
 fun initialScrollIndex(data: List<RouteListItem>, time: LocalDateTime, dateType: DateType): Int? {
@@ -491,5 +494,5 @@ fun refreshRoute(current: RouteItem?, fresh: RouteItem?, day: List<RouteItem>): 
     return if (merged.overtakenBy != null || fresh.overtakenBy != null) merged.copy(overtakenBy = findOvertakingRoute(merged, day)) else merged
 }
 
-fun isRouteInThePast(arrivalTime: LocalDateTime, delay: Int, now: LocalDateTime): Boolean =
-    now.isAfter(arrivalTime.plusMinutes(delay.toLong()))
+/** The route's last train has reached the rider's stop, by its live forecast there. */
+fun isRouteInThePast(route: RouteItem, now: LocalDateTime): Boolean = now.isAfter(expectedArrival(route))

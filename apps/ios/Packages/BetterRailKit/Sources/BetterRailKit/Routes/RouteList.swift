@@ -177,15 +177,18 @@ public enum RouteList {
     }
 
     /// More than one of the route badge, the delay and the changes: the card's row has no room for its dashed lines.
-    public static func isCrowded(_ route: RouteItem, hideSlowTrains: Bool) -> Bool {
+    /// `delay` is the one the card shows, the route's own when nil.
+    public static func isCrowded(_ route: RouteItem, hideSlowTrains: Bool, delay: Int? = nil) -> Bool {
         if route.isCancelled { return false }
         let badge = route.overtakenBy != nil || (route.isMuchShorter && !route.isMuchLonger && !hideSlowTrains)
-        return [badge, route.delay > 0, route.trains.count > 1].filter { $0 }.count > 1
+        return [badge, (delay ?? route.delay) > 0, route.trains.count > 1].filter { $0 }.count > 1
     }
 
     /// The list's cards draw their dashed lines only when all of them can, so a card without them doesn't stand out.
-    public static func showsDashedLines(_ data: [RouteListItem], hideSlowTrains: Bool) -> Bool {
-        !data.contains { $0.route.map { isCrowded($0, hideSlowTrains: hideSlowTrains) } ?? false }
+    public static func showsDashedLines(
+        _ data: [RouteListItem], hideSlowTrains: Bool, delay: (RouteItem) -> Int = { $0.delay }
+    ) -> Bool {
+        !data.contains { $0.route.map { isCrowded($0, hideSlowTrains: hideSlowTrains, delay: delay($0)) } ?? false }
     }
 
     /// The first non-normal result with routes says the list shows another hour or date than asked for.
