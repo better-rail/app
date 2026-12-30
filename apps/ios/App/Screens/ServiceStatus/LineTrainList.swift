@@ -224,6 +224,8 @@ struct TrainListRow: View {
                     .monospacedDigit()
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
+                    // Never cut short by a long station name beside it
+                    .layoutPriority(2)
             }
 
             if opens || showsDisclosure {
@@ -232,6 +234,8 @@ struct TrainListRow: View {
                     .foregroundStyle(palette.secondary)
             }
         }
+        // Keeps a two-line detail off the separators
+        .padding(.vertical, 6)
         .frame(minHeight: 54)
         .contentShape(.rect)
         .multilineTextAlignment(.leading)

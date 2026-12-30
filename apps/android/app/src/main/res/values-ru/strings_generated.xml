@@ -670,7 +670,7 @@
     <string name="serviceStatus_trainList_delayed" formatted="false">Опаздывают</string>
     <string name="serviceStatus_trainList_extra" formatted="false">Дополнительные</string>
     <string name="serviceStatus_trainList_to">До %1$s</string>
-    <string name="serviceStatus_trainList_scheduled">%1$s, %2$s</string>
+    <string name="serviceStatus_trainList_scheduled">Отправление: %2$s, %1$s</string>
     <string name="serviceStatus_trainList_startsAt">Отправляется от %1$s</string>
     <string name="serviceStatus_trainList_late">Опоздание %1$s мин</string>
     <string name="serviceStatus_trainList_skipsCount">Пропускает %1$s ст.</string>

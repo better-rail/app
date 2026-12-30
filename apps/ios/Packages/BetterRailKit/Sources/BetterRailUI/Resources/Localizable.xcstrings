@@ -13046,7 +13046,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, %2$@"
+            "value" : "Отправление: %2$@, %1$@"
           }
         }
       }
