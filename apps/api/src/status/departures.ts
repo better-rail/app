@@ -38,7 +38,7 @@ const corridorIndex = new Map<RailLineId, Map<number, number>>(
 )
 
 /** The terminus of `line` the trip heads for, from where its stops sit along the corridor. */
-const towards = (trip: TripData, lineId: RailLineId): string | undefined => {
+export const towards = (trip: TripData, lineId: RailLineId): string | undefined => {
   const line = railLineById.get(lineId)
   const index = corridorIndex.get(lineId)
   if (!line || !index) return undefined

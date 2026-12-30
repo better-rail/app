@@ -300,7 +300,11 @@ export const pollAnnouncements = async (
     previous?.updatesFingerprint === updatesFingerprint
       ? undefined
       : deps.extractUpdates(items, nowNaiveMs).then((extraction) => {
-          const updates = normalizeUpdates({ updates: readByModel(extraction.updates) }, nowNaiveMs)
+          const tags = new Map(items.map((i) => [i.id, i.stationIds]))
+          const updates = normalizeUpdates({ updates: readByModel(extraction.updates) }, nowNaiveMs).map((u) => ({
+            ...u,
+            taggedStationIds: [...new Set(u.sourceIds.flatMap((id) => tags.get(id) ?? []))],
+          }))
           logger.info(logNames.announcements.updatesExtracted, {
             items: items.length,
             extracted: extraction.updates.length,

@@ -131,6 +131,8 @@ export type AnnouncedUpdate = {
   sourceIds: string[]
   /** Those of its sources that say more, which could not be told: they stay on their station's page beside it. */
   untoldIds?: string[]
+  /** The stations Israel Railways tagged its items with, for the alerts. Missing from what was read before 2027. */
+  taggedStationIds?: string[]
 }
 
 /**

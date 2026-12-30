@@ -36,27 +36,20 @@
     }
   },
   "stationAlerts": {
+    "severeTitle": "Severe delays",
+    "lateUpTo": "trains up to %{minutes} minutes late",
+    "cancelledCount": "cancelled trains: %{count}",
+    "moreLines": "More lines affected: %{count}",
+    "dated": "%{dates}: %{text}",
+    "fromDate": "From %{date}",
     "onLine": "%{line}: %{text}",
-    "trainCancelled": "The %{time} to %{destination} is cancelled",
-    "trainNotFromHere": "The %{time} to %{destination} won't run from this station",
-    "trainRunning": "The %{time} to %{destination} is running after all",
-    "trainRunningLate": "The %{time} to %{destination} is running after all, %{minutes} minutes late",
-    "trainLate": "The %{time} to %{destination} is running %{minutes} minutes late",
-    "trainInList": "%{time} to %{destination}",
-    "trainsCancelled": "%{count} of the next trains are cancelled: %{trains}",
-    "severeDelays": "Severe delays – trains are running up to %{minutes} minutes late",
     "noServiceBetween": "No service between %{from} and %{to}",
     "noServiceAt": "No service at %{station}",
-    "terminatingEarly": "Trains are terminating early – no service between %{from} and %{to}",
-    "terminatingEarlyAt": "Trains are terminating early at %{station}",
     "notStopping": "Some trains are not stopping at %{station}",
-    "planned": "Planned works: %{what}",
-    "plannedWithReason": "Planned works: %{what} – %{reason}",
     "upcoming": "Planned works on %{day}: %{what}",
     "upcomingWithReason": "Planned works on %{day}: %{what} – %{reason}",
     "dayFrom": "%{day} (from %{from})",
     "dayUntil": "%{day} (until %{to})",
-    "dayFromTo": "%{day} (%{from}–%{to})",
-    "resumed": "Good service has resumed"
+    "dayFromTo": "%{day} (%{from}–%{to})"
   }
 }

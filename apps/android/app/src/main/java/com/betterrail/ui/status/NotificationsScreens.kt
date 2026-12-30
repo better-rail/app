@@ -628,6 +628,15 @@ fun NotificationsScreen(
                 }
             }
 
+            item(key = "what-you-get") {
+                Text(
+                    stringResource(R.string.stationAlerts_whatYouGet),
+                    style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+
             // Section 2: From your routes
             if (suggested.isNotEmpty()) {
                 item(key = "header-routes") {

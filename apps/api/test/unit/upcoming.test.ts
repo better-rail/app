@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test"
 
 import type { AnnouncedDisruption } from "../../src/service-status/extraction"
-import type { StationAlertState } from "../../src/station-alerts/derive"
 import { upcomingMessage } from "../../src/station-alerts/message"
-import { noticeEvening, rememberNotice, upcomingNotice, upcomingWorks, wasForetold } from "../../src/station-alerts/upcoming"
+import { noticeEvening, touchesDays, upcomingNotice, upcomingWorks } from "../../src/station-alerts/upcoming"
 import type { DayType } from "../../src/types/station-alerts"
 
 // Line 2 (Binyamina – Ashkelon) calls at both; line 1 (Nahariya – Modi'in) too, and at night.
 const HERZLIYA = "3500"
 const SAVIDOR = "3700"
 const LOD = "5000"
+// Only the line from Lod calls here.
+const RISHON = "9100"
 
 const naive = (iso: string) => Date.parse(`${iso}Z`)
 // 2026-09-10 is a Thursday.
@@ -109,8 +110,9 @@ describe("who hears, by the day of the works", () => {
 describe("what the notice is about", () => {
   const sunday = works("2026-09-13T04:30:00", "2026-09-14T04:00:00")
 
-  test("only the station's works, on the lines asked for", () => {
-    expect(notice([sunday], SAT, null, null, LOD)).toBeUndefined()
+  test("only works on the lines asked for, wherever on them", () => {
+    expect(notice([sunday], SAT, null, null, LOD)?.headline.section.fromStationId).toBe(HERZLIYA)
+    expect(notice([sunday], SAT, null, null, RISHON)).toBeUndefined()
     expect(notice([{ ...sunday, lineIds: ["2"] }], SAT, null, ["1"])).toBeUndefined()
     expect(notice([{ ...sunday, lineIds: ["2"] }], SAT, null, ["2"])?.headline.lineId).toBe("2")
   })
@@ -123,73 +125,16 @@ describe("what the notice is about", () => {
   })
 })
 
-describe("the start of works already told of", () => {
-  const sundays = notice([works("2026-09-13T22:00:00", null)], SAT)!
-  const told = { upcoming: rememberNotice(undefined, sundays, "2026-09-12", SAT) }
-  const state = (extra: Partial<StationAlertState> = {}): StationAlertState => ({
-    kind: "planned",
-    level: "partSuspended",
-    headline: { id: "announcement:abc", lineId: "2", kind: "suspension", source: "announcement", section: null },
-    trains: { maxDelayMinutes: 0, cancelled: 0, late: 0, lineIds: [] },
-    signature: "planned:announcement:abc",
-    ...extra,
-  })
-  const sunday = naive("2026-09-13T22:01:00")
-
-  test("is not news, unless it is worse, something else, or another time", () => {
-    expect(wasForetold(told, state(), sunday)).toBe(true)
-    expect(wasForetold(told, state({ level: "suspended" }), sunday)).toBe(false)
-    expect(wasForetold(told, state({ kind: "cancellations", headline: undefined }), sunday)).toBe(false)
-    expect(wasForetold(told, state(), naive("2026-09-13T21:59:00"))).toBe(false)
-    expect(wasForetold(told, state(), naive("2026-09-14T22:00:00"))).toBe(false)
-    expect(wasForetold(undefined, state(), sunday)).toBe(false)
-  })
-})
-
-describe("what is remembered of the notices", () => {
-  const nightly = works("", "", {
-    windows: [
-      { from: "2026-09-13T22:00:00", to: "2026-09-14T04:00:00" },
-      { from: "2026-09-14T22:00:00", to: "2026-09-15T04:00:00" },
-    ],
-  })
-  const begun = { kind: "planned", level: "partSuspended", headline: { id: nightly.id } } as StationAlertState
-  const tonight = naive("2026-09-13T22:01:00")
-  const tomorrow = naive("2026-09-14T22:01:00")
-
-  test("a notice about tomorrow's window does not cover the one that begins tonight", () => {
-    // Subscribed on Sunday: never told of that night's works.
-    const upcoming = rememberNotice(undefined, notice([nightly], SUN)!, "2026-09-13", SUN)
-    expect(wasForetold({ upcoming }, begun, tonight)).toBe(false)
-    expect(wasForetold({ upcoming }, begun, tomorrow)).toBe(true)
-  })
-
-  test("nor does it forget that tonight's was told of", () => {
-    const first = rememberNotice(undefined, notice([nightly], SAT)!, "2026-09-12", SAT)
-    const upcoming = rememberNotice({ upcoming: first }, notice([nightly], SUN)!, "2026-09-13", SUN)
-    expect(wasForetold({ upcoming }, begun, tonight)).toBe(true)
-    expect(wasForetold({ upcoming }, begun, tomorrow)).toBe(true)
-  })
-
-  test("works the notice did not mention are still news when they begin", () => {
-    const closed = { ...nightly, id: "announcement:closed", kind: "skippedStops" as const, stationIds: [SAVIDOR] }
-    const upcoming = rememberNotice(undefined, notice([closed, nightly], SAT)!, "2026-09-12", SAT)
-    const other = { ...begun, level: "minorDelays", headline: { id: closed.id } } as StationAlertState
-    expect(wasForetold({ upcoming }, begun, tonight)).toBe(true)
-    expect(wasForetold({ upcoming }, other, tonight)).toBe(false)
-  })
-
-  test("works that are over are dropped", () => {
-    const first = rememberNotice(undefined, notice([nightly], SAT)!, "2026-09-12", SAT)
-    const monday = naive("2026-09-14T20:30:00")
-    const next = notice([works("2026-09-15T10:00:00", null, { id: "announcement:next" })], monday)!
-    expect(rememberNotice({ upcoming: first }, next, "2026-09-14", monday).works.map((w) => w.id)).toEqual(["announcement:next"])
-  })
+test("which days a period has in it", () => {
+  const friday = { from: "2026-09-11T00:01:00", to: "2026-09-12T04:00:00" }
+  expect(touchesDays(friday, SUN_THU)).toBe(false)
+  expect(touchesDays(friday, FRI_SAT)).toBe(true)
+  expect(touchesDays({ ...friday, to: null }, SUN_THU)).toBe(true)
 })
 
 describe("the notice's words", () => {
-  const body = (from: string, to: string | null, now: number, locale: "he" | "en" | "ru" | "ar" = "en", lines?: string[]) =>
-    upcomingMessage(notice([works(from, to)], now, null, lines ?? null)!, SAVIDOR, locale, lines !== undefined).body
+  const body = (from: string, to: string | null, now: number, locale: "he" | "en" | "ru" | "ar" = "en") =>
+    upcomingMessage(notice([works(from, to)], now)!, locale).body
 
   test("name the day, in the device's language", () => {
     const sunday = ["2026-09-13T00:01:00", "2026-09-15T04:00:00", SAT] as const
@@ -198,7 +143,13 @@ describe("the notice's words", () => {
     expect(body(...sunday, "he")).toStartWith("עבודות מתוכננות ביום ראשון: אין שירות בין הרצליה")
     expect(body(...sunday, "ru")).toStartWith("Плановые работы, воскресенье: ")
     expect(body(...sunday, "ar")).toStartWith("أعمال مخططة يوم الأحد: ")
-    expect(body(...sunday, "en", ["2"])).toStartWith("Binyamina – Ashkelon: Planned works on Sunday: ")
+  })
+
+  test("name the line, and the stations trains pass by", () => {
+    const closed = works("2026-09-13T04:30:00", "2026-09-14T04:00:00", { kind: "skippedStops", stationIds: [HERZLIYA, SAVIDOR] })
+    const message = upcomingMessage(notice([closed], SAT, null, ["2"], LOD)!, "en")
+    expect(message.title).toBe("Binyamina – Ashkelon")
+    expect(message.body).toContain("Some trains are not stopping at Herzliya, Tel Aviv - Savidor Center")
   })
 
   test("give the hours when the works do not take the whole day", () => {
