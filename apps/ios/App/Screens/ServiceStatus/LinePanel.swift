@@ -130,7 +130,7 @@ struct LineContent: View {
             if density == .full, let line {
                 VStack(alignment: .leading, spacing: Spacing[3]) {
                     StatusHeadingRow(detail: activeTrains) {
-                        StatusSectionTitle(text: Localized.string("serviceStatus.lineStations"), size: 20)
+                        StatusSectionTitle(text: Localized.string("serviceStatus.stationsOnLine"), size: 20)
                     }
                     LineStationsStrip(
                         stops: line.stops(status: status, on: dayType), color: line.fill.color,

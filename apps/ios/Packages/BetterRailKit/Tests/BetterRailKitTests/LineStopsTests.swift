@@ -21,6 +21,12 @@ struct LineStopsTests {
         #expect(beerSheva.stops(status: nil, on: .weekend).contains { $0.stationId == "2800" })
     }
 
+    @Test func aStationWhereSomeTrainsTurnBackIsMarked() throws {
+        // At peak hours every other train of the Haifa line starts or ends at Hadera East
+        let haifa = try #require(RailLines.line("12"))
+        #expect(haifa.stops(status: nil, on: .weekday).filter(\.isShortTerminal).map(\.stationId) == ["3900"])
+    }
+
     @Test func aStationTakesTheWorstDisruptionNamingIt() throws {
         let line = try #require(line)
         let ids = line.stops(status: nil, on: .weekday).map(\.stationId)

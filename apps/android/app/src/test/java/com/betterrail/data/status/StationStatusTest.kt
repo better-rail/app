@@ -264,6 +264,13 @@ class StationStatusTest {
     }
 
     @Test
+    fun aStationWhereSomeTrainsTurnBackIsMarked() {
+        // At peak hours every other train of the Haifa line starts or ends at Hadera East
+        val stops = rail.lineStops(TestRailLines.line("12"), null, DayType.Weekday)
+        assertEquals(listOf("3900"), stops.filter { it.shortTerminal }.map { it.stationId })
+    }
+
+    @Test
     fun aLinesStopsSkipRunThroughStationsAndFlagDisruptedOnes() {
         val line1 = TestRailLines.line("1")
         val works = disruption("works", ServiceStatusLevel.PartSuspended, listOf("2300", "2500", "2800"))

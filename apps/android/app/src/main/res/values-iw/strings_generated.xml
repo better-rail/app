@@ -674,6 +674,8 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
     <string name="station_railwaysSite" formatted="false">אתר רכבת ישראל</string>
     <string name="station_directions" formatted="false">הוראות הגעה</string>
+    <string name="serviceStatus_stationsOnLine" formatted="false">תחנות הקו</string>
+    <string name="serviceStatus_someTrainsEnd" formatted="false">חלק מהרכבות מתחילות או מסיימות כאן</string>
     <string name="serviceStatus_between">בין %1$s ל%2$s</string>
     <string name="serviceStatus_updatedJustNow" formatted="false">עודכן עכשיו</string>
     <plurals name="serviceStatus_updatedMinutesAgo">
@@ -697,6 +699,7 @@
     <string name="serviceStatus_trainList_delayed" formatted="false">מאחרות</string>
     <string name="serviceStatus_trainList_extra" formatted="false">נוספות</string>
     <string name="serviceStatus_trainList_to">ל%1$s</string>
+    <string name="serviceStatus_trainList_scheduled">%1$s מ%2$s</string>
     <string name="serviceStatus_trainList_startsAt">מתחילה ב%1$s</string>
     <string name="serviceStatus_trainList_late">איחור %1$s דק׳</string>
     <string name="serviceStatus_trainList_skipsCount">מדלגת על %1$s תחנות</string>

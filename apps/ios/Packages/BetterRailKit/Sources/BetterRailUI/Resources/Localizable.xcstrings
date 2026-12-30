@@ -11224,6 +11224,35 @@
         }
       }
     },
+    "serviceStatus.someTrainsEnd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بعض القطارات تبدأ أو تنتهي هنا"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some trains start or end here"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חלק מהרכבות מתחילות או מסיימות כאן"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для части поездов — конечная"
+          }
+        }
+      }
+    },
     "serviceStatus.someTrainsSkip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12587,6 +12616,35 @@
         }
       }
     },
+    "serviceStatus.stationsOnLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محطات الخط"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line stations"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תחנות הקו"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Станции линии"
+          }
+        }
+      }
+    },
     "serviceStatus.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12960,6 +13018,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поезда не останавливаются на %1$@ ст.: %2$@ – %3$@"
+          }
+        }
+      }
+    },
+    "serviceStatus.trainList.scheduled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ من %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ from %2$@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ מ%2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
           }
         }
       }

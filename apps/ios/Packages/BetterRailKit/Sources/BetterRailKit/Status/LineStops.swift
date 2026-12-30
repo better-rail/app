@@ -6,6 +6,8 @@ public struct LineStop: Sendable, Hashable, Identifiable {
     public var stationId: String
     /// A fifth or more of the line's trains run through without calling
     public var irregular: Bool
+    /// A tenth or more of the line's trains start or end here, short of the line's own end
+    public var isShortTerminal: Bool
     /// The worst disruption naming the station, if any
     public var level: ServiceStatusLevel?
     /// The partly cancelled trains that no longer call here, when nothing worse names the station
@@ -13,9 +15,13 @@ public struct LineStop: Sendable, Hashable, Identifiable {
 
     public var id: String { stationId }
 
-    public init(stationId: String, irregular: Bool = false, level: ServiceStatusLevel? = nil, missedBy: [Int] = []) {
+    public init(
+        stationId: String, irregular: Bool = false, isShortTerminal: Bool = false, level: ServiceStatusLevel? = nil,
+        missedBy: [Int] = []
+    ) {
         self.stationId = stationId
         self.irregular = irregular
+        self.isShortTerminal = isShortTerminal
         self.level = level
         self.missedBy = missedBy
     }
@@ -28,6 +34,7 @@ extension RailLine {
         let pattern = ServicePatterns.pattern(for: dayType)
         let skipped = Set(pattern.skipped.filter { $0.lineId == id }.map(\.stationId))
         let irregular = Set(pattern.irregular.filter { $0.lineId == id }.map(\.stationId))
+        let shortTerminals = Set(pattern.terminals.filter { $0.lineId == id }.map(\.stationId))
 
         var levels: [String: ServiceStatusLevel] = [:]
         var missedBy: [String: [Int]] = [:]
@@ -45,7 +52,9 @@ extension RailLine {
         }
 
         return stationIds.filter { !skipped.contains($0) }.map {
-            LineStop(stationId: $0, irregular: irregular.contains($0), level: levels[$0], missedBy: missedBy[$0] ?? [])
+            LineStop(
+                stationId: $0, irregular: irregular.contains($0), isShortTerminal: shortTerminals.contains($0),
+                level: levels[$0], missedBy: missedBy[$0] ?? [])
         }
     }
 }

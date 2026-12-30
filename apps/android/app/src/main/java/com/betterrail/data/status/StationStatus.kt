@@ -237,12 +237,15 @@ data class LineStop(
     val level: ServiceStatusLevel?,
     /** The partly cancelled trains that no longer call here, when nothing worse names the station */
     val missedBy: List<Int> = emptyList(),
+    /** A tenth or more of the line's trains start or end here, short of the line's own end */
+    val shortTerminal: Boolean = false,
 )
 
 fun RailLines.lineStops(line: RailLine, status: LineStatus?, dayType: DayType): List<LineStop> {
     val pattern = pattern(dayType)
     val skipped = pattern.skipped.filter { it.lineId == line.id }.map { it.stationId }.toSet()
     val irregular = pattern.irregular.filter { it.lineId == line.id }.map { it.stationId }.toSet()
+    val shortTerminals = pattern.terminals.filter { it.lineId == line.id }.map { it.stationId }.toSet()
     val levels = HashMap<String, ServiceStatusLevel>()
     val missedBy = HashMap<String, List<Int>>()
     for (disruption in status?.disruptions.orEmpty()) {
@@ -258,5 +261,5 @@ fun RailLines.lineStops(line: RailLine, status: LineStatus?, dayType: DayType): 
                 else emptyList()
         }
     }
-    return line.stationIds.filter { it !in skipped }.map { LineStop(it, it in irregular, levels[it], missedBy[it].orEmpty()) }
+    return line.stationIds.filter { it !in skipped }.map { LineStop(it, it in irregular, levels[it], missedBy[it].orEmpty(), it in shortTerminals) }
 }

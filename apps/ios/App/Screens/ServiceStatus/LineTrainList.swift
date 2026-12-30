@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The line page's trains that aren't running as scheduled: one crisp row per train (number badge, destination, and
 /// trailing status), with a filter by kind and a "Show more" fold when the list is long. A train whose route changed
-/// opens its own detail page on tap; cancelled, delayed and extra trains stay on one line.
+/// opens its own detail page on tap; a cancelled one says when and where it was due to leave, and delayed and extra
+/// trains stay on one line.
 struct LineTrainList: View {
     let trains: LineTrains
     var line: RailLine?
@@ -203,8 +204,10 @@ struct TrainListRow: View {
                     .font(.heebo(17, weight: .medium))
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
-                if !opens, entry.kind == .partlyCancelled {
-                    Text(text.trainSummary(entry, on: line))
+                if let detail = text.trainScheduled(entry)
+                    ?? (!opens && entry.kind == .partlyCancelled ? text.trainSummary(entry, on: line) : nil)
+                {
+                    Text(detail)
                         .font(.heebo(14))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondary)

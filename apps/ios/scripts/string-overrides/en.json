@@ -8,6 +8,8 @@
     "alternativeToTitle": "Trains to %{station}"
   },
   "serviceStatus": {
+    "stationsOnLine": "Line stations",
+    "someTrainsEnd": "Some trains start or end here",
     "between": "Between %{from} and %{to}",
     "partlyCancelled": {
       "title": "Route change",
@@ -23,6 +25,7 @@
       "delayed": "Delayed",
       "extra": "Extra",
       "to": "To %{station}",
+      "scheduled": "%{time} from %{station}",
       "startsAt": "Starts at %{station}",
       "late": "%{minutes} min late",
       "skipsCount": "Skips %{count} stations",

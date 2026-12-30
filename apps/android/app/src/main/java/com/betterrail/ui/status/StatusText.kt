@@ -191,6 +191,15 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
     /** Where the train is heading: "To Herzliya". */
     fun trainHeading(entry: LineTrainEntry): String = string(R.string.serviceStatus_trainList_to, stationName(entry.train.destinationStationId))
 
+    /**
+     * "08:02 from Hadera - East": when and where a cancelled train was due to set out, which may be short of the line's
+     * first station. Nothing for any other train.
+     */
+    fun trainScheduled(entry: LineTrainEntry): String? {
+        if (entry.kind != TrainKind.Cancelled) return null
+        return string(R.string.serviceStatus_trainList_scheduled, clockTime(entry.train.departureTime), stationName(entry.train.originStationId))
+    }
+
     /** "19 min late" for a train that runs late; nothing for one on time, or one that doesn't run. */
     fun trainLateness(entry: LineTrainEntry): String? {
         val minutes = entry.train.delayMinutes
@@ -262,9 +271,10 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
     }
 
     /** What a row says, for TalkBack: "Train 665, To Be'er Sheva, Starts at… · 8 min late". */
-    fun trainDescription(entry: LineTrainEntry, line: RailLine? = null): String = listOf(
+    fun trainDescription(entry: LineTrainEntry, line: RailLine? = null): String = listOfNotNull(
         string(R.string.serviceStatus_trainNumber, entry.train.trainNumber.toString()),
         trainHeading(entry),
+        trainScheduled(entry),
         trainSummary(entry, line),
     ).joinToString(", ")
 

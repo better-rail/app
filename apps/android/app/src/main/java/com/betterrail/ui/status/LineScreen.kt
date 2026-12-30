@@ -159,7 +159,7 @@ fun LineScreen(
 
             if (line != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatusHeading(stringResource(R.string.serviceStatus_lineStations), activeTrains)
+                    StatusHeading(stringResource(R.string.serviceStatus_stationsOnLine), activeTrains)
                     LineStations(line, status, dayType, rail, texts, select)
                 }
             }
@@ -321,8 +321,8 @@ private fun LineStations(line: RailLine, status: LineStatus?, dayType: DayType, 
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withSkin(skin.labelFont),
                                     color = levelInk(stop.level),
                                 )
-                                stop.irregular -> Text(
-                                    stringResource(R.string.serviceStatus_someTrainsSkip),
+                                stop.irregular || stop.shortTerminal -> Text(
+                                    stringResource(if (stop.irregular) R.string.serviceStatus_someTrainsSkip else R.string.serviceStatus_someTrainsEnd),
                                     style = MaterialTheme.typography.bodySmall.withSkin(skin.labelFont),
                                     color = scheme.onSurfaceVariant,
                                 )
