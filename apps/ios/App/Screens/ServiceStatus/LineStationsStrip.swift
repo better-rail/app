@@ -24,7 +24,7 @@ struct LineStationsStrip: View {
             }
         }
         .padding(.vertical, Spacing[2])
-        .background(theme.colors.tertiaryBackground, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(theme.colors.secondaryBackground, in: .rect(cornerRadius: 14, style: .continuous))
         .clipShape(.rect(cornerRadius: 14, style: .continuous))
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .accessibilityIdentifier("line-stations")
@@ -82,7 +82,7 @@ struct LineStationsStrip: View {
         } else {
             let size: CGFloat = isTerminal ? 18 : 14
             Circle()
-                .fill(theme.colors.tertiaryBackground)
+                .fill(theme.colors.secondaryBackground)
                 .frame(width: size, height: size)
                 .overlay { Circle().strokeBorder(color, lineWidth: isTerminal ? 4 : 3) }
         }

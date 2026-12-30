@@ -65,12 +65,13 @@ struct StatusPalette {
     var text: Color { theme.colors.text.color }
     /// RN's `label`: quieter text
     var secondary: Color { theme.colors.label.color }
-    /// A card on the page (`tertiaryBackground`); over the map card's material, a wash that works on any of them
-    var card: Color { density == .full ? theme.colors.tertiaryBackground.color : Color.primary.opacity(0.06) }
+    /// A card on the page (`secondaryBackground`, as `listCard`); over the map card's material, a wash that works on
+    /// any of them
+    var card: Color { density == .full ? theme.colors.secondaryBackground.color : Color.primary.opacity(0.06) }
     /// A block set into a card (`background`)
     var inset: Color { density == .full ? theme.colors.background.color : Color.primary.opacity(0.06) }
-    /// Tags and chips (`inputPlaceholderBackground`)
-    var chip: Color { density == .full ? theme.colors.inputPlaceholderBackground.color : Color.primary.opacity(0.09) }
+    /// Tags and chips: a wash, to show both on a card and on the sheet's tinted glass
+    var chip: Color { Color.primary.opacity(density == .full ? 0.12 : 0.09) }
     var separator: Color { theme.colors.separator.color }
 }
 

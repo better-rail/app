@@ -180,8 +180,8 @@ private struct UpdateDates: View {
     }
 }
 
-/// A change's page: what `ServiceUpdateRow` says and the rest of it: the specifics, its lines, which open, and Israel
-/// Railways' own page. The map over or beside it shows where it is. Plain vertical content: the caller scrolls it and gives
+/// A change's page: what, when and why, what it means, its lines, which open, the specifics, and Israel Railways' own
+/// page. The map over or beside it shows where it is. Plain vertical content: the caller scrolls it and gives
 /// it its margins.
 struct ServiceUpdatePanel: View {
     let updateId: String
@@ -237,16 +237,15 @@ struct ServiceUpdateContent: View {
 
     var body: some View {
         let text = text
+        let whenAndWhy = [text.updateDates(update), text.updateReason(update)].compactMap(\.self)
+        let lines = text.updateLines(update)
         VStack(alignment: .leading, spacing: Spacing[2]) {
             Text(update.title.localized(in: language))
                 .font(.heebo(22, weight: .bold))
                 .foregroundStyle(theme.colors.text)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 2) {
-                UpdateDates(update: update, text: text, size: 16)
-                if let reason = text.updateReason(update) {
-                    Text(reason).font(.heebo(16)).foregroundStyle(theme.colors.label)
-                }
+            if !whenAndWhy.isEmpty {
+                Text(whenAndWhy.joined(separator: " · ")).font(.heebo(16)).foregroundStyle(theme.colors.label)
             }
             Text(update.summary.localized(in: language))
                 .font(.heebo(17))
@@ -255,10 +254,9 @@ struct ServiceUpdateContent: View {
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal, Spacing[1])
+        if !lines.isEmpty { linesCard(lines) }
         if !update.details.isEmpty { details }
-        if !text.updateLines(update).isEmpty { lines(text.updateLines(update)) }
-        if let link = update.link.flatMap(URL.init(string:)) { moreInfo(link) }
-        AnnouncedFootnote()
+        if let link = update.link.flatMap(URL.init(string:)) { announcedLink(link) } else { AnnouncedFootnote() }
     }
 
     private var details: some View {
@@ -281,7 +279,7 @@ struct ServiceUpdateContent: View {
     }
 
     /// The lines whose trains change, by colour and name
-    private func lines(_ lines: [RailLine]) -> some View {
+    private func linesCard(_ lines: [RailLine]) -> some View {
         VStack(spacing: 0) {
             ForEach(lines, id: \.id) { line in
                 Button {
@@ -301,7 +299,7 @@ struct ServiceUpdateContent: View {
                     }
                     .padding(.horizontal, Spacing[4])
                     .padding(.vertical, Spacing[2])
-                    .frame(minHeight: 48)
+                    .frame(minHeight: 44)
                     .contentShape(.rect)
                 }
                 .buttonStyle(StatusRowButtonStyle())
@@ -316,18 +314,19 @@ struct ServiceUpdateContent: View {
         .listCard(theme: theme, density: .full)
     }
 
-    private func moreInfo(_ link: URL) -> some View {
+    /// Whose word it is, which opens Israel Railways' own page about it
+    private func announcedLink(_ link: URL) -> some View {
         Button {
             InAppBrowser.open(link)
         } label: {
             HStack(spacing: 6) {
-                Text(Localized.string("serviceStatus.moreInfo"))
+                Text(Localized.string("serviceStatus.announced"))
                 Image(systemName: "arrow.up.forward")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .flipsForRightToLeftLayoutDirection(true)
                     .accessibilityHidden(true)
             }
-            .font(.heebo(16, weight: .medium))
+            .font(.heebo(15))
             .foregroundStyle(Color.blue)
             .contentShape(.rect)
         }

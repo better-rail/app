@@ -139,7 +139,7 @@ struct StationAlertsCardContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.colors.tertiaryBackground, in: shape)
+        .background(theme.colors.secondaryBackground, in: shape)
         .clipShape(shape)
         .animation(.snappy(duration: 0.2), value: alert != nil)
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)

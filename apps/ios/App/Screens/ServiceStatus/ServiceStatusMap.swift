@@ -123,6 +123,10 @@ struct ServiceStatusOverMap<Stack: View>: View {
                 .preferredColorScheme(colorScheme)
                 .presentationDetents([Self.strip, .statusHalf, .large], selection: $detent)
                 .presentationDragIndicator(.visible)
+                // Plain glass lets the map's colours and lines through, under text to be read
+                .presentationBackground {
+                    Color.clear.glassEffect(.regular.tint(theme.colors.background.color.opacity(0.8)), in: .rect)
+                }
                 .presentationBackgroundInteraction(.enabled(upThrough: .statusHalf))
                 .interactiveDismissDisabled()
         }
