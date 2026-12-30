@@ -153,8 +153,8 @@ data class RecurringRide(
 data class RecurringRidesData(val rides: List<RecurringRide> = emptyList())
 
 /**
- * A bus line the rider starred at a station (`BusDeparture.lineId`), which route details' buses section shows: enough
- * to find it among the departures, and to name it in the meantime.
+ * A bus line (`BusDeparture.lineId`) the rider starred at one of a station's stops, which route details' buses section
+ * shows: enough to find it among the departures, and to name it in the meantime.
  */
 @Serializable
 data class FavoriteBusLine(
@@ -163,7 +163,17 @@ data class FavoriteBusLine(
     /** Where it goes and its operator's colour when starred, for its row when it doesn't leave in the hour */
     val destination: String = "",
     val color: String? = null,
-)
+    /**
+     * The stop it was starred at (`BusStop.code`): the same line calls at several of the station's. Null for a line starred
+     * before the stop was kept, which `BusLines` follows at the nearest stop it leaves from
+     */
+    val stopCode: String? = null,
+    /** The stop's name when starred, for its row when the line is starred at several */
+    val stopName: String? = null,
+) {
+    /** The `BoardRow.id` of the line's row at its stop */
+    val rowId: String get() = "$id|${stopCode.orEmpty()}"
+}
 
 /** The bus lines the rider starred by train station (its id), in the order starred. Native only: RN has none. */
 @Serializable

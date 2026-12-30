@@ -28,7 +28,9 @@ struct BusesSheet: View {
         BusesSheetContent(
             stationName: environment.stations.name(stationId, language), state: state,
             transitApp: settings.busTransitApp, installedTransitApps: installedTransitApps,
-            favorites: Set(environment.busFavorites.lines(stationId: stationId).map(\.id)), openLine: openLine,
+            favorites: buses.data.map {
+                BusLines.starredRows(environment.busFavorites.lines(stationId: stationId), $0)
+            } ?? [], openLine: openLine,
             onExpand: expand, onFavorite: favorite, onRetry: { Task { await refresh() } },
             onOpenLine: opener.open
         )
@@ -71,8 +73,8 @@ struct BusesSheet: View {
         environment.telemetry.track("bus_row_expanded")
     }
 
-    private func favorite(_ line: BusLine) {
-        guard let starred = try? environment.busFavorites.toggle(line, stationId: stationId) else { return }
+    private func favorite(_ row: BoardRow, in buses: StationBuses) {
+        guard let starred = try? environment.busFavorites.toggle(row, in: buses) else { return }
         environment.telemetry.track(starred ? "bus_line_starred" : "bus_line_unstarred")
     }
 }
@@ -130,12 +132,13 @@ struct BusesSheetContent: View {
     var transitApp: TransitApp?
     /// The transit apps installed on this phone; defaults to all for previews
     var installedTransitApps: [TransitApp] = TransitApp.allCases
-    /// The ids of the lines the rider starred at the station
+    /// The ids of the rows the rider starred: a line at one of its stops
     var favorites: Set<String> = []
     var openLine: String?
     /// A row opened, with its line
     let onExpand: (BusLine) -> Void
-    var onFavorite: (BusLine) -> Void = { _ in }
+    /// The row, and the buses it was listed from: a refresh may have moved on since
+    var onFavorite: (BoardRow, StationBuses) -> Void = { _, _ in }
     let onRetry: () -> Void
     /// The line, from the stop it leaves from; Bool is true when explicitly chosen from the app menu
     let onOpenLine: (BusLine, BusStop?, TransitApp, Bool) -> Void
@@ -240,7 +243,7 @@ struct BusesSheetContent: View {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                 ForEach(showsMore ? list.all : list.near) { section in
                     Section {
-                        lines(section.rows, under: headerHeights[section.id] ?? 0)
+                        lines(section.rows, of: buses, under: headerHeights[section.id] ?? 0)
                             .padding(.bottom, Spacing[2])
                     } header: {
                         BusStopHeader(stop: section.stop)
@@ -263,12 +266,12 @@ struct BusesSheetContent: View {
         .buttonStyle(.unstyled)
     }
 
-    private func lines(_ rows: [BoardRow], under headerHeight: CGFloat) -> some View {
+    private func lines(_ rows: [BoardRow], of buses: StationBuses, under headerHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 BusBoardRow(
                     row: row, isExpanded: expandedRow == row.id, onToggle: { toggle(row) },
-                    isFavorite: favorites.contains(row.line.id), onFavorite: { onFavorite(row.line) },
+                    isFavorite: favorites.contains(row.id), onFavorite: { onFavorite(row, buses) },
                     transitApp: transitApp, installedTransitApps: installedTransitApps,
                     onOpen: { onOpenLine(row.line, row.stop, $0, $1) }
                 )

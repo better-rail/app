@@ -57,10 +57,14 @@ struct BusBoardRow: View {
         }
         .buttonStyle(.unstyled)
         .sensoryFeedback(.impact(weight: .light), trigger: isFavorite)
+        // With its stop: the line has a star of its own at each
         .accessibilityLabel(
-            "\(NativeStrings.string(isFavorite ? "buses.unfavorite" : "buses.favorite")), \(NativeStrings.string("buses.line", row.line.line))")
+            [
+                NativeStrings.string(isFavorite ? "buses.unfavorite" : "buses.favorite"),
+                NativeStrings.string("buses.line", row.line.line), row.stop?.name,
+            ].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
-        .accessibilityIdentifier("bus-star-\(row.line.id)")
+        .accessibilityIdentifier("bus-star-\(row.id)")
     }
 }
 
@@ -273,6 +277,8 @@ struct BusFlowLayout: Layout {
 struct BusRow: View {
     let row: BoardRow
     var isExpanded = false
+    /// The stop it leaves from, under where it goes: for a line listed at several without their headers
+    var stopName: String?
 
     @Environment(\.appTheme) private var theme
     @Environment(\.uses12HourClock) private var uses12HourClock
@@ -290,9 +296,11 @@ struct BusRow: View {
         HStack(alignment: .top, spacing: Self.gap) {
             BusLineBadge(line: row.line.line, color: row.line.color, size: 15)
                 .opacity(row.isCatchable ? 1 : 0.45)
-            details
-                .frame(minHeight: Self.lineHeight)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                details.frame(minHeight: Self.lineHeight)
+                if let stopName { BusRowStop(name: stopName) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             BusClock(departure: row.departure, isDim: !row.isCatchable).maxFontScale(1.1)
                 .frame(minHeight: Self.lineHeight)
         }
@@ -306,6 +314,21 @@ struct BusRow: View {
             .foregroundStyle(theme.colors.text)
             .lineLimit(isExpanded ? nil : 1)
             .fixedSize(horizontal: false, vertical: isExpanded)
+            .maxFontScale(1.25)
+    }
+}
+
+/// The stop a row's line leaves from, under where it goes
+struct BusRowStop: View {
+    let name: String
+
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        Text(verbatim: name)
+            .font(theme.labelFont(size: 14))
+            .foregroundStyle(theme.colors.label)
+            .lineLimit(1)
             .maxFontScale(1.25)
     }
 }
@@ -359,13 +382,14 @@ enum BusRowText {
             ? (line.operator ?? NativeStrings.string("buses.line", NativeStrings.ltr(line.line))) : line.destination
     }
 
-    /// "Line 60א, Kidma. 20:40. Live."
-    static func spoken(_ row: BoardRow, uses12HourClock: Bool) -> String {
+    /// "Line 60א, Kidma. 20:40. Live." With `stopName` after where it goes, when the row shows it.
+    static func spoken(_ row: BoardRow, uses12HourClock: Bool, stopName: String? = nil) -> String {
         let line = row.line
         let clock = { (date: Date) in ClockFormat.time(date, use12Hour: uses12HourClock) }
         let parts: [String?] = [
             [NativeStrings.string("buses.line", line.line), line.destination.isEmpty ? nil : line.destination]
                 .compactMap { $0 }.joined(separator: ", "),
+            stopName,
             clock(row.departure.date),
             row.departure.live ? NativeStrings.string("buses.live") : nil,
             row.isCatchable ? nil : NativeStrings.string("buses.hardToCatch"),

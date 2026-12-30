@@ -125,8 +125,8 @@ public struct StationBuses: Sendable, Codable, Hashable {
     }
 }
 
-/// A line the rider starred at a station, which route details' buses section shows: enough to find it among the
-/// departures, and to name it in the meantime.
+/// A line the rider starred at one of a station's stops, which route details' buses section shows: enough to find it among
+/// the departures, and to name it in the meantime.
 public struct FavoriteBusLine: Sendable, Codable, Hashable, Identifiable {
     /// `BusDeparture.lineId`
     public var id: String
@@ -134,23 +134,38 @@ public struct FavoriteBusLine: Sendable, Codable, Hashable, Identifiable {
     /// Where it goes and its operator's colour when starred, for its row when it doesn't leave in the hour
     public var destination: String
     public var color: String?
+    /// The stop it was starred at (`BusStop.code`): the same line calls at several of the station's. Nil for a line starred
+    /// before the stop was kept, which `BusLines` follows at the nearest stop it leaves from
+    public var stopCode: String?
+    /// The stop's name when starred, for its row when the line is starred at several
+    public var stopName: String?
 
-    public init(id: String, line: String, destination: String = "", color: String? = nil) {
+    /// The `BoardRow.id` of the line's row at its stop
+    public var rowId: String { BoardRow.id(line: id, stop: stopCode ?? "") }
+
+    public init(
+        id: String, line: String, destination: String = "", color: String? = nil, stopCode: String? = nil,
+        stopName: String? = nil
+    ) {
         self.id = id
         self.line = line
         self.destination = destination
         self.color = color
+        self.stopCode = stopCode
+        self.stopName = stopName
     }
 
-    private enum CodingKeys: String, CodingKey { case id, line, destination, color }
+    private enum CodingKeys: String, CodingKey { case id, line, destination, color, stopCode, stopName }
 
-    // Lines starred before the name and colour were kept have neither
+    // Lines starred before the name, colour and stop were kept have none
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         line = try container.decode(String.self, forKey: .line)
         destination = try container.decodeIfPresent(String.self, forKey: .destination) ?? ""
         color = try container.decodeIfPresent(String.self, forKey: .color)
+        stopCode = try container.decodeIfPresent(String.self, forKey: .stopCode)
+        stopName = try container.decodeIfPresent(String.self, forKey: .stopName)
     }
 }
 

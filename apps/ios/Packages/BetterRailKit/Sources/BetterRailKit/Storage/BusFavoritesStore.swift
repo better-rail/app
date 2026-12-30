@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The bus lines the rider starred at each train station, in the order starred: route details shows only these.
+/// The bus lines the rider starred at each train station's stops, in the order starred: route details shows only these.
 /// Native only: RN has no such data to import.
 @MainActor
 @Observable
@@ -19,13 +19,15 @@ public final class BusFavoritesStore: PersistentStore {
 
     public func lines(stationId: Int) -> [FavoriteBusLine] { storage.value[String(stationId)] ?? [] }
 
-    /// Stars the line at the station, or unstars it. Returns whether it's starred now.
+    /// Stars the row's line at its stop, or unstars it; `buses` are the ones the row is from. Returns whether it's starred
+    /// now.
     @discardableResult
-    public func toggle(_ line: BusLine, stationId: Int) throws -> Bool {
-        try storage.update { stations in
-            let next = BusLines.toggle(stations[String(stationId)] ?? [], line: line)
-            stations[String(stationId)] = next.isEmpty ? nil : next
-            return next.contains { $0.id == line.id }
+    public func toggle(_ row: BoardRow, in buses: StationBuses) throws -> Bool {
+        let station = String(buses.stationId)
+        return try storage.update { stations in
+            let next = BusLines.toggle(stations[station] ?? [], row: row, in: buses)
+            stations[station] = next.isEmpty ? nil : next
+            return next.contains { $0.rowId == row.id }
         }
     }
 }

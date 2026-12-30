@@ -47,7 +47,8 @@ public struct BoardRow: Sendable, Hashable, Identifiable {
     public var isCatchable: Bool
 
     /// The same as its departures move or pass, so an opened row stays open through a refresh
-    public var id: String { "\(line.id)|\(line.stopCode)" }
+    public var id: String { Self.id(line: line.id, stop: line.stopCode) }
+    static func id(line: String, stop: String) -> String { "\(line)|\(stop)" }
     public var departure: BusDeparture { line.departures[0] }
     /// The same line's next departures from the stop
     public var later: [BusDeparture] { Array(line.departures.dropFirst()) }
@@ -155,17 +156,38 @@ public enum BusLines {
         guard let buses else { return failed ? .unavailable : .loading(favorites: favorites.count) }
         // No bus at all from the station says more than a row per starred line without one
         if buses.departures.isEmpty { return ahead > liveHorizon ? .later : .none }
-        let starred = Set(favorites.map(\.id))
-        let next = rows(nearestDepartures(buses).filter { starred.contains($0.lineId) }, buses)
-        let leaving = Set(next.map(\.line.id))
-        return .departures(next: next, favorites: favorites.count, quiet: favorites.filter { !leaving.contains($0.id) })
+        let starred = followed(favorites, buses)
+        let ids = Set(starred.map(\.rowId))
+        let next = rows(buses.departures.filter { ids.contains(BoardRow.id(line: $0.lineId, stop: $0.stopCode)) }, buses)
+        let leaving = Set(next.map(\.id))
+        return .departures(next: next, favorites: favorites.count, quiet: starred.filter { !leaving.contains($0.rowId) })
     }
 
-    /// Adds the line to the station's starred ones, last, or removes it when it's there.
-    public static func toggle(_ favorites: [FavoriteBusLine], line: BusLine) -> [FavoriteBusLine] {
-        favorites.contains { $0.id == line.id }
-            ? favorites.filter { $0.id != line.id }
-            : favorites + [FavoriteBusLine(id: line.id, line: line.line, destination: line.destination, color: line.color)]
+    /// The ids of the sheet's rows the rider starred.
+    public static func starredRows(_ favorites: [FavoriteBusLine], _ buses: StationBuses) -> Set<String> {
+        Set(followed(favorites, buses).map(\.rowId))
+    }
+
+    /// The lines among route details' rows that are starred at more than one stop: their rows name the stop, being
+    /// otherwise the same but for the time.
+    public static func linesAtSeveralStops(next: [BoardRow], quiet: [FavoriteBusLine]) -> Set<String> {
+        let counts = Dictionary((next.map(\.line.id) + quiet.map(\.id)).map { ($0, 1) }, uniquingKeysWith: +)
+        return Set(counts.filter { $0.value > 1 }.keys)
+    }
+
+    /// Adds the row's line at its stop to the station's starred ones, last, or removes it when it's there. The line's star
+    /// at another stop stays.
+    public static func toggle(_ favorites: [FavoriteBusLine], row: BoardRow, in buses: StationBuses) -> [FavoriteBusLine] {
+        let line = row.line
+        // A star without a stop keeps the one it's followed at now, rather than moving onto the new one's later
+        let starred = zip(favorites, followed(favorites, buses)).map { $0.id == line.id ? $1 : $0 }
+        let others = starred.filter { $0.rowId != row.id }
+        if others.count < starred.count { return others }
+        return starred + [
+            FavoriteBusLine(
+                id: line.id, line: line.line, destination: line.destination, color: line.color, stopCode: line.stopCode,
+                stopName: row.stop?.name)
+        ]
     }
 
     /// The time to ask the server for: the train's arrival, or nil when buses then aren't worth asking about.
@@ -191,27 +213,33 @@ public enum BusLines {
         "alight", "disembark", "dropoff", "drop off", "drop-off", "הורדה", "إنزال", "نزول", "تنزيل", "высадка",
     ]
 
-    /// Each line's departures from the nearest stop it calls at: the same bus passes the station's stops minutes apart, and
-    /// would otherwise count twice.
-    private static func nearestDepartures(_ buses: StationBuses) -> [BusDeparture] {
+    /// The starred lines, each with the stop it's followed at: one starred before the stop was kept gets the nearest it
+    /// leaves from, and none while it doesn't leave.
+    private static func followed(_ favorites: [FavoriteBusLine], _ buses: StationBuses) -> [FavoriteBusLine] {
+        guard favorites.contains(where: { $0.stopCode == nil }) else { return favorites }
         // The stops come nearest first; one the server didn't list counts as the farthest
         let stopOrder = Dictionary(
             buses.stops.enumerated().map { ($1.code, $0) }, uniquingKeysWith: { first, _ in first })
-        let nearest = Dictionary(grouping: buses.departures, by: \.lineId).compactMapValues { departures in
-            departures.map(\.stopCode).min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
+        return favorites.map { favorite in
+            guard favorite.stopCode == nil else { return favorite }
+            var favorite = favorite
+            favorite.stopCode = buses.departures.filter { $0.lineId == favorite.id }.map(\.stopCode)
+                .min { (stopOrder[$0] ?? .max) < (stopOrder[$1] ?? .max) }
+            favorite.stopName = buses.stops.first { $0.code == favorite.stopCode }?.name
+            return favorite
         }
-        return buses.departures.filter { nearest[$0.lineId] == $0.stopCode }
     }
 
-    /// A row per line, by departure, from departures that leave a line's one stop. A row starts at the first departure the
-    /// rider can walk to in time; a line they can't make at all still shows, rather than nothing.
+    /// A row per line and stop, by departure. A row starts at the first departure the rider can walk to in time; a line they
+    /// can't make at all still shows, rather than nothing.
     private static func rows(_ departures: [BusDeparture], _ buses: StationBuses) -> [BoardRow] {
         let start = buses.time
         var order: [String] = []
         var byLine: [String: [BusDeparture]] = [:]
         for departure in departures {
-            if byLine[departure.lineId] == nil { order.append(departure.lineId) }
-            byLine[departure.lineId, default: []].append(departure)
+            let id = BoardRow.id(line: departure.lineId, stop: departure.stopCode)
+            if byLine[id] == nil { order.append(id) }
+            byLine[id, default: []].append(departure)
         }
         return order.compactMap { byLine[$0]?.sorted { $0.time < $1.time } }
             .map { departures in

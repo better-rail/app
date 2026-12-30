@@ -293,14 +293,64 @@ class BusLinesTest {
     @Test
     fun `toggle stars a line once and unstars it`() {
         val rows = BusLines.stopSections(buses)[0].rows
-        var favorites = BusLines.toggle(emptyList(), rows[0].line)
-        favorites = BusLines.toggle(favorites, rows[1].line)
+        var favorites = BusLines.toggle(emptyList(), rows[0], buses)
+        favorites = BusLines.toggle(favorites, rows[1], buses)
         assertEquals(listOf("60א", "52"), favorites.map { it.line })
         // Named for its row while it doesn't leave
         assertEquals(rows[1].line.destination, favorites[1].destination)
         assertEquals(rows[1].line.color, favorites[1].color)
-        favorites = BusLines.toggle(favorites, rows[0].line)
+        favorites = BusLines.toggle(favorites, rows[0], buses)
         assertEquals(listOf("52"), favorites.map { it.line })
+    }
+
+    /** Line 20's rows at the near stop, 42220 (in 19 minutes), and the far one, 42221 (in 13) */
+    private val line20 = BusLines.stopSections(buses).flatMap { it.rows }.filter { it.line.id == "3:20:2" }
+    private val near = line20.single { it.line.stopCode == "42220" }
+    private val far = line20.single { it.line.stopCode == "42221" }
+
+    private fun departures(buses: StationBuses, favorites: List<FavoriteBusLine>) =
+        BusLines.summary(buses, arrival = start, now = start, favorites = favorites) as BusSummary.Departures
+
+    @Test
+    fun `a line is starred at one stop, and shows that stop's time`() {
+        val atFar = BusLines.toggle(emptyList(), far, buses)
+        assertEquals(setOf(far.id), BusLines.starredRows(atFar, buses))
+        assertEquals(listOf(far), departures(buses, atFar).next)
+        val atNear = BusLines.toggle(emptyList(), near, buses)
+        assertEquals(setOf(near.id), BusLines.starredRows(atNear, buses))
+        assertEquals(listOf(near), departures(buses, atNear).next)
+        // Not at its stop in the hour: quiet, rather than the other stop's time
+        val gone = buses.copy(departures = buses.departures.filterNot { it.stopCode == "42221" })
+        assertEquals(BusSummary.Departures(emptyList(), 1, atFar), departures(gone, atFar))
+    }
+
+    @Test
+    fun `a line starred at two stops has a row for each, that names its stop`() {
+        val both = BusLines.toggle(BusLines.toggle(emptyList(), near, buses), far, buses)
+        assertEquals(listOf(near.stop?.name, far.stop?.name), both.map { it.stopName })
+        val summary = departures(buses, both)
+        assertEquals(listOf(far, near), summary.next)
+        assertEquals(setOf("3:20:2"), BusLines.linesAtSeveralStops(summary.next, summary.quiet))
+        assertEquals(setOf("3:20:2"), BusLines.linesAtSeveralStops(listOf(near), both.takeLast(1)))
+        assertEquals(emptySet<String>(), BusLines.linesAtSeveralStops(listOf(near), emptyList()))
+        // One star goes, the other stays
+        assertEquals(listOf("42221"), BusLines.toggle(both, near, buses).map { it.stopCode })
+    }
+
+    @Test
+    fun `a line starred before stops were kept is starred at the nearest`() {
+        val old = listOf(
+            json.decodeFromString(FavoriteBusLine.serializer(), """{"id":"3:99:1","line":"99"}"""),
+            json.decodeFromString(FavoriteBusLine.serializer(), """{"id":"3:20:2","line":"20"}"""),
+        )
+        assertTrue(near.id in BusLines.starredRows(old, buses))
+        assertFalse(far.id in BusLines.starredRows(old, buses))
+        assertEquals(listOf(near), departures(buses, old).next)
+        assertEquals(old.take(1), BusLines.toggle(old, near, buses))
+        // Starring it at the other stop keeps the first star where it was
+        val both = BusLines.toggle(old, far, buses)
+        assertEquals(listOf(null, "42220", "42221"), both.map { it.stopCode })
+        assertEquals(near.stop?.name, both[1].stopName)
     }
 
     @Test
