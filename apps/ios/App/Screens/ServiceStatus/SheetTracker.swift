@@ -11,6 +11,8 @@ final class SheetTracker {
     fileprivate(set) var resting: CGFloat = 0
     /// It has come up all the way to where it opens
     fileprivate(set) var isUp = false
+    /// A station's card over it is, or last was, drawn up over the whole screen
+    var isCardUp = false
 }
 
 extension View {

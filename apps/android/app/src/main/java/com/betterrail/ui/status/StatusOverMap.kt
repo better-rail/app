@@ -163,12 +163,12 @@ internal class StatusSheetState(private var before: List<Before> = emptyList()) 
     }
 
     companion object {
-        // In numbers, so that a state saved by another version of the app is only ignored
+        // In words, so that a state saved by another version of the app, in numbers, is only ignored
         val saver = Saver<StatusSheetState, Any>(
-            save = { state -> ArrayList(state.before.flatMap { listOf(it.depth, if (it.expanded) 1 else 0) }) },
+            save = { state -> ArrayList(state.before.map { "${it.depth}:${it.expanded}" }) },
             restore = { saved ->
-                val numbers = (saved as? List<*>).orEmpty().filterIsInstance<Int>()
-                StatusSheetState(numbers.chunked(2).filter { it.size == 2 }.map { (depth, expanded) -> Before(depth, expanded == 1) })
+                val entries = (saved as? List<*>).orEmpty().filterIsInstance<String>().map { it.split(":") }
+                StatusSheetState(entries.map { (depth, expanded) -> Before(depth.toInt(), expanded.toBoolean()) })
             },
         )
     }

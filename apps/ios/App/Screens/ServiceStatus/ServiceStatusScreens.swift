@@ -232,14 +232,20 @@ struct StationScreen: View {
 private struct StationSheet: ViewModifier {
     @Environment(\.isInCard) private var isInCard
     @Environment(\.isOverStatusMap) private var isOverStatusMap
+    @Environment(SheetTracker.self) private var sheet: SheetTracker?
     @Environment(\.appTheme) private var theme
+    @State private var isUp = false
 
     func body(content: Content) -> some View {
         if isInCard {
             content
         } else {
+            let low: PresentationDetent = isOverStatusMap ? .statusHalf : .fraction(0.7)
             content
-                .presentationDetents([isOverStatusMap ? .statusHalf : .fraction(0.7), .large])
+                .presentationDetents(
+                    [low, .large], selection: Binding(get: { isUp ? .large : low }, set: { isUp = $0 == .large }))
+                // A page opened from it stays as high
+                .onChange(of: isUp, initial: true) { sheet?.isCardUp = isUp }
                 .presentationBackgroundInteraction(isOverStatusMap ? .enabled(upThrough: .statusHalf) : .automatic)
                 .presentationDragIndicator(.visible)
                 .presentationBackground(theme.colors.background.color)

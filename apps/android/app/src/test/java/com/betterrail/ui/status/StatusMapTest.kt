@@ -125,7 +125,8 @@ class StatusMapTest {
         assertFalse(restored.station(2))
         assertTrue(restored.page(1))
 
-        val old = StatusSheetState.saver.restore(Triple("6", null, true))!!
+        // The numbers of an earlier version: a depth, whether the sheet was up and whether a station opened there
+        val old = StatusSheetState.saver.restore(arrayListOf(1, 1, 0, 2, 1, 1))!!
         assertFalse(Sheet(expanded = false, state = old).page(1))
     }
 }

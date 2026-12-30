@@ -121,6 +121,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             stack
                 .modifier(DrawnUpLayout(height: pageHeight))
                 .tracksSheet(sheet)
+                .environment(sheet)
                 .environment(\.isOverStatusMap, true)
                 // A presented controller takes its layout direction from UIKit, not the presenter's environment
                 .appLanguage(environment.language)
@@ -135,11 +136,14 @@ struct ServiceStatusOverMap<Stack: View>: View {
                 .interactiveDismissDisabled()
         }
         .haptic(.impactLight, trigger: taps)
-        .onChange(of: sheet.resting) { if detent == .statusHalf { halfCovered = sheet.resting } }
+        // Behind a station's card it is pushed back a little
+        .onChange(of: sheet.resting) { if detent == .statusHalf, stationId == nil { halfCovered = sheet.resting } }
         .onChange(of: liveTrain, initial: true) { if let liveTrain { train = liveTrain } }
         .onChange(of: place) { old, new in
-            // A page to read or set things on needs more than the strip
-            let height = detent == Self.strip && new.path != old.path ? .statusHalf : detent
+            let opensPage = new.path != old.path
+            // A page to read or set things on needs more than the strip, and is as high as the station's card it is opened from
+            let height: PresentationDetent =
+                if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage, detent == Self.strip { .statusHalf } else { detent }
             detent = heights.move(from: old, to: new, height: height, lowered: .statusHalf) ?? height
         }
         .task {
@@ -211,10 +215,12 @@ struct ServiceStatusMap: View {
     @State private var framed: Framing?
     /// The camera is on its way to other lines, and leaves the sheet be until it is there
     @State private var flight: Flight?
+    /// How much of the world the map showed when it last came to rest
+    @State private var shownWidth: Double?
     /// The zoom the lines are laid out for, in thirds of an octave, once the rider has changed it
     @State private var zoomStep: Int?
 
-    fileprivate struct Track: Identifiable, Sendable {
+    fileprivate struct Track: Sendable {
         let id: String
         let whole: [CLLocationCoordinate2D]
         /// Where trains run on it
@@ -224,6 +230,18 @@ struct ServiceStatusMap: View {
         let passed: [End]
         /// The station the map is on, when the line has it
         let focus: End?
+        /// One up each time the line is laid out anew for other lines in front, another station or another zoom
+        var version = 0
+
+        /// Of the line as it is laid out: the map draws another layout as another line, and the two fade over
+        var key: String { "\(id)#\(version)" }
+
+        func isLaidOut(as other: Track) -> Bool {
+            func isSame(_ a: [CLLocationCoordinate2D], _ b: [CLLocationCoordinate2D]) -> Bool {
+                a.elementsEqual(b) { $0.latitude == $1.latitude && $0.longitude == $1.longitude }
+            }
+            return isSame(whole, other.whole) && running.elementsEqual(other.running, by: isSame)
+        }
     }
 
     /// A line behind the ones in front
@@ -240,7 +258,7 @@ struct ServiceStatusMap: View {
 
     fileprivate struct Drawing: Sendable {
         let network: [Backdrop]
-        let tracks: [Track]
+        var tracks: [Track]
         /// What the map is on: what the lines span, or a station
         let bounds: MKMapRect
         let lineWidth: CGFloat
@@ -308,7 +326,10 @@ struct ServiceStatusMap: View {
 
     private struct Flight: Equatable {
         let id = UUID()
+        /// What it goes to, with `room` at the map's foot
         let region: MKMapRect
+        /// The room the map keeps for the sheet until it is there: MapKit cuts a flight short when that changes
+        let room: CGFloat
         /// The lines to show once it is there, when that isn't at once
         var arriving: Picture?
 
@@ -354,42 +375,48 @@ struct ServiceStatusMap: View {
         let grey = Color.closedTrack(isDark: isDark)
         let drawing = picture?.drawing
         let before = fade < 1 ? picture?.before : nil
-        let current = Set((drawing?.tracks ?? []).map(\.id))
-        let previous = before.map { Set($0.tracks.map(\.id)) }
-        let leaving = before?.tracks.filter { !current.contains($0.id) } ?? []
+        let current = drawing?.tracks ?? []
+        let previous = before?.tracks ?? []
+        let (currentIds, previousIds) = (Set(current.map(\.id)), Set(previous.map(\.id)))
+        let (currentKeys, previousKeys) = (Set(current.map(\.key)), Set(previous.map(\.key)))
         // In one list with the ones that stay, for the map to keep what it has of them and only change its colour
-        let tracks = leaving + (drawing?.tracks ?? [])
-        func opacity(_ id: String) -> Double {
-            guard let previous else { return 1 }
-            return current.contains(id) ? (previous.contains(id) ? 1 : fade) : 1 - fade
+        let tracks = previous.filter { !currentKeys.contains($0.key) } + current
+        func opacity(_ track: Track) -> Double {
+            guard before != nil else { return 1 }
+            guard currentKeys.contains(track.key) else {
+                // Laid out anew it stays until that is drawn, or the line would be gone for a moment
+                return currentIds.contains(track.id) ? min(1, (1 - fade) * 4) : 1 - fade
+            }
+            if previousKeys.contains(track.key) { return 1 }
+            return previousIds.contains(track.id) ? min(1, fade * 2) : fade
         }
-        func width(_ id: String) -> CGFloat {
+        func width(_ track: Track) -> CGFloat {
             guard let width = drawing?.lineWidth else { return 0 }
-            guard let before, previous?.contains(id) == true else { return width }
-            return current.contains(id) ? before.lineWidth + (width - before.lineWidth) * fade : before.lineWidth
+            guard let before, previousIds.contains(track.id) else { return width }
+            return currentIds.contains(track.id) ? before.lineWidth + (width - before.lineWidth) * fade : before.lineWidth
         }
         func stroke(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
         return Map(position: $position, interactionModes: [.pan, .zoom]) {
             ForEach(drawing?.network ?? []) { line in
                 MapPolyline(coordinates: line.whole)
                     .stroke(
-                        Color(white: isDark ? 0.38 : 0.78).opacity(previous?.contains(line.id) == true ? fade : 1),
+                        Color(white: isDark ? 0.38 : 0.78).opacity(previousIds.contains(line.id) ? fade : 1),
                         style: stroke(1))
                     .mapOverlayLevel(level: .aboveRoads)
             }
             // Under every line, though it only shows where a part of it is closed: the map puts what's added later on
             // top, where the grey of a closure that comes with the status would cover the lines
-            ForEach(tracks) { track in
+            ForEach(tracks, id: \.key) { track in
                 MapPolyline(coordinates: track.whole)
-                    .stroke(grey.opacity(opacity(track.id)), style: stroke(width(track.id) - 0.4))
+                    .stroke(grey.opacity(opacity(track)), style: stroke(width(track) - 0.4))
                     .mapOverlayLevel(level: .aboveRoads)
             }
-            ForEach(tracks) { track in
+            ForEach(tracks, id: \.key) { track in
                 ForEach(Array(track.running.enumerated()), id: \.offset) { _, run in
                     MapPolyline(coordinates: run)
                         .stroke(
-                            (RailLines.line(track.id)?.fill.color ?? grey).opacity(opacity(track.id)),
-                            style: stroke(width(track.id)))
+                            (RailLines.line(track.id)?.fill.color ?? grey).opacity(opacity(track)),
+                            style: stroke(width(track)))
                         .mapOverlayLevel(level: .aboveRoads)
                 }
             }
@@ -399,8 +426,9 @@ struct ServiceStatusMap: View {
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}
         // Keeps Apple's credit over the sheet
-        .safeAreaInset(edge: .bottom, spacing: 0) { SheetRoom(sheet: sheet, halfCovered: halfCovered, onChange: follow) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SheetRoom(sheet: sheet, halfCovered: halfCovered, held: flight?.room, onChange: follow) }
         .onMapCameraChange(frequency: .onEnd) { context in
+            shownWidth = context.rect.width
             // Also told of where a flight to somewhere else was cut short
             if let flight, position.positionedByUser || context.rect.isAbout(flight.region) { land() }
             // The lanes are laid out on the ground: another zoom needs them closer together or farther apart
@@ -475,17 +503,25 @@ struct ServiceStatusMap: View {
 
     /// MapKit takes about a second to fly, whatever the animation says, and SwiftUI has it for done at once. The position
     /// set again meanwhile, even to the same place, would cut the flight short with a jump to its end.
-    private func fly(to region: MKMapRect, arriving: Picture? = nil) {
-        flight = Flight(region: region, arriving: arriving)
+    /// - Parameter covered: what the sheet covers of the map as `region` has it
+    private func fly(to region: MKMapRect, covered: CGFloat, arriving: Picture? = nil) {
+        let room = flight?.room ?? self.covered
+        let region = region.with(room: room, insteadOf: covered, in: framed?.size.height)
+        flight = Flight(region: region, room: room, arriving: arriving)
         withAnimation(.smooth) { position = .rect(region) }
     }
 
     /// The flight is over: on to where the sheet came to rest meanwhile
     private func land() {
-        guard let flight else { return }
-        self.flight = nil
+        // Stopped by the rider, the map has the lines laid out for where it is first (`draw`)
+        guard let flight, flight.arriving == nil || !position.positionedByUser else { return }
         if let arriving = flight.arriving { fade(to: arriving) }
-        if let region = regionOverSheet, !region.isAbout(flight.region) { fly(to: region) }
+        if let region = regionOverSheet {
+            let goal = region.with(room: flight.room, insteadOf: covered, in: framed?.size.height)
+            guard goal.isAbout(flight.region) else { return fly(to: region, covered: covered) }
+            position = .rect(region)
+        }
+        self.flight = nil
     }
 
     // MARK: Drawing
@@ -543,7 +579,7 @@ struct ServiceStatusMap: View {
         let station = framing.stationId.flatMap { environment.stations[$0] }
         guard size.width >= 150, visible.height > topInset else { return }
 
-        let drawing: Drawing
+        var drawing: Drawing
         let labelledEndpoints: [MapEndpoint]
         if train == nil, update == nil, let cached = ServiceStatusMapCache.shared.exact(for: currentKey) {
             drawing = cached.drawing
@@ -567,13 +603,23 @@ struct ServiceStatusMap: View {
             }
         }
         let isFirst = picture == nil
+        // Another page brings the sheet back up to half
+        let room = isOther ? halfCovered : covered
+        let goal = moves ? region(of: drawing, in: size, covered: room) : nil
+        // From up close the lines stay as they are until the map is there: lanes for a whole country are far off the track
+        // up close, and MapKit is late to draw new lines while it zooms out, which leaves it without any
+        let waits = goal.map { goal in shownWidth.map { goal.width > $0 * 3 } ?? false } ?? false && !isFirst && !reduceMotion
         // Only news of the lines the map is on its way to
         let isArriving = !moves && flight?.arriving != nil
         let fades =
-            isArriving || picture.map {
+            waits || isArriving || picture.map {
                 Set($0.drawing.tracks.map(\.id)) != Set(drawing.tracks.map(\.id)) || framed?.stationId != framing.stationId
                     || framed?.update != framing.update
             } ?? false
+        for index in drawing.tracks.indices {
+            guard let shown = picture?.drawing.tracks.first(where: { $0.id == drawing.tracks[index].id }) else { continue }
+            drawing.tracks[index].version = shown.version + (fades && !drawing.tracks[index].isLaidOut(as: shown) ? 1 : 0)
+        }
         let next = Picture(
             drawing: drawing,
             endpoints: labelledEndpoints,
@@ -582,17 +628,11 @@ struct ServiceStatusMap: View {
                     Before(tracks: $0.drawing.tracks, endpoints: $0.endpoints, lineWidth: $0.drawing.lineWidth)
                 } : picture?.before,
             fadeStep: (picture?.fadeStep ?? 0) + (fades ? 1 : 0))
-        if isArriving {
+        if isArriving, !position.positionedByUser {
             flight?.arriving = next
             return
         }
-        // Another page brings the sheet back up to half
-        let goal = moves ? region(of: drawing, in: size, covered: isOther ? halfCovered : covered) : nil
-        // From up close the lines stay as they are until the map is there: lanes for a whole country are far off the track
-        // up close, and MapKit is late to draw new lines while it zooms out, which leaves it without any
-        let isFromUpClose = picture.flatMap { region(of: $0.drawing, in: size, covered: covered) }
-            .flatMap { from in goal.map { $0.width > from.width * 3 } } ?? false
-        let waits = fades && isFromUpClose && !reduceMotion
+        if isArriving { flight = nil }
         if !waits { if fades { fade(to: next) } else { picture = next } }
         guard moves else { return }
         framed = framing
@@ -602,7 +642,7 @@ struct ServiceStatusMap: View {
             flight = nil
             position = .rect(goal)
         } else {
-            fly(to: goal, arriving: waits ? next : nil)
+            fly(to: goal, covered: room, arriving: waits ? next : nil)
         }
     }
 
@@ -723,12 +763,14 @@ private struct CrossFade<Content: View>: View, @MainActor Animatable {
 private struct SheetRoom: View {
     let sheet: SheetTracker
     let halfCovered: CGFloat
+    /// In place of what the sheet takes
+    let held: CGFloat?
     let onChange: () -> Void
 
     var body: some View {
         let covered = sheet.covered(upTo: halfCovered)
         Color.clear
-            .frame(height: covered)
+            .frame(height: held ?? covered)
             .allowsHitTesting(false)
             .onChange(of: covered) { onChange() }
     }
@@ -742,6 +784,12 @@ extension SheetTracker {
 }
 
 extension MKMapRect {
+    /// The same view of a map `height` points high, as far down as leaves it `room` at its foot rather than `covered`
+    fileprivate func with(room: CGFloat, insteadOf covered: CGFloat, in height: CGFloat?) -> MKMapRect {
+        guard let height, height > covered else { return self }
+        return MKMapRect(x: minX, y: minY, width: width, height: self.height * (height - room) / (height - covered))
+    }
+
     /// The same to the eye: no more than a few points off on a phone's screen
     fileprivate func isAbout(_ other: MKMapRect) -> Bool {
         let slack = other.width / 100
