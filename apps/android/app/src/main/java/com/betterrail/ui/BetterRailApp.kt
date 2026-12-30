@@ -410,7 +410,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         entry<ServiceUpdateKey>(metadata = statusOverMap()) { key ->
                             ServiceUpdateScreen(key.updateId, onBack = { popFrom(key) }, onSelectLine = { push(LineStatusKey(it)) })
                         }
-                        entry<LineStatusKey>(metadata = { statusOverMap(it.lineId) }) { key ->
+                        entry<LineStatusKey>(metadata = statusOverMap()) { key ->
                             LineScreen(
                                 key.lineId,
                                 onBack = { popFrom(key) },
@@ -418,7 +418,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onSelectTrain = { push(LineTrainKey(key.lineId, it)) },
                             )
                         }
-                        entry<LineTrainKey>(metadata = { statusOverMap(it.lineId, it.trainNumber) }) { key ->
+                        entry<LineTrainKey>(metadata = statusOverMap()) { key ->
                             LineTrainScreen(
                                 key.lineId,
                                 key.trainNumber,

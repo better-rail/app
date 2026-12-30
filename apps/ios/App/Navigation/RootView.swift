@@ -77,8 +77,8 @@ private struct MapRoot<Content: View>: View {
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
     @State private var detent = PresentationDetent.large
-    /// The screens under a station's card that brought a card drawn over the whole map down, which goes back up over them
-    @State private var pathBeforeStation: [Route]?
+    /// Where the card was before it came down for the map to show a station or an announced change
+    @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     @Environment(Router.self) private var router
 
     /// Upright, a shorter card at the bottom leaves the map the top of the screen
@@ -88,13 +88,19 @@ private struct MapRoot<Content: View>: View {
     /// its resting height: the map can't be seen then, and with no room left it would frame what it shows in nothing.
     private var coveredHeight: CGFloat { isUpright ? height * 0.7 : 0 }
 
+    private var place: StatusSheetHeights<Route, PresentationDetent>.Place {
+        .init(path: router.path, hasStation: router.statusStationId != nil)
+    }
+
+    private var isUpdateOpen: Bool { if case .serviceUpdate = router.path.last { true } else { false } }
+
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
         NavigationStack {
             RouteMapPane(
                 leadingInset: isUpright ? 0 : sheetWidth, bottomInset: coveredHeight, sheetEdge: sheetEdge,
                 // The card doesn't go back up over the map in use
-                willOpenLine: { pathBeforeStation = nil })
+                willOpenLine: { heights.forget() })
         }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .environment(\.sideStrip, sideStrip)
@@ -115,17 +121,13 @@ private struct MapRoot<Content: View>: View {
             // Turned, the card opens at that way's own height
             .onChange(of: isUpright, initial: true) {
                 detent = isUpright ? Self.uprightHeight : .large
-                pathBeforeStation = nil
+                heights.forget()
             }
-            // Upright, a card over the whole screen hides the station the map goes to
-            .onChange(of: router.statusStationId == nil) { _, isClosed in
-                if !isClosed, isUpright, detent == .large {
-                    pathBeforeStation = router.path
-                    detent = Self.uprightHeight
-                } else if isClosed, let before = pathBeforeStation {
-                    pathBeforeStation = nil
-                    if router.path == before { detent = .large }
-                }
+            // Upright, a card over the whole screen hides the station or the change the map goes to
+            .onChange(of: place) { old, new in
+                guard isUpright else { return }
+                let next = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: detent, lowered: Self.uprightHeight)
+                if let next { detent = next }
             }
     }
 }

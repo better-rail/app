@@ -32,8 +32,8 @@ struct ServiceStatusOverMap<Stack: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var detent = PresentationDetent.statusHalf
-    /// Where the sheet was, and on which page, before it came down for the map to show a station
-    @State private var beforeStation: (detent: PresentationDetent, path: [Route])?
+    /// Where the sheet was before it came down for the map to show a station
+    @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     /// The open train as the status last had it: one that is over drops out of it while its page stays
     @State private var train: LineTrains.Entry?
     @State private var isShown = false
@@ -44,14 +44,17 @@ struct ServiceStatusOverMap<Stack: View>: View {
 
     private static var strip: PresentationDetent { .fraction(0.2) }
 
-    /// The line whose page is open, or whose train's
+    /// The line whose page is open, or whose train's. Not the one an announced change was opened from.
     private var openLineId: String? {
-        path.reversed().lazy.compactMap { route in
+        for route in path.reversed() {
             switch route {
-            case .serviceLine(let lineId), .serviceLineTrain(let lineId, _): RailLines.lineInForce(lineId)?.id
-            default: nil
+            case .serviceLine(let lineId), .serviceLineTrain(let lineId, _):
+                if let line = RailLines.lineInForce(lineId) { return line.id }
+            case .serviceUpdate: return nil
+            default: continue
             }
-        }.first
+        }
+        return nil
     }
 
     /// The train whose page is open, from the live status
@@ -73,22 +76,11 @@ struct ServiceStatusOverMap<Stack: View>: View {
         taps += 1
         environment.telemetry.track("service_status_line_pressed", ["lineId": next, "source": "map"])
         // The sheet doesn't go back up over the map in use
-        beforeStation = nil
+        heights.forget()
         openLine(next)
     }
 
-    /// Drawn up, the sheet would hide the map that goes to the station: it comes down under the card, and goes back up
-    /// when that closes on the page it was opened from
-    private func makeRoomForStation() {
-        if stationId != nil {
-            guard detent != .statusHalf else { return }
-            beforeStation = (detent, path)
-            detent = .statusHalf
-        } else if let before = beforeStation {
-            beforeStation = nil
-            if before.path == path { detent = before.detent }
-        }
-    }
+    private var place: StatusSheetHeights<Route, PresentationDetent>.Place { .init(path: path, hasStation: stationId != nil) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -123,9 +115,12 @@ struct ServiceStatusOverMap<Stack: View>: View {
         .haptic(.impactLight, trigger: taps)
         .onChange(of: sheet.resting) { if detent == .statusHalf { halfCovered = sheet.resting } }
         .onChange(of: liveTrain, initial: true) { if let liveTrain { train = liveTrain } }
-        // A page to read or set things on needs more than the strip
-        .onChange(of: path) { if detent == Self.strip { detent = .statusHalf } }
-        .onChange(of: stationId, initial: true) { makeRoomForStation() }
+        .onChange(of: place) { old, new in
+            // A page to read or set things on needs more than the strip
+            let height = detent == Self.strip && new.path != old.path ? .statusHalf : detent
+            // An announced change has a map on its own page
+            detent = heights.move(from: old, to: new, isOnMap: false, height: height, lowered: .statusHalf) ?? height
+        }
         .task {
             for await state in await environment.observeServiceStatus() {
                 status = state
