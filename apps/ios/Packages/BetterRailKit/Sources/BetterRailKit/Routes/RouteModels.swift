@@ -116,11 +116,19 @@ public struct AlternativeStations: Sendable, Codable, Hashable {
 }
 
 public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
-    public var departureTime: Date
+    /// Train numbers repeat daily, so the departure instant tells days apart (`route-list-query.ts`); keyed on the
+    /// parsed time, not its spelling, so adjacent service days' copies of a route merge. Stored, as a list asks every
+    /// row for it time and again: it follows `departureTime` and `trains`, and isn't encoded.
+    public private(set) var id: String
+    public var departureTime: Date {
+        didSet { id = Self.id(departureTime: departureTime, trains: trains) }
+    }
     public var departureTimeString: String
     public var arrivalTime: Date
     public var arrivalTimeString: String
-    public var trains: [Train]
+    public var trains: [Train] {
+        didSet { id = Self.id(departureTime: departureTime, trains: trains) }
+    }
     /// The first train's delay, in minutes
     public var delay: Int
     public var isCancelled: Bool
@@ -152,16 +160,40 @@ public struct RouteItem: Sendable, Codable, Hashable, Identifiable {
         self.overtakenBy = overtakenBy
         self.viaStationId = viaStationId
         self.alternative = alternative
+        id = Self.id(departureTime: departureTime, trains: trains)
+    }
+
+    // `id` is left out, so stored routes and the wire formats stay as they were
+    private enum CodingKeys: String, CodingKey {
+        case departureTime, departureTimeString, arrivalTime, arrivalTimeString, trains, delay, isCancelled
+        case isMuchLonger, isMuchShorter, overtakenBy, viaStationId, alternative, isFallback
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        departureTime = try container.decode(Date.self, forKey: .departureTime)
+        departureTimeString = try container.decode(String.self, forKey: .departureTimeString)
+        arrivalTime = try container.decode(Date.self, forKey: .arrivalTime)
+        arrivalTimeString = try container.decode(String.self, forKey: .arrivalTimeString)
+        trains = try container.decode([Train].self, forKey: .trains)
+        delay = try container.decode(Int.self, forKey: .delay)
+        isCancelled = try container.decode(Bool.self, forKey: .isCancelled)
+        isMuchLonger = try container.decode(Bool.self, forKey: .isMuchLonger)
+        isMuchShorter = try container.decode(Bool.self, forKey: .isMuchShorter)
+        overtakenBy = try container.decodeIfPresent(OvertakingRoute.self, forKey: .overtakenBy)
+        viaStationId = try container.decodeIfPresent(String.self, forKey: .viaStationId)
+        alternative = try container.decodeIfPresent(AlternativeStations.self, forKey: .alternative)
+        isFallback = try container.decodeIfPresent(Bool.self, forKey: .isFallback)
+        id = Self.id(departureTime: departureTime, trains: trains)
+    }
+
+    private static func id(departureTime: Date, trains: [Train]) -> String {
+        let milliseconds = Int64((departureTime.timeIntervalSince1970 * 1000).rounded())
+        return "\(milliseconds)-\(trains.map { String($0.trainNumber) }.joined(separator: ","))"
     }
 
     public var isExchange: Bool { trains.count > 1 }
     /// RN keeps this as a formatted string (`formatRouteDuration`); format it in the view
     public var duration: TimeInterval { arrivalTime.timeIntervalSince(departureTime) }
     public var trainNumbers: [Int] { trains.map(\.trainNumber) }
-    /// Train numbers repeat daily, so the departure instant tells days apart (`route-list-query.ts`); keyed on the parsed
-    /// time, not its spelling, so adjacent service days' copies of a route merge
-    public var id: String {
-        let milliseconds = Int64((departureTime.timeIntervalSince1970 * 1000).rounded())
-        return "\(milliseconds)-\(trainNumbers.map(String.init).joined(separator: ","))"
-    }
 }

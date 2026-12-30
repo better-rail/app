@@ -33,9 +33,13 @@ struct RouteListView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // Worked out here, when the screen hands over the rows, so that scrolling them looks things up instead
+        let index = RouteListIndex(data)
+        let openingIndex = RouteList.initialScrollIndex(data, time: time, dateType: dateType)
         GeometryReader { geometry in
             RouteListScroller(
-                list: self, viewportHeight: geometry.size.height, fontScale: Typography.fontScale(dynamicTypeSize))
+                list: self, index: index, openingIndex: openingIndex, viewportHeight: geometry.size.height,
+                fontScale: Typography.fontScale(dynamicTypeSize))
         }
         // The list starts over when the card height changes, so rows are measured again (RN's `key`)
         .id(showTrainInfo)
@@ -88,33 +92,47 @@ private struct RowMetrics {
     }
 }
 
-private struct DaySection: Identifiable {
-    /// A row under the day's header, and its place in the list
-    struct Row: Identifiable {
-        var index: Int
-        var item: RouteListItem
+/// The first row in full view, which changes with every row scrolled past the top. Nothing observes the row itself:
+/// the list is drawn again when the day at the top changes, and the hour index when the hour does.
+@MainActor
+@Observable
+private final class TopRow {
+    /// Past the end for one update when a filter shortens the list
+    @ObservationIgnored private(set) var index: Int?
+    private(set) var dayChanges = 0
+    private(set) var hourChanges = 0
 
-        var id: String { item.id }
+    func move(to index: Int?, changesDay: Bool, changesHour: Bool) {
+        self.index = index
+        if changesDay { dayChanges += 1 }
+        if changesDay || changesHour { hourChanges += 1 }
     }
+}
 
-    var day: Date
-    var headerIndex: Int
-    var isPinned: Bool
-    var rows: [Row]
+/// Where the list is scrolled to. SwiftUI writes the row at the top here as the list scrolls: were it the view's state,
+/// or observed, the rows would be drawn again at every one. So nothing watches it, and the view counts the times it
+/// scrolls the list itself (`scrollRequests`).
+@MainActor
+private final class ListPosition {
+    var position: ScrollPosition
 
-    var id: String { RouteListItem.dateHeader(day).id }
+    init(_ position: ScrollPosition) { self.position = position }
 }
 
 private struct RouteListScroller: View {
     let list: RouteListView
+    /// Of `list.data`
+    let index: RouteListIndex
+    /// The row the list opens on: the train closest to the requested time, with the headers above it
+    let openingIndex: Int?
     let viewportHeight: CGFloat
 
     @Environment(\.appTheme) private var theme
     @Environment(\.appLanguage) private var language
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var position: ScrollPosition
-    /// The first row in view; past the end for one update when a filter shortens the list
-    @State private var topIndex: Int?
+    @State private var scroll: ListPosition
+    @State private var scrollRequests = 0
+    @State private var top = TopRow()
     @State private var now = Date.now
     @State private var appeared = false
     /// The list may still be put on its opening train: until it is there, or the rider's first touch
@@ -129,17 +147,18 @@ private struct RouteListScroller: View {
         var isListAtEnd = false
     }
 
-    init(list: RouteListView, viewportHeight: CGFloat, fontScale: CGFloat) {
+    init(list: RouteListView, index: RouteListIndex, openingIndex: Int?, viewportHeight: CGFloat, fontScale: CGFloat) {
         self.list = list
+        self.index = index
+        self.openingIndex = openingIndex
         self.viewportHeight = viewportHeight
         // Opens on the closest train in the first frame, so no rows draw at the top first
         let metrics = RowMetrics(fontScale: fontScale, showTrainInfo: list.showTrainInfo)
-        let target = RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType)
         let initial = Self.target(
-            for: target, in: list.data, time: list.time, metrics: metrics, viewportHeight: viewportHeight)
-        _position = State(
-            initialValue: initial.map { ScrollPosition(id: $0.id, anchor: $0.anchor) }
-                ?? ScrollPosition(idType: String.self))
+            for: openingIndex, in: index, time: list.time, metrics: metrics, viewportHeight: viewportHeight)
+        _scroll = State(
+            initialValue: ListPosition(
+                initial.map { ScrollPosition(id: $0.id, anchor: $0.anchor) } ?? ScrollPosition(idType: String.self)))
     }
 
     private var metrics: RowMetrics {
@@ -149,24 +168,6 @@ private struct RouteListScroller: View {
     private var today: Date { IsraelTime.calendar.startOfDay(for: now) }
     private var searchedDay: Date { IsraelTime.calendar.startOfDay(for: list.time) }
 
-    private var sections: [DaySection] {
-        var sections: [DaySection] = []
-        for (index, item) in list.data.enumerated() {
-            switch item {
-            case .dateHeader(let day):
-                sections.append(
-                    DaySection(
-                        day: day, headerIndex: index, isPinned: Self.isPinned(day, today: today, time: list.time),
-                        rows: []))
-            case .route, .alternativeHeader:
-                // organize() always starts with a header; a route before one is never expected
-                if sections.isEmpty { continue }
-                sections[sections.count - 1].rows.append(DaySection.Row(index: index, item: item))
-            }
-        }
-        return sections
-    }
-
     /// Later days pin their date over the list; today's and the evening before's scroll away
     private static func isPinned(_ day: Date, today: Date, time: Date) -> Bool {
         day != IsraelTime.calendar.startOfDay(for: today) && day >= IsraelTime.calendar.startOfDay(for: time)
@@ -174,41 +175,45 @@ private struct RouteListScroller: View {
 
     // MARK: Hour index
 
-    /// The day at the top of the list; never the evening before, which isn't indexed
+    /// The day at the top of the list; never the evening before, which isn't indexed. `dayChanges` tells of the rows
+    /// that change it, so the list isn't drawn again for the others.
     private var topDay: Date? {
-        if let topIndex, list.data.indices.contains(topIndex), let day = Self.day(at: topIndex, in: list.data) {
-            if day >= searchedDay { return day }
-        }
-        return list.data.lazy.compactMap { item -> Date? in
-            if case .dateHeader(let day) = item, day >= searchedDay { return day }
-            return nil
-        }.first
+        _ = top.dayChanges
+        return index.topDay(topIndex: top.index, from: searchedDay)
     }
 
-    private var topHour: Int {
-        topIndex.flatMap { RouteList.topHour(list.data, topIndex: $0, from: searchedDay) } ?? -1
-    }
-
-    private var hourEntries: [HourIndexEntry] {
-        RouteList.hourIndex(list.data, day: topDay)
-    }
-
-    private var showsHourIndex: Bool {
-        list.hourIndexEnabled && hourEntries.count >= 4
+    private func showsHourIndex(on day: Date?) -> Bool {
+        list.hourIndexEnabled && index.hourIndex(day: day).count >= 4
             && Typography.fontScale(dynamicTypeSize) <= HourIndexBar.maxFontScale
+    }
+
+    /// The first row in full view changed. Only a new day or hour at the top draws anything again.
+    private func topRowChanged(to topIndex: Int?) {
+        let old = top.index
+        guard topIndex != old else { return }
+        let searchedDay = searchedDay
+        // Both against the rows as they are now: the list was drawn from them with the old top row
+        let day = { (row: Int?) in index.topDay(topIndex: row, from: searchedDay) }
+        let hour = { (row: Int?) in index.topHour(topIndex: row, from: searchedDay) }
+        top.move(to: topIndex, changesDay: day(topIndex) != day(old), changesHour: hour(topIndex) != hour(old))
     }
 
     // MARK: Body
 
     var body: some View {
-        let showsHourIndex = showsHourIndex
+        let topDay = self.topDay
+        let showsHourIndex = self.showsHourIndex(on: topDay)
         let openingId = openingTarget?.id
+        let today = self.today
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                 // Keyed by date, so a section isn't a String scroll target itself
-                ForEach(sections, id: \.day) { section in
+                ForEach(index.sections, id: \.day) { section in
+                    let isPinned = Self.isPinned(section.day, today: today, time: list.time)
                     Section {
-                        if !section.isPinned { dateHeader(section.day).reportsTop(section.id == openingId, report).id(section.id) }
+                        if !isPinned {
+                            dateHeader(section.day).reportsTop(section.id == openingId, report).id(section.id)
+                        }
                         ForEach(section.rows) { row in
                             switch row.item {
                             case .route(let route):
@@ -238,7 +243,7 @@ private struct RouteListScroller: View {
                             }
                         }
                     } header: {
-                        if section.isPinned { dateHeader(section.day) }
+                        if isPinned { dateHeader(section.day) }
                     }
                 }
                 footer
@@ -248,7 +253,7 @@ private struct RouteListScroller: View {
             .padding(.leading, Spacing[3])
             .padding(.trailing, showsHourIndex ? Spacing[5] + Spacing[1] : Spacing[3])
         }
-        .scrollPosition($position)
+        .scrollPosition(position)
         .onScrollPhaseChange { _, phase in
             if phase == .tracking || phase == .interacting { isOpening = false }
         }
@@ -260,12 +265,11 @@ private struct RouteListScroller: View {
         .scrollIndicators(showsHourIndex ? .hidden : .automatic)
         // The top row is the first one in full view, below a pinned date header (RN counts rows half visible)
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.9) { ids in
-            let indices = Dictionary(list.data.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-            topIndex = ids.compactMap { indices[$0] }.min()
+            topRowChanged(to: index.topIndex(of: ids))
         }
         .overlay(alignment: .trailing) {
             if showsHourIndex {
-                HourIndexBar(entries: hourEntries, topHour: topHour) { entry in
+                RouteListHourIndex(top: top, index: index, searchedDay: searchedDay) { entry in
                     isOpening = false
                     // Keeps the date header (and a night trains' banner) in view when jumping to the first train of
                     // the day (or of the run)
@@ -275,8 +279,7 @@ private struct RouteListScroller: View {
         }
         .onChange(of: FilterKey(hideSlowTrains: list.hideSlowTrains, maxChanges: list.maxChanges)) {
             // The list stays mounted across filter changes, so it re-anchors on the closest train itself
-            let target = RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType)
-            if let target { scroll(to: target, animated: true) }
+            if let openingIndex { scroll(to: openingIndex, animated: true) }
         }
         .onAppear {
             // The initial position doesn't always stick when the list replaces another one, so apply it again, once:
@@ -297,15 +300,26 @@ private struct RouteListScroller: View {
     }
 
     private var openingTarget: (id: String, anchor: UnitPoint)? {
-        Self.target(
-            for: RouteList.initialScrollIndex(list.data, time: list.time, dateType: list.dateType), in: list.data,
-            time: list.time, metrics: metrics, viewportHeight: viewportHeight)
+        Self.target(for: openingIndex, in: index, time: list.time, metrics: metrics, viewportHeight: viewportHeight)
     }
 
     private func report(top: CGFloat) { openingRow.top = top }
 
+    /// For the scroll view. Reading `scrollRequests` draws the list again when it's scrolled from here, with a binding
+    /// that holds the new position.
+    private var position: Binding<ScrollPosition> {
+        _ = scrollRequests
+        return Binding(get: { scroll.position }, set: { scroll.position = $0 })
+    }
+
+    private func scrollTo(_ target: (id: String, anchor: UnitPoint)) {
+        // scrollTo asks again even when the position already names this row
+        scroll.position.scrollTo(id: target.id, anchor: target.anchor)
+        scrollRequests += 1
+    }
+
     private func scrollToOpeningTrain() {
-        if let target = openingTarget { position.scrollTo(id: target.id, anchor: target.anchor) }
+        if let target = openingTarget { scrollTo(target) }
     }
 
     /// The rows not drawn yet count for less than they are, so at first the list can end before the opening train
@@ -326,37 +340,36 @@ private struct RouteListScroller: View {
         isOpening = false
     }
 
-    private func scroll(to index: Int, animated: Bool) {
+    private func scroll(to row: Int, animated: Bool) {
         guard
             let target = Self.target(
-                for: index, in: list.data, time: list.time, metrics: metrics, viewportHeight: viewportHeight)
+                for: row, in: index, time: list.time, metrics: metrics, viewportHeight: viewportHeight)
         else { return }
-        // scrollTo asks again even when the position already names this row
         if animated {
-            withAnimation(.smooth) { position.scrollTo(id: target.id, anchor: target.anchor) }
+            withAnimation(.smooth) { scrollTo(target) }
         } else {
-            position.scrollTo(id: target.id, anchor: target.anchor)
+            scrollTo(target)
         }
     }
 
     /// The row to scroll to and its anchor. A later day pins its header over the top, so a route there (or that day's
     /// header, which isn't a scroll target while pinned) sits just below it.
     private static func target(
-        for index: Int?, in data: [RouteListItem], time: Date, metrics: RowMetrics, viewportHeight: CGFloat
+        for row: Int?, in index: RouteListIndex, time: Date, metrics: RowMetrics, viewportHeight: CGFloat
     ) -> (id: String, anchor: UnitPoint)? {
-        guard let index, index > 0, data.indices.contains(index) else { return nil }
+        let data = index.data
+        guard var row, row > 0, data.indices.contains(row) else { return nil }
         let today = Date.now
-        var row = index
-        if case .dateHeader(let day) = data[index] {
-            guard isPinned(day, today: today, time: time) else { return (data[index].id, .top) }
+        if case .dateHeader(let day) = data[row] {
+            guard isPinned(day, today: today, time: time) else { return (index.id(at: row), .top) }
             // A pinned header isn't a scroll target: the day's first row goes just below it
-            row = index + 1
+            row += 1
             guard data.indices.contains(row) else { return nil }
         }
-        guard let rowDay = day(at: row, in: data) else { return nil }
-        guard isPinned(rowDay, today: today, time: time) else { return (data[row].id, .top) }
+        guard let rowDay = index.day(at: row) else { return nil }
+        guard isPinned(rowDay, today: today, time: time) else { return (index.id(at: row), .top) }
         return (
-            data[row].id,
+            index.id(at: row),
             anchor(below: metrics.dateHeader, row: metrics.height(of: row, in: data), in: viewportHeight)
         )
     }
@@ -365,17 +378,6 @@ private struct RouteListScroller: View {
     private static func anchor(below offset: CGFloat, row: CGFloat, in viewport: CGFloat) -> UnitPoint {
         guard viewport > row else { return .top }
         return UnitPoint(x: 0.5, y: offset / (viewport - row))
-    }
-
-    /// The day a row is on; a night trains' banner is on its first train's
-    private static func day(at index: Int, in data: [RouteListItem]) -> Date? {
-        switch data[index] {
-        case .dateHeader(let day): return day
-        case .route(let route):
-            return IsraelTime.calendar.startOfDay(for: route.trains.first?.departureTime ?? route.departureTime)
-        case .alternativeHeader:
-            return data.indices.contains(index + 1) ? day(at: index + 1, in: data) : nil
-        }
     }
 
     // MARK: Rows
@@ -460,6 +462,22 @@ private struct RouteListScroller: View {
         .disabled(footer.isLoading || footer.isDisabled)
         .opacity(footer.isLoading || footer.isDisabled ? 0.5 : 1)
         .padding(.bottom, Spacing[3])
+    }
+}
+
+/// The hour index over the list. A view of its own, so a new hour at the top draws it and not the rows.
+private struct RouteListHourIndex: View {
+    let top: TopRow
+    let index: RouteListIndex
+    let searchedDay: Date
+    let onSelect: (HourIndexEntry) -> Void
+
+    var body: some View {
+        _ = top.hourChanges
+        let day = index.topDay(topIndex: top.index, from: searchedDay)
+        return HourIndexBar(
+            entries: index.hourIndex(day: day), topHour: index.topHour(topIndex: top.index, from: searchedDay) ?? -1,
+            onSelect: onSelect)
     }
 }
 
