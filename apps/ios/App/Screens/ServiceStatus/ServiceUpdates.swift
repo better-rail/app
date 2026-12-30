@@ -10,6 +10,8 @@ enum StatusTab: Hashable { case lines, updates }
 
 struct StatusTabPicker: View {
     @Binding var selection: StatusTab
+    /// A change was announced that the list of them hasn't shown yet
+    var hasUnread = false
 
     var body: some View {
         Picker(Localized.string("serviceStatus.title"), selection: $selection) {
@@ -18,6 +20,30 @@ struct StatusTabPicker: View {
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("service-status-tabs")
+        .overlay { if hasUnread { unreadBadge } }
+    }
+
+    /// A segment takes words or a picture, not both: the dot is drawn over the Updates half, after its words, which
+    /// are laid out again unseen to find where they end
+    private var unreadBadge: some View {
+        HStack(spacing: 0) {
+            Color.clear
+            Text(Localized.string("serviceStatus.updates.tab"))
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 7, height: 7)
+                        .alignmentGuide(.trailing) { $0[.leading] - 5 }
+                        .accessibilityElement()
+                        .accessibilityLabel(Localized.string("serviceStatus.updates.unread"))
+                        .accessibilityIdentifier("service-updates-unread")
+                }
+                .frame(maxWidth: .infinity)
+        }
+        .allowsHitTesting(false)
     }
 }
 

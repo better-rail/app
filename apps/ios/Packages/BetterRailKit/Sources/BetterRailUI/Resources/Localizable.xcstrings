@@ -13692,6 +13692,35 @@
         }
       }
     },
+    "serviceStatus.updates.unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحديثات جديدة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New updates"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עדכונים חדשים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые обновления"
+          }
+        }
+      }
+    },
     "serviceStatus.yourLines" : {
       "extractionState" : "manual",
       "localizations" : {

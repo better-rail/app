@@ -39,6 +39,9 @@ public struct AppSettings: Sendable, Hashable {
     public var stationAlertsToken: String?
     /// The app a bus line or stop opens in; nil asks each time, and the rider's pick is then kept. Native only.
     public var busTransitApp: TransitApp?
+    /// The announced changes the list of them has shown (`UnreadUpdates`), by id. Bookkeeping, set through
+    /// `SettingsStore.markServiceUpdatesSeen`. Native only.
+    public var seenServiceUpdateIds: [String] = []
 
     public init() {}
 
@@ -128,6 +131,7 @@ public final class SettingsStore: TipLedgerStore {
         public static let stationAlerts = "stationAlerts"
         public static let stationAlertsToken = "stationAlertsToken"
         public static let busTransitApp = "busTransitApp"
+        public static let seenServiceUpdateIds = "seenServiceUpdateIds"
         public static let routePlanOrigin = "routePlanOrigin"
         public static let routePlanDestination = "routePlanDestination"
         /// `[originId, destinationId]` as strings, a new widget's route (RN's `saveCurrentRoute`)
@@ -250,6 +254,15 @@ public final class SettingsStore: TipLedgerStore {
         write(next)
     }
 
+    /// Records that the list of announced changes has shown these. Bookkeeping, as the token above.
+    public func markServiceUpdatesSeen(_ ids: [String]) throws {
+        try requireDefaults()
+        var next = stored
+        next.seenServiceUpdateIds = UnreadUpdates.seen(stored.seenServiceUpdateIds, showing: ids)
+        guard next != stored else { return }
+        write(next)
+    }
+
     // MARK: Tips
 
     public func hasRecordedTip(_ transactionId: String) -> Bool { settings.tips.hasRecordedTip(transactionId) }
@@ -360,6 +373,7 @@ public final class SettingsStore: TipLedgerStore {
         merged.stationAlertsToken = stored.stationAlertsToken ?? imported.stationAlertsToken
         // RN has no such settings, so an import leaves them as they are
         merged.busTransitApp = stored.busTransitApp
+        merged.seenServiceUpdateIds = stored.seenServiceUpdateIds
         merged.trainSearchCount = max(stored.trainSearchCount, imported.trainSearchCount)
         merged.seenTrainInfoPrompt = stored.seenTrainInfoPrompt || imported.seenTrainInfoPrompt
         merged.seenUrgentMessagesIds =
@@ -539,6 +553,7 @@ public final class SettingsStore: TipLedgerStore {
             },
             Key.stationAlertsToken: settings.stationAlertsToken,
             Key.busTransitApp: settings.busTransitApp?.rawValue,
+            Key.seenServiceUpdateIds: settings.seenServiceUpdateIds,
         ]
     }
 
@@ -581,6 +596,7 @@ public final class SettingsStore: TipLedgerStore {
             .normalized()
         settings.stationAlertsToken = value(Key.stationAlertsToken)
         settings.busTransitApp = value(Key.busTransitApp, String.self).flatMap(TransitApp.init)
+        settings.seenServiceUpdateIds = value(Key.seenServiceUpdateIds) ?? []
         return settings
     }
 }

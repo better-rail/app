@@ -169,6 +169,8 @@ object ImportMerge {
         posthogUserProperties = current.posthogUserProperties ?: imported.posthogUserProperties,
         posthogState = current.posthogState ?: imported.posthogState,
         nativeUserLocale = current.nativeUserLocale ?: imported.nativeUserLocale,
+        // RN has none to bring
+        seenServiceUpdateIds = current.seenServiceUpdateIds,
     )
 }
 

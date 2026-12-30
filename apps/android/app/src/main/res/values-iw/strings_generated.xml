@@ -717,6 +717,7 @@
     <string name="serviceStatus_updates_since">החל מ%1$s</string>
     <string name="serviceStatus_updates_from">החל מ%1$s</string>
     <string name="serviceStatus_updates_empty" formatted="false">אין כרגע שינויים שפורסמו</string>
+    <string name="serviceStatus_updates_unread" formatted="false">עדכונים חדשים</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

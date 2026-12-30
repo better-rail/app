@@ -174,7 +174,7 @@ class ServiceStatusViewModel @Inject constructor(
     private val repository: ServiceStatusRepository,
     railLines: RailLinesRepository,
     val stations: StationsRepository,
-    userData: UserDataRepository,
+    private val userData: UserDataRepository,
     private val pictures: StatusMapPictureCache,
 ) : ViewModel() {
     val rail: StateFlow<RailLines> = railLines.current
@@ -202,6 +202,15 @@ class ServiceStatusViewModel @Inject constructor(
     val userLineIds: StateFlow<List<String>> = combine(rail, userData.routePlan, userData.favorites, dayTypes()) { rail, plan, favorites, dayType ->
         rail.userLineIds(userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialUserLineIds)
+
+    /** The announced changes the list of them has shown before: any other puts a badge on its tab. Null until read. */
+    val seenUpdateIds: StateFlow<List<String>?> = userData.seenServiceUpdateIds.map<List<String>, List<String>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The list of announced changes is showing these */
+    fun markUpdatesSeen(ids: List<String>) {
+        viewModelScope.launch { userData.markServiceUpdatesSeen(ids) }
+    }
 
     fun refresh() = repository.refreshServiceStatus()
 
