@@ -9,6 +9,10 @@ final class SheetTracker {
     fileprivate(set) var covered: CGFloat = 0
     /// The same where the sheet last came to rest
     fileprivate(set) var resting: CGFloat = 0
+    /// It has come up all the way to where it opens
+    fileprivate(set) var isUp = false
+    /// A station's card over it is, or last was, drawn up over the whole screen
+    var isCardUp = false
 }
 
 extension View {
@@ -69,12 +73,15 @@ private struct SheetTrackerView: UIViewRepresentable {
             let top = shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer).minY
             let covered = max(0, window.bounds.height - top)
             if abs(covered - tracker.covered) > 0.25 {
+                // A finger may take it down before it was at rest
+                if covered < tracker.covered { tracker.isUp = true }
                 tracker.covered = covered
                 stillFrames = 0
             } else {
                 stillFrames += 1
                 // A finger may hold it still; it is laid out again when that moves on
                 if stillFrames > 20 {
+                    if covered > 0 { tracker.isUp = true }
                     tracker.resting = covered
                     stop()
                 }

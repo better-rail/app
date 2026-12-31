@@ -120,6 +120,25 @@ struct MapEndpoint: Identifiable {
     /// From the ring to the middle of the name; nil when there is no clear place for it
     var labelOffset: CGSize?
     var opacity: Double = 1
+    /// How it was in the picture before, while that fades
+    var past: Past?
+
+    struct Past {
+        let ring: Ring
+        let diameter: CGFloat
+        let labelOffset: CGSize?
+        /// How far it is on its way from there, from 0 to 1
+        let progress: Double
+    }
+
+    var diameter: CGFloat { MapEndpointsLayer.diameter * (isFocused ? 1.7 : ring.isPassed ? 0.85 : 1) }
+
+    /// On its way from how it was: the ring grows or shrinks, and the name goes over to its new place
+    func coming(from old: MapEndpoint, progress: Double) -> MapEndpoint {
+        var endpoint = self
+        endpoint.past = Past(ring: old.ring, diameter: old.diameter, labelOffset: old.labelOffset, progress: progress)
+        return endpoint
+    }
 
     init(id: String, text: String, coordinate: CLLocationCoordinate2D, ring: Ring) {
         self.id = id
@@ -140,7 +159,7 @@ extension MapEndpoint.Ring {
 struct MapEndpointsLayer: MapContent {
     let endpoints: [MapEndpoint]
     let isDark: Bool
-    static let diameter: CGFloat = 11
+    nonisolated static let diameter: CGFloat = 11
 
     var body: some MapContent {
         let ink: Color = isDark ? .white : Color(white: 0.1)
@@ -157,29 +176,49 @@ struct MapEndpointsLayer: MapContent {
             }
         }
         ForEach(endpoints) { endpoint in
-            let diameter = Self.diameter * (endpoint.isFocused ? 1.7 : endpoint.ring.isPassed ? 0.85 : 1)
+            let past = endpoint.past
+            let progress = past?.progress ?? 1
+            let diameter = past.map { $0.diameter + (endpoint.diameter - $0.diameter) * progress } ?? endpoint.diameter
+            let color = color(of: endpoint.ring, ink: ink)
+            let nameMoves = past.map { $0.labelOffset != endpoint.labelOffset } ?? false
             Annotation("", coordinate: endpoint.coordinate, anchor: .center) {
                 Circle()
                     .fill(isDark ? Color(white: 0.14) : .white)
                     .frame(width: diameter, height: diameter)
-                    .overlay { Circle().strokeBorder(color(of: endpoint.ring, ink: ink), lineWidth: diameter * 0.27) }
                     .overlay {
-                        if let offset = endpoint.labelOffset {
-                            Text(endpoint.text)
-                                .font(.heebo(endpoint.ring.fontSize, weight: .bold))
-                                .strikethrough(endpoint.ring.isPassed)
-                                .foregroundStyle(ink.opacity(endpoint.ring.isPassed ? 0.75 : 1))
-                                .shadow(color: halo, radius: 1.5)
-                                .shadow(color: halo, radius: 1.5)
-                                .fixedSize()
-                                .dynamicTypeSize(.large)
-                                .offset(offset)
+                        Circle().strokeBorder(
+                            past.map { self.color(of: $0.ring, ink: ink).mix(with: color, by: progress) } ?? color,
+                            lineWidth: diameter * 0.27)
+                    }
+                    .overlay {
+                        if let past, nameMoves {
+                            name(endpoint.text, ring: past.ring, at: past.labelOffset, ink: ink, halo: halo).opacity(1 - progress)
                         }
+                    }
+                    .overlay {
+                        name(endpoint.text, ring: endpoint.ring, at: endpoint.labelOffset, ink: ink, halo: halo)
+                            .opacity(nameMoves ? progress : 1)
                     }
                     .environment(\.layoutDirection, .leftToRight)
                     .opacity(endpoint.opacity)
             }
             .annotationTitles(.hidden)
+        }
+    }
+
+    @ViewBuilder private func name(
+        _ text: String, ring: MapEndpoint.Ring, at offset: CGSize?, ink: Color, halo: Color
+    ) -> some View {
+        if let offset {
+            Text(text)
+                .font(.heebo(ring.fontSize, weight: .bold))
+                .strikethrough(ring.isPassed)
+                .foregroundStyle(ink.opacity(ring.isPassed ? 0.75 : 1))
+                .shadow(color: halo, radius: 1.5)
+                .shadow(color: halo, radius: 1.5)
+                .fixedSize()
+                .dynamicTypeSize(.large)
+                .offset(offset)
         }
     }
 
