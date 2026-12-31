@@ -46,6 +46,9 @@ internal fun <C : MapLibreController> rememberMapController(create: (Context) ->
     return controller
 }
 
+/** In degrees, which way a map is looked at and how far from straight above, and what it then shows */
+internal class Viewpoint(val bearing: Double, val tilt: Double, val marks: List<TiltedView.Mark>)
+
 /**
  * Owns a MapLibre view: OpenStreetMap in the app's language and theme, the camera, and a plain backdrop without a
  * network. What is drawn over it is the subclass's.
@@ -74,6 +77,12 @@ internal abstract class MapLibreController(protected val context: Context, overl
 
     /** What the map shows; the whole rail network when null */
     protected abstract val framedPoints: List<TrackCoordinate>?
+
+    /** In meters: what spans less has the room around it of something this large */
+    protected open val leastSpan = 4_000.0
+
+    /** Where it is seen from; straight above, with north up, when null */
+    protected open val viewpoint: Viewpoint? = null
 
     /** Puts the layers over a base map that has just loaded */
     protected abstract fun addLayers(style: Style)
@@ -258,18 +267,30 @@ internal abstract class MapLibreController(protected val context: Context, overl
         val map = map ?: return
         if (view.width == 0 || view.height == 0) return
         val points = framedPoints
-        val bounds = points?.let(::bounds) ?: ISRAEL
+        val bounds = points?.let { bounds(it, leastSpan) } ?: ISRAEL
         val density = context.resources.displayMetrics.density
         val edge = (24 * density).toInt()
         val padding = intArrayOf(insets.left + edge, insets.top + edge, insets.right + edge, insets.bottom + edge)
         // Covered nearly whole: there is no room to frame anything in
         if (view.width - padding[0] - padding[2] < 2 * edge || view.height - padding[1] - padding[3] < 2 * edge) return
-        val camera = map.getCameraForLatLngBounds(bounds, padding, 0.0, 0.0) ?: return
+        val camera = viewpoint?.let { camera(it, density) } ?: map.getCameraForLatLngBounds(bounds, padding, 0.0, 0.0) ?: return
         val update = CameraUpdateFactory.newCameraPosition(camera)
         val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         if (animated && hasFramed && !still) map.animateCamera(update, FRAME_MS) else map.moveCamera(update)
         // Framing the fallback whole-Israel view before lines arrive shouldn't make the first real framing glide
         if (points != null) hasFramed = true
+    }
+
+    private fun camera(from: Viewpoint, density: Float): CameraPosition? {
+        val room = insets.run { doubleArrayOf(left + 24.0 * density, top + 6.0 * density, right + 24.0 * density, bottom + 6.0 * density) }
+        val (width, height) = (view.width - room[0] - room[2]) / density to (view.height - room[1] - room[3]) / density
+        fun fitting(marks: List<TiltedView.Mark>) = TiltedView.fitting(marks, width, height, view.height / density.toDouble(), from.bearing, from.tilt)
+        // Where there is too little room for the labels, at least what they are of
+        val fitted = fitting(from.marks) ?: fitting(from.marks.map { TiltedView.Mark(it.at) }) ?: return null
+        return CameraPosition.Builder()
+            .target(LatLng(fitted.center.latitude, fitted.center.longitude)).zoom(fitted.zoom).bearing(from.bearing).tilt(from.tilt)
+            .padding(room[0], room[1], room[2], room[3])
+            .build()
     }
 
     protected companion object {
@@ -292,8 +313,8 @@ internal abstract class MapLibreController(protected val context: Context, overl
             else -> Expression.coalesce(Expression.get("name:${language.code}"), Expression.get("name"))
         }
 
-        /** Around the route with a fifth of its size to spare; a trip between neighbouring stations still shows a few kilometers */
-        private fun bounds(points: List<TrackCoordinate>): LatLngBounds? {
+        /** Around the route with a fifth of its size to spare, or of [leastSpan]: a trip between neighbouring stations still shows a few kilometers */
+        private fun bounds(points: List<TrackCoordinate>, leastSpan: Double): LatLngBounds? {
             if (points.isEmpty()) return null
             val south = points.minOf { it.latitude }
             val north = points.maxOf { it.latitude }
@@ -301,7 +322,7 @@ internal abstract class MapLibreController(protected val context: Context, overl
             val east = points.maxOf { it.longitude }
             val metersPerLatitude = 111_320.0
             val metersPerLongitude = metersPerLatitude * cos(Math.toRadians((south + north) / 2))
-            val room = max(max((north - south) * metersPerLatitude, (east - west) * metersPerLongitude), 4_000.0) * 0.2
+            val room = max(max((north - south) * metersPerLatitude, (east - west) * metersPerLongitude), leastSpan) * 0.2
             return LatLngBounds.from(
                 north + room / metersPerLatitude, east + room / metersPerLongitude,
                 south - room / metersPerLatitude, west - room / metersPerLongitude,

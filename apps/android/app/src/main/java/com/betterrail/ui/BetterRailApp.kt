@@ -298,6 +298,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
             Box(Modifier.fillMaxSize()) {
                 if (!isWideMap) {
                     PhoneStatusMap(
+                        sheet = statusSheet,
                         key = mapStatus,
                         stationId = (backStack.lastOrNull() as? StationKey)?.takeIf { stationOnSheet }?.stationId,
                         interactive = backStack.lastOrNull().isStatusMapKey() || stationOnSheet,

@@ -42,14 +42,16 @@ struct RouteMapPane: View {
     /// The train the open route list starts on
     @State private var listedRoute: RouteItem?
     @State private var cachedJourney: RouteMapJourney?
-    @State private var showsSatellite = false
     @State private var serviceMap = ServiceMapModel()
     /// A finger is on the map; back to false when it lifts or the system takes the touch away
     @GestureState private var isTouching = false
     @Environment(\.colorScheme) private var colorScheme
     /// Where the map and the card over it are on screen
     @State private var mapFrame = CGRect.zero
+    /// What the bars and the screen's edges take of the map around that
+    @State private var mapInsets = EdgeInsets()
     @State private var camera = CameraBox()
+    @State private var modelCamera = StationModelCamera()
     @State private var cardFrame: CGRect?
     /// The map's size when the card's subject was last placed
     @State private var settledSize = CGSize.zero
@@ -119,9 +121,13 @@ struct RouteMapPane: View {
 
         MapReader { proxy in
         // A station being carried holds the map still under it
-        Map(position: $position, interactionModes: serviceMap.drag == nil ? .all : []) {
+        Map(
+            position: $position,
+            // Halls are only seen from where they were pictured
+            interactionModes: serviceMap.drag != nil ? [] : statusHalls == nil ? .all : [.pan, .zoom]
+        ) {
             // With the lines gone there is nothing to set off, and the map fills it in tile by tile through a zoom
-            if !showsSatellite, !isRouteOnly || serviceMap.focusedLines != nil {
+            if !isRouteOnly || serviceMap.focusedLines != nil {
                 // Greyer still than the muted map, for the lines' colours to stand out. Drawn once, so it stays
                 // under everything that comes after.
                 MapPolygon(coordinates: Self.veil)
@@ -129,13 +135,14 @@ struct RouteMapPane: View {
                     // Under the map's own names, which stay as sharp as they were
                     .mapOverlayLevel(level: .aboveRoads)
             }
-            let isDark = colorScheme == .dark && !showsSatellite
+            let isDark = colorScheme == .dark
             ServiceLinesLayer(model: serviceMap, recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
             StationMarksLayer(
-                model: serviceMap, hidden: marked, recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
+                model: serviceMap, hidden: marked.union(highlightedStations.filter { modelCamera.standing.contains(String($0)) }), recedes: journey != nil, focusedOnly: isRouteOnly, isDark: isDark)
             if let trainRoute {
                 TrainRouteLayer(
-                    route: trainRoute, model: serviceMap, focus: statusStation, isDark: colorScheme == .dark || showsSatellite)
+                    route: trainRoute, model: serviceMap, focus: statusStation, isDark: isDark,
+                    camera: modelCamera)
             }
             if let journey {
                 // The route's line, stops and names are drawn over the map (`RouteMapLine`). The map is only told
@@ -152,25 +159,24 @@ struct RouteMapPane: View {
             }
             StationPinsLayer(
                 model: serviceMap, hidden: marked, highlighted: highlightedStations,
-                highlightedOnly: isRouteOnly, tint: color, name: { environment.stations.name(of: $0, in: language) ?? "" })
+                highlightedOnly: isRouteOnly, tint: color, camera: modelCamera, name: { environment.stations.name(of: $0, in: language) ?? "" })
             DisruptionBadgesLayer(model: serviceMap)
             if let updateMarks {
-                MapEndpointsLayer(endpoints: updateMarks.endpoints, isDark: colorScheme == .dark || showsSatellite)
+                MapEndpointsLayer(endpoints: updateMarks.endpoints, isDark: isDark)
             }
         }
-        .mapStyle(
-            showsSatellite
-                ? .hybrid(elevation: .realistic, pointsOfInterest: .excludingAll)
-                // Muted, for the lines' colours to stand out
-                : .standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        // Muted, for the lines' colours to stand out
+        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass() }
         // The station picker's keyboard would otherwise shrink the map and shift Israel out of frame
         .ignoresSafeArea(.keyboard)
         .safeAreaPadding(sheetEdgeSet, leadingInset)
         .safeAreaPadding(.bottom, bottomInset)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { mapInsets = $0 }
         .onMapCameraChange(frequency: .continuous) {
             serviceMap.cameraChanged(proxy, visible: $0.rect)
+            modelCamera.moved(to: $0.camera, proxy: proxy)
             camera.visible = $0.rect
             camera.moves += 1
             camera.anchor(to: journey)
@@ -232,7 +238,7 @@ struct RouteMapPane: View {
                 RouteMapLine(
                     journey: journey, ride: ridden, model: serviceMap, camera: camera, proxy: proxy, color: color,
                     fill: RouteColors.line(.inProgress, theme: theme).color,
-                    isOnDark: colorScheme == .dark || showsSatellite, clear: framedArea)
+                    isOnDark: colorScheme == .dark, clear: framedArea)
             }
         }
         }
@@ -246,6 +252,7 @@ struct RouteMapPane: View {
             cardFrame = nil
             subject = nil
         }
+        .readsEntrances(of: statusStation.map(String.init), for: modelCamera)
         // The first camera change can come before the map can place a point. Not through the proxy here: one kept
         // past the render that made it traps when read.
         .task {
@@ -308,7 +315,7 @@ struct RouteMapPane: View {
             serviceMap.pageLines = trainKey != nil ? [] : statusLines.flatMap { $0.isEmpty ? nil : Set($0) }
             serviceMap.card = nil
             subject = nil
-            if let statusArea { move(to: .rect(statusArea)) } else { frame(journey) }
+            if let position = statusPosition() { move(to: position) } else { frame(journey) }
         }
         // On the unfolded Duo, the bar's items stand in the strip beside the status bar: the sheet's screen's actions,
         // then the map's own
@@ -394,17 +401,7 @@ struct RouteMapPane: View {
             }
         }
         .toolbar {
-            // The map's own control on top, then the screen's actions; items with no spacer between them share one
-            // glass capsule
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(
-                    NativeStrings.string(showsSatellite ? "map.standard" : "map.satellite"),
-                    systemImage: showsSatellite ? "map" : "globe.europe.africa"
-                ) { showsSatellite.toggle() }
-                .tint(.primary)
-            }
             if let sideStrip, !sideStrip.actions.isEmpty {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     ForEach(sideStrip.actions) { BarActionButton(item: $0).tint(.primary) }
                 }
@@ -482,14 +479,20 @@ struct RouteMapPane: View {
     /// Frames again what the map was put to show, in the room it has now. A position equal to the one it holds moves
     /// nothing, so the same rect goes in a hair wider every other time.
     private func reframe(_ journey: RouteMapJourney?) {
-        let rect = statusArea ?? journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
         camera.isNudged.toggle()
+        if let position = statusPosition(nudged: camera.isNudged) { return move(to: position) }
+        let rect = journey.flatMap { Self.rect(around: $0.legs.flatMap { $0 }) } ?? Self.israelRect
         move(to: .rect(camera.isNudged ? rect.insetBy(dx: -1, dy: -1) : rect))
     }
 
     private func move(to next: MapCameraPosition) {
         camera.isFramed = true
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) { position = next }
+        guard !reduceMotion else { return position = next }
+        modelCamera.send(to: next) { next, isFirst in
+            // A finger may have moved it since
+            guard isFirst || camera.isFramed else { return }
+            withAnimation(.smooth(duration: 0.6)) { position = next }
+        }
     }
 
     /// What the map shows and how it was put there. Not state: it changes with every frame of a pan.
@@ -760,9 +763,29 @@ struct RouteMapPane: View {
         statusLines == nil ? nil : (router.statusStationId ?? announced?.loneStationId).flatMap(Int.init)
     }
 
+    /// Its halls, when it has some to turn the map to
+    private var statusHalls: StationModel? {
+        statusStation.flatMap { StationModel[String($0)] }.flatMap { $0.halls.isEmpty ? nil : $0 }
+    }
+
+    /// Where the map goes for the page: tilted to the station's halls, or over the area it is about
+    /// - Parameter nudged: a hair off, which nobody sees, for a map that is told to go where it was last put
+    private func statusPosition(nudged: Bool = false) -> MapCameraPosition? {
+        let (left, right) =
+            layoutDirection == .leftToRight ? (mapInsets.leading, mapInsets.trailing) : (mapInsets.trailing, mapInsets.leading)
+        let origin = CGPoint(x: mapFrame.minX - left, y: mapFrame.minY - mapInsets.top)
+        let size = CGSize(width: mapFrame.width + left + right, height: mapFrame.height + mapInsets.top + mapInsets.bottom)
+        let clear = framedArea.offsetBy(dx: -origin.x, dy: -origin.y)
+        if let halls = StationHallsView(of: statusHalls, in: clear, of: size) {
+            return .camera(halls.camera(clear: clear, farther: nudged ? 1.0001 : 1))
+        }
+        return statusArea.map { .rect(nudged ? $0.insetBy(dx: -1, dy: -1) : $0) }
+    }
+
     /// Where that station is, those lines are, or the train's route; the whole network when they are none in particular
     private var statusArea: MKMapRect? {
         guard let statusLines else { return nil }
+        if let model = statusStation.flatMap({ StationModel[String($0)] }) { return model.surroundings }
         if let place = statusStation.flatMap(serviceMap.coordinate(ofStation:)) { return Self.rect(aroundStation: place) }
         if let area = trainKey.flatMap({ Self.rect(around: $0.route.compactMap { Int($0).flatMap(serviceMap.coordinate(ofStation:)) }) }) {
             return area

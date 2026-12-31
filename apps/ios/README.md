@@ -84,6 +84,10 @@ Not generated yet (binary assets, later phases): theme backgrounds and swatches.
 (`ios-native/sounds/alarm_*.caf`) are referenced from `apps/mobile` in place. `App/Resources/InfoPlist.xcstrings`
 (`NSAlarmKitUsageDescription`, from `app.config.ts`) and the widget's `Localizable.xcstrings` are edited by hand.
 
+The trains on the trip screen and the buildings of some stations on the service status map are neither generated nor in the
+app: it downloads them after it opens (`BetterRailKit/Pictures`, and the Android README's "Train and station pictures").
+What each station picture covers of the ground is in `App/Screens/RouteMap/StationModels.swift`.
+
 ## Build and test
 
 Every build, test and simulator run goes through `scripts/slot.sh` (below). From `apps/ios`:

@@ -7,11 +7,7 @@ public final class TrainPictures {
     private let folder: TrainPictureFolder
     /// By whether the train runs left, which follows the language
     private var held: [Bool: [String: TrainPicture]] = [:]
-    private var checked: [Bool: ContinuousClock.Instant] = [:]
-    /// The latest look, which the next one waits for: they share the folder
-    private var refreshing: Task<Void, Never>?
-
-    private static let checkEvery = Duration.seconds(6 * 60 * 60)
+    private let checks = PictureChecks<Bool>()
 
     public init(folder: TrainPictureFolder) {
         self.folder = folder
@@ -35,24 +31,15 @@ public final class TrainPictures {
     /// Downloads the ones of `names` that are missing or changed, when it's time to look. Offline, or with nothing new, they
     /// stay as they are.
     public func refresh(names: Set<String>, runsLeft: Bool) async {
-        let refresh = Task { [refreshing] in
-            await refreshing?.value
-            await look(names: names, runsLeft: runsLeft)
-        }
-        refreshing = refresh
-        await refresh.value
-    }
-
-    private func look(names: Set<String>, runsLeft: Bool) async {
         if held[runsLeft] == nil {
             // Read here, before a trip needs them
             let pictures = await read(runsLeft: runsLeft)
             held[runsLeft] = held[runsLeft] ?? pictures
         }
-        if let last = checked[runsLeft], ContinuousClock.now - last < Self.checkEvery { return }
-        guard (try? await folder.refresh(names: names, runsLeft: runsLeft)) != nil else { return }
-        held[runsLeft] = await read(runsLeft: runsLeft)
-        checked[runsLeft] = .now
+        await checks.check(runsLeft) { [self] in
+            try await folder.refresh(names: names, runsLeft: runsLeft)
+            held[runsLeft] = await read(runsLeft: runsLeft)
+        }
     }
 
     @concurrent private func read(runsLeft: Bool) async -> [String: TrainPicture] {

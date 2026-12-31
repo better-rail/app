@@ -16,22 +16,19 @@ struct StillMapFrame: Sendable {
 
     static let margin = CGSize(width: 48, height: 32)
     private static let attributionHeight: CGFloat = 26
-    private static let minSpanMetres: Double = 6000
+    static let minSpanMetres: Double = 6000
 
     /// - Parameter topInset: what covers the top of the map; the places stay at least 12 pt below it
     init?(fitting coordinates: some Sequence<CLLocationCoordinate2D>, in size: CGSize, topInset: CGFloat) {
-        let points = coordinates.map(MKMapPoint.init)
-        guard let first = points.first else { return nil }
-        self.init(
-            fitting: points.dropFirst().reduce(MKMapRect(origin: first, size: MKMapSize(width: 0, height: 0))) {
-                $0.union(MKMapRect(origin: $1, size: MKMapSize(width: 0, height: 0)))
-            }, in: size, topInset: topInset)
+        guard let rect = MKMapRect(around: coordinates) else { return nil }
+        self.init(fitting: rect, in: size, topInset: topInset)
     }
 
-    init?(fitting rect: MKMapRect, in size: CGSize, topInset: CGFloat) {
+    /// - Parameter minSpan: the least the map shows from top to bottom, in meters
+    init?(fitting rect: MKMapRect, in size: CGSize, topInset: CGFloat, minSpan: Double = minSpanMetres) {
         guard size.width > 0, size.height > 0 else { return nil }
         let middle = MKMapPoint(x: rect.midX, y: rect.midY).coordinate
-        let minSpan = Self.minSpanMetres * MKMapPointsPerMeterAtLatitude(middle.latitude)
+        let minSpan = minSpan * MKMapPointsPerMeterAtLatitude(middle.latitude)
         let extraHeight = max(0, topInset + 12 - Self.margin.height)
         let usableWidth = max(size.width - Self.margin.width * 2, 1)
         let usableHeight = max(size.height - extraHeight - Self.margin.height * 2 - Self.attributionHeight, 1)
@@ -98,6 +95,16 @@ struct StillMapFrame: Sendable {
     }
 }
 
+extension MKMapRect {
+    init?(around coordinates: some Sequence<CLLocationCoordinate2D>) {
+        let points = coordinates.map(MKMapPoint.init)
+        guard let first = points.first else { return nil }
+        self = points.dropFirst().reduce(MKMapRect(origin: first, size: MKMapSize())) {
+            $0.union(MKMapRect(origin: $1, size: MKMapSize()))
+        }
+    }
+}
+
 /// Where a line, or a stretch of one, ends: a ring on the track and the station's name beside it
 struct MapEndpoint: Identifiable {
     enum Ring {
@@ -159,11 +166,20 @@ extension MapEndpoint.Ring {
 struct MapEndpointsLayer: MapContent {
     let endpoints: [MapEndpoint]
     let isDark: Bool
+    /// Close up, the station the map is on has its buildings for a mark, where it has a model
+    var camera: StationModelCamera?
     nonisolated static let diameter: CGFloat = 11
 
     var body: some MapContent {
         let ink: Color = isDark ? .white : Color(white: 0.1)
         let halo: Color = isDark ? .black : .white
+        let standing = endpoints.filter(isStanding)
+        ForEach(standing) { endpoint in
+            if let camera, let model = StationModel[endpoint.id] {
+                StationModelMark(model: model, name: endpoint.text, camera: camera)
+            }
+        }
+        let endpoints = endpoints.filter { !isStanding($0) }
         // Clear collision zones keep Apple's own labels out from under our endpoint names
         ForEach(endpoints) { endpoint in
             if let offset = endpoint.labelOffset {
@@ -203,6 +219,15 @@ struct MapEndpointsLayer: MapContent {
                     .opacity(endpoint.opacity)
             }
             .annotationTitles(.hidden)
+        }
+    }
+
+    /// Not where no train stops, which the ring tells
+    private func isStanding(_ endpoint: MapEndpoint) -> Bool {
+        guard endpoint.isFocused, let camera, camera.standing.contains(endpoint.id) else { return false }
+        return switch endpoint.ring {
+        case .line, .shared: true
+        case .closed, .passed: false
         }
     }
 

@@ -1,0 +1,480 @@
+import BetterRailKit
+import BetterRailUI
+import MapKit
+import SwiftUI
+
+/// A well-known station's buildings, which are its mark once the map is close enough for them to be made out: its `halls`, or a
+/// picture of their 3D model (`stations/` in the train-models repo). They stand on their own footprint, as large as they are, by day
+/// or, on a dark map, with their lights on.
+struct StationModel: Sendable {
+    let stationId: String
+    /// Of all of it from above, with the ground as a north-up map has it
+    var image: String?
+    var halls: [StationHall] = []
+    /// Which way the halls are looked at from the side they were pictured from
+    var heading = 0.0
+    /// A way in that is away from the buildings
+    var outlying: CLLocationCoordinate2D?
+    /// What they cover of the ground: around where, and how far from side to side and from north to south
+    let center: CLLocationCoordinate2D
+    let meters: CGSize
+
+    static let all = [
+        StationModel(
+            stationId: "3600", halls: StationHall.university, heading: 253, center: CLLocationCoordinate2D(latitude: 32.103937, longitude: 34.804536),
+            meters: CGSize(width: 144, height: 183)),
+        StationModel(
+            stationId: "3700", halls: StationHall.savidor, heading: 50, center: CLLocationCoordinate2D(latitude: 32.083765, longitude: 34.798488),
+            meters: CGSize(width: 305, height: 205)),
+        StationModel(
+            stationId: "4600", halls: StationHall.haShalom, heading: 298, outlying: CLLocationCoordinate2D(latitude: 32.073829, longitude: 34.791027),
+            center: CLLocationCoordinate2D(latitude: 32.07288, longitude: 34.79315), meters: CGSize(width: 34, height: 206)),
+        StationModel(
+            stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
+            meters: CGSize(width: 51, height: 115)),
+        StationModel(
+            stationId: "680", image: "navon", center: CLLocationCoordinate2D(latitude: 31.788219, longitude: 35.202543),
+            meters: CGSize(width: 84.2, height: 53.2)),
+    ]
+
+    /// Unless its pictures aren't here yet
+    static subscript(stationId: String) -> StationModel? { all.first { $0.stationId == stationId && $0.isHere } }
+
+    /// What all of them are drawn from, by their names in `StationPictures`
+    static let pictures = Set(all.flatMap(\.pictures))
+
+    private var pictures: [String] {
+        ([image].compactMap(\.self) + halls.flatMap { [$0.image(isClosed: false), $0.image(isClosed: true)] })
+            .flatMap { [GroundPicture.name($0, isDark: false), GroundPicture.name($0, isDark: true)] }
+    }
+
+    fileprivate var isHere: Bool {
+        let downloaded = StationPictures.shared.current
+        return pictures.allSatisfy { downloaded[$0] != nil }
+    }
+
+    private var length: Double { max(meters.width, meters.height) }
+
+    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? { halls.lazy.compactMap(\.door).first { $0.entrance == mark.id } }
+
+    /// How far from above the halls were pictured
+    static let hallsPitch = 55.0
+    /// As far as MapKit lets a map lean from far away
+    static let leastPitch = 35.0
+
+    /// Large enough to be the station's mark, and for the labels of its halls' entrances to have their places
+    fileprivate func stands(metersPerPoint: Double) -> Bool { length / metersPerPoint >= (halls.isEmpty ? 80 : 150) }
+
+    /// The map is turned the way they were pictured
+    fileprivate func isFaced(by camera: MapCamera) -> Bool {
+        guard !halls.isEmpty else { return true }
+        let turn = abs((camera.heading - heading).remainder(dividingBy: 360))
+        return turn < 5 && abs(camera.pitch - Self.hallsPitch) < 5
+    }
+
+    /// The buildings and what is around them
+    var surroundings: MKMapRect {
+        let reach = max(0.8 * length, 110) * MKMapPointsPerMeterAtLatitude(center.latitude)
+        return MKMapRect(origin: MKMapPoint(center), size: MKMapSize()).insetBy(dx: -reach, dy: -reach)
+    }
+
+    /// The picture's corners: north-west, north-east, south-east, south-west
+    fileprivate var corners: [SIMD2<Double>] {
+        [(-1, 1), (1, 1), (1, -1), (-1, -1)].map { SIMD2($0 * meters.width / 2, $1 * meters.height / 2) }
+    }
+
+    /// Of what is drawn of it
+    fileprivate var outline: [SIMD2<Double>] { halls.isEmpty ? corners : halls.flatMap(\.corners).map(place) }
+
+    /// Meters east and north of the middle
+    fileprivate func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+        let (from, to) = (MKMapPoint(center), MKMapPoint(coordinate))
+        return SIMD2(to.x - from.x, from.y - to.y) / MKMapPointsPerMeterAtLatitude(center.latitude)
+    }
+
+    fileprivate func coordinate(_ place: SIMD2<Double>) -> CLLocationCoordinate2D {
+        let (from, scale) = (MKMapPoint(center), MKMapPointsPerMeterAtLatitude(center.latitude))
+        return MKMapPoint(x: from.x + place.x * scale, y: from.y - place.y * scale).coordinate
+    }
+}
+
+/// A hall of a station: its 3D model as a map turned to the station's `heading` and tilted has it, lying on the ground it covers in
+/// the view from there, so that it stands where the hall does. It is lit while its own entrance is open, and grey while that is closed;
+/// one between the entrances, while any of them is.
+struct StationHall: Sendable, Identifiable {
+    struct Door: Sendable {
+        /// Israel Railways' number for it
+        let entrance: Int
+        /// The page of the station has some of them elsewhere
+        let coordinate: CLLocationCoordinate2D
+        /// Where its label is clear of the halls
+        let label: EntranceLabel.Side
+    }
+
+    let image: String
+    var door: Door?
+    /// Of the picture on the ground: far left, far right, near right, near left
+    let corners: [CLLocationCoordinate2D]
+
+    var id: String { image }
+
+    fileprivate func image(isClosed: Bool) -> String { isClosed ? image + "-closed" : image }
+
+    fileprivate func isClosed(_ entrances: [EntranceMark]) -> Bool {
+        let ways = door.map { door in entrances.filter { $0.id == door.entrance } } ?? entrances
+        return !ways.isEmpty && ways.allSatisfy { $0.badge == .closed }
+    }
+
+    /// Tel Aviv HaShalom's, either side of the road bridge. The corners are from the models' `pictures.json`: the pictures are cut to them.
+    static let haShalom = [
+        StationHall(
+            image: "hashalom-north",
+            door: Door(entrance: 638, coordinate: CLLocationCoordinate2D(latitude: 32.073082, longitude: 34.793165), label: .aboveLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0733569, longitude: 34.7923163),
+                CLLocationCoordinate2D(latitude: 32.0741109, longitude: 34.7927876),
+                CLLocationCoordinate2D(latitude: 32.0736935, longitude: 34.7937105),
+                CLLocationCoordinate2D(latitude: 32.0729395, longitude: 34.7932392),
+            ]),
+        StationHall(
+            image: "hashalom-south",
+            door: Door(entrance: 707, coordinate: CLLocationCoordinate2D(latitude: 32.072789, longitude: 34.79313), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0722833, longitude: 34.7922424),
+                CLLocationCoordinate2D(latitude: 32.0730405, longitude: 34.7927157),
+                CLLocationCoordinate2D(latitude: 32.0726256, longitude: 34.7936331),
+                CLLocationCoordinate2D(latitude: 32.0718685, longitude: 34.7931597),
+            ]),
+    ]
+
+    /// Tel Aviv University's: the platforms' vault, and the ways in over the tracks from the campus and from the fairgrounds.
+    static let university = [
+        StationHall(
+            image: "university-vault",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.102976, longitude: 34.8040826),
+                CLLocationCoordinate2D(latitude: 32.1037083, longitude: 34.8038193),
+                CLLocationCoordinate2D(latitude: 32.1039583, longitude: 34.804781),
+                CLLocationCoordinate2D(latitude: 32.1032261, longitude: 34.8050443),
+            ]),
+        StationHall(
+            image: "university-west",
+            door: Door(entrance: 724, coordinate: CLLocationCoordinate2D(latitude: 32.104614, longitude: 34.804208), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.1041688, longitude: 34.8039203),
+                CLLocationCoordinate2D(latitude: 32.1045822, longitude: 34.8037716),
+                CLLocationCoordinate2D(latitude: 32.1047098, longitude: 34.8042624),
+                CLLocationCoordinate2D(latitude: 32.1042964, longitude: 34.8044111),
+            ]),
+        StationHall(
+            image: "university-expo",
+            door: Door(entrance: 725, coordinate: CLLocationCoordinate2D(latitude: 32.103627, longitude: 34.805316), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.1034874, longitude: 34.8051946),
+                CLLocationCoordinate2D(latitude: 32.1036797, longitude: 34.8051254),
+                CLLocationCoordinate2D(latitude: 32.1037514, longitude: 34.8054013),
+                CLLocationCoordinate2D(latitude: 32.1035591, longitude: 34.8054704),
+            ]),
+    ]
+
+    /// Tel Aviv Savidor Center's: the bridges to Modai and to the Bursa, the platforms, and the old hall.
+    static let savidor = [
+        StationHall(
+            image: "savidor-modai",
+            door: Door(entrance: 703, coordinate: CLLocationCoordinate2D(latitude: 32.084976, longitude: 34.798463), label: .aboveRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0853522, longitude: 34.7987562),
+                CLLocationCoordinate2D(latitude: 32.0848917, longitude: 34.7992105),
+                CLLocationCoordinate2D(latitude: 32.0844014, longitude: 34.7985234),
+                CLLocationCoordinate2D(latitude: 32.0848618, longitude: 34.7980691),
+            ]),
+        StationHall(
+            image: "savidor-bursa",
+            door: Door(entrance: 736, coordinate: CLLocationCoordinate2D(latitude: 32.083745, longitude: 34.799963), label: .highLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.084529, longitude: 34.7995233),
+                CLLocationCoordinate2D(latitude: 32.0836953, longitude: 34.8003459),
+                CLLocationCoordinate2D(latitude: 32.0829478, longitude: 34.7992985),
+                CLLocationCoordinate2D(latitude: 32.0837815, longitude: 34.7984759),
+            ]),
+        StationHall(
+            image: "savidor-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0851251, longitude: 34.798774),
+                CLLocationCoordinate2D(latitude: 32.0840932, longitude: 34.799792),
+                CLLocationCoordinate2D(latitude: 32.0830445, longitude: 34.7983225),
+                CLLocationCoordinate2D(latitude: 32.0840764, longitude: 34.7973045),
+            ]),
+        StationHall(
+            image: "savidor-west",
+            door: Door(entrance: 642, coordinate: CLLocationCoordinate2D(latitude: 32.083599, longitude: 34.796926), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0843762, longitude: 34.797706),
+                CLLocationCoordinate2D(latitude: 32.0839191, longitude: 34.7981569),
+                CLLocationCoordinate2D(latitude: 32.0832255, longitude: 34.797185),
+                CLLocationCoordinate2D(latitude: 32.0836826, longitude: 34.7967341),
+            ]),
+    ]
+
+    /// Tel Aviv HaHagana's only one.
+    static let haHagana = [
+        StationHall(
+            image: "hahagana",
+            door: Door(entrance: 643, coordinate: CLLocationCoordinate2D(latitude: 32.054307, longitude: 34.784811), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.0530098, longitude: 34.784646),
+                CLLocationCoordinate2D(latitude: 32.0535369, longitude: 34.7837611),
+                CLLocationCoordinate2D(latitude: 32.054582, longitude: 34.7846213),
+                CLLocationCoordinate2D(latitude: 32.0540549, longitude: 34.7855061),
+            ]),
+    ]
+}
+
+/// A map turned and tilted to a station's halls, close enough for them and its other entrances to fill a part of it
+struct StationHallsView {
+    private let model: StationModel
+    private let view: TiltedView
+
+    /// - Parameters:
+    ///   - room: what of the map nothing covers
+    ///   - size: all of the map's
+    init?(of model: StationModel?, in room: CGRect, of size: CGSize) {
+        guard let model, !model.halls.isEmpty else { return nil }
+        let doors = model.halls.compactMap(\.door).map { ($0.coordinate, $0.label) } + [model.outlying].compactMap(\.self).map { ($0, .above) }
+        let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
+            + doors.map { TiltedView.Mark(model.place($0), above: $1.reach.above, below: $1.reach.below) }
+        let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
+        guard room.width > 60, room.height > 60,
+            let view = TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
+        else { return nil }
+        self.model = model
+        self.view = view
+    }
+
+    /// - Parameters:
+    ///   - clear: what of the map its safe area leaves, in whose middle MapKit has its camera's center
+    ///   - farther: how much farther away than that; MapKit doesn't move for a camera equal to the one it has
+    func camera(clear: CGRect, farther: Double = 1) -> MapCamera {
+        MapCamera(
+            centerCoordinate: model.coordinate(view.place(at: CGPoint(x: clear.midX, y: clear.midY)) ?? view.center),
+            distance: view.distance * farther, heading: view.heading, pitch: view.pitch)
+    }
+
+    /// The same to the eye
+    func isAbout(_ other: StationHallsView) -> Bool {
+        let off = view.center - other.view.center
+        return model.stationId == other.model.stationId && abs(view.distance / other.view.distance - 1) < 0.01
+            && (off * off).sum().squareRoot() < view.distance / 100
+    }
+}
+
+extension MapCamera {
+    /// The same to the eye
+    func isAbout(_ other: MapCamera) -> Bool {
+        abs(distance / other.distance - 1) < 0.01 && abs((heading - other.heading).remainder(dividingBy: 360)) < 1
+            && abs(pitch - other.pitch) < 1
+            && MKMapPoint(centerCoordinate).distance(to: MKMapPoint(other.centerCoordinate)) < other.distance / 100
+    }
+}
+
+/// How a map is seen, for the buildings on it to keep to their footprint as it moves, and what they are to show
+@MainActor @Observable final class StationModelCamera {
+    /// Where the ground around a station is on screen, from its middle
+    fileprivate struct Ground {
+        let perspective: Perspective
+
+        func point(_ place: SIMD2<Double>) -> CGPoint { perspective.point(CGPoint(x: place.x, y: place.y)) }
+    }
+
+    /// By station. Read by the buildings alone: a map has no business drawing itself again with its every move.
+    fileprivate private(set) var grounds: [String: Ground] = [:]
+    /// The stations whose buildings are large enough to be their mark
+    private(set) var standing = Set<String>()
+    /// Of the station the map is on, when it has halls
+    var entrances: [EntranceMark] = []
+
+    @ObservationIgnored private var current: MapCamera?
+    /// What is left of the way to where the map was sent, once it is close
+    @ObservationIgnored private var rest: (camera: MapCamera, go: (MapCameraPosition) -> Void)?
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+
+    /// Sends the map to a station's halls, or away from them. MapKit straightens one that leans more than it may from far away, and is
+    /// done with it only once the map is where it was going: so it goes leaning that much and leans the rest of the way when it is
+    /// there, and straightens up before it leaves.
+    /// - Parameter go: puts the map somewhere, unless a finger has taken it when it isn't the first time
+    func send(to goal: MapCameraPosition, go: @escaping (_ next: MapCameraPosition, _ isFirst: Bool) -> Void) {
+        leaving?.cancel()
+        leaving = nil
+        rest = nil
+        guard let current else { return go(goal, true) }
+        let (leans, isLeaning) = ((goal.camera?.pitch ?? 0) > StationModel.leastPitch + 1, current.pitch > StationModel.leastPitch + 1)
+        if var camera = goal.camera {
+            guard leans, !isLeaning else { return go(goal, true) }
+            rest = (camera, { go($0, false) })
+            camera.pitch = StationModel.leastPitch
+            go(.camera(camera), true)
+        } else {
+            guard isLeaning else { return go(goal, true) }
+            var upright = current
+            upright.pitch = 0
+            go(.camera(upright), true)
+            leaving = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { go(goal, false) }
+            }
+        }
+    }
+
+    /// It has farther to go than where it was last put
+    var isUnderway: Bool { rest != nil || leaving != nil }
+
+    /// - Parameter proxy: only good for the call it comes with
+    func moved(to camera: MapCamera, proxy: MapProxy) {
+        current = camera
+        if let rest, abs(camera.distance / rest.camera.distance - 1) < 0.01 {
+            self.rest = nil
+            Task { rest.go(.camera(rest.camera)) }
+        }
+        var standing = Set<String>()
+        for model in StationModel.all where model.isFaced(by: camera) && model.isHere {
+            guard let ground = Self.ground(of: model, on: proxy) else { continue }
+            // Across the view, which a tilt doesn't foreshorten
+            let turn = camera.heading * .pi / 180
+            let across = ground.point(SIMD2(cos(turn), -sin(turn)) * 50)
+            guard model.stands(metersPerPoint: 50 / max(hypot(across.x, across.y), 0.001)) else { continue }
+            standing.insert(model.stationId)
+            grounds[model.stationId] = ground
+        }
+        if standing != self.standing { self.standing = standing }
+    }
+
+    private static func ground(of model: StationModel, on proxy: MapProxy) -> Ground? {
+        guard let middle = proxy.convert(model.center, to: .global) else { return nil }
+        let area = CGRect(x: -100, y: -100, width: 200, height: 200)
+        let corners = [SIMD2<Double>(-100, -100), [100, -100], [100, 100], [-100, 100]].compactMap { place in
+            proxy.convert(model.coordinate(place), to: .global).map { CGPoint(x: $0.x - middle.x, y: $0.y - middle.y) }
+        }
+        // Too far away to tell the corners apart, or behind the camera
+        return Perspective(area, to: corners).map(Ground.init)
+    }
+}
+
+/// A station's buildings, with its entrances on them or its name under them
+struct StationModelMark: MapContent {
+    let model: StationModel
+    let name: String
+    let camera: StationModelCamera
+
+    var body: some MapContent {
+        Annotation("", coordinate: model.center, anchor: .center) {
+            StationModelView(model: model, name: name, camera: camera)
+        }
+        .annotationTitles(.hidden)
+    }
+}
+
+private struct StationModelView: View {
+    let model: StationModel
+    let name: String
+    let camera: StationModelCamera
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isShown = false
+
+    var body: some View {
+        ZStack {
+            if let ground = camera.grounds[model.stationId] {
+                let entrances = model.halls.isEmpty ? [] : camera.entrances
+                if let image = model.image {
+                    GroundPicture(image: image, corners: model.corners.map(ground.point))
+                }
+                // The farther one first, which the nearer one stands before
+                ForEach(model.halls) { hall in
+                    GroundPicture(
+                        image: hall.image(isClosed: hall.isClosed(entrances)),
+                        corners: hall.corners.map { ground.point(model.place($0)) })
+                }
+                ForEach(entrances) { mark in
+                    EntranceDoor(badge: mark.badge).offset(offset(of: mark, on: ground))
+                }
+                ForEach(entrances) { mark in
+                    EntranceLabel(mark: mark, side: side(of: mark)).offset(offset(of: mark, on: ground))
+                }
+                if entrances.isEmpty {
+                    stationName.offset(y: model.outline.map { ground.point($0).y }.max() ?? 0)
+                }
+            }
+        }
+        // Its own title is left where it was by the map as the buildings grow, and what is drawn is mostly beyond the frame
+        .frame(width: 1, height: 1)
+        .environment(\.layoutDirection, .leftToRight)
+        .opacity(isShown ? 1 : 0)
+        .onAppear { withAnimation(.easeOut(duration: 0.3)) { isShown = true } }
+        // The map reads the touches itself, by the nearest station
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var stationName: some View {
+        let halo: Color = colorScheme == .dark ? .black : .white
+        return Text(name)
+            .font(.caption.weight(.semibold))
+            .shadow(color: halo, radius: 1.5)
+            .shadow(color: halo, radius: 1.5)
+            .fixedSize()
+            .dynamicTypeSize(.large)
+            .alignmentGuide(VerticalAlignment.center) { $0[.top] - 4 }
+    }
+
+    private func offset(of mark: EntranceMark, on ground: StationModelCamera.Ground) -> CGSize {
+        let point = ground.point(model.place(model.door(of: mark)?.coordinate ?? mark.coordinate))
+        return CGSize(width: point.x, height: point.y)
+    }
+
+    private func side(of mark: EntranceMark) -> EntranceLabel.Side { model.door(of: mark)?.label ?? .above }
+}
+
+/// A picture that lies on the ground, by where its corners are on screen from the middle of the view it is in
+private struct GroundPicture: View {
+    let image: String
+    /// Top left, top right, bottom right, bottom left
+    let corners: [CGPoint]
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Decoded, as they are drawn again with every move of the map
+    private static let decoded = NSCache<NSURL, UIImage>()
+
+    /// By day or, on a dark map, with its lights on
+    nonisolated static func name(_ image: String, isDark: Bool) -> String { isDark ? image + "-night" : image }
+
+    private var picture: UIImage? {
+        guard let file = StationPictures.shared.current[Self.name(image, isDark: colorScheme == .dark)] else { return nil }
+        if let picture = Self.decoded.object(forKey: file as NSURL) { return picture }
+        guard let picture = UIImage(contentsOfFile: file.path)?.preparingForDisplay() else { return nil }
+        Self.decoded.setObject(picture, forKey: file as NSURL)
+        return picture
+    }
+
+    var body: some View {
+        // About as large as it comes out, for as little as possible to be scaled by the projection, which does it coarsely
+        let size = CGSize(
+            width: max(1, hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y), hypot(corners[2].x - corners[3].x, corners[2].y - corners[3].y)),
+            height: max(1, hypot(corners[3].x - corners[0].x, corners[3].y - corners[0].y), hypot(corners[2].x - corners[1].x, corners[2].y - corners[1].y)))
+        let local = corners.map { CGPoint(x: $0.x + size.width / 2, y: $0.y + size.height / 2) }
+        if let perspective = Perspective(CGRect(origin: .zero, size: size), to: local), let picture {
+            Image(uiImage: picture)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size.width, height: size.height)
+                .projectionEffect(ProjectionTransform(perspective))
+        }
+    }
+}
+
+extension ProjectionTransform {
+    fileprivate init(_ perspective: Perspective) {
+        self.init()
+        (m11, m21, m31) = (perspective.a, perspective.b, perspective.c)
+        (m12, m22, m32) = (perspective.d, perspective.e, perspective.f)
+        (m13, m23, m33) = (perspective.g, perspective.h, 1)
+    }
+}

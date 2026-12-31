@@ -62,13 +62,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -152,8 +154,16 @@ fun StationScreen(
     val sectionTops = remember { mutableStateMapOf<StationSection, Int>() }
     var detailsTop by remember { mutableIntStateOf(0) }
     val topBarOffsetPx = with(LocalDensity.current) { 72.dp.toPx().toInt() }
+    val sheet = LocalStatusSheet.current
+    val isStrip = sheet?.stop == SheetStop.Strip
+    // The strip has the top of the page
+    LaunchedEffect(isStrip) { if (isStrip) scroll.animateScrollTo(0) }
     val showSection = { section: StationSection ->
-        sectionTops[section]?.let { scope.launch { scroll.animateScrollTo((detailsTop + it - topBarOffsetPx).coerceAtLeast(0)) } }
+        scope.launch {
+            // There first has to be a place to show it in, under a header of its whole height
+            if (isStrip) sheet.go(SheetStop.Half)
+            sectionTops[section]?.let { scroll.animateScrollTo((detailsTop + it - topBarOffsetPx).coerceAtLeast(0)) }
+        }
         Unit
     }
     val haptics = rememberHaptics()
@@ -218,7 +228,7 @@ fun StationScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
         // The photo and the bar cover the sheet's own handle
-        if (LocalStatusOverMap.current) {
+        if (sheet != null) {
             val handle = if (overPhoto) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
             Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(width = 32.dp, height = 4.dp).background(handle, CircleShape))
         }
@@ -655,7 +665,7 @@ private fun OpenBadgeLabel(badge: OpenBadge, text: String) {
 
 /** "Open until 22:30", "Closing soon", "Closed · opens 05:00", or the badge's word alone. */
 @Composable
-private fun openBadgeText(badge: OpenBadge, detail: String?): String {
+internal fun openBadgeText(badge: OpenBadge, detail: String?): String {
     val word = stringResource(
         when (badge) {
             OpenBadge.Open -> R.string.serviceStatus_station_openNow
@@ -716,12 +726,13 @@ private fun StationTopBar(
     val titleAlpha by animateFloatAsState(if (scrolled) 1f else 0f, tween(200), label = "stationBarTitle")
     val lightOnBar = overPhoto && (!dark || !scrolled)
     val titleColor = if (overPhoto && !dark) Color.White else scheme.onSurface
+    val sheet = LocalStatusSheet.current
 
     Row(
         modifier
             .fillMaxWidth()
             .background(barBg)
-            .then(if (LocalStatusOverMap.current) Modifier.padding(top = StatusSheetHandleRoom) else Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            .then(if (sheet != null) Modifier.padding(top = StatusSheetHandleRoom) else Modifier.windowInsetsPadding(WindowInsets.statusBars))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -740,7 +751,9 @@ private fun StationTopBar(
             color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).alpha(titleAlpha),
+            // In place of the header's, which has no room on the strip
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                .graphicsLayer { alpha = maxOf(titleAlpha, 2 * (sheet?.folded ?: 0f) - 1) },
         )
         onDirections?.let {
             RoundHeaderButton(
@@ -808,7 +821,8 @@ private fun RoundHeaderButton(
 
 /**
  * The top of a station's card (RN station-header.tsx): the station's photo across the screen, its name over it, and
- * two pills saying how it is doing and whether it is open. Without a photo, the same layout on the surface colour.
+ * two pills saying how it is doing and whether it is open. Without a photo, the same layout on the surface colour. On a sheet
+ * drawn down to its strip it is only as high as that, for the pills to stay in view, with the name in the bar.
  */
 @Composable
 private fun StationHeader(
@@ -823,10 +837,23 @@ private fun StationHeader(
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val overPhoto = imageUri != null
+    val sheet = LocalStatusSheet.current
+    val density = LocalDensity.current
+    val navigationButtons = navigationButtons()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The photos are about 3:2; the header keeps the photo's shape within reason
         val height = if (overPhoto) (maxWidth * (2f / 3f)).coerceIn(PHOTO_HEIGHT.start, PHOTO_HEIGHT.endInclusive) else HEADER_HEIGHT
-        Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(0.dp))) {
+        val whole = with(density) { height.roundToPx() }
+        fun shown() = sheet?.covered?.coerceIn(0, whole) ?: whole
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val header = measurable.measure(constraints.copy(minHeight = shown(), maxHeight = shown()))
+                    layout(header.width, header.height) { header.place(0, 0) }
+                }
+                .clip(RoundedCornerShape(0.dp)),
+        ) {
             if (imageUri != null) {
                 AsyncImage(
                     model = imageUri,
@@ -844,13 +871,21 @@ private fun StationHeader(
                             0.72f to Color.Black.copy(alpha = 0.56f),
                             1f to Color.Black.copy(alpha = 0.84f),
                         ),
-                    ),
+                    )
+                        // The name is then where the photo is brightest
+                        .drawBehind { drawRect(Color.Black, alpha = 0.4f * (sheet?.folded ?: 0f)) },
                 )
             }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
+                    // Over the navigation bar's buttons, where the sheet ends at them
+                    .layout { measurable, constraints ->
+                        val under = sheet?.let { shown() - minOf(whole, it.covered - navigationButtons) } ?: 0
+                        val texts = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                        layout(texts.width, texts.height + under) { texts.place(0, 0) }
+                    }
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -860,11 +895,19 @@ private fun StationHeader(
                     color = if (overPhoto) Color.White else scheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.semantics { heading() }.graphicsLayer { alpha = 1 - 2 * (sheet?.folded ?: 0f) },
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusPill(ui, texts, overPhoto, onShowStatus)
-                    OpenPill(ui.openState, ui.clock.day, texts, overPhoto, onShowOpen)
+                if (sheet?.stop == SheetStop.Strip) {
+                    // In one row, however long
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(ui, texts, overPhoto, onShowStatus, Modifier.weight(1f, fill = false))
+                        OpenPill(ui.openState, ui.clock.day, texts, overPhoto, onShowOpen, Modifier.weight(1f, fill = false))
+                    }
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusPill(ui, texts, overPhoto, onShowStatus)
+                        OpenPill(ui.openState, ui.clock.day, texts, overPhoto, onShowOpen)
+                    }
                 }
             }
         }
@@ -873,7 +916,7 @@ private fun StationHeader(
 
 /** A dot in a colour and a few words, on an interactive M3 pill. [heading] is read out before the words, not drawn. */
 @Composable
-private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, onClick: () -> Unit) {
+private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     Surface(
@@ -884,7 +927,7 @@ private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, 
             width = 1.dp,
             color = if (overPhoto) Color.White.copy(alpha = 0.24f) else scheme.outlineVariant.copy(alpha = 0.7f),
         ),
-        modifier = Modifier.semantics(mergeDescendants = true) {
+        modifier = modifier.semantics(mergeDescendants = true) {
             role = Role.Button
             contentDescription = "$heading: $text"
         },
@@ -908,7 +951,7 @@ private fun Pill(heading: String, dot: Color, text: String, overPhoto: Boolean, 
 
 /** How the station is doing: "Good service", "Delays · Minor delays", "Cancellations", "Closed". */
 @Composable
-private fun StatusPill(ui: StationCardUi, texts: StatusTexts, overPhoto: Boolean, onClick: () -> Unit) {
+private fun StatusPill(ui: StationCardUi, texts: StatusTexts, overPhoto: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val kind = ui.kind
     // On the darkened photo the brighter (dark-mode) colour reads best
     val dot = if (kind == null) GREY_DOT else stationKindColor(kind, overPhoto || BetterRailTheme.colors.isDark)
@@ -917,19 +960,21 @@ private fun StatusPill(ui: StationCardUi, texts: StatusTexts, overPhoto: Boolean
     // A lone cancellation is filed under severe delays, which its pill shouldn't say
     val showsLevel = kind == StationStatusKind.Delays || (kind == StationStatusKind.Cancellations && level != ServiceStatusLevel.SevereDelays)
     val detail = if (showsLevel && level != null) texts.levelLabel(level) else null
-    Pill(stringResource(R.string.serviceStatus_station_status), dot, detail?.let { "$label · $it" } ?: label, overPhoto, onClick)
+    Pill(stringResource(R.string.serviceStatus_station_status), dot, detail?.let { "$label · $it" } ?: label, overPhoto, onClick, modifier)
 }
 
 /** Open or closed, and until or from when. */
 @Composable
-private fun OpenPill(state: OpenState?, today: Int, texts: StatusTexts, overPhoto: Boolean, onClick: () -> Unit) {
+private fun OpenPill(
+    state: OpenState?, today: Int, texts: StatusTexts, overPhoto: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier,
+) {
     val heading = stringResource(R.string.serviceStatus_station_openNow)
     if (state == null || state == OpenState.Unknown) {
-        Pill(heading, GREY_DOT, if (state == null) "…" else "–", overPhoto, onClick)
+        Pill(heading, GREY_DOT, if (state == null) "…" else "–", overPhoto, onClick, modifier)
         return
     }
     val open = state is OpenState.Open
     val word = stringResource(if (open) R.string.serviceStatus_station_open else R.string.serviceStatus_station_closedNow)
     val detail = texts.openStateDetail(state, today)
-    Pill(heading, if (open) GREEN_DOT else GREY_DOT, detail?.let { "$word · $it" } ?: word, overPhoto, onClick)
+    Pill(heading, if (open) GREEN_DOT else GREY_DOT, detail?.let { "$word · $it" } ?: word, overPhoto, onClick, modifier)
 }

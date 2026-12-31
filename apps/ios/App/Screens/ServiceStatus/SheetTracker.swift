@@ -13,6 +13,8 @@ final class SheetTracker {
     fileprivate(set) var isUp = false
     /// A station's card over it is, or last was, drawn up over the whole screen
     var isCardUp = false
+    /// That card's own, while it is there
+    var card: SheetTracker?
 }
 
 extension View {

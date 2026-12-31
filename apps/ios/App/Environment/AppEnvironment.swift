@@ -265,7 +265,7 @@ final class AppEnvironment {
                 MainActor.assumeIsolated {
                     self?.queryFocus(true)
                     // Not at launch, which a push may do with no one looking
-                    self?.refreshTrainPictures()
+                    self?.refreshPictures()
                 }
             },
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
@@ -425,10 +425,13 @@ final class AppEnvironment {
         try? settings.update { $0.stationAlerts = inForce }
     }
 
-    /// Downloads the pictures of the trains the app draws, for the way they run in the app's language
-    private func refreshTrainPictures() {
+    /// Downloads the pictures of the trains the app draws, for the way they run in the app's language, and then of the stations
+    private func refreshPictures() {
         let runsLeft = language.layoutDirection == .rightToLeft
-        Task { await trainPictures.refresh(names: CarArt.pictures, runsLeft: runsLeft) }
+        Task {
+            await trainPictures.refresh(names: CarArt.pictures, runsLeft: runsLeft)
+            await StationPictures.shared.refresh(names: StationModel.pictures)
+        }
     }
 
     /// Back online: a sync that failed for want of a network goes through now
@@ -513,7 +516,7 @@ final class AppEnvironment {
             guard let language, language != self.language || Localized.language != language else { continue }
             Localized.language = language
             self.language = language
-            refreshTrainPictures()
+            refreshPictures()
             // The alerts are written in the subscription's language
             if stationAlertsStarted { stationAlerts.syncIfWanted() }
             // RN restarts into the planner; presented modals wouldn't rebuild in the new language

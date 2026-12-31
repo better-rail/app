@@ -2,6 +2,7 @@ package com.betterrail.ui.status
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,21 +18,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.ServiceUpdate
 import com.betterrail.data.status.StatusMapLine
 import com.betterrail.data.status.linesAt
+import com.betterrail.data.status.openBadgeOf
+import com.betterrail.data.status.stationOpenState
 import com.betterrail.data.tracks.TrackCoordinate
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.map.MapLibreController
 import com.betterrail.ui.map.rememberMapController
 import com.betterrail.ui.theme.BetterRailTheme
+import java.io.File
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlinx.serialization.json.JsonPrimitive
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngQuad
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -39,10 +46,12 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.ImageSource
 
 /** The lines in front, and the rest of the network behind them. */
 class StatusMapPicture(
@@ -101,9 +110,12 @@ internal fun ServiceStatusMap(
         wasShown = shown
     }
     val station = remember(stationId) { stationId?.let(viewModel::stationOnMap) }
+    val stationPictures = remember(stationId) { viewModel.stationPictures.current() }
+    val entrances = rememberEntranceMarks(stationId?.takeIf { StationModel.of(it, stationPictures)?.halls?.isNotEmpty() == true }, language, viewModel)
+    LaunchedEffect(entrances) { controller.setEntrances(entrances) }
     LaunchedEffect(picture, station, lineIds, update?.id) {
         // A line opened from the station: the map goes from the one right to the other, once that is laid out
-        picture?.takeIf { it.lineIds == lineIds && it.updateId == update?.id }?.let { controller.setPicture(it.at(station)) }
+        picture?.takeIf { it.lineIds == lineIds && it.updateId == update?.id }?.let { controller.setPicture(it.at(station), stationPictures) }
     }
     // Over another map it comes in once there is a map to see, not as a blank
     var isLoaded by remember { mutableStateOf(controller.isStyleLoaded) }
@@ -126,6 +138,22 @@ internal fun ServiceStatusMap(
     )
 }
 
+/** The entrances of a station, as they are now */
+@Composable
+private fun rememberEntranceMarks(stationId: String?, language: AppLanguage, viewModel: ServiceStatusViewModel): List<EntranceMark> {
+    val id = stationId ?: return emptyList()
+    val (entrances, clock) = remember(viewModel, id, language) { viewModel.entrances(id, language.code) }
+        .collectAsStateWithLifecycle(initialValue = null).value ?: return emptyList()
+    val rail by viewModel.rail.collectAsStateWithLifecycle()
+    val texts = rememberStatusTexts(viewModel.stations, rail)
+    return entrances.mapNotNull { entrance ->
+        val at = entrance.location ?: return@mapNotNull null
+        val state = stationOpenState(listOf(entrance), clock)
+        val badge = openBadgeOf(state, clock)
+        EntranceMark(entrance.id, TrackCoordinate(at.lat, at.lon), badge, entrance.name, badge?.let { openBadgeText(it, texts.openStateDetail(state, clock.day)) })
+    }
+}
+
 private class ServiceStatusMapController(context: Context) : MapLibreController(context, overlaid = true) {
     private var picture: StatusMapPicture? = null
     /** The picture before the lines in front or the station last changed, while what is no longer there fades out */
@@ -136,6 +164,16 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     private var fade = 1f
     private var fading: ValueAnimator? = null
     private var isDark = false
+    /** The downloaded pictures of the stations' buildings, by name */
+    private var stationPictures = emptyMap<String, File>()
+    /** Of the station the map is on */
+    private val model get() = StationModel.of(picture?.station?.stationId, stationPictures)
+    /** The one that is its station's mark, as the map was last drawn */
+    private var standing: StationModel? = null
+    /** Of the station the map is on, when its halls are on it */
+    private var entrances = emptyList<EntranceMark>()
+    /** What the halls and the entrances on the map were last drawn from */
+    private var drawnHalls: Pair<StationModel?, List<EntranceMark>>? = null
     private var stationName: (String) -> String = { it }
     private var snapNext = false
 
@@ -146,9 +184,13 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     /** The lines under a finger, the nearest first */
     var onTap: (List<String>) -> Unit = {}
 
-    override val framedPoints get() = picture?.station?.let { around(it.coordinate) }
+    override val framedPoints get() = picture?.station?.let { model?.surroundings ?: around(it.coordinate) }
         ?: picture?.closed?.takeIf { it.isNotEmpty() }?.let { places -> places.singleOrNull()?.let { around(it) } ?: places }
         ?: picture?.lines?.flatMap { it.whole }?.takeIf { it.isNotEmpty() }
+
+    override val leastSpan get() = if (model != null) 0.0 else super.leastSpan
+
+    override val viewpoint get() = model?.viewpoint
 
     /** Re-opens freshly framed without gliding from a previous session's pan or line */
     fun prepareForShow(lineIds: List<String>, trainNumber: Int?, updateId: String?, stationId: String?) {
@@ -169,7 +211,14 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         setBase(isDark, language)
     }
 
-    fun setPicture(picture: StatusMapPicture) {
+    fun setEntrances(entrances: List<EntranceMark>) {
+        if (entrances == this.entrances) return
+        this.entrances = entrances
+        style?.let(::drawHalls)
+    }
+
+    fun setPicture(picture: StatusMapPicture, stationPictures: Map<String, File>) {
+        this.stationPictures = stationPictures
         val last = this.picture
         val changesStation = picture.station?.stationId != last?.station?.stationId
         // Also when the same one comes to close something else
@@ -235,12 +284,14 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
     override fun onReady(map: MapLibreMap) {
         map.uiSettings.isCompassEnabled = false
         map.uiSettings.isRotateGesturesEnabled = false
+        // Up to a station's doors
+        map.setMaxZoomPreference(18.5)
         // The lanes keep their width on screen, so the ends move on the ground with the zoom
         map.addOnCameraIdleListener { style?.let(::drawEnds) }
+        map.addOnCameraMoveListener { if (standingModel() != standing) style?.let(::drawEnds) }
         map.addOnMapClickListener { point ->
             val picture = picture ?: return@addOnMapClickListener false
-            // MapLibre's tiles are 512 dp, the whole world at zoom 0
-            val metersPerDp = 40_075_016.686 * cos(Math.toRadians(point.latitude)) / (512 * 2.0.pow(map.cameraPosition.zoom))
+            val metersPerDp = metersPerDp(point.latitude, map.cameraPosition.zoom)
             val lines = linesAt(
                 TrackCoordinate(point.latitude, point.longitude), picture.lines + picture.network,
                 reach = 24 * metersPerDp, lanes = 10 * metersPerDp,
@@ -250,8 +301,22 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         }
     }
 
+    /** Not where no train stops, which the ring tells, and without the style's fonts, for its name, there is none */
+    private fun standingModel(): StationModel? {
+        val picture = picture ?: return null
+        val model = model?.takeIf { !usesFallbackStyle } ?: return null
+        val zoom = map?.cameraPosition?.zoom ?: return null
+        fun List<StatusMapLine.End>.here() = filter { it.stationId == model.stationId }
+        val stops = picture.lines.flatMap { it.stations.here() }
+        return model.takeIf {
+            it.stands(metersPerDp(it.center.latitude, zoom)) && picture.lines.none { line -> line.passed.here().isNotEmpty() } &&
+                (stops.isEmpty() || stops.any { stop -> stop.isRunning })
+        }
+    }
+
     override fun addLayers(style: Style) {
         hasDrawnPicture = false
+        drawnHalls = null
         // All in one frame: loaded each in its own time, a line would be gone on its way from one group to another
         for (source in listOf(NETWORK) + GROUPS.flatMap { group -> SOURCES.map { it + group } }) {
             style.addSource(GeoJsonSource(source, EMPTY, GeoJsonOptions().withSynchronousUpdate(true)))
@@ -265,6 +330,17 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         for (group in GROUPS) style.addLayer(line(CLOSED + group))
         for (group in GROUPS) {
             style.addLayer(line(RUNNING + group).withProperties(PropertyFactory.lineColor(Expression.toColor(Expression.get("color")))))
+        }
+        for (model in StationModel.all) {
+            if (model.picture(isDark) == null) continue
+            style.addSource(ImageSource(MODELS + model.stationId, quad(model.corners), createBitmap(1, 1)))
+            style.addLayer(raster(MODELS + model.stationId))
+        }
+        // The sides of buildings less in the dark than MapLibre has them, for the station's to stand out
+        style.light?.setIntensity(0.25f)
+        for ((index, hall) in StationModel.all.flatMap { it.halls }.withIndex()) {
+            style.addSource(ImageSource(HALLS + index, quad(hall.corners), createBitmap(1, 1)))
+            style.addLayer(raster(HALLS + index))
         }
         for (group in GROUPS) {
             style.addLayer(
@@ -297,6 +373,32 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
                 ).apply { textOpacityTransition = AT_ONCE },
             )
         }
+        style.addSource(GeoJsonSource(MODELS, EMPTY, GeoJsonOptions().withSynchronousUpdate(true)))
+        style.addLayer(
+            SymbolLayer(MODELS, MODELS).withProperties(
+                PropertyFactory.textField(Expression.get("name")),
+                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                PropertyFactory.textSize(14f),
+                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+                PropertyFactory.textOffset(arrayOf(0f, 0.2f)),
+                PropertyFactory.textHaloWidth(1.6f),
+                PropertyFactory.textAllowOverlap(true),
+            ),
+        )
+        style.addSource(GeoJsonSource(ENTRANCES, EMPTY, GeoJsonOptions().withSynchronousUpdate(true)))
+        for (part in listOf("label", "door")) {
+            style.addLayer(
+                SymbolLayer(ENTRANCES + part, ENTRANCES).withProperties(
+                    PropertyFactory.iconImage(Expression.get(part)),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                ),
+            )
+        }
+        style.getLayer(ENTRANCES + "label")?.setProperties(
+            PropertyFactory.iconAnchor(Expression.get("anchor")),
+            PropertyFactory.iconOffset(Expression.get("offset")),
+        )
     }
 
     override fun paint(style: Style) {
@@ -304,7 +406,9 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         for (group in GROUPS) {
             style.getLayer(CLOSED + group)?.setProperties(PropertyFactory.lineColor(closed))
             style.getLayer(ENDS + group)?.setProperties(PropertyFactory.circleColor(grey(0.14f, 1f)))
-            style.getLayer(NAMES + group)?.setProperties(
+        }
+        for (names in GROUPS.map { NAMES + it } + MODELS) {
+            style.getLayer(names)?.setProperties(
                 PropertyFactory.textColor(
                     Expression.switchCase(
                         Expression.toBool(Expression.get("passed")), Expression.color(grey(0.72f, 0.38f)),
@@ -351,13 +455,49 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
 
     private fun drawEnds(style: Style) {
         val picture = picture ?: return
+        standing = standingModel()
+        drawHalls(style)
+        // Under the buildings; an entrance's label tells enough
+        style.getSourceAs<GeoJsonSource>(MODELS)?.setGeoJson(
+            collection(listOfNotNull(standing?.takeIf { entrances.isEmpty() }).map {
+                """{"type":"Feature","properties":{"name":${JsonPrimitive(stationName(it.stationId))},"passed":false},"geometry":{"type":"Point","coordinates":[${it.center.longitude},${it.corners.last().latitude}]}}"""
+            }),
+        )
         before?.let { drawEnds(style, LEAVING, it, it.endSet - picture.endSet) }
         drawEnds(style, ENTERING, picture, picture.endSet intersect enteringEnds)
         drawEnds(style, STAYING, picture, picture.endSet - enteringEnds)
     }
 
-    /** The ends and the passed stations at [stations] on their lanes, one for a station where several lines end */
-    private fun drawEnds(style: Style, group: String, picture: StatusMapPicture, stations: Set<String>) {
+    /** The buildings of the station the map is on, each hall lit or grey as its entrance is open or closed, and its entrances */
+    private fun drawHalls(style: Style) {
+        if (drawnHalls == standing to entrances) return
+        drawnHalls = standing to entrances
+        fun show(id: String, picture: String?) {
+            picture?.let(stationPictures::get)?.let { BitmapFactory.decodeFile(it.path) }?.let { style.getSourceAs<ImageSource>(id)?.setImage(it) }
+            style.getLayer(id)?.setProperties(PropertyFactory.rasterOpacity(if (picture != null) 1f else 0f))
+        }
+        for (model in StationModel.all) show(MODELS + model.stationId, if (model == standing) model.picture(isDark) else null)
+        val halls = standing?.halls.orEmpty()
+        val marks = entrances.takeIf { halls.isNotEmpty() }.orEmpty()
+        for ((index, hall) in StationModel.all.flatMap { it.halls }.withIndex()) {
+            show(HALLS + index, if (hall in halls) hall.picture(isOpen = !hall.isClosed(marks), isDark) else null)
+        }
+        val pictures = EntranceMarks(context, isDark)
+        style.getSourceAs<GeoJsonSource>(ENTRANCES)?.setGeoJson(
+            collection(marks.mapIndexed { index, mark ->
+                val door = "entrance-door-${mark.badge}"
+                style.addImage(door, pictures.door(mark.badge))
+                style.addImage("entrance-label-$index", pictures.label(mark))
+                val own = standing?.door(mark)
+                val (side, at) = (own?.label ?: LabelSide.Above) to (own?.at ?: mark.at)
+                """{"type":"Feature","properties":{"door":"$door","label":"entrance-label-$index","anchor":"${side.anchor}","offset":${side.offset}},"geometry":{"type":"Point","coordinates":[${at.longitude},${at.latitude}]}}"""
+            }),
+        )
+    }
+
+    /** The ends and the passed stations at [marked] on their lanes, one for a station where several lines end */
+    private fun drawEnds(style: Style, group: String, picture: StatusMapPicture, marked: Set<String>) {
+        val stations = marked - setOfNotNull(standing?.stationId)
         val zoom = map?.cameraPosition?.zoom ?: return
         fun mark(id: String, at: TrackCoordinate, color: String, lane: Double, passed: Boolean): String {
             // MapLibre's tiles are 512 dp; a degree of longitude is as many dp wide everywhere on its projection
@@ -406,6 +546,9 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         const val RUNNING = "status-running"
         const val ENDS = "status-ends"
         const val NAMES = "status-names"
+        const val MODELS = "status-models"
+        const val HALLS = "status-halls"
+        const val ENTRANCES = "status-entrances"
         val SOURCES = listOf(CLOSED, RUNNING, ENDS)
 
         /** Each layer but the network is there three times, for a change of lines to fade: from the bottom up */
@@ -452,6 +595,19 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         fun byZoom(value: (Float) -> Expression): Expression = Expression.interpolate(
             Expression.linear(), Expression.zoom(), *WIDTHS.map { (zoom, _) -> Expression.stop(zoom, value(zoom)) }.toTypedArray(),
         )
+
+        fun quad(corners: List<TrackCoordinate>): LatLngQuad {
+            val (topLeft, topRight, bottomRight, bottomLeft) = corners.map { LatLng(it.latitude, it.longitude) }
+            return LatLngQuad(topLeft, topRight, bottomRight, bottomLeft)
+        }
+
+        /** A picture on the ground, which fades in and out */
+        fun raster(id: String) = RasterLayer(id, id)
+            .withProperties(PropertyFactory.rasterOpacity(0f), PropertyFactory.rasterFadeDuration(0f))
+            .apply { rasterOpacityTransition = TransitionOptions(300, 0) }
+
+        /** MapLibre's tiles are 512 dp, the whole world at zoom 0 */
+        fun metersPerDp(latitude: Double, zoom: Double) = 40_075_016.686 * cos(Math.toRadians(latitude)) / (512 * 2.0.pow(zoom))
 
         fun geometry(points: List<TrackCoordinate>) =
             points.joinToString(",", """{"type":"LineString","coordinates":[""", "]}") { "[${it.longitude},${it.latitude}]" }

@@ -5,7 +5,7 @@ import Testing
 @testable import BetterRailKit
 
 /// A server with the pictures' list and files, and the names it was asked for
-private final class PictureTransport: HTTPTransport {
+final class PictureTransport: HTTPTransport {
     let files = Mutex<[String: String]>([:])
     let asked = Mutex<[String]>([])
 
@@ -28,7 +28,7 @@ private final class PictureTransport: HTTPTransport {
     }
 }
 
-/// The Android app's are `TrainPicturesTest`
+/// What they share with the stations' too. The Android app's are `TrainPicturesTest`
 final class TrainPicturesTests {
     private let directory = FileManager.default.temporaryDirectory.appending(path: "trains-\(UUID().uuidString)")
     private let server = PictureTransport()
@@ -41,7 +41,7 @@ final class TrainPicturesTests {
     }
 
     private func file(_ name: String, _ way: String, _ version: String) -> String {
-        "\(name)-\(way).\(TrainPictureFolder.hash(Data("\(name) \(way) \(version)".utf8))).webp"
+        "\(name)-\(way).\(PictureFolder.hash(Data("\(name) \(way) \(version)".utf8))).webp"
     }
 
     /// Puts the cars on the server, each with a picture that is its name, way and version
@@ -119,7 +119,7 @@ final class TrainPicturesTests {
     @Test func aPictureThatCameBrokenIsAskedForAgain() async throws {
         publish(["cab": "a"])
         server.files.withLock { $0[file("cab", "left", "a")] = "<html>" }
-        await #expect(throws: TrainPictureError.self) { try await self.folder.refresh(names: ["cab"], runsLeft: true) }
+        await #expect(throws: PictureError.self) { try await self.folder.refresh(names: ["cab"], runsLeft: true) }
         #expect(try pictures().isEmpty)
 
         publish(["cab": "a"])
@@ -128,7 +128,7 @@ final class TrainPicturesTests {
     }
 
     @Test func theHashIsTheOneThePicturesArePublishedWith() {
-        #expect(TrainPictureFolder.hash(Data("abc".utf8)) == "ba7816bf8f01")
+        #expect(PictureFolder.hash(Data("abc".utf8)) == "ba7816bf8f01")
     }
 
     @Test func aNewerListLeavesThePicturesOfTheOtherWayAsTheyAre() async throws {

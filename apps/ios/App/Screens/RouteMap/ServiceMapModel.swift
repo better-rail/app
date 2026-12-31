@@ -353,11 +353,11 @@ final class ServiceMapModel {
     /// The map moved: lanes keep their width on screen, so another zoom needs the lines drawn again
     func cameraChanged(_ proxy: MapProxy, visible: MKMapRect) {
         self.visible = visible
-        // A hundred points down the middle of the map
-        guard let top = proxy.convert(CGPoint(x: 240, y: 200), from: .global),
-            let bottom = proxy.convert(CGPoint(x: 240, y: 300), from: .global)
+        // A hundred points across the middle of the map, which is as wide there however it is tilted
+        guard let left = proxy.convert(CGPoint(x: 190, y: 250), from: .global),
+            let right = proxy.convert(CGPoint(x: 290, y: 250), from: .global)
         else { return }
-        let meters = MKMapPoint(top).distance(to: MKMapPoint(bottom))
+        let meters = MKMapPoint(left).distance(to: MKMapPoint(right))
         guard meters > 0 else { return }
         draw(metersPerPoint: meters / 100)
         // The lines are drawn a screen farther than the map shows on every side: once it has moved most of the way

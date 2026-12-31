@@ -124,6 +124,8 @@ struct StationScreen: View {
     @State private var showsDenied = false
     @State private var showsLimit = false
     @State private var follows = 0
+    /// Where the sheet over the status map is
+    @State private var detent = PresentationDetent.statusHalf
 
     var body: some View {
         let isFollowed = environment.settings.settings.stationAlerts.isFollowing(stationId)
@@ -141,6 +143,7 @@ struct StationScreen: View {
                     )
                     .padding(.bottom, Spacing[5])
                     .environment(\.showStationSection) { section in
+                        if detent == .statusStrip { detent = .statusHalf }
                         withAnimation { proxy.scrollTo(section.scrollID, anchor: .top) }
                     }
                 }
@@ -201,7 +204,7 @@ struct StationScreen: View {
             StationAlertSheet(stationId: stationId, source: "station_bell")
                 .appLanguage(language)
         }
-        .modifier(StationSheet())
+        .modifier(StationSheet(detent: $detent))
     }
 
     /// Tapping the bell when off follows immediately (1 tap); when on, opens the alert customization sheet.
@@ -227,26 +230,34 @@ struct StationScreen: View {
     }
 }
 
-/// The station's sheet, which leaves half of the service status's map in view. In the unfolded Duo's card it is no
+/// The station's sheet, which leaves half of the service status's map in view, or nearly all of it once it is drawn down. In the unfolded Duo's card it is no
 /// sheet of its own: these would be taken for that card's.
 private struct StationSheet: ViewModifier {
     @Environment(\.isInCard) private var isInCard
     @Environment(\.isOverStatusMap) private var isOverStatusMap
     @Environment(SheetTracker.self) private var sheet: SheetTracker?
     @Environment(\.appTheme) private var theme
-    @State private var isUp = false
+    @Binding var detent: PresentationDetent
+    @State private var tracker = SheetTracker()
 
     func body(content: Content) -> some View {
         if isInCard {
             content
-        } else {
-            let low: PresentationDetent = isOverStatusMap ? .statusHalf : .fraction(0.7)
+        } else if isOverStatusMap {
             content
-                .presentationDetents(
-                    [low, .large], selection: Binding(get: { isUp ? .large : low }, set: { isUp = $0 == .large }))
+                .tracksSheet(tracker)
+                .environment(\.stationSheet, tracker)
+                .onAppear { sheet?.card = tracker }
+                .onDisappear { if sheet?.card === tracker { sheet?.card = nil } }
+                .presentationDetents([.statusStrip, .statusHalf, .large], selection: $detent)
                 // A page opened from it stays as high
-                .onChange(of: isUp, initial: true) { sheet?.isCardUp = isUp }
-                .presentationBackgroundInteraction(isOverStatusMap ? .enabled(upThrough: .statusHalf) : .automatic)
+                .onChange(of: detent, initial: true) { sheet?.isCardUp = detent == .large }
+                .presentationBackgroundInteraction(.enabled(upThrough: .statusHalf))
+                .presentationDragIndicator(.visible)
+                .presentationBackground(theme.colors.background.color)
+        } else {
+            content
+                .presentationDetents([.fraction(0.7), .large])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(theme.colors.background.color)
         }
