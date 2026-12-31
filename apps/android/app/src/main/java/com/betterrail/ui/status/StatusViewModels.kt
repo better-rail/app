@@ -28,9 +28,11 @@ import com.betterrail.data.status.StationInfo
 import com.betterrail.data.status.StationInfoLookup
 import com.betterrail.data.status.StationStatus
 import com.betterrail.data.status.StationStatusKind
+import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.StatusMapLine
 import com.betterrail.data.status.UserDisruption
 import com.betterrail.data.status.UserRoute
+import com.betterrail.data.status.alertLevel
 import com.betterrail.data.status.closedPlaces
 import com.betterrail.data.status.WallClock
 import com.betterrail.data.status.currentDayType
@@ -261,17 +263,28 @@ class ServiceStatusViewModel @Inject constructor(
     }
 }
 
-/** A glance at the status: the planner's chip and the route list's disruption card, from the same snapshot. */
+/**
+ * A glance at the status: the planner's icon, coloured by the worst trouble on the rider's own routes, and the route
+ * list's disruption card, from the same snapshot.
+ */
 @HiltViewModel
 class ServiceStatusBannerViewModel @Inject constructor(
     repository: ServiceStatusRepository,
     railLines: RailLinesRepository,
     val stations: StationsRepository,
+    userData: UserDataRepository,
 ) : ViewModel() {
     val rail: StateFlow<RailLines> = railLines.current
 
     val snapshot: StateFlow<ServiceStatusSnapshot?> = repository.serviceStatus(background = true).map { it.data }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The worst disruption in the rider's way as a traffic light (iOS `UserLines.alertLevel`); null while there is none */
+    val alertLevel: StateFlow<ServiceStatusLevel?> = combine(
+        rail, snapshot, userData.routePlan, userData.favorites, dayTypes(),
+    ) { rail, snapshot, plan, favorites, dayType ->
+        rail.alertLevel(snapshot?.lines, userRoutes(plan.origin?.id, plan.destination?.id, favoritePairs(favorites.routes)), dayType)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The disruptions in the way between the two stations, worst first */
     fun disruptions(rail: RailLines, snapshot: ServiceStatusSnapshot?, originId: String, destinationId: String): List<UserDisruption> =

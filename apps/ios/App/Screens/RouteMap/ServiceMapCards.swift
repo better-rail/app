@@ -154,41 +154,24 @@ struct LineStatusChip: View {
     let status: ServiceStatusSnapshot
     let open: () -> Void
 
-    var body: some View {
-        Button(action: open) {
-            NetworkStatusLabel(status: status)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(.regularMaterial, in: .capsule)
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// How the network is running, in a word, with its sign: what the chips that open every line's status say. The page's
-/// name while that isn't known.
-struct NetworkStatusLabel: View {
-    let status: ServiceStatusSnapshot?
-
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
 
     var body: some View {
-        Label {
-            Text(
-                status.map { ServiceStatusText(language: language, stations: environment.stations).networkHeadline($0) }
-                    ?? Localized.string("serviceStatus.title"))
-        } icon: {
-            if let level = status?.headlineLevel {
+        let level = status.headlineLevel
+        Button(action: open) {
+            HStack(spacing: 6) {
                 Image(systemName: icon(for: level)).foregroundStyle(level.fill.color)
-            } else {
-                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                Text(ServiceStatusText(language: language, stations: environment.stations).networkHeadline(status))
             }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(.regularMaterial, in: .capsule)
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
         }
-        .labelIconToTitleSpacing(6)
+        .buttonStyle(.plain)
     }
 
     private func icon(for level: ServiceStatusLevel) -> String {

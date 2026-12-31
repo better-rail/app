@@ -149,6 +149,27 @@ fun RailLines.userDisruptions(
     return found.sortedByDescending { it.disruption.level.ordinal }
 }
 
+/**
+ * The planner icon's traffic light (iOS `UserLines.alertLevel`): the worst disruption in the rider's way, null while
+ * there is none, however the rest of the network runs.
+ */
+fun RailLines.alertLevel(
+    snapshotLines: List<LineStatus>?,
+    routes: List<UserRoute>,
+    dayType: DayType? = null,
+): ServiceStatusLevel? =
+    trafficLight(userDisruptions(snapshotLines, routes, dayType).firstOrNull()?.disruption?.level)
+
+/**
+ * The network's level as a traffic light: green while all is well, orange for minor delays, red for anything worse;
+ * null when nothing runs or nothing is known, so the icon keeps its usual colour.
+ */
+fun trafficLight(level: ServiceStatusLevel?): ServiceStatusLevel? = when (level) {
+    ServiceStatusLevel.GoodService, ServiceStatusLevel.MinorDelays -> level
+    ServiceStatusLevel.SevereDelays, ServiceStatusLevel.PartSuspended, ServiceStatusLevel.Suspended -> ServiceStatusLevel.SevereDelays
+    ServiceStatusLevel.NoService, ServiceStatusLevel.Unknown, null -> null
+}
+
 // --- Station alerts' lines (RN station-alerts-lines.ts) --------------------------------------------------------
 
 /** The lines that call at the station on any of the day's timetables, in catalogue order. */
