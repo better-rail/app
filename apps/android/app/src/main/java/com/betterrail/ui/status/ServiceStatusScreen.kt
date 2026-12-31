@@ -610,7 +610,7 @@ private fun networkLevel(snapshot: ServiceStatusSnapshot): ServiceStatusLevel = 
 
 /** The whole network in a line: that all is well, how many lines are disrupted, or that nothing runs. */
 @Composable
-private fun networkSubtitle(snapshot: ServiceStatusSnapshot, texts: StatusTexts): StatusSubtitle {
+internal fun networkSubtitle(snapshot: ServiceStatusSnapshot, texts: StatusTexts): StatusSubtitle {
     val level = networkLevel(snapshot)
     val disruptedCount = snapshot.lines.count { it.level.isDisrupted }
     return StatusSubtitle(

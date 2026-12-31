@@ -179,7 +179,7 @@ class BetterRailApplication : Application() {
                     for (font in listOf(R.font.heebo_regular, R.font.heebo_medium, R.font.heebo_bold)) runCatching { resources.getFont(font) }
                 }
             }
-            // The planner's status icon reads the lines as it is composed
+            // The planner's status chip reads the lines as it is composed
             val lines = async { PerfTrace.section("BR:ready.railLines") { runCatching { railLines.get().catalog } } }
             // The splash never waits forever: past this the first frame draws with what's there
             withTimeoutOrNull(READY_TIMEOUT_MS) { runCatching { ready.await() } }
