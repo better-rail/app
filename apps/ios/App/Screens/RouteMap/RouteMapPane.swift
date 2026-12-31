@@ -73,7 +73,7 @@ struct RouteMapPane: View {
     @State private var lastUpdate: ServiceUpdate?
     /// That train's route, drawn over the lines
     @State private var trainRoute: TrainRoute?
-    /// What the open announced change closes, marked over the lines
+    /// What the open announced change closes, or where its lines end, marked over them
     @State private var updateMarks: UpdateMarks?
     /// Why Start Ride is off, in a tooltip over it after a tap
     @State private var blockedRide: StartRideBlock?
@@ -292,9 +292,9 @@ struct RouteMapPane: View {
         .onChange(
             of: UpdateMarks.Key(
                 update: openUpdate, metersPerPoint: serviceMap.drawnMetersPerPoint, language: language,
-                hasLines: !serviceMap.lines.isEmpty), initial: true
+                hasLines: !serviceMap.lines.isEmpty, width: framedArea.width), initial: true
         ) { _, next in
-            updateMarks = UpdateMarks(next, model: serviceMap)
+            updateMarks = UpdateMarks(next, area: next.update.flatMap(area(of:)), model: serviceMap)
         }
         .onChange(of: announced, initial: true) {
             serviceMap.update = openUpdate
@@ -731,9 +731,11 @@ struct RouteMapPane: View {
 
     /// What a change closes, or its lines when that is nothing
     private func area(of update: ServiceUpdate) -> MKMapRect? {
-        let stretches = update.closures.flatMap { closure -> [CLLocationCoordinate2D] in
-            guard let from = Int(closure.section.fromStationId), let to = Int(closure.section.toStationId) else { return [] }
-            return (serviceMap.line(closure.lineId)?.path.coordinates(from: from, to: to) ?? []).map(\.location)
+        let stretches = update.lines.flatMap { line in
+            update.focusStretches(on: line).flatMap { stretch -> [CLLocationCoordinate2D] in
+                guard let from = stretch.first.flatMap(Int.init), let to = stretch.last.flatMap(Int.init) else { return [] }
+                return (serviceMap.line(line.id)?.path.coordinates(from: from, to: to) ?? []).map(\.location)
+            }
         }
         let stations = update.closedStationIds.compactMap { Int($0).flatMap(serviceMap.coordinate(ofStation:)) }
         let closed = stretches + stations

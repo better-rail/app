@@ -111,7 +111,25 @@
       "from": "С %{date}",
       "empty": "Сейчас нет объявленных изменений",
       "unread": "Новые обновления"
-    }
+    },
+    "dayPart": {
+      "morning": "утром",
+      "noon": "в полдень",
+      "afternoon": "днём",
+      "evening": "вечером",
+      "night": "ночью"
+    },
+    "dayPartName": {
+      "morning": "утро",
+      "noon": "полдень",
+      "afternoon": "день",
+      "evening": "вечер",
+      "night": "ночь"
+    },
+    "saturdayEvening": "сб вечером",
+    "dayFromTime": "%{day} с %{time}",
+    "dayUntilTime": "%{day} до %{time}",
+    "saturdayNight": "сб ночью"
   },
   "stationAlerts": {
     "offWarningStations": "Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.",

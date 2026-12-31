@@ -32,6 +32,27 @@ extension ServiceUpdate {
         }
     }
 
+    /// `closedStretches` without the track at their ends that another of its lines still runs on: what a map goes to. A line
+    /// that doesn't call where the others turn back is cut farther on, at the next station of its own.
+    public func focusStretches(on line: RailLine) -> [[String]] {
+        let others = lines.filter { $0.id != line.id }.map { (ids: $0.stationIds, running: runningSegments(on: $0)) }
+        /// Another line runs on from `end` towards `next`, though it may not get there
+        func isOpen(_ end: String, towards next: String) -> Bool {
+            others.contains { other in
+                guard let from = other.ids.firstIndex(of: end), let to = other.ids.firstIndex(of: next) else { return false }
+                let following = other.ids[from + (to > from ? 1 : -1)]
+                return other.running.contains { $0.contains(end) && $0.contains(following) }
+            }
+        }
+        return closedStretches(on: line).map { stretch in
+            var rest = stretch[...]
+            while rest.count > 1, isOpen(rest[rest.startIndex], towards: rest[rest.startIndex + 1]) { rest.removeFirst() }
+            while rest.count > 1, isOpen(rest[rest.endIndex - 1], towards: rest[rest.endIndex - 2]) { rest.removeLast() }
+            // All of it open to the others: it is this line's own closure
+            return rest.count > 1 ? Array(rest) : stretch
+        }
+    }
+
     /// The stretches of `line` where trains run: up to the stations the closed ones begin and end at, where they turn
     /// back. Empty when none do.
     public func runningSegments(on line: RailLine) -> [[String]] {

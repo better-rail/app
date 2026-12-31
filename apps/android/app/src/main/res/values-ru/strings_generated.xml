@@ -689,6 +689,20 @@
     <string name="serviceStatus_updates_from">С %1$s</string>
     <string name="serviceStatus_updates_empty" formatted="false">Сейчас нет объявленных изменений</string>
     <string name="serviceStatus_updates_unread" formatted="false">Новые обновления</string>
+    <string name="serviceStatus_dayPart_morning" formatted="false">утром</string>
+    <string name="serviceStatus_dayPart_noon" formatted="false">в полдень</string>
+    <string name="serviceStatus_dayPart_afternoon" formatted="false">днём</string>
+    <string name="serviceStatus_dayPart_evening" formatted="false">вечером</string>
+    <string name="serviceStatus_dayPart_night" formatted="false">ночью</string>
+    <string name="serviceStatus_dayPartName_morning" formatted="false">утро</string>
+    <string name="serviceStatus_dayPartName_noon" formatted="false">полдень</string>
+    <string name="serviceStatus_dayPartName_afternoon" formatted="false">день</string>
+    <string name="serviceStatus_dayPartName_evening" formatted="false">вечер</string>
+    <string name="serviceStatus_dayPartName_night" formatted="false">ночь</string>
+    <string name="serviceStatus_saturdayEvening" formatted="false">сб вечером</string>
+    <string name="serviceStatus_dayFromTime">%1$s с %2$s</string>
+    <string name="serviceStatus_dayUntilTime">%1$s до %2$s</string>
+    <string name="serviceStatus_saturdayNight" formatted="false">сб ночью</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
     <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>
 </resources>

@@ -48,6 +48,7 @@
     "notStopping": "Некоторые поезда не останавливаются на станции %{station}",
     "upcoming": "Плановые работы, %{day}: %{what}",
     "upcomingWithReason": "Плановые работы, %{day}: %{what} – %{reason}",
+    "saturdayEvening": "вечер субботы",
     "dayFrom": "%{day} (с %{from})",
     "dayUntil": "%{day} (до %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})"

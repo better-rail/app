@@ -43,6 +43,24 @@ struct ServiceUpdateMapTests {
         #expect(works.markedStations(on: line2) == ["2800", "2820", "3100"])
     }
 
+    @Test func aMapGoesToTheTrackThatIsClosedToEveryLine() throws {
+        let works = try works()
+        let line = { (id: String) in try #require(RailLines.line(id)) }
+        let ends = { (stretches: [[String]]) in stretches.map { [$0.first, $0.last] } }
+        // Line 3 doesn't call at Hadera West (3100), so it is cut as far as Herzliya: the others run on that part
+        #expect(ends(works.closedStretches(on: try line("3"))) == [["2300", "3500"]])
+        #expect(ends(works.focusStretches(on: try line("3"))) == [["2300", "2800"]])
+        #expect(ends(works.focusStretches(on: try line("1"))) == [["2300", "3100"]])
+        #expect(ends(works.focusStretches(on: try line("2"))) == [["2800", "3100"]])
+        // Line 2 starts at Binyamina (2800) and still runs from there to Hadera West
+        let south = try update(["1", "2"], cutting: [("1", "2800", "3500"), ("2", "3100", "3500")])
+        #expect(ends(south.focusStretches(on: try line("1"))) == [["3100", "3500"]])
+        #expect(ends(south.focusStretches(on: try line("2"))) == [["3100", "3500"]])
+        // With no other line there, or one that runs all along, it is all of the line's own closure
+        #expect(ends(try update(["3"], cutting: [("3", "2300", "3500")]).focusStretches(on: try line("3"))) == [["2300", "3500"]])
+        #expect(ends(try update(["1", "3"], cutting: [("3", "2300", "3500")]).focusStretches(on: try line("3"))) == [["2300", "3500"]])
+    }
+
     @Test func aStationClosedOnARunningLineIsMarkedOnIt() throws {
         let line2 = try #require(RailLines.line("2"))
         let update = try update(["2"], closed: ["2820", "9999"])

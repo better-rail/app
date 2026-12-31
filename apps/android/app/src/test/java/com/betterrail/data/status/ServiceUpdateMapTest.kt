@@ -37,6 +37,25 @@ class ServiceUpdateMapTest {
     }
 
     @Test
+    fun `the map goes to the track that is closed to every line`() {
+        val lines = works.lines(TestRailLines.catalog)
+        val line3 = TestRailLines.line("3")
+        // Line 3 doesn't call at Hadera West (3100), so it is cut as far as Herzliya: the others run on that part
+        assertEquals(listOf("2300" to "3500"), ends(works.closedStretches(line3)))
+        assertEquals(listOf("2300" to "2800"), ends(works.focusStretches(line3, lines)))
+        assertEquals(listOf("2300" to "3100"), ends(works.focusStretches(line1, lines)))
+        assertEquals(listOf("2800" to "3100"), ends(works.focusStretches(line2, lines)))
+        // Line 2 starts at Binyamina (2800) and still runs from there to Hadera West
+        val south = update(listOf("1", "2"), listOf(Triple("1", "2800", "3500"), Triple("2", "3100", "3500")))
+        assertEquals(listOf("3100" to "3500"), ends(south.focusStretches(line1, listOf(line1, line2))))
+        assertEquals(listOf("3100" to "3500"), ends(south.focusStretches(line2, listOf(line1, line2))))
+        // With no other line there, or one that runs all along, it is all of the line's own closure
+        val own = update(listOf("1", "3"), listOf(Triple("3", "2300", "3500")))
+        assertEquals(listOf("2300" to "3500"), ends(own.focusStretches(line3, listOf(line3))))
+        assertEquals(listOf("2300" to "3500"), ends(own.focusStretches(line3, listOf(line1, line3))))
+    }
+
+    @Test
     fun `a station closed on a running line is marked on it`() {
         val update = update(listOf("2"), closed = listOf("2820", "9999"))
         assertEquals(listOf(line2.stationIds), update.runningSegments(line2))

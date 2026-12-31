@@ -48,6 +48,7 @@
     "notStopping": "Some trains are not stopping at %{station}",
     "upcoming": "Planned works on %{day}: %{what}",
     "upcomingWithReason": "Planned works on %{day}: %{what} – %{reason}",
+    "saturdayEvening": "Saturday evening",
     "dayFrom": "%{day} (from %{from})",
     "dayUntil": "%{day} (until %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})"

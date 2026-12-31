@@ -29,6 +29,7 @@ import { type AddedStops, addedStopTexts, isSameWindow } from "./added-stops"
 import {
   type AnnouncedDisruption,
   type AnnouncementItem,
+  GIVEN_TIMES_PROMPT,
   LocalizedTextSchema,
   type UpdateWindow,
   WEEKDAYS,
@@ -43,6 +44,7 @@ import {
   usableLink,
   usableWindows,
   userPrompt,
+  validityOf,
   windowEndMs,
   windowStartMs,
 } from "./extraction"
@@ -324,7 +326,7 @@ export const updatesAt = (
       ],
       // An announcement can have been edited since; what the new one says is then on the station's page only
       noticeIds: isOneFeed ? u.sourceIds.filter((id) => !u.untoldIds?.includes(id)) : [],
-      validity: { from: window.from, to: window.to },
+      validity: validityOf(window),
       link: u.link,
     }
     // With nothing said of since when, a fault is of now, and anything else of long ago
@@ -386,6 +388,7 @@ WINDOWS
 - Dates are day.month.year: 8.1.27 is 2027-01-08. A date without a year is the next one from NOW, or the last when the text speaks of the past.
 - A day runs to 04:00 of the next one, because night trains belong to the evening before: "ביום שישי 8.1.27 בלבד" is Friday 00:00 to Saturday 04:00. An end the item gives always wins: "תשוב לסדרה במוצאי שבת" ends Saturday 16:00. Works of a Friday alone ("בלבד") still end Saturday 04:00 when service is said to return on Saturday night: no trains run in between.
 - "מוצ"ש" starts Saturday 16:00: "החל ממוצ"ש, 26.12.26" is from 2026-12-26T16:00:00, and trains added "במוצ"ש" run from then to Sunday 04:00.
+${GIVEN_TIMES_PROMPT}
 - "from" of something that has already started is the day it started. When the item does not say since when ("שביל הגישה סגור בשל עבודות הרכבת הקלה"), "from" is null: never today's date in its place, it may have been so for months. That alone does not make the confidence low. A permanent change (a new entrance, more trains) has "to": null.
 - The "api date" is often a template's and means nothing on its own.
 

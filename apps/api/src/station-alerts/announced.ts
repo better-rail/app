@@ -3,7 +3,7 @@
  * concern. Pure. The announcements are those of the apps' Updates tab (service-status/updates.ts), so what is not a
  * change to the service (refunds, vouchers) never gets here.
  */
-import { type UpdateWindow, windowEndMs, windowStartMs } from "../service-status/extraction"
+import { type UpdateWindow, validityOf, windowEndMs, windowStartMs } from "../service-status/extraction"
 import type { AnnouncementsState } from "../service-status/state"
 import type { ServiceUpdate } from "../types/service-status"
 import type { DayType } from "../types/station-alerts"
@@ -73,7 +73,7 @@ export const canTellNow = (a: Announcement, period: UpdateWindow, nowNaiveMs: nu
 export const updateDuring = ({ update }: Announcement, period: UpdateWindow, nowNaiveMs: number): ServiceUpdate => ({
   ...update,
   status: hasBegun(period, nowNaiveMs) ? "current" : "upcoming",
-  validity: period,
+  validity: validityOf(period),
 })
 
 /** A followed station and the lines followed there. */

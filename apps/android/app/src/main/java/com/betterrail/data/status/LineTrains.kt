@@ -91,7 +91,8 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
 
     /**
      * The stops of this train along [line], in travel order, ready for the train's station strip. Stations the line
-     * runs through on the train's timetable are left out, unless the train itself was due there.
+     * runs through on the train's timetable are left out, unless the train itself was due there. So are the ones on the
+     * part it no longer runs that it wasn't due at: nothing changed there.
      */
     fun stops(line: RailLine, rail: RailLines): List<TrainStop> {
         val ids = route(line)
@@ -106,7 +107,9 @@ data class LineTrainEntry(val train: AffectedTrain, val kind: TrainKind) {
             val inRun = run != null && index in run
             val inReplacement = replacement != null && index in replacement
             val isRangeEnd = index == run?.first || index == run?.last || index == replacement?.first || index == replacement?.last
-            if (id in passed && !isRangeEnd && index != 0 && index != ids.lastIndex) return@mapIndexedNotNull null
+            val isEnd = isRangeEnd || index == 0 || index == ids.lastIndex
+            if (id in passed && !isEnd) return@mapIndexedNotNull null
+            if (train.skippedStationIds != null && !inRun && !inReplacement && !isEnd && id !in skipped) return@mapIndexedNotNull null
             val calls = (inRun || inReplacement) && (id !in skipped || isRangeEnd)
             val time = when {
                 index == run?.first -> departureTime

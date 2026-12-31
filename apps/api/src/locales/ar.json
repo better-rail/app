@@ -48,6 +48,7 @@
     "notStopping": "بعض القطارات لا تتوقف في %{station}",
     "upcoming": "أعمال مخططة يوم %{day}: %{what}",
     "upcomingWithReason": "أعمال مخططة يوم %{day}: %{what} – %{reason}",
+    "saturdayEvening": "السبت مساءً",
     "dayFrom": "%{day} (من %{from})",
     "dayUntil": "%{day} (حتى %{to})",
     "dayFromTo": "%{day} (%{from}–%{to})"

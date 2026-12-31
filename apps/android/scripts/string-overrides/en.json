@@ -104,7 +104,25 @@
       "from": "From %{date}",
       "empty": "No announced changes right now",
       "unread": "New updates"
-    }
+    },
+    "dayPart": {
+      "morning": "morning",
+      "noon": "midday",
+      "afternoon": "afternoon",
+      "evening": "evening",
+      "night": "night"
+    },
+    "dayPartName": {
+      "morning": "morning",
+      "noon": "midday",
+      "afternoon": "afternoon",
+      "evening": "evening",
+      "night": "night"
+    },
+    "saturdayEvening": "Sat evening",
+    "dayFromTime": "%{day} from %{time}",
+    "dayUntilTime": "%{day} until %{time}",
+    "saturdayNight": "Sat night"
   },
   "stationAlerts": {
     "offWarningStations": "Notifications are off for Better Rail, so you won't get alerts for the stations below.",
