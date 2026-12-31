@@ -177,9 +177,9 @@ public struct ServiceStatusText {
                 return [day(moment.day), moment.time].compactMap(\.self).joined(separator: " ")
             }
             let weekday = IsraelTime.calendar.component(.weekday, from: moment.day)
-            // Hebrew has a name of its own for it: "מוצאי שבת"
-            let name = weekday == 7 && part == .evening
-                ? string("serviceStatus.saturdayEvening")
+            // Hebrew has one name of its own for both: "מוצאי שבת"
+            let name = weekday == 7 && part >= .evening
+                ? string(part == .evening ? "serviceStatus.saturdayEvening" : "serviceStatus.saturdayNight")
                 : "\(LocalizedDate.shortWeekday(day: weekday, language: language)) \(string("serviceStatus.dayPart.\(part.rawValue)"))"
             return LocalizedDate.shortDay(moment.day, name: name, language: language)
         }

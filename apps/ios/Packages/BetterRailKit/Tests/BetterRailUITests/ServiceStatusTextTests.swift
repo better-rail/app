@@ -113,6 +113,7 @@ struct ServiceStatusTextTests {
         // In force: only its end matters, or since when it has been when it has none
         #expect(try dates("current", "2027-01-08T00:00:00", "2027-01-09T04:00:00") == "Until Fri, 8 Jan")
         #expect(try dates("current", "2027-01-02T16:00:00", "2027-01-03T04:00:00") == "Until Sat night, 2 Jan")
+        #expect(try dates("current", "2027-01-02T16:00:00", "2027-01-03T04:00:00", in: .hebrew) == "עד \u{2068}מוצאי שבת, 2 ינו׳\u{2069}")
         #expect(try dates("current", "2026-12-30T07:08:07", "2026-12-30T13:00:00") == "Until Wed midday, 30 Dec")
         #expect(try dates("current", "2026-12-26T18:00:00", nil) == "Since Sat, 26 Dec")
         #expect(try dates("current", "2026-12-22T00:00:00", nil, in: .hebrew) == "החל מ\u{2068}יום ג׳, 22 דצמ׳\u{2069}")

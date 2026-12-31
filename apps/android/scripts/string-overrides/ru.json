@@ -128,7 +128,8 @@
     },
     "saturdayEvening": "сб вечером",
     "dayFromTime": "%{day} с %{time}",
-    "dayUntilTime": "%{day} до %{time}"
+    "dayUntilTime": "%{day} до %{time}",
+    "saturdayNight": "сб ночью"
   },
   "stationAlerts": {
     "offWarningStations": "Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.",

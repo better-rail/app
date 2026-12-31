@@ -63,6 +63,7 @@
     },
     "saturdayEvening": "מוצאי שבת",
     "dayFromTime": "%{day} מ־%{time}",
-    "dayUntilTime": "%{day} עד %{time}"
+    "dayUntilTime": "%{day} עד %{time}",
+    "saturdayNight": "מוצאי שבת"
   }
 }

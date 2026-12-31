@@ -63,6 +63,7 @@
     },
     "saturdayEvening": "суб вечером",
     "dayFromTime": "%{day} с %{time}",
-    "dayUntilTime": "%{day} до %{time}"
+    "dayUntilTime": "%{day} до %{time}",
+    "saturdayNight": "суб ночью"
   }
 }

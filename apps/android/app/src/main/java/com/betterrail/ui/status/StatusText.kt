@@ -342,8 +342,9 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         val weekday = moment.day.format(DateTimeFormatter.ofPattern("EEE", locale))
         val name = when {
             moment.part == null -> weekday
-            // Hebrew has a name of its own for it: "מוצאי שבת"
+            // Hebrew has one name of its own for both: "מוצאי שבת"
             moment.day.dayOfWeek == DayOfWeek.SATURDAY && moment.part == DayPart.Evening -> string(R.string.serviceStatus_saturdayEvening)
+            moment.day.dayOfWeek == DayOfWeek.SATURDAY && moment.part == DayPart.Night -> string(R.string.serviceStatus_saturdayNight)
             else -> "$weekday ${inDayPart(moment.part)}"
         }
         val date = "$name, ${moment.day.format(DateTimeFormatter.ofPattern("d MMM", locale))}"
