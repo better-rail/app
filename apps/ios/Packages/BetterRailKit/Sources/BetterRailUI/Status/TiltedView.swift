@@ -106,10 +106,17 @@ public struct Perspective: Sendable, Equatable {
 
     /// - Parameters:
     ///   - rect: on the plane
-    ///   - corners: where its corners are on screen: top left, top right, bottom right, bottom left
+    ///   - corners: where its corners are on screen: top left, top right, bottom right, bottom left. Nil where nothing flat is seen like
+    ///     that: with two in one place, or folded over, as with one behind the camera.
     public init?(_ rect: CGRect, to corners: [CGPoint]) {
         guard corners.count == 4, rect.width != 0, rect.height != 0 else { return nil }
         let (p0, p1, p2, p3) = (corners[0], corners[1], corners[2], corners[3])
+        /// Which way the outline turns at a corner
+        let turns = (0..<4).map { index in
+            let (from, at, to) = (corners[index], corners[(index + 1) % 4], corners[(index + 2) % 4])
+            return (at.x - from.x) * (to.y - at.y) - (at.y - from.y) * (to.x - at.x)
+        }
+        guard turns.allSatisfy({ $0 > 1e-9 }) || turns.allSatisfy({ $0 < -1e-9 }) else { return nil }
         // Of the unit square first (Heckbert, "Fundamentals of Texture Mapping and Image Warping")
         let (sx, sy) = (p0.x - p1.x + p2.x - p3.x, p0.y - p1.y + p2.y - p3.y)
         let (dx1, dy1, dx2, dy2) = (p1.x - p2.x, p1.y - p2.y, p3.x - p2.x, p3.y - p2.y)

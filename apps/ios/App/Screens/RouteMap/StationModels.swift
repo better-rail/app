@@ -279,15 +279,30 @@ extension MapCamera {
 
 /// How a map is seen, for the buildings on it to keep to their footprint as it moves, and what they are to show
 @MainActor @Observable final class StationModelCamera {
-    /// Where the ground around a station is on screen, from its middle
+    /// Where the ground around a station is on screen, from its middle. The map has the middle itself in its place.
     fileprivate struct Ground {
-        let perspective: Perspective
+        private let perspective: Perspective
+        private let middle: CGPoint
 
-        func point(_ place: SIMD2<Double>) -> CGPoint { perspective.point(CGPoint(x: place.x, y: place.y)) }
+        /// - Parameter corners: where those of a part of the ground are on screen
+        init?(_ area: CGRect, at corners: [CGPoint]) {
+            guard let perspective = Perspective(area, to: corners) else { return nil }
+            self.perspective = perspective
+            middle = perspective.point(.zero)
+        }
+
+        func point(_ place: SIMD2<Double>) -> CGPoint {
+            let point = perspective.point(CGPoint(x: place.x, y: place.y))
+            return CGPoint(x: point.x - middle.x, y: point.y - middle.y)
+        }
     }
 
-    /// By station. Read by the buildings alone: a map has no business drawing itself again with its every move.
-    fileprivate private(set) var grounds: [String: Ground] = [:]
+    /// By station, as the map says it is. Read by the buildings alone: a map has no business drawing itself again with its every move.
+    private var grounds: [String: Ground] = [:]
+    /// The map moved a moment ago and may still be gliding to where it was sent
+    fileprivate private(set) var isFollowing = false
+    @ObservationIgnored private var lastMove = ContinuousClock.now
+    @ObservationIgnored fileprivate let anchors = MapAnchors<StationModel.Anchor.ID>()
     /// The stations whose buildings are large enough to be their mark
     private(set) var standing = Set<String>()
     /// Of the station the map is on, when it has halls
@@ -337,7 +352,11 @@ extension MapCamera {
         }
         var standing = Set<String>()
         for model in StationModel.all where model.isFaced(by: camera) && model.isHere {
-            guard let ground = Self.ground(of: model, on: proxy) else { continue }
+            guard let ground = Self.ground(of: model, on: proxy) else {
+                // Up close a part of the ground around it is behind the camera, and the map can't say where. Its own views still do.
+                if camera.distance < 1000, self.standing.contains(model.stationId) { standing.insert(model.stationId) }
+                continue
+            }
             // Across the view, which a tilt doesn't foreshorten
             let turn = camera.heading * .pi / 180
             let across = ground.point(SIMD2(cos(turn), -sin(turn)) * 50)
@@ -346,16 +365,90 @@ extension MapCamera {
             grounds[model.stationId] = ground
         }
         if standing != self.standing { self.standing = standing }
+        if !standing.isEmpty { follow() }
+    }
+
+    private func follow() {
+        lastMove = .now
+        guard !isFollowing else { return }
+        isFollowing = true
+        Task {
+            while case let rest = lastMove + .seconds(1.5), rest > .now { try? await Task.sleep(until: rest) }
+            isFollowing = false
+        }
+    }
+
+    /// Where the map is showing the ground this frame, by its own views there. What it says is of the camera it is about to draw, a
+    /// frame ahead of the picture on screen: buildings placed by that shake against the map as it zooms.
+    fileprivate func ground(of model: StationModel) -> Ground? {
+        // Read also when it isn't needed: the first frame of a move comes with the map's word of it
+        let said = grounds[model.stationId]
+        let shown = Dictionary(
+            StationModel.Anchor.spots.compactMap { spot in
+                anchors.point(of: .init(stationId: model.stationId, spot: spot)).map { (spot, $0) }
+            }, uniquingKeysWith: { $1 })
+        for area in StationModel.Anchor.areas {
+            let corners = area.compactMap { shown[$0] }
+            guard corners.count == 4 else { continue }
+            let (from, to) = (area[0].place(in: model), area[2].place(in: model))
+            if let ground = Ground(CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y), at: corners) { return ground }
+        }
+        return said
     }
 
     private static func ground(of model: StationModel, on proxy: MapProxy) -> Ground? {
-        guard let middle = proxy.convert(model.center, to: .global) else { return nil }
         let area = CGRect(x: -100, y: -100, width: 200, height: 200)
-        let corners = [SIMD2<Double>(-100, -100), [100, -100], [100, 100], [-100, 100]].compactMap { place in
-            proxy.convert(model.coordinate(place), to: .global).map { CGPoint(x: $0.x - middle.x, y: $0.y - middle.y) }
+        let corners = [SIMD2<Double>(-100, -100), [100, -100], [100, 100], [-100, 100]].compactMap {
+            proxy.convert(model.coordinate($0), to: .global)
         }
         // Too far away to tell the corners apart, or behind the camera
-        return Perspective(area, to: corners).map(Ground.init)
+        return Ground(area, at: corners)
+    }
+}
+
+extension StationModel {
+    /// A place around the buildings where the map has a view of its own, which it moves along with its picture
+    fileprivate struct Anchor: Identifiable {
+        /// Up to `reach` steps from the middle, to the east and to the north
+        struct Spot: Hashable {
+            let east: Int
+            let north: Int
+
+            static let reach = 2
+
+            /// In meters, the last step as far out as the buildings are
+            func place(in model: StationModel) -> SIMD2<Double> { SIMD2(Double(east), Double(north)) * model.length / 2 / Double(Self.reach) }
+        }
+
+        struct ID: Hashable {
+            let stationId: String
+            let spot: Spot
+        }
+
+        let id: ID
+        let coordinate: CLLocationCoordinate2D
+
+        static let spots: [Spot] = {
+            let steps = -Spot.reach...Spot.reach
+            return steps.flatMap { east in steps.map { Spot(east: east, north: $0) } }
+        }()
+
+        /// Rectangles of them by their corners, the largest first: up close the map has only the ones it shows and some around them
+        static let areas: [[Spot]] = {
+            let steps = -Spot.reach...Spot.reach
+            let sides = steps.flatMap { from in steps.filter { $0 > from }.map { from...$0 } }
+            let areas = sides.flatMap { x in sides.map { (x: x, y: $0) } }
+            return areas.sorted { $0.x.count * $0.y.count > $1.x.count * $1.y.count }.map { area in
+                [
+                    Spot(east: area.x.lowerBound, north: area.y.lowerBound), Spot(east: area.x.upperBound, north: area.y.lowerBound),
+                    Spot(east: area.x.upperBound, north: area.y.upperBound), Spot(east: area.x.lowerBound, north: area.y.upperBound),
+                ]
+            }
+        }()
+    }
+
+    fileprivate var anchors: [Anchor] {
+        Anchor.spots.map { Anchor(id: .init(stationId: stationId, spot: $0), coordinate: coordinate($0.place(in: self))) }
     }
 }
 
@@ -366,6 +459,12 @@ struct StationModelMark: MapContent {
     let camera: StationModelCamera
 
     var body: some MapContent {
+        ForEach(model.anchors) { anchor in
+            Annotation("", coordinate: anchor.coordinate, anchor: .center) {
+                MapAnchorView(id: anchor.id, coordinate: anchor.coordinate, anchors: camera.anchors).frame(width: 2, height: 2)
+            }
+            .annotationTitles(.hidden)
+        }
         Annotation("", coordinate: model.center, anchor: .center) {
             StationModelView(model: model, name: name, camera: camera)
         }
@@ -381,8 +480,21 @@ private struct StationModelView: View {
     @State private var isShown = false
 
     var body: some View {
+        // For every frame while the map moves: it says where it is going, not when it is there
+        TimelineView(.animation(paused: !camera.isFollowing)) { _ in buildings }
+            // Its own title is left where it was by the map as the buildings grow, and what is drawn is mostly beyond the frame
+            .frame(width: 1, height: 1)
+            .environment(\.layoutDirection, .leftToRight)
+            .opacity(isShown ? 1 : 0)
+            .onAppear { withAnimation(.easeOut(duration: 0.3)) { isShown = true } }
+            // The map reads the touches itself, by the nearest station
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var buildings: some View {
         ZStack {
-            if let ground = camera.grounds[model.stationId] {
+            if let ground = camera.ground(of: model) {
                 let entrances = model.halls.isEmpty ? [] : camera.entrances
                 if let image = model.image {
                     GroundPicture(image: image, corners: model.corners.map(ground.point))
@@ -404,14 +516,7 @@ private struct StationModelView: View {
                 }
             }
         }
-        // Its own title is left where it was by the map as the buildings grow, and what is drawn is mostly beyond the frame
         .frame(width: 1, height: 1)
-        .environment(\.layoutDirection, .leftToRight)
-        .opacity(isShown ? 1 : 0)
-        .onAppear { withAnimation(.easeOut(duration: 0.3)) { isShown = true } }
-        // The map reads the touches itself, by the nearest station
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     private var stationName: some View {
