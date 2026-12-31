@@ -153,14 +153,6 @@ public enum UserLines {
         }
         return found.worstFirst(\.disruption.level)
     }
-
-    /// The planner icon's traffic light: the worst disruption in the rider's way, nil while there is none, however
-    /// the rest of the network runs
-    public static func alertLevel(
-        in snapshot: ServiceStatusSnapshot?, routes: [UserRoute], on dayType: DayType? = nil
-    ) -> ServiceStatusLevel? {
-        disruptions(in: snapshot, routes: routes, on: dayType).first?.disruption.level.trafficLight
-    }
 }
 
 extension RailLine {
@@ -208,18 +200,5 @@ extension RailLine {
         guard let o = stationIds.firstIndex(of: route.originId), let d = stationIds.firstIndex(of: route.destinationId)
         else { return false }
         return a <= b ? (a <= o && o < d && d <= b) : (a >= o && o > d && d >= b)
-    }
-}
-
-extension ServiceStatusLevel {
-    /// The level as a traffic light: `goodService` while all is well, `minorDelays` for minor delays, `severeDelays`
-    /// for anything worse; nil when nothing runs or nothing is known, so the icon keeps its usual colour
-    /// (`trafficLight`).
-    public var trafficLight: ServiceStatusLevel? {
-        switch self {
-        case .goodService, .minorDelays: self
-        case .severeDelays, .partSuspended, .suspended: .severeDelays
-        case .noService, .unknown: nil
-        }
     }
 }

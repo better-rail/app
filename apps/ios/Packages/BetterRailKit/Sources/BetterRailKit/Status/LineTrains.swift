@@ -129,7 +129,8 @@ public struct LineTrains: Sendable, Hashable {
         }
 
         /// The stops of this train along `line`, in travel order, ready for the train's station strip. Stations the line
-        /// runs through on the train's timetable are left out, unless the train itself was due there.
+        /// runs through on the train's timetable are left out, unless the train itself was due there. So are the ones on the
+        /// part it no longer runs that it wasn't due at: nothing changed there.
         public func stops(on line: RailLine) -> [Stop] {
             let ids = route(on: line)
             let run = runRange(in: ids)
@@ -149,7 +150,9 @@ public struct LineTrains: Sendable, Hashable {
                 let isRangeEnd =
                     index == run?.lowerBound || index == run?.upperBound || index == replacement?.lowerBound
                     || index == replacement?.upperBound
-                if passed.contains(id), !isRangeEnd, index != 0, index != ids.count - 1 { return nil }
+                let isEnd = isRangeEnd || index == 0 || index == ids.count - 1
+                if passed.contains(id), !isEnd { return nil }
+                if let missed = train.skippedStationIds, !inRun, !inReplacement, !isEnd, !missed.contains(id) { return nil }
                 let calls = (inRun || inReplacement) && (!skipped.contains(id) || isRangeEnd)
                 let time: String? =
                     if index == run?.lowerBound {

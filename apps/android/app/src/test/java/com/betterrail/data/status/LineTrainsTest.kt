@@ -203,6 +203,23 @@ class LineTrainsTest {
     }
 
     @Test
+    fun `a trains stops leave out the stations it was not due at on the part it no longer runs`() {
+        // Train 799 calls at Hadera West, Netanya, Herzliya and the university, but not at Bet Yehoshu'a (3400)
+        val line7 = TestRailLines.line("7")
+        val late = train(799, AffectedTrainStatus.SkippingStops, "08:31", from = "3100", to = "680").copy(
+            actualOriginStationId = "3700",
+            actualDepartureTime = "2026-09-13T09:05:00",
+            skippedStationIds = listOf("3100", "3300", "3500", "3600"),
+        )
+        val stops = LineTrainEntry(late, TrainKind.PartlyCancelled).stops(line7, TestRailLines.catalog)
+        assertEquals(listOf("3100", "3300", "3500", "3600", "3700"), stops.take(5).map { it.stationId })
+        assertEquals(listOf(false, false, false, false, true), stops.take(5).map { it.calls })
+        // Without word of the stations it misses, all of them stay
+        val unknown = LineTrainEntry(late.copy(skippedStationIds = null), TrainKind.PartlyCancelled)
+        assertTrue(unknown.stops(line7, TestRailLines.catalog).any { it.stationId == "3400" })
+    }
+
+    @Test
     fun `a trains stretches around passed stations are not its calling segments`() {
         val line2 = TestRailLines.line("2")
         fun entry(skipped: List<String>) = LineTrainEntry(

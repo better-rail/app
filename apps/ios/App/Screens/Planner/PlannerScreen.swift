@@ -20,9 +20,12 @@ struct PlannerScreen: View {
     @State private var now = Date.now
     @State private var resets = 0
     @State private var voucherTaps = 0
-    /// The network's status, glanced at for the header's icon, which turns orange or red only for trouble on the
-    /// rider's own routes; nil until it is known, and for good where the server has none
+    /// The network's status, glanced at for the header's chip; nil until it is known, and for good where the server has
+    /// none
     @State private var serviceStatus: ServiceStatusSnapshot?
+    /// The bar's width, and what its trailing items take of it: the status chip has the rest
+    @State private var barWidth: CGFloat = 0
+    @State private var trailingWidth: CGFloat = 0
 
     var body: some View {
         @Bindable var planner = environment.planner
@@ -44,6 +47,7 @@ struct PlannerScreen: View {
             onFind: findRoutes
         )
         .measuresScreenHeight()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
@@ -55,6 +59,14 @@ struct PlannerScreen: View {
                         .textPreset(.header)
                         .fixedSize()
                         .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) {
+                    // The bar's margins, and a gap between the two
+                    PlannerStatusChip(
+                        status: serviceStatus,
+                        room: barWidth - trailingWidth - 2 * Spacing[4] - Spacing[3], action: openServiceStatus)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
@@ -71,19 +83,13 @@ struct PlannerScreen: View {
                     }
                     // The map layout has them in the side strip
                     if sideStrip == nil {
-                        PlannerStatusButton(
-                            level: UserLines.alertLevel(
-                                in: serviceStatus,
-                                routes: UserLines.routes(plan: plan, favorites: environment.favorites.routes),
-                                on: .current()),
-                            action: openServiceStatus)
-                            .padding(.leading, Spacing[1])
                         PlannerSettingsButton(action: openSettings)
                             .padding(.leading, Spacing[1])
                     }
                 }
                 // The bar centers an item narrower than 44pt; the gear alone must still hug the trailing edge
                 .frame(minWidth: 44, alignment: .trailing)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
                 // Lines the gear up with RN's, 16pt from the screen's edge
                 .offset(x: layoutDirection == .rightToLeft ? -1 : 1, y: -1.5)
             }

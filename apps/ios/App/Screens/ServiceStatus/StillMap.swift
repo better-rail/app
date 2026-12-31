@@ -44,14 +44,19 @@ struct StillMapFrame: Sendable {
 
     /// Some places on a map at a zoom of its own, with room on every side for their names
     init?(around coordinates: [CLLocationCoordinate2D], metersPerPoint: Double) {
-        let points = coordinates.map(MKMapPoint.init)
-        guard let west = points.map(\.x).min(), let east = points.map(\.x).max(), let north = points.map(\.y).min(),
-            let south = points.map(\.y).max(), metersPerPoint > 0
-        else { return nil }
-        bounds = MKMapRect(x: west, y: north, width: east - west, height: south - north)
+        guard let rect = MKMapRect(around: coordinates) else { return nil }
+        self.init(around: rect, metersPerPoint: metersPerPoint)
+    }
+
+    /// - Parameter width: how wide a map has them in its middle, for the names to stay on it; nil for as wide as they need
+    init?(around rect: MKMapRect, metersPerPoint: Double, width: CGFloat? = nil) {
+        guard metersPerPoint > 0 else { return nil }
+        bounds = rect
         let middle = MKMapPoint(x: bounds.midX, y: bounds.midY).coordinate
         scale = metersPerPoint * MKMapPointsPerMeterAtLatitude(middle.latitude)
-        region = bounds.insetBy(dx: -300 * scale, dy: -100 * scale)
+        var side: CGFloat = 300
+        if let width { side = max(0, (width - rect.width / scale) / 2) }
+        region = bounds.insetBy(dx: -side * scale, dy: -100 * scale)
         size = CGSize(width: region.width / scale, height: region.height / scale)
     }
 

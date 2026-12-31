@@ -188,6 +188,21 @@ struct LineTrainsTests {
         #expect(ids.contains("3500") && ids.contains("3700"))
     }
 
+    @Test func aTrainsStopsLeaveOutTheStationsItWasNotDueAtOnThePartItNoLongerRuns() throws {
+        // Train 799 calls at Hadera West, Netanya, Herzliya and the university, but not at Bet Yehoshu'a (3400)
+        let line = try #require(RailLines.line("7"))
+        var lateStart = train(799, .skippingStops, at: "08:31", from: "3100", to: "680")
+        lateStart.actualOriginStationId = "3700"
+        lateStart.actualDepartureTime = "2026-09-13T09:05:00"
+        lateStart.skippedStationIds = ["3100", "3300", "3500", "3600"]
+        let stops = LineTrains.Entry(train: lateStart, kind: .partlyCancelled).stops(on: line)
+        #expect(stops.prefix(5).map(\.stationId) == ["3100", "3300", "3500", "3600", "3700"])
+        #expect(stops.prefix(5).map(\.calls) == [false, false, false, false, true])
+        // Without word of the stations it misses, all of them stay
+        lateStart.skippedStationIds = nil
+        #expect(LineTrains.Entry(train: lateStart, kind: .partlyCancelled).stops(on: line).contains { $0.stationId == "3400" })
+    }
+
     @Test func aTrainsStretchesAroundPassedStationsAreNotItsCallingSegments() throws {
         let line = try #require(RailLines.line("2"))
         var skipping = train(268, .skippingStops, at: "16:57", delay: 7, from: "5200", to: "2800")

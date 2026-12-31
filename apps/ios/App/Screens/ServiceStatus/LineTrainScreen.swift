@@ -140,7 +140,7 @@ struct LineTrainContent: View {
 
 /// The train's stations in travel order on a strip matching `LineStationsStrip`: running track in the line's colour
 /// with hollow rings where it calls, grey track where it doesn't run or passes stations it was due at, and left-out
-/// stations struck through in place.
+/// stations struck through in place, their rings grey too.
 struct TrainStopsStrip: View {
     let stops: [LineTrains.Entry.Stop]
     let color: Color
@@ -211,14 +211,12 @@ struct TrainStopsStrip: View {
         .accessibilityIdentifier("train-stop-\(stop.stationId)")
     }
 
-    @ViewBuilder private func mark(calls: Bool, isEndpoint: Bool) -> some View {
-        if calls {
-            let size: CGFloat = isEndpoint ? 18 : 14
-            Circle()
-                .fill(theme.colors.secondaryBackground)
-                .frame(width: size, height: size)
-                .overlay { Circle().strokeBorder(color, lineWidth: isEndpoint ? 4 : 3) }
-        }
+    private func mark(calls: Bool, isEndpoint: Bool) -> some View {
+        let size: CGFloat = isEndpoint ? 18 : 14
+        return Circle()
+            .fill(theme.colors.secondaryBackground)
+            .frame(width: size, height: size)
+            .overlay { Circle().strokeBorder(calls ? color : grey, lineWidth: isEndpoint ? 4 : 3) }
     }
 
     private func accessibilityLabel(station: String, clock: String?, calls: Bool) -> String {
