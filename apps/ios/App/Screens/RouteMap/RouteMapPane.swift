@@ -496,7 +496,7 @@ struct RouteMapPane: View {
     }
 
     /// What the map shows and how it was put there. Not state: it changes with every frame of a pan.
-    @Observable
+    @MainActor @Observable
     fileprivate final class CameraBox {
         /// What the map shows
         @ObservationIgnored var visible: MKMapRect?
@@ -511,17 +511,12 @@ struct RouteMapPane: View {
         /// Two places on the route that the map shows, and the two before them while the map puts the new ones up:
         /// where it has its views there tells what it is showing this frame (`correction`)
         var anchors: [Anchor] = []
-        @ObservationIgnored private var anchorViews: [Int: WeakView] = [:]
+        @ObservationIgnored fileprivate let anchorViews = MapAnchors<Int>()
 
         struct Anchor: Identifiable {
             /// Its place among the points of the route
             let id: Int
             let coordinate: CLLocationCoordinate2D
-        }
-
-        private struct WeakView {
-            weak var view: UIView?
-            let since: TimeInterval
         }
 
         /// Picks the anchors again when the map has moved off them, or has zoomed out until they stand too close
@@ -548,21 +543,13 @@ struct RouteMapPane: View {
             anchors = anchors.suffix(2).filter { old in !next.contains { $0.id == old.id } } + next
         }
 
-        func register(_ view: UIView, for id: Int) {
-            anchorViews = anchorViews.filter { $0.value.view != nil }
-            anchorViews[id] = WeakView(view: view, since: CACurrentMediaTime())
-        }
-
         /// From where the map says places are to where it is showing them. It speaks of the camera it is about to
         /// draw, a frame ahead of the picture on screen; its own views it moves along with the picture.
         func correction(_ proxy: MapProxy) -> CGAffineTransform {
-            let now = CACurrentMediaTime()
             let pairs = anchors.compactMap { anchor -> (said: CGPoint, shown: CGPoint)? in
-                // One put up this moment isn't in its place yet
-                guard let held = anchorViews[anchor.id], now - held.since > 0.05, let view = held.view,
-                    view.window != nil, let said = proxy.convert(anchor.coordinate, to: .global)
+                guard let shown = anchorViews.point(of: anchor.id), let said = proxy.convert(anchor.coordinate, to: .global)
                 else { return nil }
-                return (said, view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+                return (said, shown)
             }
             guard let last = pairs.last else { return .identity }
             guard pairs.contains(where: { hypot($0.said.x - $0.shown.x, $0.said.y - $0.shown.y) > 0.25 }) else {
@@ -910,23 +897,10 @@ private struct MapAnchorsLayer: MapContent {
     var body: some MapContent {
         ForEach(camera.anchors) { anchor in
             Annotation("", coordinate: anchor.coordinate, anchor: .center) {
-                AnchorView(id: anchor.id, camera: camera).frame(width: 2, height: 2)
+                MapAnchorView(id: anchor.id, coordinate: anchor.coordinate, anchors: camera.anchorViews).frame(width: 2, height: 2)
             }
             .annotationTitles(.hidden)
         }
-    }
-
-    private struct AnchorView: UIViewRepresentable {
-        let id: Int
-        let camera: RouteMapPane.CameraBox
-
-        func makeUIView(context: Context) -> UIView {
-            let view = UIView()
-            view.isUserInteractionEnabled = false
-            return view
-        }
-
-        func updateUIView(_ view: UIView, context: Context) { camera.register(view, for: id) }
     }
 }
 

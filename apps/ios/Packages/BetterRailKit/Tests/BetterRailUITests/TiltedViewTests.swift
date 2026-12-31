@@ -95,4 +95,29 @@ struct TiltedViewTests {
         }
         #expect(Perspective(ground, to: Array(repeating: .zero, count: 4)) == nil)
     }
+
+    /// The buildings of a station are placed by any part of the ground the map has its own views around
+    @Test("A part of the ground off the middle says where all of it is", arguments: [(298.0, 55.0), (50, 55), (0, 0)])
+    func perspectiveOfPart(heading: Double, pitch: Double) throws {
+        let view = TiltedView(size: Self.size, heading: heading, pitch: pitch, center: [20, -10], distance: 700)
+        let ground = CGRect(x: 50, y: -100, width: 50, height: 50)
+        let corners = [SIMD2<Double>(50, -100), [100, -100], [100, -50], [50, -50]].compactMap(view.point)
+        let perspective = try #require(Perspective(ground, to: corners))
+        for place in [SIMD2<Double>(0, 0), [-100, 100], [75, -75]] {
+            #expect(Self.isNear(perspective.point(CGPoint(x: place.x, y: place.y)), try #require(view.point(place)), 0.01))
+        }
+    }
+
+    @Test("Nothing flat has two corners in one place, or is folded over")
+    func perspectiveOfNothing() {
+        let square = CGRect(x: 0, y: 0, width: 100, height: 100)
+        func perspective(_ corners: (CGFloat, CGFloat)...) -> Perspective? { Perspective(square, to: corners.map { CGPoint(x: $0.0, y: $0.1) }) }
+        #expect(perspective((0, 0), (100, 0), (100, 100), (0, 100)) != nil)
+        // Seen from behind
+        #expect(perspective((100, 0), (0, 0), (0, 100), (100, 100)) != nil)
+        #expect(perspective((100, 100), (100, 100), (100, 0), (0, 0)) == nil)
+        #expect(perspective((0, 0), (100, 100), (100, 0), (0, 100)) == nil)
+        #expect(perspective((0, 0), (100, 0), (20, 20), (0, 100)) == nil)
+        #expect(perspective((0, 0), (50, 0), (100, 0), (0, 100)) == nil)
+    }
 }
