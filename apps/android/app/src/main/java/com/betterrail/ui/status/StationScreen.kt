@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -840,7 +839,7 @@ private fun StationHeader(
     val overPhoto = imageUri != null
     val sheet = LocalStatusSheet.current
     val density = LocalDensity.current
-    val navigationBar = WindowInsets.navigationBars.getBottom(density)
+    val navigationButtons = navigationButtons()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The photos are about 3:2; the header keeps the photo's shape within reason
         val height = if (overPhoto) (maxWidth * (2f / 3f)).coerceIn(PHOTO_HEIGHT.start, PHOTO_HEIGHT.endInclusive) else HEADER_HEIGHT
@@ -881,9 +880,9 @@ private fun StationHeader(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    // Over the navigation bar, where the sheet ends at it
+                    // Over the navigation bar's buttons, where the sheet ends at them
                     .layout { measurable, constraints ->
-                        val under = sheet?.let { shown() - minOf(whole, it.covered - navigationBar) } ?: 0
+                        val under = sheet?.let { shown() - minOf(whole, it.covered - navigationButtons) } ?: 0
                         val texts = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
                         layout(texts.width, texts.height + under) { texts.place(0, 0) }
                     }

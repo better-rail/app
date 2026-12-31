@@ -18,11 +18,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
@@ -77,10 +77,14 @@ private val SWING = 48.dp
 
 /** What the sheet covers of a window [height] pixels high while it is at a stop below the top */
 @Composable
-internal fun statusSheetCover(stop: SheetStop, height: Int): Int = LocalDensity.current.cover(stop, height, WindowInsets.navigationBars.getBottom(LocalDensity.current))
+internal fun statusSheetCover(stop: SheetStop, height: Int): Int = LocalDensity.current.cover(stop, height, navigationButtons())
 
-private fun Density.cover(stop: SheetStop, height: Int, navigationBar: Int) =
-    if (stop == SheetStop.Strip) STRIP_HEIGHT.roundToPx() + navigationBar else (height * HALF_FRACTION).toInt()
+/** The height in pixels of a navigation bar with buttons. The line for gestures has room enough in the margin under a strip's pills. */
+@Composable
+internal fun navigationButtons(): Int = WindowInsets.tappableElement.getBottom(LocalDensity.current)
+
+private fun Density.cover(stop: SheetStop, height: Int, navigationButtons: Int) =
+    if (stop == SheetStop.Strip) STRIP_HEIGHT.roundToPx() + navigationButtons else (height * HALF_FRACTION).toInt()
 
 internal class StatusSheet(private val drag: AnchoredDraggableState<SheetStop>, private val motion: FiniteAnimationSpec<Float>, private val height: () -> Int) {
     /** Where it is, or is on its way to */
@@ -107,14 +111,14 @@ internal class StatusSheet(private val drag: AnchoredDraggableState<SheetStop>, 
 internal fun StatusSheetOverMap(handle: Boolean, onSheet: @Composable (StatusSheet) -> Unit, page: @Composable () -> Unit) {
     val density = LocalDensity.current
     val statusBar = WindowInsets.statusBars.getTop(density)
-    val navigationBar = WindowInsets.navigationBars.getBottom(density)
+    val navigationButtons = navigationButtons()
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = constraints.maxHeight
-        val anchors = remember(height, statusBar, navigationBar, density) {
+        val anchors = remember(height, statusBar, navigationButtons, density) {
             with(density) {
-                val (strip, half) = cover(SheetStop.Strip, height, navigationBar) to cover(SheetStop.Half, height, navigationBar)
+                val (strip, half) = cover(SheetStop.Strip, height, navigationButtons) to cover(SheetStop.Half, height, navigationButtons)
                 DraggableAnchors {
                     // On a low window there is as little of the map to see either way
                     if (half - strip > 72.dp.toPx()) SheetStop.Strip at (height - strip).toFloat()
