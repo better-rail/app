@@ -4,7 +4,8 @@ import MapKit
 import SwiftUI
 
 /// The service lines the map shows in their colours, side by side with a sliver of map between them where they share a
-/// track, each with a darker edge, and the stretches no train serves washed out
+/// track, each with a darker edge, and the stretches no train serves washed out. With some of them in front the others
+/// are thin and grey, as on the phone's map: pale, they would pass for the lines that are pale themselves.
 struct ServiceLinesLayer: MapContent {
     let model: ServiceMapModel
     /// A route is drawn over the lines, which step back for it
@@ -20,6 +21,8 @@ struct ServiceLinesLayer: MapContent {
         let stroke = model.stroke
         // A card about lines brings them forward again, route or not
         let recedes = recedes && focus == nil
+        // The few in front a little bolder, as `ServiceStatusMap` has them
+        let bolder = focus.map { $0.isEmpty || $0.count > 5 ? 0 : $0.count == 1 ? 1.8 : 0.8 } ?? 0
         let running = focusedOnly ? model.running.filter { focus?.contains($0.line.id) ?? false } : model.running
         let closures = focusedOnly ? model.closures.filter { focus?.contains($0.lineId) ?? false } : model.closures
         // Every piece keeps both its strokes whatever is in front, only their colours change: the map puts a stroke
@@ -28,34 +31,42 @@ struct ServiceLinesLayer: MapContent {
             MapPolyline(coordinates: piece.coordinates)
                 .stroke(
                     isInFront(piece.line.id, focus) && !recedes ? (isDark ? piece.line.nightEdge : piece.line.edge) : .clear,
-                    style: StrokeStyle(lineWidth: stroke.width + 2 * stroke.edge, lineCap: .round, lineJoin: .round))
+                    style: StrokeStyle(lineWidth: stroke.width + bolder + 2 * stroke.edge, lineCap: .round, lineJoin: .round))
         }
         ForEach(running) { piece in
+            let isInFront = isInFront(piece.line.id, focus)
             MapPolyline(coordinates: piece.coordinates)
                 .stroke(
-                    (isDark ? piece.line.night : piece.line.color)
-                        .opacity(isInFront(piece.line.id, focus) ? (recedes ? 0.35 : 1) : 0.15),
-                    style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
+                    isInFront
+                        ? (isDark ? piece.line.night : piece.line.color).opacity(recedes ? 0.35 : 1)
+                        : behind,
+                    style: StrokeStyle(lineWidth: isInFront ? stroke.width + bolder : 1, lineCap: .round, lineJoin: .round))
         }
         // No trains: the line goes on in a pale wash of its own colour, as wide as it was, with a broken white thread
         // down its middle once it is wide enough to hold one. It steps back with its line. The map draws a dashed
-        // stroke about twice as wide and as long as it is given, so the thread is given by halves.
+        // stroke about twice as wide and as long as it is given, so the thread is given by halves. With other lines in
+        // front it is thin and grey, as where trains run.
         ForEach(closures) { closure in
             if let line = model.line(closure.lineId) {
-                let fade = isInFront(closure.lineId, focus) ? (recedes ? 0.4 : 1) : 0.25
+                let isInFront = isInFront(closure.lineId, focus)
+                let fade = recedes ? 0.4 : 1
                 MapPolyline(coordinates: closure.coordinates)
                     .stroke(
-                        (isDark ? line.nightGhost : line.ghost).opacity(fade),
-                        style: StrokeStyle(lineWidth: stroke.width + 2 * stroke.edge, lineCap: .butt, lineJoin: .round))
+                        isInFront ? (isDark ? line.nightGhost : line.ghost).opacity(fade) : behind,
+                        style: StrokeStyle(
+                            lineWidth: isInFront ? stroke.width + 2 * stroke.edge : 1, lineCap: .butt, lineJoin: .round))
                 MapPolyline(coordinates: closure.coordinates)
                     .stroke(
-                        stroke.width >= 3 ? Color(white: isDark ? 0.1 : 1).opacity(fade) : .clear,
+                        isInFront && stroke.width >= 3 ? Color(white: isDark ? 0.1 : 1).opacity(fade) : .clear,
                         style: StrokeStyle(
                             lineWidth: stroke.width * 0.15, lineCap: .butt, lineJoin: .round,
                             dash: [stroke.width * 0.8, stroke.width * 0.7]))
             }
         }
     }
+
+    /// A line that others are in front of
+    private var behind: Color { Color(white: isDark ? 0.75 : 0.35).opacity(0.25) }
 
     private func isInFront(_ line: String, _ focus: Set<String>?) -> Bool {
         focus?.contains(line) ?? true

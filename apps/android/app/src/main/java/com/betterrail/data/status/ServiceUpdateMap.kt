@@ -26,6 +26,29 @@ private fun ServiceUpdate.gaps(line: RailLine): List<IntRange> = closures.filter
 fun ServiceUpdate.closedStretches(line: RailLine): List<List<String>> = gaps(line).map { line.stationIds.slice(it) }
 
 /**
+ * [closedStretches] without the track at their ends that another of its [lines] still runs on: what the map goes to. A
+ * line that doesn't call where the others turn back is cut farther on, at the next station of its own.
+ */
+fun ServiceUpdate.focusStretches(line: RailLine, lines: List<RailLine>): List<List<String>> {
+    val others = lines.filter { it.id != line.id }.map { it.stationIds to runningSegments(it) }
+    // Another line runs on from [end] towards [next], though it may not get there
+    fun isOpen(end: String, next: String) = others.any { (ids, running) ->
+        val from = ids.indexOf(end)
+        val to = ids.indexOf(next)
+        if (from < 0 || to < 0) return@any false
+        val following = ids[if (to > from) from + 1 else from - 1]
+        running.any { end in it && following in it }
+    }
+    return closedStretches(line).map { stretch ->
+        var rest = stretch
+        while (rest.size > 1 && isOpen(rest[0], rest[1])) rest = rest.drop(1)
+        while (rest.size > 1 && isOpen(rest[rest.lastIndex], rest[rest.lastIndex - 1])) rest = rest.dropLast(1)
+        // All of it open to the others: it is this line's own closure
+        if (rest.size > 1) rest else stretch
+    }
+}
+
+/**
  * The stretches of [line] where trains run: up to the stations the closed ones begin and end at, where they turn back.
  * Empty when none do.
  */
@@ -45,4 +68,4 @@ fun ServiceUpdate.markedStations(line: RailLine): List<String> {
 
 /** Where what it closes on [lines] is, for the map to go to; empty when it closes nothing. */
 fun ServiceUpdate.closedPlaces(lines: List<RailLine>, network: RailwayNetwork): List<TrackCoordinate> =
-    (lines.flatMap { closedStretches(it).flatten() } + closedStationIds).distinct().mapNotNull { id -> id.toIntOrNull()?.let(network::trackCoordinate) }
+    (lines.flatMap { focusStretches(it, lines).flatten() } + closedStationIds).distinct().mapNotNull { id -> id.toIntOrNull()?.let(network::trackCoordinate) }

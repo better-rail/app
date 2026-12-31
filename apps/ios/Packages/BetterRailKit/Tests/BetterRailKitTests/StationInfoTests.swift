@@ -138,8 +138,9 @@ struct StationInfoTests {
         #expect(LocalizedDate.shortWeekday(day: 8, language: .english) == "")
 
         let end = try #require(IsraelTime.date(fromAPI: "2026-08-23T04:00:00"))
-        #expect(LocalizedDate.shortDayTime(end, language: .english) == "Sun, 23 Aug 04:00")
-        #expect(LocalizedDate.shortDayTime(end, language: .hebrew) == "יום א׳, 23 אוג׳ 04:00")
-        #expect(LocalizedDate.shortDayTime(end, language: .russian) == "вск, 23 авг. 04:00")
+        #expect(LocalizedDate.shortDay(end, language: .english) == "Sun, 23 Aug")
+        #expect(LocalizedDate.shortDay(end, language: .hebrew) == "יום א׳, 23 אוג׳")
+        #expect(LocalizedDate.shortDay(end, language: .russian) == "вск, 23 авг.")
+        #expect(LocalizedDate.shortDay(end, name: "Sun evening", language: .english) == "Sun evening, 23 Aug")
     }
 }

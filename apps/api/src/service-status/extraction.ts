@@ -79,6 +79,10 @@ export const WindowSchema = z.object({
     .string()
     .nullable()
     .describe(`When service resumes. ${NaiveIsoDescription}. null only when the update gives no end at all.`),
+  fromTimeGiven: z
+    .boolean()
+    .describe('true when the text itself states the hour of "from"; false when only a day or a part of a day is given.'),
+  toTimeGiven: z.boolean().describe('The same for "to".'),
 })
 
 const ExtractedAlternativeSchema = z.object({
@@ -117,10 +121,24 @@ export type Extraction = z.infer<typeof ExtractionSchema>
 
 // --- what the status derivation keeps --------------------------------------------------
 
-export type AnnouncedWindow = { from: string; to: string | null }
+/**
+ * Whether Israel Railways gave the hour of either end, or only a day ("מוצ"ש") whose hour is our convention. Missing from
+ * the readings before there was one, which goes for not.
+ */
+type GivenTimes = { fromTimeGiven?: boolean; toTimeGiven?: boolean }
+
+export type AnnouncedWindow = { from: string; to: string | null } & GivenTimes
 
 /** That of a change in the Updates tab, which may be in force with nothing said of since when. */
-export type UpdateWindow = { from: string | null; to: string | null }
+export type UpdateWindow = { from: string | null; to: string | null } & GivenTimes
+
+/** The window as the status schema has it. */
+export const validityOf = <W extends UpdateWindow>({ from, to, fromTimeGiven, toTimeGiven }: W) => ({
+  from: from as W["from"],
+  to,
+  ...(fromTimeGiven && from !== null ? { fromTimeGiven: true as const } : {}),
+  ...(toTimeGiven && to !== null ? { toTimeGiven: true as const } : {}),
+})
 
 /** An announced disruption after validation: catalogue ids only, windows in order. */
 export type AnnouncedDisruption = {
@@ -338,7 +356,7 @@ export const announcedOnLine = (
     reason: d.reason,
     alternatives: d.alternatives,
     link: d.link,
-    validity: { from: window.from, to: window.to },
+    validity: validityOf(window),
   }
 }
 
@@ -401,6 +419,9 @@ STATIONS — station id, names, the catalogue lines calling there, and the lines
 ${index.join("\n")}`
 }
 
+/** For both readings: passengers are shown an hour only when Israel Railways gave it. */
+export const GIVEN_TIMES_PROMPT = `- fromTimeGiven / toTimeGiven say whether the text itself states that hour, in digits: true for "החל מהשעה 22:00", "החל מהשעה 22:00 בקירוב", "עד 12:00", "עד יום ראשון בשעה 04:00". false when it gives only a day or a part of one ("ביום שישי", "מוצ"ש", "בלילה") and the hour comes from the rules here, and for the period a pop-up is shown. A departure time of a train, or the hour a match or a concert starts, is not the hour of the window. They never change what "from" and "to" are.`
+
 export const systemPrompt = (nowNaiveMs: number): string => {
   const now = new Date(nowNaiveMs)
   const nowIso = now.toISOString().slice(0, 19)
@@ -434,6 +455,7 @@ WINDOWS
 - Dates are day.month.year, e.g. 20.8.26 is 2026-08-20; a date without a year is the next occurrence from NOW.
 - "החל מהלילה שבין רביעי לחמישי בשעה 00:01" starts Thursday 00:01. "עד יום ראשון בשעה 04:00 עם חידוש השירות" ends Sunday 04:00. "ביום שישי בלבד" runs Friday 00:00 to Saturday 04:00. "מוצ"ש" starts Saturday 16:00. "החל מהשעה 22:00 בקירוב" starts at 22:00 that day. When an end is given only as a day, use 04:00 of the following day (traffic returns to normal at 04:00). When works "return to normal on Sunday at 04:00", every window of that weekend ends then — but only then: "השירות יחזור לסדרו במוצאי שבת" ends Saturday 16:00, because Saturday-night trains run, except when the works are of the Friday alone ("ביום שישי 8.1.27 בלבד"), which end Saturday 04:00 all the same, no trains running in between; "יחזור לסדרו ביום שישי בשעה 12:00" ends Friday 12:00. The end the update gives always wins over the 04:00 default.
 - A weekend listed day by day is ONE window when the days touch. "חמישי 27.8 החל מהשעה 22:00", "שישי 28.8 כולל רכבות הלילה שבין חמישי לשישי" and "מוצ"ש 29.8 כולל רכבות הלילה שבין מוצ"ש לראשון", with traffic back to normal on Sunday at 04:00, is one window 2026-08-27T22:00:00 to 2026-08-30T04:00:00 — do not split it at Shabbat, when no trains run anyway. A stand-alone "מוצ"ש 22.8" the weekend before is its own window, Saturday 16:00 to Sunday 04:00.
+${GIVEN_TIMES_PROMPT}
 - Give "to" whenever the update lets you infer it; null only for an unplanned stop with no end at all.
 - Skip windows that ended before NOW.
 

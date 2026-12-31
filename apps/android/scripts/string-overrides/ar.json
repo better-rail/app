@@ -122,7 +122,25 @@
       "from": "ابتداءً من %{date}",
       "empty": "لا توجد تغييرات معلنة حاليًا",
       "unread": "تحديثات جديدة"
-    }
+    },
+    "dayPart": {
+      "morning": "صباحًا",
+      "noon": "ظهرًا",
+      "afternoon": "بعد الظهر",
+      "evening": "مساءً",
+      "night": "ليلًا"
+    },
+    "dayPartName": {
+      "morning": "الصباح",
+      "noon": "الظهر",
+      "afternoon": "بعد الظهر",
+      "evening": "المساء",
+      "night": "الليل"
+    },
+    "saturdayEvening": "السبت مساءً",
+    "dayFromTime": "%{day} من %{time}",
+    "dayUntilTime": "%{day} حتى %{time}",
+    "saturdayNight": "السبت ليلًا"
   },
   "stationAlerts": {
     "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.",

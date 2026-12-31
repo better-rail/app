@@ -46,6 +46,24 @@
       "from": "החל מ%{date}",
       "empty": "אין כרגע שינויים שפורסמו",
       "unread": "עדכונים חדשים"
-    }
+    },
+    "dayPart": {
+      "morning": "בבוקר",
+      "noon": "בצהריים",
+      "afternoon": "אחה״צ",
+      "evening": "בערב",
+      "night": "בלילה"
+    },
+    "dayPartName": {
+      "morning": "בוקר",
+      "noon": "צהריים",
+      "afternoon": "אחה״צ",
+      "evening": "ערב",
+      "night": "לילה"
+    },
+    "saturdayEvening": "מוצאי שבת",
+    "dayFromTime": "%{day} מ־%{time}",
+    "dayUntilTime": "%{day} עד %{time}",
+    "saturdayNight": "מוצאי שבת"
   }
 }

@@ -282,16 +282,14 @@ private fun TrainStopsStrip(
                                 ),
                             )
                         }
-                        if (stop.calls) {
-                            val size = if (stop.isEndpoint) TRAIN_STOP_DOT_SIZE + 4.dp else TRAIN_STOP_DOT_SIZE
-                            Box(
-                                Modifier
-                                    .size(size)
-                                    .clip(CircleShape)
-                                    .background(cardBg)
-                                    .border(if (stop.isEndpoint) 4.dp else 3.dp, lineColor, CircleShape),
-                            )
-                        }
+                        // Grey at the stations it leaves out
+                        Box(
+                            Modifier
+                                .size(if (stop.isEndpoint) TRAIN_STOP_DOT_SIZE + 4.dp else TRAIN_STOP_DOT_SIZE)
+                                .clip(CircleShape)
+                                .background(cardBg)
+                                .border(if (stop.isEndpoint) 4.dp else 3.dp, if (stop.calls) lineColor else greyColor, CircleShape),
+                        )
                     }
 
                     Text(

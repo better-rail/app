@@ -164,6 +164,9 @@ public struct Disruption: Sendable, Hashable, Decodable, Identifiable {
         public var from: String?
         /// nil when open-ended
         public var to: String?
+        /// Israel Railways gave the hour itself, and not only a day or a part of it. Missing from older servers.
+        public var fromTimeGiven: Bool?
+        public var toTimeGiven: Bool?
     }
 
     public var id: String

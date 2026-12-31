@@ -315,7 +315,7 @@ struct ServiceStatusMap: View {
         let ends: [String]
         /// The ones the train runs through without calling, though it was due there
         var passed: [String] = []
-        /// The stretches an announced change closes, and the stations it does
+        /// The stretches an announced change closes, as the map is framed on them, and the stations it does
         var cuts: [[String]] = []
         var closed: Set<String> = []
     }
@@ -639,7 +639,7 @@ struct ServiceStatusMap: View {
         if let update {
             return Shown(
                 route: line.stationIds, running: update.runningSegments(on: line), ends: update.markedStations(on: line),
-                cuts: update.closedStretches(on: line),
+                cuts: update.focusStretches(on: line),
                 closed: Set(update.closedStationIds).intersection(line.stationIds))
         }
         return Shown(

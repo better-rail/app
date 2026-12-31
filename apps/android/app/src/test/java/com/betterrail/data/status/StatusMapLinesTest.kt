@@ -62,8 +62,8 @@ class StatusMapLinesTest {
         assertEquals(listOf(whole.whole), whole.running)
         assertEquals(mapOf("2800" to false), whole.ends.associate { it.stationId to it.isRunning })
 
-        // The map goes to what is closed
-        val stretch = TestRailLines.line("1").stationIds.let { it.subList(it.indexOf("2300"), it.indexOf("3100") + 1) }
+        // The map goes to what is closed to both: line 2 still runs from Binyamina (2800) to Hadera West
+        val stretch = TestRailLines.line("1").stationIds.let { it.subList(it.indexOf("2300"), it.indexOf("2800") + 1) }
         assertEquals(stretch.map { network.trackCoordinate(it.toInt()) }, picture.closed)
         assertEquals(picture.closed, picture.at(null).closed)
         assertEquals("works", picture.at(null).updateId)
