@@ -1,7 +1,6 @@
 package com.betterrail.data.status
 
 import java.time.LocalDate
-import java.time.LocalTime
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,44 +55,71 @@ class ServiceUpdatesTest {
 
     private fun day(month: Int, day: Int) = LocalDate.of(if (month == 12) 2026 else 2027, month, day)
 
-    private fun moment(month: Int, day: Int, hour: Int? = null) = UpdateMoment(day(month, day), hour?.let { LocalTime.of(it, 0) })
+    private fun moment(month: Int, day: Int, part: DayPart? = null) = ServiceMoment(day(month, day), part)
 
     // The iOS app's ServiceStatusTextTests.anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes
     @Test
     fun `a change to come says when in as few words as it takes`() {
         fun upcoming(from: String, to: String?) = dates(ServiceUpdateStatus.Upcoming, from, to)
+        fun on(day: Int, part: DayPart? = null) = ServiceDates.On(moment(1, day, part))
 
         // One day of service, which ends in the small hours of the next
-        assertEquals(ServiceUpdateDates.Day(day(1, 8)), upcoming("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
+        assertEquals(on(8), upcoming("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
+        assertEquals(on(8), upcoming("2027-01-08T00:00:00", "2027-01-08T23:59:00"))
+        assertEquals(on(8), upcoming("2027-01-08T05:00:00", "2027-01-09T04:00:00"))
+        // The end of Shabbat, which the feed has begin at 16:00
+        assertEquals(on(2, DayPart.Evening), upcoming("2027-01-02T16:00:00", "2027-01-03T04:00:00"))
+        // Some of a day
         assertEquals(
-            ServiceUpdateDates.Hours(day(1, 8), LocalTime.MIDNIGHT, LocalTime.NOON),
+            ServiceDates.Within(day(1, 8), DayPart.Morning, DayPart.Noon),
             upcoming("2027-01-08T00:00:00", "2027-01-08T12:00:00"),
         )
-        assertEquals(ServiceUpdateDates.Range(moment(1, 8), moment(1, 9, 18)), upcoming("2027-01-08T00:00:00", "2027-01-09T18:00:00"))
-        assertEquals(ServiceUpdateDates.Range(moment(1, 7, 22), moment(1, 9)), upcoming("2027-01-07T22:00:00", "2027-01-10T04:00:00"))
-        assertEquals(ServiceUpdateDates.Range(moment(1, 7, 22), moment(1, 8, 4)), upcoming("2027-01-07T22:00:00", "2027-01-08T04:00:00"))
         assertEquals(
-            ServiceUpdateDates.Hours(day(1, 7), LocalTime.of(20, 0), LocalTime.of(23, 30)),
-            upcoming("2027-01-07T20:00:00", "2027-01-07T23:30:00"),
+            ServiceDates.Within(day(1, 7), DayPart.Afternoon, DayPart.Night),
+            upcoming("2027-01-07T14:00:00", "2027-01-08T04:00:00"),
         )
-        assertEquals(ServiceUpdateDates.From(moment(1, 10)), upcoming("2027-01-10T00:00:00", null))
+        assertEquals(on(7, DayPart.Morning), upcoming("2027-01-07T08:00:00", "2027-01-07T11:00:00"))
+        assertEquals(on(7, DayPart.Evening), upcoming("2027-01-07T20:00:00", "2027-01-07T23:15:00"))
+        assertEquals(on(7, DayPart.Night), upcoming("2027-01-07T22:00:00", "2027-01-08T04:00:00"))
+        // The small hours are the night of the day before
+        assertEquals(on(7, DayPart.Night), upcoming("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
+        assertEquals(on(7, DayPart.Night), upcoming("2027-01-08T00:00:00", "2027-01-08T04:00:00"))
+        assertEquals(
+            ServiceDates.Range(moment(1, 8), moment(1, 9, DayPart.Evening)),
+            upcoming("2027-01-08T00:00:00", "2027-01-09T18:00:00"),
+        )
+        assertEquals(
+            ServiceDates.Range(moment(1, 7, DayPart.Night), moment(1, 9)),
+            upcoming("2027-01-07T22:00:00", "2027-01-10T04:00:00"),
+        )
+        assertEquals(ServiceDates.From(moment(1, 10)), upcoming("2027-01-10T00:00:00", null))
+        assertEquals(ServiceDates.From(moment(1, 9, DayPart.Evening)), upcoming("2027-01-09T16:00:00", null))
     }
 
     @Test
     fun `a change in force says until when, or since when`() {
         fun current(from: String?, to: String?) = dates(ServiceUpdateStatus.Current, from, to)
 
-        assertEquals(ServiceUpdateDates.Until(moment(1, 8)), current("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
-        assertEquals(ServiceUpdateDates.Until(moment(12, 30, 13)), current("2026-12-30T07:08:07", "2026-12-30T13:00:00"))
-        assertEquals(ServiceUpdateDates.Since(day(12, 26)), current("2026-12-26T18:00:00", null))
+        assertEquals(ServiceDates.Until(moment(1, 8)), current("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
+        assertEquals(ServiceDates.Until(moment(1, 2, DayPart.Night)), current("2027-01-02T16:00:00", "2027-01-03T04:00:00"))
+        assertEquals(ServiceDates.Until(moment(12, 30, DayPart.Noon)), current("2026-12-30T07:08:07", "2026-12-30T13:00:00"))
+        assertEquals(ServiceDates.Since(day(12, 26)), current("2026-12-26T18:00:00", null))
         // A fault past midnight that ends before the first trains
-        assertEquals(ServiceUpdateDates.Until(moment(1, 8, 3)), current("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
+        assertEquals(ServiceDates.Until(moment(1, 7, DayPart.Night)), current("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
         assertNull(current("soon", null))
         // Nobody said since when
         assertNull(current(null, null))
-        assertEquals(ServiceUpdateDates.Until(moment(1, 8)), current(null, "2027-01-09T04:00:00"))
-        assertEquals(ServiceUpdateDates.Until(moment(1, 9, 18)), current(null, "2027-01-09T18:00:00"))
+        assertEquals(ServiceDates.Until(moment(1, 8)), current(null, "2027-01-09T04:00:00"))
+        assertEquals(ServiceDates.Until(moment(1, 9, DayPart.Evening)), current(null, "2027-01-09T18:00:00"))
         val sent = Json.decodeFromString<DisruptionValidity>("""{ "from": null, "to": null }""")
         assertEquals(DisruptionValidity(null, null), sent)
+    }
+
+    @Test
+    fun `a disruption says until when`() {
+        fun until(from: String?, to: String?) = Disruption(id = "d", validity = DisruptionValidity(from, to)).until
+
+        assertEquals(ServiceDates.Until(moment(1, 9)), until("2027-01-07T22:00:00", "2027-01-10T04:00:00"))
+        assertNull(until("2027-01-07T22:00:00", null))
     }
 }

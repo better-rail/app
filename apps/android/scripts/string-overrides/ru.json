@@ -111,6 +111,20 @@
       "from": "С %{date}",
       "empty": "Сейчас нет объявленных изменений",
       "unread": "Новые обновления"
+    },
+    "dayPart": {
+      "morning": "утром",
+      "noon": "в полдень",
+      "afternoon": "днём",
+      "evening": "вечером",
+      "night": "ночью"
+    },
+    "dayPartName": {
+      "morning": "утро",
+      "noon": "полдень",
+      "afternoon": "день",
+      "evening": "вечер",
+      "night": "ночь"
     }
   },
   "stationAlerts": {

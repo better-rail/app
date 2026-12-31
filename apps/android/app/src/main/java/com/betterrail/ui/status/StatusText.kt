@@ -10,6 +10,7 @@ import com.betterrail.data.stations.AppLanguage
 import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.AffectedTrain
 import com.betterrail.data.status.AffectedTrainStatus
+import com.betterrail.data.status.DayPart
 import com.betterrail.data.status.DayType
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.DisruptionKind
@@ -23,18 +24,19 @@ import com.betterrail.data.status.MINOR_DELAY_MINUTES
 import com.betterrail.data.status.OpenState
 import com.betterrail.data.status.RailLine
 import com.betterrail.data.status.RailLines
+import com.betterrail.data.status.ServiceDates
+import com.betterrail.data.status.ServiceMoment
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceUpdate
-import com.betterrail.data.status.ServiceUpdateDates
 import com.betterrail.data.status.StationStatusKind
 import com.betterrail.data.status.TrainKind
 import com.betterrail.data.status.TransportMode
 import com.betterrail.data.status.TravelAlternative
-import com.betterrail.data.status.UpdateMoment
 import com.betterrail.data.status.dates
 import com.betterrail.data.status.parseNaiveTime
 import com.betterrail.data.status.stationRows
 import com.betterrail.data.status.stationRun
+import com.betterrail.data.status.until
 import com.betterrail.ui.currentLanguage
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
@@ -310,31 +312,52 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         return if (alternative.free) "$mode · ${string(R.string.serviceStatus_free)}" else mode
     }
 
-    /** "Until Sun, 23 Aug 04:00" for an announced disruption with an end; nothing when open-ended. */
-    fun disruptionUntil(disruption: Disruption): String? {
-        val to = disruption.validity?.to?.let(::parseNaiveTime) ?: return null
-        return string(R.string.serviceStatus_until, to.format(DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", locale)))
-    }
+    /** "Until Sat, 22 Aug" for an announced disruption with an end; nothing when open-ended. */
+    fun disruptionUntil(disruption: Disruption): String? = disruption.until?.let(::datesLabel)
 
     /** Why a change is made, when the announcement said. */
     fun updateReason(update: ServiceUpdate): String? = update.reason?.let(::localizedText)?.takeIf { it.isNotEmpty() }
 
-    /** When an announced change is in force: "Until Fri, 8 Jan", "Since Sat, 26 Dec", "Fri, 8 Jan – Sat, 9 Jan 18:00". */
-    fun updateDates(update: ServiceUpdate): String? {
-        val day = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
-        val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-        fun words(moment: UpdateMoment) = listOfNotNull(moment.day.format(day), moment.time?.format(clock)).joinToString(" ")
-        return when (val dates = update.dates) {
-            null -> null
-            is ServiceUpdateDates.Since -> string(R.string.serviceStatus_updates_since, dates.day.format(day))
-            is ServiceUpdateDates.Until -> string(R.string.serviceStatus_until, words(dates.end))
-            is ServiceUpdateDates.From -> string(R.string.serviceStatus_updates_from, words(dates.start))
-            is ServiceUpdateDates.Day -> dates.day.format(day)
-            // The clock reads left to right, in a right-to-left sentence too
-            is ServiceUpdateDates.Hours -> "${dates.day.format(day)} \u2066${dates.from.format(clock)}–${dates.to.format(clock)}\u2069"
-            is ServiceUpdateDates.Range -> "${words(dates.start)} – ${words(dates.end)}"
-        }
+    /** When an announced change is in force: "Until Fri, 8 Jan", "Since Sat, 26 Dec", "Fri, 8 Jan – Sat evening, 9 Jan". */
+    fun updateDates(update: ServiceUpdate): String? = update.dates?.let(::datesLabel)
+
+    private fun datesLabel(dates: ServiceDates): String = when (dates) {
+        is ServiceDates.Since -> string(R.string.serviceStatus_updates_since, momentLabel(ServiceMoment(dates.day)))
+        is ServiceDates.Until -> string(R.string.serviceStatus_until, momentLabel(dates.end))
+        is ServiceDates.From -> string(R.string.serviceStatus_updates_from, momentLabel(dates.start))
+        is ServiceDates.On -> momentLabel(dates.moment)
+        is ServiceDates.Within -> "${momentLabel(ServiceMoment(dates.day))}, ${dayPartName(dates.first)}–${dayPartName(dates.last)}"
+        is ServiceDates.Range -> "${momentLabel(dates.start)} – ${momentLabel(dates.end)}"
     }
+
+    /** "Fri, 8 Jan"; a part of the day goes with the day's name: "Fri evening, 8 Jan". */
+    private fun momentLabel(moment: ServiceMoment): String {
+        val weekday = moment.day.format(DateTimeFormatter.ofPattern("EEE", locale))
+        val name = listOfNotNull(weekday, moment.part?.let(::inDayPart)).joinToString(" ")
+        return "$name, ${moment.day.format(DateTimeFormatter.ofPattern("d MMM", locale))}"
+    }
+
+    /** "בערב" */
+    private fun inDayPart(part: DayPart): String = string(
+        when (part) {
+            DayPart.Morning -> R.string.serviceStatus_dayPart_morning
+            DayPart.Noon -> R.string.serviceStatus_dayPart_noon
+            DayPart.Afternoon -> R.string.serviceStatus_dayPart_afternoon
+            DayPart.Evening -> R.string.serviceStatus_dayPart_evening
+            DayPart.Night -> R.string.serviceStatus_dayPart_night
+        },
+    )
+
+    /** "ערב" */
+    private fun dayPartName(part: DayPart): String = string(
+        when (part) {
+            DayPart.Morning -> R.string.serviceStatus_dayPartName_morning
+            DayPart.Noon -> R.string.serviceStatus_dayPartName_noon
+            DayPart.Afternoon -> R.string.serviceStatus_dayPartName_afternoon
+            DayPart.Evening -> R.string.serviceStatus_dayPartName_evening
+            DayPart.Night -> R.string.serviceStatus_dayPartName_night
+        },
+    )
 
     /** A day of the week (1 = Sunday … 7 = Saturday), short, in the app language. */
     fun dayName(day: Int): String = DayOfWeek.of((day + 5) % 7 + 1).getDisplayName(TextStyle.SHORT, locale)

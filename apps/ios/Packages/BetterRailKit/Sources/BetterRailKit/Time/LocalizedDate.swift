@@ -32,20 +32,13 @@ public enum LocalizedDate {
         return names.indices.contains(day - 1) ? names[day - 1] : ""
     }
 
-    /// "EEE, d MMM HH:mm", when an announced disruption ends: "Sun, 23 Aug 04:00", "יום א׳, 23 אוג׳ 04:00"
-    public static func shortDayTime(_ date: Date, language: AppLanguage) -> String {
-        let parts = IsraelTime.calendar.dateComponents([.month, .day, .weekday, .hour, .minute], from: date)
-        let table = Table.of(language)
-        return String(
-            format: "%@, %d %@ %02d:%02d", table.shortWeekdays[(parts.weekday ?? 1) - 1], parts.day ?? 1,
-            table.shortMonths[(parts.month ?? 1) - 1], parts.hour ?? 0, parts.minute ?? 0)
-    }
-
-    /// "EEE, d MMM", a day an announced change starts or ends on: "Fri, 8 Jan", "יום ו׳, 8 ינו׳"
-    public static func shortDay(_ date: Date, language: AppLanguage) -> String {
+    /// "EEE, d MMM", a day an announced change starts or ends on: "Fri, 8 Jan", "יום ו׳, 8 ינו׳". With a part of the
+    /// day, that goes with the day's name: "Fri evening, 8 Jan", "יום ו׳ בערב, 8 ינו׳".
+    public static func shortDay(_ date: Date, part: String? = nil, language: AppLanguage) -> String {
         let parts = IsraelTime.calendar.dateComponents([.month, .day, .weekday], from: date)
         let table = Table.of(language)
-        return "\(table.shortWeekdays[(parts.weekday ?? 1) - 1]), \(parts.day ?? 1) \(table.shortMonths[(parts.month ?? 1) - 1])"
+        let name = [table.shortWeekdays[(parts.weekday ?? 1) - 1], part].compactMap(\.self).joined(separator: " ")
+        return "\(name), \(parts.day ?? 1) \(table.shortMonths[(parts.month ?? 1) - 1])"
     }
 
     private struct Table {

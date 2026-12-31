@@ -697,6 +697,16 @@
     <string name="serviceStatus_updates_from">ابتداءً من %1$s</string>
     <string name="serviceStatus_updates_empty" formatted="false">لا توجد تغييرات معلنة حاليًا</string>
     <string name="serviceStatus_updates_unread" formatted="false">تحديثات جديدة</string>
+    <string name="serviceStatus_dayPart_morning" formatted="false">صباحًا</string>
+    <string name="serviceStatus_dayPart_noon" formatted="false">ظهرًا</string>
+    <string name="serviceStatus_dayPart_afternoon" formatted="false">بعد الظهر</string>
+    <string name="serviceStatus_dayPart_evening" formatted="false">مساءً</string>
+    <string name="serviceStatus_dayPart_night" formatted="false">ليلًا</string>
+    <string name="serviceStatus_dayPartName_morning" formatted="false">الصباح</string>
+    <string name="serviceStatus_dayPartName_noon" formatted="false">الظهر</string>
+    <string name="serviceStatus_dayPartName_afternoon" formatted="false">بعد الظهر</string>
+    <string name="serviceStatus_dayPartName_evening" formatted="false">المساء</string>
+    <string name="serviceStatus_dayPartName_night" formatted="false">الليل</string>
     <string name="stationAlerts_offWarningStations" formatted="false">الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.</string>
     <string name="stationAlerts_stationLimit" formatted="false">يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى.</string>
 </resources>
