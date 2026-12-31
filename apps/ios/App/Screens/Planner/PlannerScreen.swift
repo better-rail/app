@@ -23,9 +23,7 @@ struct PlannerScreen: View {
     /// The network's status, glanced at for the header's chip; nil until it is known, and for good where the server has
     /// none
     @State private var serviceStatus: ServiceStatusSnapshot?
-    /// The bar's width, and what its trailing items take of it: the status chip has the rest
     @State private var barWidth: CGFloat = 0
-    @State private var trailingWidth: CGFloat = 0
 
     var body: some View {
         @Bindable var planner = environment.planner
@@ -51,8 +49,8 @@ struct PlannerScreen: View {
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            // In the map layout the gear moved to the side strip, so the title takes the bar it left, rather than the
-            // bar hiding and jumping back as the list pushes
+            // In the map layout the gear and the status moved to the side strip, so the title takes the bar they left,
+            // rather than the bar hiding and jumping back as the list pushes
             if sideStrip != nil {
                 ToolbarItem(placement: .topBarLeading) {
                     Text(Localized.string("plan.title"))
@@ -61,39 +59,34 @@ struct PlannerScreen: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    rideAndVoucher(voucher)
+                        .frame(minWidth: 44, alignment: .trailing)
+                }
+                .sharedBackgroundVisibility(.hidden)
             } else {
-                ToolbarItem(placement: .topBarLeading) {
-                    // The bar's margins, and a gap between the two
-                    PlannerStatusChip(
-                        status: serviceStatus,
-                        room: barWidth - trailingWidth - 2 * Spacing[4] - Spacing[3], action: openServiceStatus)
+                // The bar's title, as wide as the bar: items that don't fit side by side it puts away in a menu, its title
+                // never
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 0) {
+                        PlannerStatusChip(status: serviceStatus, action: openServiceStatus)
+                        Spacer(minLength: Spacing[2])
+                        // The status shortens to its icon first, and then the voucher
+                        HStack(spacing: Spacing[2]) {
+                            rideAndVoucher(voucher)
+                                .layoutPriority(-1)
+                            PlannerSettingsButton(action: openSettings)
+                                .padding(.leading, Spacing[1])
+                        }
+                        .layoutPriority(1)
+                        // Lines the gear up with RN's, 16pt from the screen's edge
+                        .offset(x: layoutDirection == .rightToLeft ? -1 : 1)
+                    }
+                    .offset(y: -1.5)
+                    .frame(width: barWidth > 0 ? barWidth - 2 * Spacing[4] : nil)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            // One item, so the chips keep RN's 8pt gaps and the bare gear (no glass circle) its 12pt one
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: Spacing[2]) {
-                    if environment.ride.route != nil { LiveRideChip(action: openActiveRide) }
-                    if let voucher {
-                        UpcomingVoucherChip(
-                            voucher: voucher,
-                            departure: VoucherHelpers.chipDeparture(
-                                voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
-                        ) { openVoucher(voucher) }
-                    }
-                    // The map layout has them in the side strip
-                    if sideStrip == nil {
-                        PlannerSettingsButton(action: openSettings)
-                            .padding(.leading, Spacing[1])
-                    }
-                }
-                // The bar centers an item narrower than 44pt; the gear alone must still hug the trailing edge
-                .frame(minWidth: 44, alignment: .trailing)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
-                // Lines the gear up with RN's, 16pt from the screen's edge
-                .offset(x: layoutDirection == .rightToLeft ? -1 : 1, y: -1.5)
-            }
-            .sharedBackgroundVisibility(.hidden)
         }
         .sheet(isPresented: $showsDatePicker) {
             DatePickerSheet(initialDate: planner.date, dateType: $planner.dateType) { date in
@@ -204,6 +197,22 @@ struct PlannerScreen: View {
     private func openSettings() {
         router.open(.settings(nil))
         environment.telemetry.track("settings_icon_pressed")
+    }
+
+    /// The chips of the ride and the next voucher, RN's 8pt apart
+    private func rideAndVoucher(_ voucher: Voucher?) -> some View {
+        HStack(spacing: Spacing[2]) {
+            if environment.ride.route != nil { LiveRideChip(action: openActiveRide) }
+            if let voucher {
+                UpcomingVoucherChip(
+                    voucher: voucher,
+                    departure: VoucherHelpers.chipDeparture(
+                        voucher.departureTime, now: .now, language: language, use12Hour: uses12HourClock)
+                ) { openVoucher(voucher) }
+                // The one to shorten
+                .layoutPriority(-1)
+            }
+        }
     }
 
     private func openServiceStatus() {

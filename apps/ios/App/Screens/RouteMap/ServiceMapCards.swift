@@ -173,14 +173,16 @@ struct LineStatusChip: View {
 struct NetworkStatusLabel: View {
     let status: ServiceStatusSnapshot?
 
-    @Environment(AppEnvironment.self) private var environment
     @Environment(\.appLanguage) private var language
+
+    static func text(_ status: ServiceStatusSnapshot, language: AppLanguage) -> String {
+        let stations = (try? Stations.current.get()) ?? Stations([])
+        return ServiceStatusText(language: language, stations: stations).networkHeadline(status)
+    }
 
     var body: some View {
         Label {
-            Text(
-                status.map { ServiceStatusText(language: language, stations: environment.stations).networkHeadline($0) }
-                    ?? Localized.string("serviceStatus.title"))
+            Text(status.map { Self.text($0, language: language) } ?? Localized.string("serviceStatus.title"))
         } icon: {
             if let level = status?.headlineLevel {
                 Image(systemName: icon(for: level)).foregroundStyle(level.fill.color)
