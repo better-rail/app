@@ -90,7 +90,9 @@ struct ServiceStatusTextTests {
         #expect(try dates("upcoming", "2027-01-08T05:00:00", "2027-01-09T04:00:00") == "Fri, 8 Jan")
         // The end of Shabbat, which the feed has begin at 16:00
         #expect(try dates("upcoming", "2027-01-02T16:00:00", "2027-01-03T04:00:00") == "Sat evening, 2 Jan")
-        #expect(try dates("upcoming", "2027-01-02T16:00:00", "2027-01-03T04:00:00", in: .hebrew) == "שבת בערב, 2 ינו׳")
+        #expect(try dates("upcoming", "2027-01-02T16:00:00", "2027-01-03T04:00:00", in: .hebrew) == "מוצאי שבת, 2 ינו׳")
+        #expect(try dates("upcoming", "2027-01-08T18:00:00", "2027-01-09T04:00:00", in: .hebrew) == "יום ו׳ בערב, 8 ינו׳")
+        #expect(try dates("current", nil, "2027-01-09T18:00:00", in: .hebrew) == "עד \u{2068}מוצאי שבת, 9 ינו׳\u{2069}")
         #expect(try dates("upcoming", "2027-01-02T16:00:00", "2027-01-03T04:00:00", in: .russian) == "суб вечером, 2 янв.")
         // Some of a day
         #expect(try dates("upcoming", "2027-01-08T00:00:00", "2027-01-08T12:00:00") == "Fri, 8 Jan, morning–midday")

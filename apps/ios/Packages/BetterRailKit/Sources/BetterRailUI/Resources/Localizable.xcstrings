@@ -11543,6 +11543,35 @@
         }
       }
     },
+    "serviceStatus.saturdayEvening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "السبت مساءً"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sat evening"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מוצאי שבת"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "суб вечером"
+          }
+        }
+      }
+    },
     "serviceStatus.skipsStations" : {
       "extractionState" : "manual",
       "localizations" : {

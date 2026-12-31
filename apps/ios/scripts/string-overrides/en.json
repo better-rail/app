@@ -60,6 +60,7 @@
       "afternoon": "afternoon",
       "evening": "evening",
       "night": "night"
-    }
+    },
+    "saturdayEvening": "Sat evening"
   }
 }

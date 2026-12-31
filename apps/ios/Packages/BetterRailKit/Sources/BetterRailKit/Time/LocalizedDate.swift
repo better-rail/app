@@ -32,12 +32,12 @@ public enum LocalizedDate {
         return names.indices.contains(day - 1) ? names[day - 1] : ""
     }
 
-    /// "EEE, d MMM", a day an announced change starts or ends on: "Fri, 8 Jan", "יום ו׳, 8 ינו׳". With a part of the
-    /// day, that goes with the day's name: "Fri evening, 8 Jan", "יום ו׳ בערב, 8 ינו׳".
-    public static func shortDay(_ date: Date, part: String? = nil, language: AppLanguage) -> String {
+    /// "EEE, d MMM", a day an announced change starts or ends on: "Fri, 8 Jan", "יום ו׳, 8 ינו׳". A name takes the
+    /// place of the day's own: "Fri evening, 8 Jan", "מוצאי שבת, 2 ינו׳".
+    public static func shortDay(_ date: Date, name: String? = nil, language: AppLanguage) -> String {
         let parts = IsraelTime.calendar.dateComponents([.month, .day, .weekday], from: date)
         let table = Table.of(language)
-        let name = [table.shortWeekdays[(parts.weekday ?? 1) - 1], part].compactMap(\.self).joined(separator: " ")
+        let name = name ?? table.shortWeekdays[(parts.weekday ?? 1) - 1]
         return "\(name), \(parts.day ?? 1) \(table.shortMonths[(parts.month ?? 1) - 1])"
     }
 

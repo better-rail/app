@@ -168,8 +168,13 @@ public struct ServiceStatusText {
     private func words(_ dates: ServiceDates) -> String {
         func day(_ day: Date) -> String { LocalizedDate.shortDay(day, language: language) }
         func moment(_ moment: ServiceMoment) -> String {
-            let part = moment.part.map { string("serviceStatus.dayPart.\($0.rawValue)") }
-            return LocalizedDate.shortDay(moment.day, part: part, language: language)
+            guard let part = moment.part else { return day(moment.day) }
+            let weekday = IsraelTime.calendar.component(.weekday, from: moment.day)
+            // Hebrew has a name of its own for it: "מוצאי שבת"
+            let name = weekday == 7 && part == .evening
+                ? string("serviceStatus.saturdayEvening")
+                : "\(LocalizedDate.shortWeekday(day: weekday, language: language)) \(string("serviceStatus.dayPart.\(part.rawValue)"))"
+            return LocalizedDate.shortDay(moment.day, name: name, language: language)
         }
         func name(_ part: DayPart) -> String { string("serviceStatus.dayPartName.\(part.rawValue)") }
         return switch dates {

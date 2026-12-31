@@ -141,6 +141,6 @@ struct StationInfoTests {
         #expect(LocalizedDate.shortDay(end, language: .english) == "Sun, 23 Aug")
         #expect(LocalizedDate.shortDay(end, language: .hebrew) == "יום א׳, 23 אוג׳")
         #expect(LocalizedDate.shortDay(end, language: .russian) == "вск, 23 авг.")
-        #expect(LocalizedDate.shortDay(end, part: "evening", language: .english) == "Sun evening, 23 Aug")
+        #expect(LocalizedDate.shortDay(end, name: "Sun evening", language: .english) == "Sun evening, 23 Aug")
     }
 }

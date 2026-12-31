@@ -707,6 +707,7 @@
     <string name="serviceStatus_dayPartName_afternoon" formatted="false">بعد الظهر</string>
     <string name="serviceStatus_dayPartName_evening" formatted="false">المساء</string>
     <string name="serviceStatus_dayPartName_night" formatted="false">الليل</string>
+    <string name="serviceStatus_saturdayEvening" formatted="false">السبت مساءً</string>
     <string name="stationAlerts_offWarningStations" formatted="false">الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.</string>
     <string name="stationAlerts_stationLimit" formatted="false">يمكنك تلقي التنبيهات لما يصل إلى 30 محطة. أزل محطة لإضافة أخرى.</string>
 </resources>

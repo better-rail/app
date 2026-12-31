@@ -699,6 +699,7 @@
     <string name="serviceStatus_dayPartName_afternoon" formatted="false">день</string>
     <string name="serviceStatus_dayPartName_evening" formatted="false">вечер</string>
     <string name="serviceStatus_dayPartName_night" formatted="false">ночь</string>
+    <string name="serviceStatus_saturdayEvening" formatted="false">сб вечером</string>
     <string name="stationAlerts_offWarningStations" formatted="false">Уведомления Better Rail выключены, поэтому вы не будете получать оповещения о станциях ниже.</string>
     <string name="stationAlerts_stationLimit" formatted="false">Оповещения можно получать максимум для 30 станций. Удалите одну, чтобы добавить другую.</string>
 </resources>

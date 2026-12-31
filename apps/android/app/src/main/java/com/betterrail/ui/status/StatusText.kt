@@ -330,10 +330,15 @@ class StatusTexts(private val context: Context, private val stations: StationsRe
         is ServiceDates.Range -> "${momentLabel(dates.start)} – ${momentLabel(dates.end)}"
     }
 
-    /** "Fri, 8 Jan"; a part of the day goes with the day's name: "Fri evening, 8 Jan". */
+    /** "Fri, 8 Jan"; a part of the day goes with the day's name: "Fri evening, 8 Jan", "מוצאי שבת, 2 ינו׳". */
     private fun momentLabel(moment: ServiceMoment): String {
         val weekday = moment.day.format(DateTimeFormatter.ofPattern("EEE", locale))
-        val name = listOfNotNull(weekday, moment.part?.let(::inDayPart)).joinToString(" ")
+        val name = when {
+            moment.part == null -> weekday
+            // Hebrew has a name of its own for it: "מוצאי שבת"
+            moment.day.dayOfWeek == DayOfWeek.SATURDAY && moment.part == DayPart.Evening -> string(R.string.serviceStatus_saturdayEvening)
+            else -> "$weekday ${inDayPart(moment.part)}"
+        }
         return "$name, ${moment.day.format(DateTimeFormatter.ofPattern("d MMM", locale))}"
     }
 
