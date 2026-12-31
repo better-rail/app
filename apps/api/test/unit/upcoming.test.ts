@@ -166,10 +166,25 @@ describe("the notice's words", () => {
 
     const given = (from: string, to: string, times: { fromTimeGiven: boolean; toTimeGiven: boolean }, now: number) =>
       upcomingMessage(notice([works("", "", { windows: [{ from, to, ...times }] })], now)!, "he").body
-    const [neither, start] = [
+    const [neither, start, end, both] = [
       { fromTimeGiven: false, toTimeGiven: false },
       { fromTimeGiven: true, toTimeGiven: false },
+      { fromTimeGiven: false, toTimeGiven: true },
+      { fromTimeGiven: true, toTimeGiven: true },
     ]
+    // Late, early and overnight ones too
+    expect(given("2026-09-13T22:00:00", "2026-09-13T23:30:00", both, SAT)).toStartWith(
+      "עבודות מתוכננות ביום ראשון (22:00–23:30): ",
+    )
+    expect(given("2026-09-13T04:30:00", "2026-09-13T12:00:00", both, SAT)).toStartWith(
+      "עבודות מתוכננות ביום ראשון (04:30–12:00): ",
+    )
+    expect(given("2026-09-13T22:00:00", "2026-09-14T04:00:00", both, SAT)).toStartWith(
+      "עבודות מתוכננות ביום ראשון (22:00–04:00): ",
+    )
+    expect(given("2026-09-12T16:00:00", "2026-09-13T04:00:00", end, FRI)).toStartWith("עבודות מתוכננות במוצאי שבת (עד 04:00): ")
+    // Of the whole day, that would read as its morning
+    expect(given("2026-09-13T04:30:00", "2026-09-14T04:00:00", end, SAT)).toStartWith("עבודות מתוכננות ביום ראשון: ")
     expect(given("2026-09-12T16:00:00", "2026-09-13T04:00:00", neither, FRI)).toStartWith("עבודות מתוכננות במוצאי שבת: ")
     expect(given("2026-09-12T21:00:00", "2026-09-13T04:00:00", start, FRI)).toStartWith("עבודות מתוכננות במוצאי שבת (מ־21:00): ")
     expect(given("2026-09-13T22:00:00", "2026-09-15T04:00:00", start, SAT)).toStartWith("עבודות מתוכננות ביום ראשון (מ־22:00): ")
