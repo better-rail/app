@@ -73,12 +73,15 @@ struct ServiceStatusTextTests {
     }
 
     @Test func anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes() throws {
-        func dates(_ status: String, _ from: String?, _ to: String?, in language: AppLanguage = .english) throws -> String? {
+        func dates(
+            _ status: String, _ from: String?, _ to: String?, given: [String] = [], in language: AppLanguage = .english
+        ) throws -> String? {
+            let givenTimes = given.map { #", "\#($0)TimeGiven": true"# }.joined()
             let update: ServiceUpdate = try decode(
                 #"""
                 {"id": "u", "status": "\#(status)", "prominent": false, "details": [], "lineIds": ["1", "999"], "closures": [], "closedStationIds": [],
                  "title": {"he": "א", "en": "A", "ru": "", "ar": ""}, "summary": {"he": "א", "en": "A", "ru": "", "ar": ""},
-                 "validity": {"from": \#(from.map { "\"\($0)\"" } ?? "null"), "to": \#(to.map { "\"\($0)\"" } ?? "null")}}
+                 "validity": {"from": \#(from.map { "\"\($0)\"" } ?? "null"), "to": \#(to.map { "\"\($0)\"" } ?? "null")\#(givenTimes)}}
                 """#)
             let text = try text(language)
             #expect(text.updateLines(update).map(\.id) == ["1"])
@@ -113,6 +116,19 @@ struct ServiceStatusTextTests {
         #expect(try dates("current", "2026-12-30T07:08:07", "2026-12-30T13:00:00") == "Until Wed midday, 30 Dec")
         #expect(try dates("current", "2026-12-26T18:00:00", nil) == "Since Sat, 26 Dec")
         #expect(try dates("current", "2026-12-22T00:00:00", nil, in: .hebrew) == "החל מ\u{2068}יום ג׳, 22 דצמ׳\u{2069}")
+        // The hours Israel Railways gave, as it gave them
+        #expect(try dates("upcoming", "2027-01-07T20:00:00", "2027-01-07T23:30:00", given: ["from", "to"]) == "Thu, 7 Jan \u{2066}20:00–23:30\u{2069}")
+        #expect(try dates("upcoming", "2027-01-07T22:00:00", "2027-01-10T04:00:00", given: ["from", "to"]) == "Thu, 7 Jan 22:00 – Sun, 10 Jan 04:00")
+        #expect(try dates("upcoming", "2027-01-07T22:00:00", "2027-01-10T04:00:00", given: ["from"]) == "Thu, 7 Jan 22:00 – Sat, 9 Jan")
+        #expect(try dates("upcoming", "2027-01-07T22:00:00", "2027-01-08T04:00:00", given: ["from"]) == "Thu, 7 Jan from 22:00")
+        #expect(try dates("upcoming", "2027-01-08T01:00:00", "2027-01-08T04:00:00", given: ["from"]) == "Fri, 8 Jan from 01:00")
+        #expect(try dates("upcoming", "2027-01-08T00:00:00", "2027-01-08T12:00:00", given: ["to"]) == "Fri, 8 Jan until 12:00")
+        #expect(try dates("upcoming", "2027-01-02T16:00:00", "2027-01-02T23:00:00", given: ["to"], in: .hebrew)
+            == "\u{2068}מוצאי שבת, 2 ינו׳\u{2069} עד \u{2068}23:00\u{2069}")
+        #expect(try dates("upcoming", "2027-01-10T14:00:00", nil, given: ["from"]) == "From Sun, 10 Jan 14:00")
+        #expect(try dates("current", "2026-12-30T07:08:07", "2026-12-30T14:30:00", given: ["to"]) == "Until Wed, 30 Dec 14:30")
+        #expect(try dates("current", "2026-12-30T07:00:00", "2026-12-31T04:00:00", given: ["from"]) == "Until Wed night, 30 Dec")
+        #expect(try dates("current", "2026-12-30T07:00:00", nil, given: ["from"]) == "Since Wed, 30 Dec 07:00")
         // A fault past midnight that ends before the first trains
         #expect(try dates("current", "2027-01-08T01:00:00", "2027-01-08T03:00:00") == "Until Thu night, 7 Jan")
         #expect(try dates("current", "soon", nil) == nil)

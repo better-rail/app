@@ -61,6 +61,8 @@
       "evening": "المساء",
       "night": "الليل"
     },
-    "saturdayEvening": "السبت مساءً"
+    "saturdayEvening": "السبت مساءً",
+    "dayFromTime": "%{day} من %{time}",
+    "dayUntilTime": "%{day} حتى %{time}"
   }
 }

@@ -729,6 +729,8 @@
     <string name="serviceStatus_dayPartName_evening" formatted="false">ערב</string>
     <string name="serviceStatus_dayPartName_night" formatted="false">לילה</string>
     <string name="serviceStatus_saturdayEvening" formatted="false">מוצאי שבת</string>
+    <string name="serviceStatus_dayFromTime">%1$s מ־%2$s</string>
+    <string name="serviceStatus_dayUntilTime">%1$s עד %2$s</string>
     <string name="stationAlerts_offWarningStations" formatted="false">ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.</string>
     <string name="stationAlerts_stationLimit" formatted="false">אפשר לקבל התראות על עד 30 תחנות. הסירו תחנה כדי להוסיף אחרת.</string>
 </resources>

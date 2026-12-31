@@ -137,7 +137,9 @@
       "evening": "المساء",
       "night": "الليل"
     },
-    "saturdayEvening": "السبت مساءً"
+    "saturdayEvening": "السبت مساءً",
+    "dayFromTime": "%{day} من %{time}",
+    "dayUntilTime": "%{day} حتى %{time}"
   },
   "stationAlerts": {
     "offWarningStations": "الإشعارات متوقفة لتطبيق Better Rail، لذلك لن تصلك تنبيهات عن المحطات أدناه.",

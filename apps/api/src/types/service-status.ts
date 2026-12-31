@@ -68,6 +68,12 @@ export const SEVERE_DELAY_MINUTES = 15
 const StationId = z.string().regex(/^\d+$/)
 const NaiveIso = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/)
 
+/**
+ * On a period: Israel Railways gave the hour it starts or ends at. Without it only the day, or the part of it, was
+ * given ("מוצ"ש"), and the hour is this system's reading of that: not one to show.
+ */
+const GivenTimes = { fromTimeGiven: z.literal(true).optional(), toTimeGiven: z.literal(true).optional() }
+
 /** A sentence in every language the app speaks; the app picks the user's. */
 export const LocalizedTextSchema = z.object({
   he: z.string(),
@@ -158,7 +164,7 @@ export const DisruptionSchema = z.object({
   /** Israel Railways' page about it, when there is one. */
   link: z.string().url().optional(),
   /** When the announced disruption is in force (naive wall-clock); `to` is null when open-ended. */
-  validity: z.object({ from: NaiveIso, to: NaiveIso.nullable() }).optional(),
+  validity: z.object({ from: NaiveIso, to: NaiveIso.nullable(), ...GivenTimes }).optional(),
 })
 
 export const LineStatusSchema = z.object({
@@ -224,7 +230,7 @@ export const ServiceUpdateSchema = z.object({
    * The period it is in, or its next one (naive wall-clock); `to` is null when open-ended, and `from` when it is in
    * force and Israel Railways does not say since when.
    */
-  validity: z.object({ from: NaiveIso.nullable(), to: NaiveIso.nullable() }),
+  validity: z.object({ from: NaiveIso.nullable(), to: NaiveIso.nullable(), ...GivenTimes }),
   /** Israel Railways' page about it, when there is one. */
   link: z.string().url().optional(),
 })

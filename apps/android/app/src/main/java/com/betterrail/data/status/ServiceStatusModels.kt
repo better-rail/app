@@ -130,10 +130,16 @@ data class DisruptionSection(
 
 /**
  * When an announced disruption is in force (naive wall-clock); [to] is null when open-ended, and [from] on a change in
- * force when Israel Railways doesn't say since when.
+ * force when Israel Railways doesn't say since when. [fromTimeGiven] and [toTimeGiven]: it gave the hour itself, and not
+ * only a day or a part of it; missing from older servers.
  */
 @Serializable
-data class DisruptionValidity(val from: String? = null, val to: String? = null)
+data class DisruptionValidity(
+    val from: String? = null,
+    val to: String? = null,
+    val fromTimeGiven: Boolean = false,
+    val toTimeGiven: Boolean = false,
+)
 
 @Serializable
 data class Disruption(

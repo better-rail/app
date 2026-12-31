@@ -62,7 +62,7 @@ export type AnnouncementsState = {
 }
 
 /** Raised when what is asked of the model for the updates changes, for a feed that did not to be read again. */
-const UPDATES_READING = 2
+const UPDATES_READING = 3
 
 /** What `updatesFingerprint` is for a feed read by a model. */
 export const updatesFingerprintOf = (model: string, fingerprint: string): string => `${model}:${UPDATES_READING}:${fingerprint}`

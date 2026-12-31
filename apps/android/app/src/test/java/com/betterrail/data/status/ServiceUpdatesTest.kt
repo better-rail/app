@@ -1,6 +1,7 @@
 package com.betterrail.data.status
 
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,8 +51,8 @@ class ServiceUpdatesTest {
         assertNull(json.decodeFromString<ServiceStatusSnapshot>("""{ "schemaVersion": 1, "lines": [] }""").updates)
     }
 
-    private fun dates(status: ServiceUpdateStatus, from: String?, to: String?) =
-        ServiceUpdate(id = "u", status = status, validity = DisruptionValidity(from, to)).dates
+    private fun dates(status: ServiceUpdateStatus, from: String?, to: String?, fromGiven: Boolean = false, toGiven: Boolean = false) =
+        ServiceUpdate(id = "u", status = status, validity = DisruptionValidity(from, to, fromGiven, toGiven)).dates
 
     private fun day(month: Int, day: Int) = LocalDate.of(if (month == 12) 2026 else 2027, month, day)
 
@@ -103,7 +104,7 @@ class ServiceUpdatesTest {
         assertEquals(ServiceDates.Until(moment(1, 8)), current("2027-01-08T00:00:00", "2027-01-09T04:00:00"))
         assertEquals(ServiceDates.Until(moment(1, 2, DayPart.Night)), current("2027-01-02T16:00:00", "2027-01-03T04:00:00"))
         assertEquals(ServiceDates.Until(moment(12, 30, DayPart.Noon)), current("2026-12-30T07:08:07", "2026-12-30T13:00:00"))
-        assertEquals(ServiceDates.Since(day(12, 26)), current("2026-12-26T18:00:00", null))
+        assertEquals(ServiceDates.Since(moment(12, 26)), current("2026-12-26T18:00:00", null))
         // A fault past midnight that ends before the first trains
         assertEquals(ServiceDates.Until(moment(1, 7, DayPart.Night)), current("2027-01-08T01:00:00", "2027-01-08T03:00:00"))
         assertNull(current("soon", null))
@@ -113,6 +114,51 @@ class ServiceUpdatesTest {
         assertEquals(ServiceDates.Until(moment(1, 9, DayPart.Evening)), current(null, "2027-01-09T18:00:00"))
         val sent = Json.decodeFromString<DisruptionValidity>("""{ "from": null, "to": null }""")
         assertEquals(DisruptionValidity(null, null), sent)
+    }
+
+    // The iOS app's ServiceStatusTextTests.anAnnouncedChangeSaysWhenInAsFewWordsAsItTakes
+    @Test
+    fun `the hours Israel Railways gave are shown as it gave them`() {
+        fun upcoming(from: String, to: String?, fromGiven: Boolean = false, toGiven: Boolean = false) =
+            dates(ServiceUpdateStatus.Upcoming, from, to, fromGiven, toGiven)
+        fun current(from: String, to: String?, fromGiven: Boolean = false, toGiven: Boolean = false) =
+            dates(ServiceUpdateStatus.Current, from, to, fromGiven, toGiven)
+        fun at(month: Int, day: Int, hour: Int, minute: Int = 0) = ServiceMoment(day(month, day), time = LocalTime.of(hour, minute))
+
+        assertEquals(
+            ServiceDates.Hours(day(1, 7), LocalTime.of(20, 0), LocalTime.of(23, 30)),
+            upcoming("2027-01-07T20:00:00", "2027-01-07T23:30:00", fromGiven = true, toGiven = true),
+        )
+        assertEquals(
+            ServiceDates.Range(at(1, 7, 22), at(1, 10, 4)),
+            upcoming("2027-01-07T22:00:00", "2027-01-10T04:00:00", fromGiven = true, toGiven = true),
+        )
+        assertEquals(
+            ServiceDates.Range(at(1, 7, 22), moment(1, 9)),
+            upcoming("2027-01-07T22:00:00", "2027-01-10T04:00:00", fromGiven = true),
+        )
+        assertEquals(
+            ServiceDates.After(day(1, 7), LocalTime.of(22, 0)),
+            upcoming("2027-01-07T22:00:00", "2027-01-08T04:00:00", fromGiven = true),
+        )
+        assertEquals(
+            ServiceDates.After(day(1, 8), LocalTime.of(1, 0)),
+            upcoming("2027-01-08T01:00:00", "2027-01-08T04:00:00", fromGiven = true),
+        )
+        assertEquals(
+            ServiceDates.Before(moment(1, 8), LocalTime.NOON),
+            upcoming("2027-01-08T00:00:00", "2027-01-08T12:00:00", toGiven = true),
+        )
+        assertEquals(
+            ServiceDates.Before(moment(1, 2, DayPart.Evening), LocalTime.of(23, 0)),
+            upcoming("2027-01-02T16:00:00", "2027-01-02T23:00:00", toGiven = true),
+        )
+        assertEquals(ServiceDates.From(at(1, 10, 14)), upcoming("2027-01-10T14:00:00", null, fromGiven = true))
+        assertEquals(ServiceDates.Until(at(12, 30, 14, 30)), current("2026-12-30T07:08:07", "2026-12-30T14:30:00", toGiven = true))
+        assertEquals(ServiceDates.Until(moment(12, 30, DayPart.Night)), current("2026-12-30T07:00:00", "2026-12-31T04:00:00", fromGiven = true))
+        assertEquals(ServiceDates.Since(at(12, 30, 7)), current("2026-12-30T07:00:00", null, fromGiven = true))
+        // An older server doesn't tell
+        assertEquals(DisruptionValidity("a", "b"), Json.decodeFromString<DisruptionValidity>("""{ "from": "a", "to": "b" }"""))
     }
 
     @Test

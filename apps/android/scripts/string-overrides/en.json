@@ -119,7 +119,9 @@
       "evening": "evening",
       "night": "night"
     },
-    "saturdayEvening": "Sat evening"
+    "saturdayEvening": "Sat evening",
+    "dayFromTime": "%{day} from %{time}",
+    "dayUntilTime": "%{day} until %{time}"
   },
   "stationAlerts": {
     "offWarningStations": "Notifications are off for Better Rail, so you won't get alerts for the stations below.",

@@ -120,7 +120,9 @@
       "evening": "ערב",
       "night": "לילה"
     },
-    "saturdayEvening": "מוצאי שבת"
+    "saturdayEvening": "מוצאי שבת",
+    "dayFromTime": "%{day} מ־%{time}",
+    "dayUntilTime": "%{day} עד %{time}"
   },
   "stationAlerts": {
     "offWarningStations": "ההתראות של בטר רייל כבויות, ולכן לא תקבלו התראות על התחנות שלמטה.",

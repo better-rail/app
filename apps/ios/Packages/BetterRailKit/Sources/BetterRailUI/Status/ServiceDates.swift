@@ -1,8 +1,8 @@
 import BetterRailKit
 import Foundation
 
-/// A part of the day, as riders speak of it. The announced hours are often only how a feed writes "Saturday night", so
-/// no clock time is shown.
+/// A part of the day, as riders speak of it: for an hour Israel Railways didn't give, which is only how our server writes
+/// "Saturday night"
 enum DayPart: String, Comparable {
     case morning, noon, afternoon, evening, night
 
@@ -12,7 +12,7 @@ enum DayPart: String, Comparable {
             case ..<(4 * 60), (22 * 60)...: .night
             case ..<(12 * 60): .morning
             case ..<(14 * 60): .noon
-            // Saturday's trains start in the evening, which the feed has begin at 16:00
+            // Saturday's trains start in the evening, which our server has begin at 16:00
             case ..<((isSaturday ? 16 : 18) * 60): .afternoon
             default: .evening
             }
@@ -31,19 +31,21 @@ enum DayPart: String, Comparable {
     static func < (left: DayPart, right: DayPart) -> Bool { left.order < right.order }
 }
 
-/// A day of service, with the part of it where that says something
+/// A day of service, with the part of it where that says something, or a day with the hour Israel Railways gave
 struct ServiceMoment: Equatable {
     /// The day's midnight
     var day: Date
     var part: DayPart?
+    /// "HH:mm"
+    var time: String?
 }
 
 /// When an announced change is in force, as short as it can be said. A day's service runs into the small hours of the
 /// next, which are the night of the day before.
 enum ServiceDates: Equatable {
     /// In force with no end in sight: "Since Sat, 26 Dec"
-    case since(Date)
-    /// In force: "Until Fri, 8 Jan"
+    case since(ServiceMoment)
+    /// In force: "Until Fri, 8 Jan", "Until Fri, 8 Jan 14:30"
     case until(ServiceMoment)
     /// To come, with no end: "From Sun, 10 Jan"
     case from(ServiceMoment)
@@ -51,19 +53,32 @@ enum ServiceDates: Equatable {
     case on(ServiceMoment)
     /// To come, through some of one day: "Fri, 8 Jan, morning–noon"
     case within(Date, DayPart, DayPart)
+    /// To come, between two hours given of one day: "Thu, 7 Jan 20:00–23:30"
+    case hours(Date, String, String)
+    /// To come, from the hour given through that day's service: "Thu, 7 Jan from 22:00"
+    case after(Date, String)
+    /// To come, until the hour given that day: "Fri, 8 Jan until 12:00"
+    case before(ServiceMoment, String)
     /// To come: "Fri, 8 Jan – Sat evening, 9 Jan"
     case range(ServiceMoment, ServiceMoment)
 
     /// Nothing when it says neither start nor end
-    init?(from: Date?, to: Date?, isCurrent: Bool) {
+    /// - Parameters:
+    ///   - isFromGiven: Israel Railways gave the hour of `from`
+    ///   - isToGiven: and that of `to`
+    init?(from: Date?, to: Date?, isFromGiven: Bool = false, isToGiven: Bool = false, isCurrent: Bool) {
+        let givenStart = isFromGiven ? from.map(Self.given) : nil
+        let givenEnd = isToGiven ? to.map(Self.given) : nil
         guard let to else {
             guard let from else { return nil }
-            self = isCurrent ? .since(IsraelTime.calendar.startOfDay(for: from)) : .from(Self.start(from))
+            self = isCurrent
+                ? .since(givenStart ?? ServiceMoment(day: IsraelTime.calendar.startOfDay(for: from)))
+                : .from(givenStart ?? Self.start(from))
             return
         }
         let end = Self.end(to)
         guard let from else {
-            self = .until(end)
+            self = .until(givenEnd ?? end)
             return
         }
         var start = Self.start(from)
@@ -71,11 +86,19 @@ enum ServiceDates: Equatable {
         if end.day < start.day { start = ServiceMoment(day: end.day, part: .night) }
         let isOneDay = start.day == end.day
 
-        if isCurrent {
+        if isCurrent, let givenEnd {
+            self = .until(givenEnd)
+        } else if isCurrent {
             // "Until Saturday" says little on that Saturday's evening
             self = .until(isOneDay && start.part != nil && end.part == nil ? ServiceMoment(day: end.day, part: .night) : end)
-        } else if !isOneDay {
-            self = .range(start, end)
+        } else if let givenStart, let givenEnd, let first = givenStart.time, let last = givenEnd.time, givenStart.day == givenEnd.day {
+            self = .hours(givenStart.day, first, last)
+        } else if let givenStart, givenEnd == nil, isOneDay, let time = givenStart.time {
+            self = .after(givenStart.day, time)
+        } else if let givenEnd, givenStart == nil, givenEnd.day == start.day, let time = givenEnd.time {
+            self = .before(start, time)
+        } else if givenStart != nil || givenEnd != nil || !isOneDay {
+            self = .range(givenStart ?? start, givenEnd ?? end)
         } else if start.part == nil, end.part == nil {
             self = .on(start)
         } else {
@@ -83,6 +106,11 @@ enum ServiceDates: Equatable {
             // An evening goes on into the night
             self = first >= last || first == .evening ? .on(ServiceMoment(day: start.day, part: first)) : .within(start.day, first, last)
         }
+    }
+
+    private static func given(_ date: Date) -> ServiceMoment {
+        let (day, minutes) = split(date)
+        return ServiceMoment(day: day, time: String(format: "%02d:%02d", minutes / 60, minutes % 60))
     }
 
     private static func start(_ date: Date) -> ServiceMoment {

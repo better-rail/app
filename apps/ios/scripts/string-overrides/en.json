@@ -61,6 +61,8 @@
       "evening": "evening",
       "night": "night"
     },
-    "saturdayEvening": "Sat evening"
+    "saturdayEvening": "Sat evening",
+    "dayFromTime": "%{day} from %{time}",
+    "dayUntilTime": "%{day} until %{time}"
   }
 }

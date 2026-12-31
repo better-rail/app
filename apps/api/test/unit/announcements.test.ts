@@ -791,6 +791,26 @@ describe("updatesAt", () => {
     ])
   })
 
+  test("an hour is told apart as given only where the announcement gives it", () => {
+    const line2 = railLineById.get("2")!
+    const validity = (window: Partial<ExtractedUpdate["windows"][number]>) => {
+      const windows = [
+        { from: "2026-08-20T22:00:00", to: "2026-08-23T04:00:00", fromTimeGiven: false, toTimeGiven: false, ...window },
+      ]
+      const [announced] = normalizeExtraction({ disruptions: [extracted({ windows })] }, NOW)
+      const [disruption] = announcedDisruptionsForLine(line2, [announced], naive("2026-08-21T09:00:00"))
+      const [update] = at([announcedUpdate({ windows })])
+      expect(disruption.validity).toEqual(update.validity as typeof disruption.validity)
+      return update.validity
+    }
+    const period = { from: "2026-08-20T22:00:00", to: "2026-08-23T04:00:00" }
+    expect(validity({})).toEqual(period)
+    expect(validity({ fromTimeGiven: true })).toEqual({ ...period, fromTimeGiven: true })
+    expect(validity({ toTimeGiven: true })).toEqual({ ...period, toTimeGiven: true })
+    // There is no hour to give
+    expect(validity({ to: null, toTimeGiven: true })).toEqual({ ...period, to: null })
+  })
+
   test("an update without a reason has the one of the disruption it is about", () => {
     const announced = normalizeExtraction({ disruptions: [extracted({ reason: text("Line 431 works") })] }, NOW)
     const own = text("Fire near the track")

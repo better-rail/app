@@ -130,10 +130,10 @@ public struct ServiceStatusText {
         return reason
     }
 
-    /// "Until Sat, 22 Aug" for an announced disruption with an end; nothing when open-ended (`disruptionUntil`)
+    /// "Until Sat, 22 Aug", or "Until Sat, 22 Aug 14:30" where Israel Railways gave the hour, for an announced disruption with an end; nothing when open-ended (`disruptionUntil`)
     public func disruptionUntil(_ disruption: Disruption) -> String? {
-        guard let validity = disruption.validity, let to = validity.to.flatMap(IsraelTime.date(fromAPI:)) else { return nil }
-        return ServiceDates(from: validity.from.flatMap(IsraelTime.date(fromAPI:)), to: to, isCurrent: true).map(words)
+        guard let validity = disruption.validity, validity.to.flatMap(IsraelTime.date(fromAPI:)) != nil else { return nil }
+        return dates(validity, isCurrent: true).map(words)
     }
 
     /// "Shuttle buses · free of charge": the kind of alternative, and whether it costs anything (`alternativeLabel`)
@@ -155,20 +155,27 @@ public struct ServiceStatusText {
         return reason
     }
 
-    /// When a change is in force, as short as it can be said, in days and parts of a day: "Until Fri, 8 Jan" or "Since
+    /// When a change is in force, as short as it can be said, in days and parts of a day, and hours only where Israel
+    /// Railways gave them: "Until Fri, 8 Jan" or "Since
     /// Sat, 26 Dec" for one that is, "Fri, 8 Jan", "Fri, 8 Jan – Sat evening, 9 Jan" or "From Sun, 10 Jan" for one to
     /// come. Nothing when its start doesn't read as a time, or when it says neither start nor end.
     public func updateDates(_ update: ServiceUpdate) -> String? {
-        let from = update.validity.from.flatMap(IsraelTime.date(fromAPI:))
-        guard from != nil || update.validity.from == nil else { return nil }
-        let to = update.validity.to.flatMap(IsraelTime.date(fromAPI:))
-        return ServiceDates(from: from, to: to, isCurrent: update.status == .current).map(words)
+        guard update.validity.from.map({ IsraelTime.date(fromAPI: $0) != nil }) ?? true else { return nil }
+        return dates(update.validity, isCurrent: update.status == .current).map(words)
+    }
+
+    private func dates(_ validity: Disruption.Validity, isCurrent: Bool) -> ServiceDates? {
+        ServiceDates(
+            from: validity.from.flatMap(IsraelTime.date(fromAPI:)), to: validity.to.flatMap(IsraelTime.date(fromAPI:)),
+            isFromGiven: validity.fromTimeGiven == true, isToGiven: validity.toTimeGiven == true, isCurrent: isCurrent)
     }
 
     private func words(_ dates: ServiceDates) -> String {
         func day(_ day: Date) -> String { LocalizedDate.shortDay(day, language: language) }
         func moment(_ moment: ServiceMoment) -> String {
-            guard let part = moment.part else { return day(moment.day) }
+            guard let part = moment.part else {
+                return [day(moment.day), moment.time].compactMap(\.self).joined(separator: " ")
+            }
             let weekday = IsraelTime.calendar.component(.weekday, from: moment.day)
             // Hebrew has a name of its own for it: "מוצאי שבת"
             let name = weekday == 7 && part == .evening
@@ -178,11 +185,15 @@ public struct ServiceStatusText {
         }
         func name(_ part: DayPart) -> String { string("serviceStatus.dayPartName.\(part.rawValue)") }
         return switch dates {
-        case .since(let start): string("serviceStatus.updates.since", day(start))
+        case .since(let start): string("serviceStatus.updates.since", moment(start))
         case .until(let end): string("serviceStatus.until", moment(end))
         case .from(let start): string("serviceStatus.updates.from", moment(start))
         case .on(let only): moment(only)
         case .within(let only, let first, let last): "\(day(only)), \(name(first))–\(name(last))"
+        // The clock reads left to right, in a right-to-left sentence too
+        case .hours(let only, let from, let to): "\(day(only)) \u{2066}\(from)–\(to)\u{2069}"
+        case .after(let only, let time): string("serviceStatus.dayFromTime", day(only), time)
+        case .before(let start, let time): string("serviceStatus.dayUntilTime", moment(start), time)
         case .range(let start, let end): "\(moment(start)) – \(moment(end))"
         }
     }
