@@ -35,12 +35,17 @@ class StatusMapTest {
     }
 
     /** The sheet as the rider goes from page to page, each on so many others. */
-    private class Sheet(var expanded: Boolean = true, val state: StatusSheetState = StatusSheetState()) {
-        fun page(depth: Int) = show(depth)
-        fun station(depth: Int) = show(depth, isStation = true)
+    private class Sheet(expanded: Boolean = true, val state: StatusSheetState = StatusSheetState()) {
+        var stop = if (expanded) SheetStop.Full else SheetStop.Half
+        var expanded
+            get() = stop == SheetStop.Full
+            set(value) { stop = if (value) SheetStop.Full else SheetStop.Half }
 
-        private fun show(depth: Int, isStation: Boolean = false): Boolean {
-            state.show(depth, isStation, expanded)?.let { expanded = it }
+        fun page(depth: Int, name: String = "page") = show("$name $depth", depth, isStation = false)
+        fun station(depth: Int, name: String = "station") = show("$name $depth", depth, isStation = true)
+
+        private fun show(page: String, depth: Int, isStation: Boolean): Boolean {
+            state.show(page, depth, isStation, stop)?.let { stop = it }
             return expanded
         }
     }
@@ -118,6 +123,44 @@ class StatusMapTest {
         sheet.state.lineSelectedOnMap()
         assertFalse(sheet.page(2))
         assertFalse(sheet.page(1))
+    }
+
+    @Test
+    fun aStationDrawnDownToTheStripGivesTheSheetItsHeightBack() {
+        val sheet = Sheet()
+        sheet.page(1)
+        sheet.station(2)
+        sheet.stop = SheetStop.Strip
+        // The phone rotated, or a page over the whole app closed
+        sheet.station(2)
+        assertEquals(SheetStop.Strip, sheet.stop)
+        assertTrue(sheet.page(1))
+
+        val half = Sheet(expanded = false)
+        half.page(1)
+        half.station(2)
+        half.stop = SheetStop.Strip
+        half.page(1)
+        assertEquals(SheetStop.Half, half.stop)
+    }
+
+    @Test
+    fun anotherPageIsNotOpenedOnTheStrip() {
+        val sheet = Sheet()
+        sheet.page(1)
+        for (open in listOf<() -> Unit>({ sheet.page(2) }, { sheet.page(2, "another") }, { sheet.station(3) }, { sheet.station(3, "another") }, { sheet.page(4) }, { sheet.page(1) })) {
+            sheet.stop = SheetStop.Strip
+            open()
+            assertEquals(SheetStop.Half, sheet.stop)
+        }
+    }
+
+    @Test
+    fun theStripStaysWhenTheAppIsRestored() {
+        val sheet = Sheet()
+        sheet.stop = SheetStop.Strip
+        sheet.page(1)
+        assertEquals(SheetStop.Strip, sheet.stop)
     }
 
     @Test

@@ -1,0 +1,59 @@
+package com.betterrail.ui.status
+
+import java.io.File
+import kotlin.math.cos
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StationModelsTest {
+    private val haShalom = StationModel.of("4600")!!
+    private val navon = StationModel.of("680")!!
+
+    @Test
+    fun aFewStationsHaveOne() {
+        assertNull(StationModel.of("3500"))
+        assertNull(StationModel.of(null))
+    }
+
+    @Test
+    fun hasNoneUntilAllOfItsPicturesAreHere() {
+        val here = navon.pictures.associateWith { File(it) }
+        assertEquals(setOf("navon", "navon-night"), here.keys)
+        assertEquals(navon, StationModel.of("680", here))
+        assertNull(StationModel.of("680", here - "navon-night"))
+        assertNull(StationModel.of("4600", here))
+        assertEquals(8, haShalom.pictures.size)
+        // Each its own
+        assertEquals(StationModel.all.sumOf { it.pictures.size }, StationModel.pictures.size)
+    }
+
+    @Test
+    fun standsOnlyWhereItCanBeMadeOut() {
+        assertTrue(haShalom.stands(1.0))
+        assertTrue(haShalom.stands(1.3))
+        assertFalse(haShalom.stands(1.4))
+        assertTrue(navon.stands(1.0))
+        assertFalse(navon.stands(1.1))
+    }
+
+    @Test
+    fun coversTheGroundItWasPicturedFrom() {
+        for ((model, width, height) in listOf(Triple(haShalom, 34.0, 206.0), Triple(navon, 84.2, 53.2))) {
+            val (northWest, northEast, southEast) = model.corners
+            assertEquals(height, (northEast.latitude - southEast.latitude) * 111_320, 0.01)
+            assertEquals(width, (northEast.longitude - northWest.longitude) * 111_320 * cos(Math.toRadians(model.center.latitude)), 0.01)
+        }
+    }
+
+    /** Framed on a phone, in some 300 dp */
+    @Test
+    fun standsWhereTheMapGoesWhenItsStationIsPicked() {
+        for (model in StationModel.all) {
+            val area = model.surroundings
+            assertTrue(model.stands((area.maxOf { it.latitude } - area.minOf { it.latitude }) * 111_320 / 300))
+        }
+    }
+}

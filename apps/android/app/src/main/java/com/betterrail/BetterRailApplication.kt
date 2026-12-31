@@ -32,7 +32,9 @@ import com.betterrail.data.vouchers.VoucherRepository
 import com.betterrail.data.ride.AppLanguages
 import com.betterrail.data.telemetry.AnalyticsProperties
 import com.betterrail.data.telemetry.Telemetry
+import com.betterrail.data.pictures.StationPictures
 import com.betterrail.data.trainpictures.TrainPictures
+import com.betterrail.ui.status.StationModel
 import com.betterrail.notifications.Channels
 import com.betterrail.data.links.HomeShortcuts
 import com.betterrail.widget.WidgetFamily
@@ -66,6 +68,7 @@ class BetterRailApplication : Application() {
     @Inject lateinit var railLines: Lazy<RailLinesRepository>
     @Inject lateinit var catalogue: Lazy<CatalogueRepository>
     @Inject lateinit var trainPictures: Lazy<TrainPictures>
+    @Inject lateinit var stationPictures: Lazy<StationPictures>
     @Inject lateinit var rides: Lazy<RideRepository>
     @Inject lateinit var alarms: Lazy<ArrivalAlarms>
     @Inject lateinit var recurring: Lazy<RecurringRidesRepository>
@@ -210,7 +213,7 @@ class BetterRailApplication : Application() {
         scope.launch {
             awaitFirstFrame()
             // Nobody looks at the trains after a push or for a widget
-            if (screenLaunch.await()) refreshTrainPictures()
+            if (screenLaunch.await()) refreshPictures()
         }
         scope.launch {
             awaitFirstFrame()
@@ -299,9 +302,11 @@ class BetterRailApplication : Application() {
         runCatching { HomeShortcuts.publish(this, AppStores.get(this).favorites.data.first().routes, stations.get()) }
     }
 
-    /** The pictures of the trains, for the way they run in the app's language */
-    private suspend fun refreshTrainPictures() =
+    /** The pictures of the trains, for the way they run in the app's language, and then of the stations */
+    private suspend fun refreshPictures() {
         trainPictures.get().refresh(CarArt.entries.mapTo(mutableSetOf()) { it.picture }, runsLeft = AppLanguages.current(this).isRtl)
+        stationPictures.get().refresh(StationModel.pictures)
+    }
 
     @Volatile private var shownDisplay: Pair<com.betterrail.data.stations.AppLanguage, Boolean>? = null
 
@@ -373,7 +378,7 @@ class BetterRailApplication : Application() {
             // On a cold start this repeats what the startup just did, so it waits until the first frame is up
             awaitFirstFrame()
             // The language may have turned the trains around
-            launch { refreshTrainPictures() }
+            launch { refreshPictures() }
             // The widgets, shortcuts and notifications speak the app language and its clock format
             onDisplayMaybeChanged()
             // Also retries a publication the background rate limit refused; an unchanged set isn't sent again

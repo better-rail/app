@@ -100,6 +100,7 @@ struct StationPinsLayer: MapContent {
     /// The map shows a route alone: no names but those
     let highlightedOnly: Bool
     let tint: Color
+    let camera: StationModelCamera
     let name: (Int) -> String
 
     var body: some MapContent {
@@ -109,8 +110,12 @@ struct StationPinsLayer: MapContent {
         }
         ForEach(named) { pin in
             let isHighlighted = highlighted.contains(pin.id)
-            Annotation(name(pin.id), coordinate: pin.coordinate, anchor: .center) {
-                StationPin(isHighlighted: isHighlighted, tint: tint)
+            if isHighlighted, model.drag == nil, camera.standing.contains(String(pin.id)), let buildings = StationModel[String(pin.id)] {
+                StationModelMark(model: buildings, name: name(pin.id), camera: camera)
+            } else {
+                Annotation(name(pin.id), coordinate: pin.coordinate, anchor: .center) {
+                    StationPin(isHighlighted: isHighlighted, tint: tint)
+                }
             }
         }
     }

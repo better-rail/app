@@ -15,6 +15,7 @@ struct StationPanelHeader: View {
     var onShowOpen: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
+    @Environment(\.stationSheet) private var sheet
     @State private var width: CGFloat = 0
 
     /// The header's height without a photo, and the least and most it may be with one
@@ -24,6 +25,9 @@ struct StationPanelHeader: View {
     var body: some View {
         let photo = StationPhotos.uiImage(for: stationId)
         let overPhoto = photo != nil
+        let whole = height(for: photo)
+        // On a sheet drawn down to a strip it is all there is, and its foot the screen's
+        let cut = sheet.map { $0.isUp ? min(max(0, whole - $0.covered), whole / 2) : 0 } ?? 0
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: Spacing[3])
             Text(name)
@@ -49,10 +53,10 @@ struct StationPanelHeader: View {
         }
         // Room for the sheet's grabber and toolbar above the name
         .padding(.top, Spacing[5])
-        .padding(.bottom, Spacing[3])
+        .padding(.bottom, Spacing[3] + min(cut, 20))
         .padding(.horizontal, Spacing[4])
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: height(for: photo))
+        .frame(height: whole - cut)
         .background {
             if let photo {
                 // The whole photo across the sheet, under the planner's wash
@@ -84,6 +88,11 @@ struct StationPanelHeader: View {
         let natural = (width * photo.size.height / photo.size.width).rounded()
         return min(max(natural, Self.photoHeights.lowerBound), Self.photoHeights.upperBound)
     }
+}
+
+extension EnvironmentValues {
+    /// The sheet over the status map that a station's card is on
+    @Entry var stationSheet: SheetTracker?
 }
 
 /// How a pill of the station's header is drawn

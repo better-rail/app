@@ -117,7 +117,7 @@ internal fun StatusScaffold(
     val skin = BetterRailTheme.skin
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     // On the sheet over the map, the bar is the sheet's own top
-    val overMap = LocalStatusOverMap.current
+    val overMap = LocalStatusSheet.current != null
     val barInsets = if (overMap) WindowInsets(0) else TopAppBarDefaults.windowInsets
     val navIcon: @Composable () -> Unit = {
         IconButton(onClick = onBack) {
@@ -300,7 +300,7 @@ fun ServiceStatusScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 28.dp)
-                .then(if (data == null || LocalStatusOverMap.current) Modifier.navigationBarsPadding() else Modifier),
+                .then(if (data == null || LocalStatusSheet.current != null) Modifier.navigationBarsPadding() else Modifier),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             when {

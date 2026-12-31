@@ -8,22 +8,10 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,7 +47,6 @@ import com.betterrail.data.status.loneStationId
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.map.LocalMapLayout
-import com.betterrail.ui.map.MapCredit
 import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.navigation.LineStatusKey
 import com.betterrail.ui.navigation.LineTrainKey
@@ -69,10 +55,6 @@ import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.delay
 
-/** The page is on the sheet over the status map, which shows its line: it needs no map or window insets of its own */
-internal val LocalStatusOverMap = staticCompositionLocalOf { false }
-
-private const val STATUS_SHEET_PEEK_FRACTION = 0.52f
 private const val WARMUP_DELAY_MS = 450L
 
 /** Marks a page of the service status */
@@ -80,9 +62,6 @@ internal fun statusOverMap(): Map<String, Any> = mapOf(PAGE to true)
 
 /** Marks a station's card, which is on the sheet too when it is opened from one of those pages */
 internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION to stationId)
-
-/** What a page on the sheet leaves free at its top for the drag handle; a station's photo runs under it */
-internal val StatusSheetHandleRoom = 14.dp
 
 private const val PAGE = "betterrail.statusOverMap"
 private const val STATION = "betterrail.statusStation"
@@ -113,7 +92,7 @@ private class StatusOverMapScene(
     override val key: Any = PAGE
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
-        StatusOverMap(sheet, entry.metadata[STATION] as? String, depth = previousEntries.size) {
+        StatusOverMap(sheet, entry.contentKey.toString(), isStation = STATION in entry.metadata, depth = previousEntries.size) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
                 contentKey = { it.first.contentKey },
@@ -135,14 +114,28 @@ private class StatusOverMapScene(
 /**
  * The sheet lowers for a station, which it would hide on the map, and returns to its old height on the page that was opened
  * from, however many were opened from it meanwhile, unless a map tap chose a line. Any other page leaves the sheet as the
- * rider has it (iOS StatusSheetHeights).
+ * rider has it (iOS StatusSheetHeights), but for the strip it may have been drawn down to, which is too little to read one in.
  */
 internal class StatusSheetState(private var before: List<Before> = emptyList()) {
     /** How the sheet was when a station opened on [depth] others. */
     internal data class Before(val depth: Int, val expanded: Boolean)
 
-    /** Where the sheet has to go now that a page on [depth] others shows: up (true), down (false) or nowhere. */
-    fun show(depth: Int, isStation: Boolean, expanded: Boolean): Boolean? {
+    /** Whether the sheet is out of the map's way, which then has the room */
+    var isStrip by mutableStateOf(false)
+
+    /** Unknown once the app was restored: the page is then the one that was open */
+    private var page: String? = null
+
+    /** Where the sheet, now at [stop], has to go as [page] shows, on [depth] others; null when it is to stay. */
+    fun show(page: String, depth: Int, isStation: Boolean, stop: SheetStop): SheetStop? {
+        val isOther = this.page != null && this.page != page
+        this.page = page
+        return raised(depth, isStation, expanded = stop == SheetStop.Full)?.let { if (it) SheetStop.Full else SheetStop.Half }
+            ?: SheetStop.Half.takeIf { isOther && stop == SheetStop.Strip }
+    }
+
+    /** Whether the sheet has to be all the way up (true) or half (false); null where neither is called for. */
+    private fun raised(depth: Int, isStation: Boolean, expanded: Boolean): Boolean? {
         val left = before.filter { it.depth > depth }
         before = before - left.toSet()
         if (isStation) {
@@ -174,52 +167,17 @@ internal class StatusSheetState(private var before: List<Before> = emptyList()) 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatusOverMap(
-    state: StatusSheetState, stationId: String?, depth: Int, page: @Composable () -> Unit,
-) {
-    val scaffold = rememberBottomSheetScaffoldState()
-    LaunchedEffect(stationId, depth) {
-        val sheet = scaffold.bottomSheetState
-        val expanded = sheet.targetValue == SheetValue.Expanded
-        when (state.show(depth, isStation = stationId != null, expanded)) {
-            true -> sheet.expand()
-            false -> sheet.partialExpand()
-            null -> {}
-        }
-    }
-    val density = LocalDensity.current
-    val statusBar = WindowInsets.statusBars.getTop(density)
-    val scheme = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val peek = maxHeight * STATUS_SHEET_PEEK_FRACTION
-        // Drawn up, the sheet stops under the status bar
-        val sheetHeight = maxHeight - with(density) { statusBar.toDp() } - 8.dp
-        BottomSheetScaffold(
-            scaffoldState = scaffold,
-            sheetPeekHeight = peek,
-            sheetMaxWidth = maxWidth,
-            sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            sheetContainerColor = scheme.surface,
-            sheetTonalElevation = 0.dp,
-            sheetShadowElevation = 6.dp,
-            containerColor = Color.Transparent,
-            sheetDragHandle = {
-                Box(Modifier.padding(top = 10.dp).size(width = 32.dp, height = 4.dp).background(scheme.outlineVariant, CircleShape))
-            },
-            sheetContent = {
-                // Up under the handle, which the pages leave room for
-                Box(Modifier.fillMaxWidth().height(sheetHeight - StatusSheetHandleRoom).wrapContentHeight(Alignment.Bottom, unbounded = true).height(sheetHeight)) {
-                    CompositionLocalProvider(LocalStatusOverMap provides true, content = page)
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                MapCredit(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = peek + 8.dp))
-            }
-        }
-    }
+private fun StatusOverMap(state: StatusSheetState, key: String, isStation: Boolean, depth: Int, page: @Composable () -> Unit) {
+    StatusSheetOverMap(
+        // A station's photo and bar cover the sheet's own
+        handle = !isStation,
+        onSheet = { sheet ->
+            LaunchedEffect(key, depth) { state.show(key, depth, isStation, sheet.stop)?.let { sheet.go(it) } }
+            LaunchedEffect(sheet) { snapshotFlow { sheet.stop == SheetStop.Strip }.collect { state.isStrip = it } }
+        },
+        page = page,
+    )
 }
 
 /**
@@ -228,6 +186,7 @@ private fun StatusOverMap(
  */
 @Composable
 internal fun PhoneStatusMap(
+    sheet: StatusSheetState,
     key: NavKey?,
     stationId: String?,
     interactive: Boolean,
@@ -274,12 +233,8 @@ internal fun PhoneStatusMap(
     val lifecycleOwner = rememberLifecycleOwner(maxLifecycle = if (running) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
     val density = LocalDensity.current
     val windowHeight = LocalWindowInfo.current.containerSize.height
-    val insets = with(density) {
-        MapInsets(
-            top = WindowInsets.statusBars.getTop(density),
-            bottom = (windowHeight * STATUS_SHEET_PEEK_FRACTION).toInt() + 20.dp.roundToPx(),
-        )
-    }
+    val covered = statusSheetCover(if (sheet.isStrip) SheetStop.Strip else SheetStop.Half, windowHeight)
+    val insets = with(density) { MapInsets(top = WindowInsets.statusBars.getTop(density), bottom = covered + 20.dp.roundToPx()) }
     val lineId = (activeKey as? LineStatusKey)?.lineId ?: (activeKey as? LineTrainKey)?.lineId
     val trainNumber = (activeKey as? LineTrainKey)?.trainNumber
     // Out of sight it lets go of the update, which would otherwise keep the status polled behind the planner
@@ -356,4 +311,4 @@ internal fun StatusMapBesideCard(
 /** A map beside or behind the page shows its line, which then needs no map of its own */
 @Composable
 @ReadOnlyComposable
-internal fun isLineOnMap(): Boolean = LocalStatusOverMap.current || LocalMapLayout.current != null
+internal fun isLineOnMap(): Boolean = LocalStatusSheet.current != null || LocalMapLayout.current != null

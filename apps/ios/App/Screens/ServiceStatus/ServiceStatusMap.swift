@@ -16,6 +16,8 @@ extension EnvironmentValues {
 extension PresentationDetent {
     /// Half up over the status map: its sheet, and a station's card on it
     static var statusHalf: PresentationDetent { .fraction(0.5) }
+    /// Out of the map's way, with no more than its name in view
+    static var statusStrip: PresentationDetent { .fraction(0.2) }
 }
 
 /// The service status over a map, as Apple Maps has its cards: the map fills the screen, and the list of lines, a line
@@ -33,6 +35,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var detent = PresentationDetent.statusHalf
     /// Where the sheet was before it came down for the map to show a station
@@ -48,8 +51,6 @@ struct ServiceStatusOverMap<Stack: View>: View {
     /// The screen under the status bar, about what the sheet has for its pages drawn up
     @State private var pageHeight: CGFloat = 0
     @State private var taps = 0
-
-    private static var strip: PresentationDetent { .fraction(0.2) }
 
     /// The line whose page is open, or whose train's. Not the one an announced change was opened from: the map shows that.
     private var openLineId: String? {
@@ -93,6 +94,12 @@ struct ServiceStatusOverMap<Stack: View>: View {
         openLine(next)
     }
 
+    /// What the clock of a folded Duo takes of a side
+    private func sideInsets(of geometry: GeometryProxy) -> ServiceStatusMap.SideInsets {
+        let (leading, trailing) = (geometry.safeAreaInsets.leading, geometry.safeAreaInsets.trailing)
+        return layoutDirection == .leftToRight ? .init(left: leading, right: trailing) : .init(left: trailing, right: leading)
+    }
+
     private var place: StatusSheetHeights<Route, PresentationDetent>.Place { .init(path: path, hasStation: stationId != nil) }
 
     var body: some View {
@@ -105,7 +112,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             ServiceStatusMap(
                 lineIds: openLineId.map { [$0] } ?? update?.lines.map(\.id) ?? environment.userLineIds,
                 train: openTrain, update: update, stationId: stationId ?? open?.loneStationId, status: snapshot,
-                topInset: top, sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
+                topInset: top, sideInsets: sideInsets(of: geometry), sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
             .ignoresSafeArea()
@@ -126,7 +133,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
                 // A presented controller takes its layout direction from UIKit, not the presenter's environment
                 .appLanguage(environment.language)
                 .preferredColorScheme(colorScheme)
-                .presentationDetents([Self.strip, .statusHalf, .large], selection: $detent)
+                .presentationDetents([.statusStrip, .statusHalf, .large], selection: $detent)
                 .presentationDragIndicator(.visible)
                 // Plain glass lets the map's colours and lines through, under text to be read
                 .presentationBackground {
@@ -138,12 +145,15 @@ struct ServiceStatusOverMap<Stack: View>: View {
         .haptic(.impactLight, trigger: taps)
         // Behind a station's card it is pushed back a little
         .onChange(of: sheet.resting) { if detent == .statusHalf, stationId == nil { halfCovered = sheet.resting } }
+        // Out from behind it, for the card to be drawn down off the map
+        .onChange(of: sheet.card?.isUp == true) { _, isUp in if isUp, stationId != nil { detent = .statusStrip } }
         .onChange(of: liveTrain, initial: true) { if let liveTrain { train = liveTrain } }
         .onChange(of: place) { old, new in
             let opensPage = new.path != old.path
-            // A page to read or set things on needs more than the strip, and is as high as the station's card it is opened from
+            // A page to read or set things on needs more than the strip, where the sheet also is behind a station's card, and is as
+            // high as the card it is opened from
             let height: PresentationDetent =
-                if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage, detent == Self.strip { .statusHalf } else { detent }
+                if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage || old.hasStation, detent == .statusStrip { .statusHalf } else { detent }
             detent = heights.move(from: old, to: new, height: height, lowered: .statusHalf) ?? height
         }
         .task {
@@ -198,6 +208,8 @@ struct ServiceStatusMap: View {
     let status: ServiceStatusSnapshot?
     /// What covers the map: the lines are framed in the rest of it, and stay in it as the sheet is drawn up and down
     let topInset: CGFloat
+    /// The same for a station's halls, whose entrances could be under it
+    let sideInsets: SideInsets
     let sheet: SheetTracker
     /// About what the sheet covers half up, where it opens. Drawn up farther it counts as that: the map behind it is
     /// seen again once it comes down.
@@ -216,8 +228,14 @@ struct ServiceStatusMap: View {
     /// The camera is on its way to other lines, and leaves the sheet be until it is there
     @State private var flight: Flight?
     @State private var camera = Camera()
+    @State private var modelCamera = StationModelCamera()
     /// The zoom the lines are laid out for, in thirds of an octave, once the rider has changed it
     @State private var zoomStep: Int?
+
+    struct SideInsets: Hashable {
+        var left: CGFloat = 0
+        var right: CGFloat = 0
+    }
 
     fileprivate struct Track: Sendable {
         let id: String
@@ -260,6 +278,9 @@ struct ServiceStatusMap: View {
         var tracks: [Track]
         /// What the map is on: what the lines span, or a station
         let bounds: MKMapRect
+        let minSpan: Double
+        /// The station's buildings, when it is one that has a model
+        let model: StationModel?
         let lineWidth: CGFloat
     }
 
@@ -309,7 +330,7 @@ struct ServiceStatusMap: View {
     init(
         lineIds: [String], train: LineTrains.Entry? = nil, update: ServiceUpdate? = nil, stationId: String? = nil,
         status: ServiceStatusSnapshot?,
-        topInset: CGFloat, sheet: SheetTracker, halfCovered: CGFloat, onTap: @escaping ([String]) -> Void
+        topInset: CGFloat, sideInsets: SideInsets = .init(), sheet: SheetTracker, halfCovered: CGFloat, onTap: @escaping ([String]) -> Void
     ) {
         self.lineIds = lineIds
         self.train = train
@@ -317,6 +338,7 @@ struct ServiceStatusMap: View {
         self.stationId = stationId
         self.status = status
         self.topInset = topInset
+        self.sideInsets = sideInsets
         self.sheet = sheet
         self.halfCovered = halfCovered
         self.onTap = onTap
@@ -325,14 +347,54 @@ struct ServiceStatusMap: View {
             : nil
         _picture = State(
             initialValue: cached.map { Picture(drawing: $0.drawing, endpoints: $0.endpoints, before: nil, fadeStep: 0) })
-        _position = State(initialValue: .rect(cached?.region ?? Self.israelBounds))
+        _position = State(
+            initialValue: cached.map { $0.goal.position(covered: halfCovered, in: $0.framing.size) } ?? .rect(Self.israelBounds))
         _framed = State(initialValue: cached?.framing)
+    }
+
+    /// What the map is put to show
+    fileprivate enum Goal {
+        /// The lines or a station's surroundings, from straight above, with room at the map's foot for the sheet
+        case flat(MKMapRect)
+        /// A station's halls
+        case halls(StationHallsView)
+
+        /// - Parameter covered: the room at the foot of the map
+        func position(covered: CGFloat, in size: CGSize) -> MapCameraPosition {
+            switch self {
+            case .flat(let region): .rect(region)
+            case .halls(let view): .camera(view.camera(clear: CGRect(x: 0, y: 0, width: size.width, height: size.height - covered)))
+            }
+        }
+
+        /// The same view of the map, with `room` at its foot rather than `covered`
+        func with(room: CGFloat, insteadOf covered: CGFloat, in height: CGFloat?) -> Goal {
+            guard case .flat(let region) = self else { return self }
+            return .flat(region.with(room: room, insteadOf: covered, in: height))
+        }
+
+        func isAbout(_ other: Goal) -> Bool {
+            switch (self, other) {
+            case (.flat(let region), .flat(let other)): region.isAbout(other)
+            case (.halls(let view), .halls(let other)): view.isAbout(other)
+            default: false
+            }
+        }
+
+        /// The map is there
+        func isReached(by context: MapCameraUpdateContext, covered: CGFloat, in size: CGSize) -> Bool {
+            switch self {
+            case .flat(let region): context.camera.pitch < 1 && context.rect.isAbout(region)
+            case .halls(let view):
+                context.camera.isAbout(view.camera(clear: CGRect(x: 0, y: 0, width: size.width, height: size.height - covered)))
+            }
+        }
     }
 
     private struct Flight: Equatable {
         let id = UUID()
         /// What it goes to, with `room` at the map's foot
-        let region: MKMapRect
+        let goal: Goal
         /// The room the map keeps for the sheet until it is there: MapKit cuts a flight short when that changes
         let room: CGFloat
         /// The lines to show once it is there, when that isn't at once
@@ -346,6 +408,7 @@ struct ServiceStatusMap: View {
         let update: ServiceUpdate.MapFocus?
         let stationId: String?
         let size: CGSize
+        let sideInsets: SideInsets
     }
 
     fileprivate struct Key: Hashable {
@@ -359,7 +422,7 @@ struct ServiceStatusMap: View {
     var body: some View {
         GeometryReader { geometry in
             MapReader { proxy in
-                CrossFade(step: picture?.fadeStep ?? 0) { map(picture, fade: $0) }
+                CrossFade(step: picture?.fadeStep ?? 0) { map(picture, fade: $0, on: proxy) }
                     .onTapGesture { point in
                         if let drawing = picture?.drawing { onTap(lines(at: point, of: drawing, on: proxy)) }
                     }
@@ -367,15 +430,16 @@ struct ServiceStatusMap: View {
             .task(id: key(size: geometry.size)) { await draw(in: geometry.size) }
             .task(id: flight) {
                 // The map doesn't tell of its arrival where it already was, or once the sheet leaves it other room
-                guard let flight, (try? await Task.sleep(for: .seconds(1.5))) != nil, flight == self.flight else { return }
+                guard let flight, (try? await Task.sleep(for: .seconds(modelCamera.isUnderway ? 3 : 1.5))) != nil, flight == self.flight else { return }
                 land()
             }
         }
+        .readsEntrances(of: stationId, for: modelCamera)
         .accessibilityHidden(true)
     }
 
     /// - Parameter fade: how far the lines that came in front have faded in, and the ones that left it out
-    private func map(_ picture: Picture?, fade: Double) -> some View {
+    private func map(_ picture: Picture?, fade: Double, on proxy: MapProxy) -> some View {
         let isDark = colorScheme == .dark
         let grey = Color.closedTrack(isDark: isDark)
         let drawing = picture?.drawing
@@ -426,21 +490,33 @@ struct ServiceStatusMap: View {
                 }
             }
             MapEndpointsLayer(
-                endpoints: picture.map { endpoints(of: $0, before: before, fade: fade) } ?? [], isDark: isDark)
+                endpoints: picture.map { endpoints(of: $0, before: before, fade: fade) } ?? [], isDark: isDark,
+                camera: modelCamera)
         }
         .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls {}
         // Keeps Apple's credit over the sheet
         .safeAreaInset(edge: .bottom, spacing: 0) { SheetRoom(sheet: sheet, halfCovered: halfCovered, held: flight?.room, onChange: follow) }
-        .onMapCameraChange(frequency: .continuous) { camera.width = $0.rect.width }
+        .onMapCameraChange(frequency: .continuous) { context in
+            camera.width = context.rect.width
+            modelCamera.moved(to: context.camera, proxy: proxy)
+        }
         .onMapCameraChange(frequency: .onEnd) { context in
             camera.width = context.rect.width
             // Also told of where a flight to somewhere else was cut short
-            if let flight, position.positionedByUser || context.rect.isAbout(flight.region) { land() }
+            if let flight,
+                position.positionedByUser || flight.goal.isReached(by: context, covered: flight.room, in: framed?.size ?? .zero)
+            {
+                land()
+            }
             // The lanes are laid out on the ground: another zoom needs them closer together or farther apart
-            guard position.positionedByUser, let width = framed?.size.width, width > 0 else { return }
+            guard position.positionedByUser, let size = framed?.size, size.width > 0 else { return }
             let perMeter = MKMapPointsPerMeterAtLatitude(context.region.center.latitude)
-            zoomStep = Int((log2(context.rect.width / width / perMeter) * 3).rounded())
+            // Tilted, what it shows is wider at the top than where the lines are
+            let metersPerPoint =
+                context.camera.pitch > 1
+                ? context.camera.distance / TiltedView.focalLength(height: size.height) : context.rect.width / size.width / perMeter
+            zoomStep = Int((log2(metersPerPoint) * 3).rounded())
         }
     }
 
@@ -488,33 +564,41 @@ struct ServiceStatusMap: View {
     /// The height the sheet covers, as far as the map is concerned
     private var covered: CGFloat { sheet.covered(upTo: halfCovered) }
 
-    /// The lines in the room the sheet leaves
-    private func region(of drawing: Drawing, in size: CGSize, covered: CGFloat) -> MKMapRect? {
-        StillMapFrame(
-            fitting: drawing.bounds, in: CGSize(width: size.width, height: size.height - covered), topInset: topInset
-        )?.region
+    /// The lines, or the station's halls, in the room the sheet leaves
+    private func goal(of drawing: Drawing, in size: CGSize, covered: CGFloat) -> Goal? {
+        let room = CGRect(
+            x: sideInsets.left, y: topInset, width: size.width - sideInsets.left - sideInsets.right, height: size.height - covered - topInset)
+        if let halls = StationHallsView(of: drawing.model, in: room, of: size) { return .halls(halls) }
+        return StillMapFrame(
+            fitting: drawing.bounds, in: CGSize(width: size.width, height: size.height - covered), topInset: topInset,
+            minSpan: drawing.minSpan
+        ).map { .flat($0.region) }
     }
 
     /// Where the lines are in the room the sheet leaves now, unless the rider moved the map
-    private var regionOverSheet: MKMapRect? {
+    private var goalOverSheet: Goal? {
         guard let picture, let framed, !position.positionedByUser else { return nil }
-        return region(of: picture.drawing, in: framed.size, covered: covered)
+        return goal(of: picture.drawing, in: framed.size, covered: covered)
     }
 
     /// The sheet moved: the lines grow and shrink with the room over it
     private func follow() {
-        guard flight == nil, let region = regionOverSheet else { return }
-        position = .rect(region)
+        guard flight == nil, let framed, let goal = goalOverSheet else { return }
+        position = goal.position(covered: covered, in: framed.size)
     }
 
     /// MapKit takes about a second to fly, whatever the animation says, and SwiftUI has it for done at once. The position
     /// set again meanwhile, even to the same place, would cut the flight short with a jump to its end.
-    /// - Parameter covered: what the sheet covers of the map as `region` has it
-    private func fly(to region: MKMapRect, covered: CGFloat, arriving: Picture? = nil) {
+    /// - Parameter covered: what the sheet covers of the map as `goal` has it
+    private func fly(to goal: Goal, covered: CGFloat, arriving: Picture? = nil) {
+        guard let framed else { return }
         let room = flight?.room ?? self.covered
-        let region = region.with(room: room, insteadOf: covered, in: framed?.size.height)
-        flight = Flight(region: region, room: room, arriving: arriving)
-        withAnimation(.smooth) { position = .rect(region) }
+        let goal = goal.with(room: room, insteadOf: covered, in: framed.size.height)
+        flight = Flight(goal: goal, room: room, arriving: arriving)
+        modelCamera.send(to: goal.position(covered: room, in: framed.size)) { next, isFirst in
+            guard isFirst || !position.positionedByUser else { return }
+            withAnimation(.smooth) { position = next }
+        }
     }
 
     /// The flight is over: on to where the sheet came to rest meanwhile
@@ -522,10 +606,11 @@ struct ServiceStatusMap: View {
         // Stopped by the rider, the map has the lines laid out for where it is first (`draw`)
         guard let flight, flight.arriving == nil || !position.positionedByUser else { return }
         if let arriving = flight.arriving { fade(to: arriving) }
-        if let region = regionOverSheet {
-            let goal = region.with(room: flight.room, insteadOf: covered, in: framed?.size.height)
-            guard goal.isAbout(flight.region) else { return fly(to: region, covered: covered) }
-            position = .rect(region)
+        if let framed, let goal = goalOverSheet {
+            guard goal.with(room: flight.room, insteadOf: covered, in: framed.size.height).isAbout(flight.goal) else {
+                return fly(to: goal, covered: covered)
+            }
+            position = goal.position(covered: covered, in: framed.size)
         }
         self.flight = nil
     }
@@ -563,7 +648,7 @@ struct ServiceStatusMap: View {
     }
 
     private func framing(size: CGSize) -> Framing {
-        Framing(routes: shown.mapValues(\.route), update: update?.mapFocus, stationId: stationId, size: size)
+        Framing(routes: shown.mapValues(\.route), update: update?.mapFocus, stationId: stationId, size: size, sideInsets: sideInsets)
     }
 
     private func key(size: CGSize) -> Key {
@@ -601,20 +686,21 @@ struct ServiceStatusMap: View {
             labelledEndpoints = frame.labelled(
                 Self.endpoints(of: computed.tracks, lineIds: lineIds, station: station, language: language),
                 clearOf: computed.tracks.map(\.whole), top: topInset)
-            if train == nil, update == nil, let cachedRegion = region(of: computed, in: size, covered: halfCovered) {
+            if train == nil, update == nil, let goal = goal(of: computed, in: size, covered: halfCovered) {
                 ServiceStatusMapCache.shared.store(
                     ServiceStatusMapCache.Entry(
                         key: currentKey, lineIds: lineIds, stationId: stationId, generatedAt: status?.generatedAt, framing: framing,
-                        drawing: computed, endpoints: labelledEndpoints, region: cachedRegion))
+                        drawing: computed, endpoints: labelledEndpoints, goal: goal))
             }
         }
         let isFirst = picture == nil
         // Another page brings the sheet back up to half
         let room = isOther ? halfCovered : covered
-        let goal = moves ? region(of: drawing, in: size, covered: room) : nil
+        let goal = moves ? goal(of: drawing, in: size, covered: room) : nil
         // From up close the lines stay as they are until the map is there: lanes for a whole country are far off the track
         // up close, and MapKit is late to draw new lines while it zooms out, which leaves it without any
-        let waits = goal.map { goal in camera.width.map { goal.width > $0 * 3 } ?? false } ?? false && !isFirst && !reduceMotion
+        let isFarther = if case .flat(let region) = goal, let width = camera.width { region.width > width * 3 } else { false }
+        let waits = isFarther && !isFirst && !reduceMotion
         // Only news of the lines the map is on its way to
         let isArriving = !moves && flight?.arriving != nil
         let fades =
@@ -646,7 +732,7 @@ struct ServiceStatusMap: View {
         guard let goal else { return }
         if isFirst || reduceMotion {
             flight = nil
-            position = .rect(goal)
+            position = goal.position(covered: room, in: size)
         } else {
             fly(to: goal, covered: room, arriving: waits ? next : nil)
         }
@@ -713,7 +799,11 @@ struct ServiceStatusMap: View {
         let routes = closed.isEmpty
             ? centred.flatMap { path in shown[path.id].map { stretch($0.route, of: path) } ?? [] } : closed
         let place = station.map { [CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon)] }
-        guard let frame = StillMapFrame(fitting: place ?? routes, in: size, topInset: topInset)
+        let model = station.flatMap { StationModel[$0.id] }
+        let minSpan = model == nil ? StillMapFrame.minSpanMetres : 0
+        guard
+            let bounds = model?.surroundings ?? MKMapRect(around: place ?? routes),
+            let frame = StillMapFrame(fitting: bounds, in: size, topInset: topInset, minSpan: minSpan)
         else { return nil }
         // As the Duo's map draws them: fine with the country on screen, broader up close, a sliver of map between two.
         // A little bolder, for the few lines this map is about, and more so for one alone; with every line up they
@@ -745,7 +835,7 @@ struct ServiceStatusMap: View {
                 passed: marks(shown.passed), focus: station.flatMap { shown.route.contains($0.id) ? mark($0.id) : nil })
         }
         let network = showsNetwork ? centred.filter { shown[$0.id] == nil }.map { Backdrop(id: $0.id, whole: $0.coordinates.map(\.location)) } : []
-        return (Drawing(network: network, tracks: tracks, bounds: frame.bounds, lineWidth: lineWidth), frame)
+        return (Drawing(network: network, tracks: tracks, bounds: frame.bounds, minSpan: minSpan, model: model, lineWidth: lineWidth), frame)
     }
 }
 
@@ -783,9 +873,9 @@ private struct SheetRoom: View {
 }
 
 extension SheetTracker {
-    /// The height the sheet covers as far as the map is concerned: half the screen until it is up, and at most
+    /// The height the sheet, and a card over it, covers as far as the map is concerned: half the screen until it is up, and at most
     fileprivate func covered(upTo half: CGFloat) -> CGFloat {
-        isUp ? min(max(covered, half * 0.3), half) : half
+        isUp ? min(max(covered, card?.covered ?? 0, half * 0.3), half) : half
     }
 }
 
@@ -832,7 +922,7 @@ final class ServiceStatusMapCache {
         let framing: ServiceStatusMap.Framing
         let drawing: ServiceStatusMap.Drawing
         let endpoints: [MapEndpoint]
-        let region: MKMapRect
+        let goal: ServiceStatusMap.Goal
     }
 
     private var last: Entry?

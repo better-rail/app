@@ -12,6 +12,7 @@ import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.push.PushSubscriptions
 import com.betterrail.data.push.PushSyncStatus
 import com.betterrail.data.stations.StationsRepository
+import com.betterrail.data.pictures.StationPictures
 import com.betterrail.data.status.DayType
 import com.betterrail.data.status.DeparturesLookup
 import com.betterrail.data.status.DeparturesState
@@ -22,6 +23,7 @@ import com.betterrail.data.status.RailLinesRepository
 import com.betterrail.data.status.ServiceStatusRepository
 import com.betterrail.data.status.ServiceStatusSnapshot
 import com.betterrail.data.status.ServiceUpdate
+import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationInfo
 import com.betterrail.data.status.StationInfoLookup
 import com.betterrail.data.status.StationStatus
@@ -176,6 +178,7 @@ class ServiceStatusViewModel @Inject constructor(
     val stations: StationsRepository,
     private val userData: UserDataRepository,
     private val pictures: StatusMapPictureCache,
+    val stationPictures: StationPictures,
 ) : ViewModel() {
     val rail: StateFlow<RailLines> = railLines.current
 
@@ -218,6 +221,12 @@ class ServiceStatusViewModel @Inject constructor(
     fun stationOnMap(stationId: String): StatusMapLine.End? = stations[stationId]?.let { station ->
         station.lat?.let { lat -> station.lon?.let { lon -> StatusMapLine.End(stationId, TrackCoordinate(lat, lon), isRunning = true) } }
     }
+
+    /** The ways into a station, from its page in [locale], and the time, which tells the ones that are open; empty without its page */
+    fun entrances(stationId: String, locale: String): Flow<Pair<List<StationEntrance>, WallClock>> =
+        combine(repository.stationInfo(stationId, locale), israelMinutes()) { info, now ->
+            info.data?.info?.takeIf { it.closed == null }?.entrances.orEmpty() to wallClockOf(now)
+        }
 
     /** Already-routed picture for [lineIds], if cached: lets the map draw on its first frame without waiting for IO/Default. */
     fun cachedMapPicture(lineIds: List<String>, trainNumber: Int? = null, update: ServiceUpdate? = null): StatusMapPicture? =

@@ -88,6 +88,7 @@ struct TrainRouteLayer: MapContent {
     /// The station the map is on, whose mark is larger
     let focus: Int?
     let isDark: Bool
+    let camera: StationModelCamera
 
     private struct Run: Identifiable {
         let id: String
@@ -114,6 +115,6 @@ struct TrainRouteLayer: MapContent {
                 var endpoint = $0
                 endpoint.isFocused = focus != nil && Int($0.id) == focus
                 return endpoint
-            }, isDark: isDark)
+            }, isDark: isDark, camera: camera)
     }
 }
