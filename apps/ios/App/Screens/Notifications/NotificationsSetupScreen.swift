@@ -139,8 +139,8 @@ struct NotificationsSetupScreen: View {
             // Section 2: From your routes
             if !suggested.isEmpty {
                 Section(NativeStrings.string("stationAlerts.fromYourRoutes")) {
-                    ForEach(suggested, id: \.self) { stationId in
-                        suggestionRow(stationId)
+                    ForEach(suggested.map(SuggestedStation.init)) { suggestion in
+                        suggestionRow(suggestion.stationId)
                     }
                 }
             }
@@ -230,29 +230,11 @@ struct NotificationsSetupScreen: View {
             taps += 1
             editingStation = StationSheetTarget(id: alert.stationId)
         } label: {
-            HStack(spacing: Spacing[3]) {
-                StationAlertLeadingIndicator(
-                    selectedLines: summary.selectedLines,
-                    isActive: true,
-                    isPaused: paused
-                )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.heebo(16, weight: .medium))
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(1)
-                    Text(summary.label)
-                        .font(.heebo(14))
-                        .foregroundStyle(theme.colors.label)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            stationRowLabel(title: title, detail: summary.label, lines: summary.selectedLines, isPaused: paused) {
                 Image(systemName: "chevron.forward")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.colors.label.color.opacity(0.6))
-                    .accessibilityHidden(true)
             }
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -263,33 +245,44 @@ struct NotificationsSetupScreen: View {
     private func suggestionRow(_ stationId: String) -> some View {
         let title = name(stationId)
         let alert = StationAlert(stationId: stationId, lineIds: environment.suggestedAlertLines(at: stationId))
-        let lines = StationAlertSummary(alert: alert, language: language).linesLabel
+        let summary = StationAlertSummary(alert: alert, language: language)
         return Button {
             quickAdd(stationId)
         } label: {
-            HStack(spacing: Spacing[3]) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.heebo(16))
-                        .foregroundStyle(theme.colors.text)
-                        .lineLimit(1)
-                    Text(lines)
-                        .font(.heebo(14))
-                        .foregroundStyle(theme.colors.label)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            stationRowLabel(title: title, detail: summary.linesLabel, lines: summary.selectedLines) {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(theme.colors.primary)
-                    .accessibilityHidden(true)
             }
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Localized.string("common.add")), \(title), \(lines)")
+        .accessibilityLabel("\(Localized.string("common.add")), \(title), \(summary.linesLabel)")
         .accessibilityIdentifier("station-alert-suggested-\(stationId)")
+    }
+
+    /// Followed and suggested stations share one layout, so a suggestion keeps its look when it's added
+    private func stationRowLabel(
+        title: String, detail: String, lines: [RailLine], isPaused: Bool = false,
+        @ViewBuilder trailing: () -> some View
+    ) -> some View {
+        HStack(spacing: Spacing[3]) {
+            StationAlertLeadingIndicator(selectedLines: lines, isPaused: isPaused)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.heebo(16, weight: .medium))
+                    .foregroundStyle(theme.colors.text)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.heebo(14))
+                    .foregroundStyle(theme.colors.label)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+                .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
     }
 
     private func undoBar(_ undo: UndoRecord) -> some View {
@@ -385,6 +378,13 @@ struct NotificationsSetupScreen: View {
 
 private struct StationSheetTarget: Identifiable {
     let id: String
+}
+
+/// A suggestion's id differs from the followed station's. With the same id in both sections, `List` moves the
+/// suggestion's cell and only swaps in the followed row's content once the move ends.
+private struct SuggestedStation: Identifiable {
+    let stationId: String
+    var id: String { "suggested-\(stationId)" }
 }
 
 private struct UndoRecord: Identifiable {

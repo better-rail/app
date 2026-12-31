@@ -662,6 +662,8 @@ fun NotificationsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(role = Role.Button) { quickAdd(stationId) },
+                            // Laid out like a followed station, so a suggestion keeps its look when it's added
+                            leadingContent = { StationAlertLeadingIndicator(selectedLines = summary.selectedLines) },
                             supportingContent = {
                                 Text(
                                     summary.linesLabel,
@@ -675,7 +677,7 @@ fun NotificationsScreen(
                             headlineContent = {
                                 Text(
                                     name,
-                                    style = MaterialTheme.typography.bodyLarge.withSkin(skin.labelFont),
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium).withSkin(skin.labelFont),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -699,7 +701,7 @@ fun NotificationsScreen(
                         )
                         if (index < suggested.lastIndex) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
+                                modifier = Modifier.padding(start = 72.dp),
                                 color = scheme.outlineVariant.copy(alpha = 0.5f),
                             )
                         }
