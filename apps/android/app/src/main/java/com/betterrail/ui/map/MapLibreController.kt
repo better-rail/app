@@ -285,8 +285,9 @@ internal abstract class MapLibreController(protected val context: Context, overl
         val room = insets.run { doubleArrayOf(left + 24.0 * density, top + 6.0 * density, right + 24.0 * density, bottom + 6.0 * density) }
         val (width, height) = (view.width - room[0] - room[2]) / density to (view.height - room[1] - room[3]) / density
         fun fitting(marks: List<TiltedView.Mark>) = TiltedView.fitting(marks, width, height, view.height / density.toDouble(), from.bearing, from.tilt)
-        // Where there is too little room for the labels, at least what they are of
-        val fitted = fitting(from.marks) ?: fitting(from.marks.map { TiltedView.Mark(it.at) }) ?: return null
+        // Where there is too little room for the labels, at least for their height, or for what they are of
+        val fitted = fitting(from.marks) ?: fitting(from.marks.map { it.copy(left = 0.0, right = 0.0) })
+            ?: fitting(from.marks.map { TiltedView.Mark(it.at) }) ?: return null
         return CameraPosition.Builder()
             .target(LatLng(fitted.center.latitude, fitted.center.longitude)).zoom(fitted.zoom).bearing(from.bearing).tilt(from.tilt)
             .padding(room[0], room[1], room[2], room[3])

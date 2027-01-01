@@ -30,6 +30,25 @@ class TiltedViewTest {
         }
     }
 
+    /** So that it doesn't run off the side of the map */
+    @Test
+    fun leavesRoomForWhatIsBesideAPlace() {
+        for (reach in listOf(0.0, 60.0, 134.0, 200.0)) {
+            val marks = listOf(
+                TiltedView.Mark(at(-40.0, -20.0)), TiltedView.Mark(at(40.0, -20.0), left = 10.0, right = reach),
+                TiltedView.Mark(at(40.0, 20.0)), TiltedView.Mark(at(-40.0, 20.0), left = 30.0),
+            )
+            val view = TiltedView.fitting(marks, 354.0, 380.0, mapHeight = 870.0, 0.0, 55.0)!!
+            val spots = marks.map { view.spot(it.at)!! }
+            assertEquals(-177.0, spots.zip(marks).minOf { (spot, mark) -> spot.x - mark.left }, 0.2)
+            assertEquals(177.0, spots.zip(marks).maxOf { (spot, mark) -> spot.x + mark.right }, 0.2)
+            assertNull(TiltedView.fitting(marks + TiltedView.Mark(at(0.0, 0.0), left = 200.0, right = 160.0), 354.0, 380.0, mapHeight = 870.0, 0.0, 55.0))
+        }
+        // Each would fit, but not both of them from any distance
+        val opposite = listOf(TiltedView.Mark(at(-10.0, 0.0), right = 200.0), TiltedView.Mark(at(10.0, 0.0), left = 200.0))
+        assertNull(TiltedView.fitting(opposite, 354.0, 380.0, mapHeight = 870.0, 0.0, 55.0))
+    }
+
     @Test
     fun straightFromAboveItIsAsFarAsTheMapsZoomSays() {
         val view = TiltedView.fitting(listOf(TiltedView.Mark(at(-100.0, 0.0)), TiltedView.Mark(at(100.0, 0.0))), 400.0, 300.0, mapHeight = 870.0, 0.0, 0.0)!!

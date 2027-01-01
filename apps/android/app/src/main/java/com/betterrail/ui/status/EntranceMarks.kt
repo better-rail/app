@@ -68,15 +68,15 @@ internal class EntranceMarks(private val context: Context, private val isDark: B
             mark.name to text(R.font.heebo_bold, 13f, if (isDark) 0xFFFFFFFF.toInt() else 0xFF1C1C1E.toInt()),
             mark.state?.let { it to text(R.font.heebo_medium, 12f, statusLevelInk(level(mark.badge), isDark).toArgb()) },
         )
-        val inner = ceil(rows.maxOf { (words, paint) -> Layout.getDesiredWidth(words, paint) }).coerceAtMost(dp(150f)).toInt()
+        val inner = ceil(rows.maxOf { (words, paint) -> Layout.getDesiredWidth(words, paint) }).coerceAtMost(dp(LabelSide.TEXT)).toInt()
         val laid = rows.map { (words, paint) ->
             StaticLayout.Builder.obtain(words, 0, words.length, paint, inner).setIncludePad(false).setLineSpacing(0f, 0.95f).build()
         }
         val room = dp(4f)
-        val width = max(inner + 2 * dp(10f), dp(40f)) + 2 * room
+        val width = max(inner + 2 * dp(LabelSide.PADDING), dp(40f)) + 2 * room
         return picture(width, laid.sumOf { it.height } + 2 * dp(6f) + 2 * room) {
             drawRoundRect(RectF(room, room, width - room, this.height - room), dp(11f), dp(11f), fill(if (isDark) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt()))
-            translate(room + dp(10f), room + dp(6f))
+            translate(room + dp(LabelSide.PADDING), room + dp(6f))
             for (layout in laid) {
                 layout.draw(this)
                 translate(0f, layout.height.toFloat())

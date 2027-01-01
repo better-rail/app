@@ -124,7 +124,7 @@ struct RouteMapPane: View {
         Map(
             position: $position,
             // Halls are only seen from where they were pictured
-            interactionModes: serviceMap.drag != nil ? [] : statusHalls == nil ? .all : [.pan, .zoom]
+            interactionModes: serviceMap.drag != nil ? [] : statusModel == nil ? .all : [.pan, .zoom]
         ) {
             // With the lines gone there is nothing to set off, and the map fills it in tile by tile through a zoom
             if !isRouteOnly || serviceMap.focusedLines != nil {
@@ -752,10 +752,8 @@ struct RouteMapPane: View {
         statusLines == nil ? nil : (router.statusStationId ?? announced?.loneStationId).flatMap(Int.init)
     }
 
-    /// Its halls, when it has some to turn the map to
-    private var statusHalls: StationModel? {
-        statusStation.flatMap { StationModel[String($0)] }.flatMap { $0.halls.isEmpty ? nil : $0 }
-    }
+    /// Its buildings, when it is one that has a model to turn the map to
+    private var statusModel: StationModel? { statusStation.flatMap { StationModel[String($0)] } }
 
     /// Where the map goes for the page: tilted to the station's halls, or over the area it is about
     /// - Parameter nudged: a hair off, which nobody sees, for a map that is told to go where it was last put
@@ -765,7 +763,7 @@ struct RouteMapPane: View {
         let origin = CGPoint(x: mapFrame.minX - left, y: mapFrame.minY - mapInsets.top)
         let size = CGSize(width: mapFrame.width + left + right, height: mapFrame.height + mapInsets.top + mapInsets.bottom)
         let clear = framedArea.offsetBy(dx: -origin.x, dy: -origin.y)
-        if let halls = StationHallsView(of: statusHalls, in: clear, of: size) {
+        if let halls = StationHallsView(of: statusModel, in: clear, of: size, language: language) {
             return .camera(halls.camera(clear: clear, farther: nudged ? 1.0001 : 1))
         }
         return statusArea.map { .rect(nudged ? $0.insetBy(dx: -1, dy: -1) : $0) }
@@ -774,7 +772,7 @@ struct RouteMapPane: View {
     /// Where that station is, those lines are, or the train's route; the whole network when they are none in particular
     private var statusArea: MKMapRect? {
         guard let statusLines else { return nil }
-        if let model = statusStation.flatMap({ StationModel[String($0)] }) { return model.surroundings }
+        if let statusModel { return statusModel.surroundings }
         if let place = statusStation.flatMap(serviceMap.coordinate(ofStation:)) { return Self.rect(aroundStation: place) }
         if let area = trainKey.flatMap({ Self.rect(around: $0.route.compactMap { Int($0).flatMap(serviceMap.coordinate(ofStation:)) }) }) {
             return area

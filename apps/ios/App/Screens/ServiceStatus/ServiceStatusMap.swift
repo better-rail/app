@@ -568,7 +568,7 @@ struct ServiceStatusMap: View {
     private func goal(of drawing: Drawing, in size: CGSize, covered: CGFloat) -> Goal? {
         let room = CGRect(
             x: sideInsets.left, y: topInset, width: size.width - sideInsets.left - sideInsets.right, height: size.height - covered - topInset)
-        if let halls = StationHallsView(of: drawing.model, in: room, of: size) { return .halls(halls) }
+        if let halls = StationHallsView(of: drawing.model, in: room, of: size, language: language) { return .halls(halls) }
         return StillMapFrame(
             fitting: drawing.bounds, in: CGSize(width: size.width, height: size.height - covered), topInset: topInset,
             minSpan: drawing.minSpan

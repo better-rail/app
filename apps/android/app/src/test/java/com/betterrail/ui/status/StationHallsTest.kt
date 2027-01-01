@@ -6,6 +6,7 @@ import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationHours
 import com.betterrail.data.tracks.TrackCoordinate
+import com.betterrail.ui.map.TiltedView
 import kotlin.math.IEEErem
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -30,7 +31,7 @@ class StationHallsTest {
         assertEquals(TrackCoordinate(32.074036, 34.792538), door.at)
         assertEquals(LabelSide.AboveLeft, door.label)
         assertTrue(door.at in haShalom.surroundings)
-        assertTrue(door.label.mark(door.at) in haShalom.viewpoint!!.marks)
+        assertTrue(door.label.mark(door.at) in haShalom.viewpoint.marks)
         assertEquals(entrance, entrance.forDisplay("3700") { error("Another station") })
         val north = StationEntrance(id = 638, name = "North")
         assertEquals(north, north.forDisplay("4600") { error("Another entrance") })
@@ -42,6 +43,9 @@ class StationHallsTest {
     fun anEntranceIsMarkedAtTheDoorOfItsHall() {
         val haShalom = StationModel.of("4600")!!
         assertEquals(StationHall.haShalom.map { it.door }, listOf(638L, 707L).map { haShalom.door(mark(it)) })
+        // Israel Railways has the second one's latitude and longitude the other way around
+        val navon = StationModel.of("680")!!
+        assertEquals(StationHall.navon.map { it.door }, listOf(669L, 782L).map { navon.door(mark(it)) })
     }
 
     @Test
@@ -82,11 +86,32 @@ class StationHallsTest {
         return (east * x + north * y) / (x * x + y * y)
     }
 
+    /** On a phone 392 dp wide, with the map over its sheet: the label of a closed one says when it opens, and none of that is cut off */
+    @Test
+    fun theLabelsAreWholeOnAPhone() {
+        for (model in StationModel.all) {
+            val from = model.viewpoint
+            val view = TiltedView.fitting(from.marks, width = 344.0, height = 360.0, mapHeight = 850.0, from.bearing, from.tilt)!!
+            val width = 170
+            for (door in model.halls.mapNotNull { it.door }) {
+                val x = view.spot(door.at)!!.x
+                val (left, right) = when (door.label) {
+                    LabelSide.AboveLeft, LabelSide.HighLeft -> x - 8 - width to x - 8
+                    LabelSide.Above -> x - width / 2 to x + width / 2
+                    LabelSide.AboveRight -> x + 8 to x + 8 + width
+                    LabelSide.BelowLeft -> x + 10 - width to x + 10
+                    LabelSide.BelowRight -> x - 10 to x - 10 + width
+                }
+                assertTrue("${door.entrance}: $left to $right", left > -189 && right < 189)
+            }
+        }
+    }
+
     /** The far left, the far right, the near right and the near left of the view from where the map is turned to */
     @Test
     fun theirPicturesLieTheWayTheMapIsTurned() {
-        for (model in StationModel.all.filter { it.halls.isNotEmpty() }) {
-            val bearing = model.viewpoint!!.bearing
+        for (model in StationModel.all) {
+            val bearing = model.viewpoint.bearing
             for ((farLeft, farRight, nearRight, nearLeft) in model.halls.map { it.corners }) {
                 assertTurned(bearing + 90, bearing(farLeft, farRight))
                 assertTurned(bearing + 90, bearing(nearLeft, nearRight))

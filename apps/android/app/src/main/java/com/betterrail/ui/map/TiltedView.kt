@@ -16,8 +16,10 @@ import kotlin.math.sin
  * Its camera is a plain one, 1.5 times the map's height from the place in the middle of what is clear.
  */
 internal class TiltedView private constructor(private val mapHeight: Double, private val bearing: Double, private val tilt: Double, private val origin: TrackCoordinate) {
-    /** What is to be on the map: a place, and the dp it needs over and under it */
-    data class Mark(val at: TrackCoordinate, val above: Double = 0.0, val below: Double = 0.0)
+    /** What is to be on the map: a place, and the dp it needs over, under and beside it */
+    data class Mark(
+        val at: TrackCoordinate, val above: Double = 0.0, val below: Double = 0.0, val left: Double = 0.0, val right: Double = 0.0,
+    )
 
     /** From the middle of what is clear, in dp to the right and down */
     data class Spot(val x: Double, val y: Double)
@@ -67,7 +69,8 @@ internal class TiltedView private constructor(private val mapHeight: Double, pri
                 distance *= 2
                 return@repeat
             }
-            val (left, right) = spots.minOf { it.x } to spots.maxOf { it.x }
+            val left = spots.zip(marks).minOf { (spot, mark) -> spot.x - mark.left }
+            val right = spots.zip(marks).maxOf { (spot, mark) -> spot.x + mark.right }
             val top = spots.zip(marks).minOf { (spot, mark) -> spot.y - mark.above }
             val bottom = spots.zip(marks).maxOf { (spot, mark) -> spot.y + mark.below }
             val off = Spot((left + right) / 2, (top + bottom) / 2)
@@ -85,7 +88,7 @@ internal class TiltedView private constructor(private val mapHeight: Double, pri
 
         /** As close as [marks] fit in what is clear of the map, in dp and in the middle of it; null where they don't from any distance */
         fun fitting(marks: List<Mark>, width: Double, height: Double, mapHeight: Double, bearing: Double, tilt: Double): TiltedView? {
-            if (marks.size < 2 || width <= 0 || marks.any { it.above + it.below >= height }) return null
+            if (marks.size < 2 || width <= 0 || marks.any { it.above + it.below >= height || it.left + it.right >= width }) return null
             val origin = TrackCoordinate(marks.map { it.at.latitude }.average(), marks.map { it.at.longitude }.average())
             return TiltedView(mapHeight, bearing, tilt, origin).takeIf { it.fit(marks, width, height) }
         }

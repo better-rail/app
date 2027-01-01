@@ -83,6 +83,22 @@ struct TiltedViewTests {
         #expect(TiltedView(fitting: marks, in: CGRect(x: 40, y: 60, width: 386, height: 90), of: Self.size, heading: 50, pitch: 55) == nil)
     }
 
+    /// So that it doesn't run off the side of the map
+    @Test("Leaves room for what is beside a place", arguments: [0.0, 60, 134, 200])
+    func fitsLabelsBeside(reach: Double) throws {
+        let marks: [TiltedView.Mark] = [.init([-40, -20]), .init([40, -20], left: 10, right: reach), .init([40, 20]), .init([-40, 20], left: 30)]
+        let room = CGRect(x: 24, y: 60, width: 354, height: 380)
+        let view = try #require(TiltedView(fitting: marks, in: room, of: Self.size, heading: 0, pitch: 55))
+        let points = marks.compactMap { view.point($0.place) }
+        #expect(points.count == marks.count)
+        #expect(abs(zip(points, marks).map { $0.x - $1.left }.min()! - room.minX) < 0.5)
+        #expect(abs(zip(points, marks).map { $0.x + $1.right }.max()! - room.maxX) < 0.5)
+        #expect(TiltedView(fitting: marks + [.init([0, 0], left: 200, right: 160)], in: room, of: Self.size, heading: 0, pitch: 55) == nil)
+        // Each would fit, but not both of them from any distance
+        let opposite: [TiltedView.Mark] = [.init([-10, 0], right: 200), .init([10, 0], left: 200)]
+        #expect(TiltedView(fitting: opposite, in: room, of: Self.size, heading: 0, pitch: 55) == nil)
+    }
+
     @Test("Takes a rectangle to four corners, and what is in it along")
     func perspective() throws {
         let view = TiltedView(size: Self.size, heading: 298, pitch: 55, center: .zero, distance: 700)

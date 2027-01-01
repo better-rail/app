@@ -3,6 +3,7 @@ package com.betterrail.ui.status
 import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.tracks.TrackCoordinate
 import com.betterrail.ui.map.TiltedView
+import kotlin.math.max
 
 /** An entrance of the station the map is on: where its door is, whether it is open, and what its label says of it. */
 data class EntranceMark(val id: Long, val at: TrackCoordinate, val badge: OpenBadge?, val name: String, val state: String?)
@@ -19,9 +20,26 @@ internal enum class LabelSide(val anchor: String, private val x: Int, private va
 
     val offset get() = "[$x,$y]"
 
-    /** What the door needs of the map for it and for a label of two lines */
-    fun mark(at: TrackCoordinate) =
-        if (y < 0) TiltedView.Mark(at, above = 52.0 - y, below = 15.0) else TiltedView.Mark(at, above = 15.0, below = 52.0 + y)
+    /** What the door needs of the map for it and for a label of two lines, as wide as they get */
+    fun mark(at: TrackCoordinate): TiltedView.Mark {
+        val (left, right) = when (this) {
+            AboveLeft, HighLeft, BelowLeft -> WIDEST - x to x.toDouble()
+            Above -> WIDEST / 2 to WIDEST / 2
+            AboveRight, BelowRight -> -x.toDouble() to WIDEST + x
+        }
+        val (above, below) = if (y < 0) 52.0 - y to 15.0 else 15.0 to 52.0 + y
+        return TiltedView.Mark(at, above, below, left = max(0.0, left - MARGIN), right = max(0.0, right - MARGIN))
+    }
+
+    companion object {
+        /** A label's text wraps at this, in dp, and [PADDING] is either side of it */
+        const val TEXT = 150f
+        const val PADDING = 10f
+        private const val WIDEST = TEXT + 2.0 * PADDING
+
+        /** How far a label may reach out of the sides of the room for the map's places */
+        private const val MARGIN = 16
+    }
 }
 
 /**
@@ -146,6 +164,26 @@ internal class StationHall private constructor(
                 listOf(
                     TrackCoordinate(32.0530098, 34.784646), TrackCoordinate(32.0535369, 34.7837611),
                     TrackCoordinate(32.054582, 34.7846213), TrackCoordinate(32.0540549, 34.7855061),
+                ),
+            ),
+        )
+
+        /** Jerusalem Yitzhak Navon's: the hall, and the roofs over the eastern way down. */
+        val navon = listOf(
+            StationHall(
+                "navon-hall",
+                Door(669, TrackCoordinate(31.788333, 35.202439), LabelSide.BelowRight),
+                listOf(
+                    TrackCoordinate(31.7876953, 35.2021246), TrackCoordinate(31.7882966, 35.2018681),
+                    TrackCoordinate(31.7885887, 35.2028088), TrackCoordinate(31.7879874, 35.2030653),
+                ),
+            ),
+            StationHall(
+                "navon-east",
+                Door(782, TrackCoordinate(31.787949, 35.203105), LabelSide.BelowRight),
+                listOf(
+                    TrackCoordinate(31.7878569, 35.2029401), TrackCoordinate(31.7881694, 35.2028068),
+                    TrackCoordinate(31.7882713, 35.203135), TrackCoordinate(31.7879588, 35.2032683),
                 ),
             ),
         )
