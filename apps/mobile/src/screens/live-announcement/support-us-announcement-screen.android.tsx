@@ -54,7 +54,7 @@ export function SupportUsScreen() {
             onPress={() => {
               trackEvent("support_better_rail_press", { source: "live_announcement" })
               finish()
-              openSupportBetterRail()
+              openSupportBetterRail("live_announcement")
             }}
           />
           <Text style={[styles.text, styles.supportNote]} tx="liveAnnounce.supportUs.supportNote" maxFontSizeMultiplier={1.1} />
