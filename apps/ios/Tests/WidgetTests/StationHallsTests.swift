@@ -63,6 +63,25 @@ struct StationHallsTests {
         #expect(fitsOnAPhone(try #require(herzliya), in: language))
     }
 
+    /// Israel Railways has one by the way out, and the other out on the platforms
+    @Test(arguments: [("3100", 657, 32.438131, 34.899474), ("3900", 779, 32.444403, 34.95042)])
+    func haderasStationsAreOpenWithTheirOnlyEntrances(stationId: String, entrance: Int, latitude: Double, longitude: Double) throws {
+        let model = try #require(StationModel.all.first { $0.stationId == stationId })
+        let closed = try mark(entrance)
+        // Made-up hours: the eastern one is closed on Saturdays
+        let open = try mark(entrance, saturdays: [StationHours(kind: .entrance, days: [7], opens: "19:15", closes: "00:00")])
+        #expect([closed.badge, open.badge] == [.closed, .open])
+        let door = try #require(model.door(of: open))
+        #expect([door.coordinate.latitude, door.coordinate.longitude] == [latitude, longitude])
+        #expect(model.halls.map { $0.isClosed([open]) } == [false])
+        #expect(model.halls.map { $0.isClosed([closed]) } == [true])
+    }
+
+    @Test(arguments: ["3100", "3900"], AppLanguage.allCases)
+    func haderasLabelsFitOnAPhone(stationId: String, language: AppLanguage) throws {
+        #expect(fitsOnAPhone(try #require(StationModel.all.first { $0.stationId == stationId }), in: language))
+    }
+
     /// Each by its own entrance, and the platforms between them while any is open
     @Test func haMifratsIsOpenWhereItsEntrancesAre() throws {
         let model = try #require(StationModel.all.first { $0.stationId == "1220" })
