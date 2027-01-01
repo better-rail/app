@@ -28,7 +28,7 @@
     {"id":"5300","hebrew":"באר יעקב","english":"Be'er Ya'akov","russian":"Беер-Яаков","arabic":"بئير يعكوف","image":"beer-yaakov","alias":[],"lat":31.932781,"lon":34.828591},
     {"id":"5200","hebrew":"רחובות","english":"Rehovot","russian":"Реховот","arabic":"رحوڤوت","image":"rehovot","alias":[],"lat":31.908691,"lon":34.806351},
     {"id":"5410","hebrew":"יבנה מזרח","english":"Yavne - East","russian":"Явне - Восток","arabic":"ياڤنه - شرق","image":"yavne-east","alias":[],"lat":31.861702,"lon":34.744295},
-    {"id":"9100","hebrew":"ראשון לציון - הראשונים","english":"Rishon LeTsiyon - HaRishonim","russian":"Ришон ле-Цион - Ха-Ришоним ","arabic":"ريشون لتسيون - هريشونيم","alias":[],"lat":31.948927,"lon":34.802622},
+    {"id":"9100","hebrew":"ראשון לציון - הראשונים","english":"Rishon LeTsiyon - HaRishonim","russian":"Ришон ле-Цион - Ха-Ришоним ","arabic":"ريشون لتسيون - هريشونيم","image":"rishon-harishonim","alias":[],"lat":31.948927,"lon":34.802622},
     {"id":"5800","hebrew":"אשדוד עד הלום","english":"Ashdod - Ad Halom","russian":"Ашдод - ад-Халом","arabic":"أشدود - عاد هلوم","shortName":{"hebrew":"אשדוד","english":"Ashdod","russian":"Ашдод","arabic":"أشدود"},"image":"ashdod","alias":["מטרופול","Metropol","Метропол","متروپول"],"lat":31.774061,"lon":34.666059},
     {"id":"4250","hebrew":"פתח תקווה - סגולה","english":"Petah Tikva - Segula","russian":"Петах-Тиква - Сгула","arabic":"بيتح تكڤا - سچوله","image":"petah-tikva-segula","alias":[],"lat":32.111918,"lon":34.901335},
     {"id":"4100","hebrew":"בני ברק","english":"Bnei Brak","russian":"Бней-Брак","arabic":"بني براك","image":"bnei-brak","alias":["רמת החייל","Ramat HaHayal","Рамат-ха-Хаяль","رمات هحيال"],"lat":32.102938,"lon":34.830131},

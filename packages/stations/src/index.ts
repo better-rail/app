@@ -330,6 +330,7 @@ export const stations: Station[] = [
     arabic: "ريشون لتسيون - هريشونيم",
     lat: 31.948927,
     lon: 34.802622,
+    image: "rishon-harishonim",
   },
   {
     id: "5800",
