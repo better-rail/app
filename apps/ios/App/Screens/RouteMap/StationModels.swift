@@ -40,6 +40,9 @@ struct StationModel: Sendable {
             stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
             meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
         StationModel(
+            stationId: "3500", halls: StationHall.herzliya, heading: 345, center: CLLocationCoordinate2D(latitude: 32.164171, longitude: 34.817938),
+            meters: CGSize(width: 160, height: 208)),
+        StationModel(
             stationId: "680", halls: StationHall.navon, heading: 250, center: CLLocationCoordinate2D(latitude: 31.788134, longitude: 35.202693),
             meters: CGSize(width: 88, height: 47)),
     ]
@@ -284,6 +287,20 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.2624129, longitude: 34.8603417),
                 CLLocationCoordinate2D(latitude: 32.2622679, longitude: 34.8599753),
             ]),
+    ]
+
+    /// Herzliya's: the round hall across the motorway from its platforms, and what it is the only way in to. The stairs to the footbridge
+    /// only lead out. Israel Railways has the entrance at the north of the hall, and it is at the south-east.
+    static let herzliya = [
+        StationHall(
+            image: "herzliya-station",
+            door: Door(entrance: 656, coordinate: CLLocationCoordinate2D(latitude: 32.163669, longitude: 34.818517), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.1650593, longitude: 34.8165401),
+                CLLocationCoordinate2D(latitude: 32.1655367, longitude: 34.8186368),
+                CLLocationCoordinate2D(latitude: 32.1635883, longitude: 34.8192512),
+                CLLocationCoordinate2D(latitude: 32.1631109, longitude: 34.8171545),
+            ])
     ]
 }
 
