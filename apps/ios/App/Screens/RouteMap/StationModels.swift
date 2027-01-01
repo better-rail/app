@@ -52,6 +52,12 @@ struct StationModel: Sendable {
             stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
             meters: CGSize(width: 51, height: 115)),
         StationModel(
+            stationId: "3100", halls: StationHall.haderaWest, heading: 355, center: CLLocationCoordinate2D(latitude: 32.438326, longitude: 34.899241),
+            meters: CGSize(width: 135, height: 109)),
+        StationModel(
+            stationId: "3900", halls: StationHall.haderaEast, heading: 5, center: CLLocationCoordinate2D(latitude: 32.444722, longitude: 34.950613),
+            meters: CGSize(width: 116, height: 179)),
+        StationModel(
             stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
             meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
         StationModel(
@@ -418,6 +424,34 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.2624129, longitude: 34.8603417),
                 CLLocationCoordinate2D(latitude: 32.2622679, longitude: 34.8599753),
             ]),
+    ]
+
+    /// Hadera West's: the hall with the rolled roofs behind it, and the platforms it is the only way in to. Israel Railways has the entrance
+    /// some 25 meters to the south-west, past the way out.
+    static let haderaWest = [
+        StationHall(
+            image: "haderawest-station",
+            door: Door(entrance: 657, coordinate: CLLocationCoordinate2D(latitude: 32.438131, longitude: 34.899474), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.4387625, longitude: 34.898435),
+                CLLocationCoordinate2D(latitude: 32.4388754, longitude: 34.8999595),
+                CLLocationCoordinate2D(latitude: 32.4379101, longitude: 34.9000592),
+                CLLocationCoordinate2D(latitude: 32.4377972, longitude: 34.8985347),
+            ])
+    ]
+
+    /// Hadera East's: the hall and the platforms it is the only way in to, by a subway. Israel Railways has the entrance some 100 meters to
+    /// the south-east, on the platforms.
+    static let haderaEast = [
+        StationHall(
+            image: "haderaeast-station",
+            door: Door(entrance: 779, coordinate: CLLocationCoordinate2D(latitude: 32.444403, longitude: 34.95042), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.4456265, longitude: 34.9500727),
+                CLLocationCoordinate2D(latitude: 32.4455274, longitude: 34.95141),
+                CLLocationCoordinate2D(latitude: 32.4438843, longitude: 34.9512403),
+                CLLocationCoordinate2D(latitude: 32.4439834, longitude: 34.949903),
+            ])
     ]
 
     /// Herzliya's: the round hall across the motorway from its platforms, and what it is the only way in to. The stairs to the footbridge

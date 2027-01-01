@@ -88,6 +88,21 @@ class StationHallsTest {
         assertEquals(listOf(true), herzliya.halls.map { it.isClosed(listOf(mark(656, OpenBadge.Closed))) })
     }
 
+    /** Israel Railways has one by the way out, and the other out on the platforms */
+    @Test
+    fun haderasStationsAreOpenWithTheirOnlyEntrances() {
+        val doors = mapOf(
+            "3100" to StationHall.Door(657, TrackCoordinate(32.438131, 34.899474), LabelSide.BelowRight),
+            "3900" to StationHall.Door(779, TrackCoordinate(32.444403, 34.95042), LabelSide.BelowLeft),
+        )
+        for ((station, door) in doors) {
+            val model = StationModel.of(station)!!
+            assertEquals(door, model.door(mark(door.entrance)))
+            assertEquals(listOf(false), model.halls.map { it.isClosed(listOf(mark(door.entrance))) })
+            assertEquals(listOf(true), model.halls.map { it.isClosed(listOf(mark(door.entrance, OpenBadge.Closed))) })
+        }
+    }
+
     @Test
     fun noTwoHallsShareAnEntrance() {
         val entrances = StationModel.all.flatMap { it.halls }.mapNotNull { it.door?.entrance }

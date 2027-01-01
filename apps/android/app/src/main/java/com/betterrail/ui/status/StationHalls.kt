@@ -332,6 +332,36 @@ internal class StationHall private constructor(
         )
 
         /**
+         * Hadera West's: the hall with the rolled roofs behind it, and the platforms it is the only way in to. Israel Railways has the
+         * entrance some 25 meters to the south-west, past the way out.
+         */
+        val haderaWest = listOf(
+            StationHall(
+                "haderawest-station",
+                Door(657, TrackCoordinate(32.438131, 34.899474), LabelSide.BelowRight),
+                listOf(
+                    TrackCoordinate(32.4387625, 34.898435), TrackCoordinate(32.4388754, 34.8999595),
+                    TrackCoordinate(32.4379101, 34.9000592), TrackCoordinate(32.4377972, 34.8985347),
+                ),
+            ),
+        )
+
+        /**
+         * Hadera East's: the hall and the platforms it is the only way in to, by a subway. Israel Railways has the entrance some 100
+         * meters to the south-east, on the platforms.
+         */
+        val haderaEast = listOf(
+            StationHall(
+                "haderaeast-station",
+                Door(779, TrackCoordinate(32.444403, 34.95042), LabelSide.BelowLeft),
+                listOf(
+                    TrackCoordinate(32.4456265, 34.9500727), TrackCoordinate(32.4455274, 34.95141),
+                    TrackCoordinate(32.4438843, 34.9512403), TrackCoordinate(32.4439834, 34.949903),
+                ),
+            ),
+        )
+
+        /**
          * Herzliya's: the round hall across the motorway from its platforms, and what it is the only way in to. The stairs to the
          * footbridge only lead out. Israel Railways has the entrance at the north of the hall, and it is at the south-east.
          */
