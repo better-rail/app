@@ -57,6 +57,7 @@ import com.betterrail.data.vouchers.findVouchers
 import com.betterrail.data.vouchers.arrival
 import com.betterrail.data.vouchers.departure
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.style.TextOverflow
 import com.betterrail.data.vouchers.trip
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
@@ -170,7 +171,7 @@ fun rememberUpcomingVoucher(rideRoute: RouteItem?, viewModel: VouchersViewModel 
 
 /** A gold pill in the planner header that opens the voucher for the rider's next Jerusalem train (upcoming-voucher-chip.tsx). */
 @Composable
-fun UpcomingVoucherChip(voucher: Voucher, onClick: () -> Unit) {
+fun UpcomingVoucherChip(voucher: Voucher, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = BetterRailTheme.colors
     val haptics = rememberHaptics()
     val language = currentLanguage()
@@ -186,7 +187,7 @@ fun UpcomingVoucherChip(voucher: Voucher, onClick: () -> Unit) {
     val pill = RoundedCornerShape(30.dp)
     // A plain pill rather than a Surface, which would stretch it to the 48dp touch size
     Row(
-        Modifier
+        modifier
             .padding(start = 8.dp)
             .clip(pill)
             .background(colors.voucherBackground)
@@ -211,6 +212,8 @@ fun UpcomingVoucherChip(voucher: Voucher, onClick: () -> Unit) {
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             color = colors.voucherText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

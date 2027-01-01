@@ -1,6 +1,6 @@
 package com.betterrail.ui.planner
 
-import com.betterrail.ui.status.ServiceStatusButton
+import com.betterrail.ui.status.ServiceStatusChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import com.betterrail.ui.rememberHaptics
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -230,8 +232,10 @@ fun PlannerScreen(
                 )
             })
         }
-        upcomingVoucher?.let { voucher -> UpcomingVoucherChip(voucher) { onOpenVoucher(voucher.confirmationCode) } }
-        ServiceStatusButton(onOpen = onOpenServiceStatus)
+        upcomingVoucher?.let { voucher ->
+            // The last to be measured, so its time shortens before the settings button is pushed out
+            UpcomingVoucherChip(voucher, Modifier.weight(1f, fill = false)) { onOpenVoucher(voucher.confirmationCode) }
+        }
         if (!inStrip) IconButton(onClick = { openSettings() }, modifier = Modifier.size(40.dp)) {
             TintedIcon(
                 Icons.Outlined.Settings,
@@ -319,8 +323,9 @@ fun PlannerScreen(
         ) {
             if (landscape) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    title(Modifier.weight(1f))
-                    actions()
+                    title(Modifier.leaving(240.dp).padding(end = 16.dp))
+                    Box(Modifier.weight(1f)) { ServiceStatusChip(onOpen = onOpenServiceStatus) }
+                    Row(Modifier.leaving(STATUS_CHIP_MIN_WIDTH), verticalAlignment = Alignment.CenterVertically, content = actions)
                 }
                 val columns = Arrangement.spacedBy(16.dp)
                 Row(horizontalArrangement = columns) {
@@ -350,9 +355,12 @@ fun PlannerScreen(
 
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
-            ) { actions() }
+            ) {
+                // What the others leave it, which is its icon at the least
+                Box(Modifier.weight(1f)) { ServiceStatusChip(onOpen = onOpenServiceStatus) }
+                Row(Modifier.leaving(STATUS_CHIP_MIN_WIDTH), verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
             title(Modifier.padding(bottom = 3.dp))
 
             FieldLabel(stringResource(R.string.plan_origin), Modifier.padding(bottom = 4.dp).clearAndSetSemantics { })
@@ -469,6 +477,16 @@ private fun SwappingCard(
             label = stringResource(if (isOrigin) R.string.plan_origin else R.string.plan_destination),
         )
     }
+}
+
+/** The status chip with only its icon: 18dp between paddings of 12dp */
+private val STATUS_CHIP_MIN_WIDTH = 42.dp
+
+/** Never so wide that less than [room] is left beside it: a Row measures a weighted child last, with what is over. */
+private fun Modifier.leaving(room: Dp) = layout { measurable, constraints ->
+    val maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - room.roundToPx()).coerceAtLeast(0) else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = maxWidth))
+    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
 }
 
 /** The green "Live" chip that opens the ride in progress (planner-screen-header.tsx). */

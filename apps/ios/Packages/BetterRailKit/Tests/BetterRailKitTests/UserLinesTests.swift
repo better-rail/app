@@ -54,8 +54,8 @@ struct UserLinesTests {
             #expect(ids.contains("2"))
         }
         let snapshot = Fix.snapshot([lineStatus("1", [disruption("cut", .suspended, ["3100", "3300"])])])
-        #expect(UserLines.alertLevel(in: snapshot, routes: [rider], on: .night) == .severeDelays)
-        #expect(UserLines.alertLevel(in: snapshot, routes: [rider], on: .weekday) == nil)
+        #expect(UserLines.disruptions(in: snapshot, routes: [rider], on: .night).map(\.disruption.id) == ["cut"])
+        #expect(UserLines.disruptions(in: snapshot, routes: [rider], on: .weekday).isEmpty)
     }
 
     @Test func theLinesThatCallAtAStationOnlyAtNight() {
@@ -228,32 +228,19 @@ struct UserLinesTests {
         #expect(!line1.isConcerned(by: late, on: route("3700", "1600")))
     }
 
-    @Test func theIconAlertsOnlyToTroubleInTheRidersWay() {
+    @Test func onlyTroubleInTheRidersWayIsTheirsWorstFirst() {
         let rider = [route("2100", "2800")]
-        // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert
+        // Line 2 suspended and line 1 disrupted far from the rider: nothing in the way
         let elsewhere = Fix.snapshot([
             lineStatus("1", [disruption("far", .suspended, ["300", "400"])]),
             lineStatus("2", [disruption("x", .suspended, nil)]),
         ])
-        #expect(UserLines.alertLevel(in: elsewhere, routes: rider) == nil)
-        // Minor delays on the rider's stretch are orange, a suspension on it red
-        let minor = Fix.snapshot([lineStatus("1", [disruption("minor", .minorDelays, ["2200", "2300"])])])
-        #expect(UserLines.alertLevel(in: minor, routes: rider) == .minorDelays)
+        #expect(UserLines.disruptions(in: elsewhere, routes: rider).isEmpty)
         let suspended = Fix.snapshot([
             lineStatus("1", [disruption("minor", .minorDelays, ["2200"]), disruption("cut", .suspended, ["2500"])])
         ])
-        #expect(UserLines.alertLevel(in: suspended, routes: rider) == .severeDelays)
-        #expect(UserLines.alertLevel(in: suspended, routes: []) == nil)
-        #expect(UserLines.alertLevel(in: nil, routes: rider) == nil)
-    }
-
-    @Test func theTrafficLightIsGreenOrangeRedOrNothing() {
-        #expect(ServiceStatusLevel.goodService.trafficLight == .goodService)
-        #expect(ServiceStatusLevel.minorDelays.trafficLight == .minorDelays)
-        #expect(ServiceStatusLevel.severeDelays.trafficLight == .severeDelays)
-        #expect(ServiceStatusLevel.partSuspended.trafficLight == .severeDelays)
-        #expect(ServiceStatusLevel.suspended.trafficLight == .severeDelays)
-        #expect(ServiceStatusLevel.noService.trafficLight == nil)
-        #expect(ServiceStatusLevel.unknown.trafficLight == nil)
+        #expect(UserLines.disruptions(in: suspended, routes: rider).map(\.disruption.id) == ["cut", "minor"])
+        #expect(UserLines.disruptions(in: suspended, routes: []).isEmpty)
+        #expect(UserLines.disruptions(in: nil, routes: rider).isEmpty)
     }
 }

@@ -6,14 +6,19 @@ import SwiftUI
 // and settings. The updates button and the urgent announcement bar stay behind RN's kill switch
 // (`HIDE_RAIL_SERVICE_UPDATES`); the "New" chip isn't ported, as it opens the live announcement onboarding, which
 // MIGRATION_PLAN.md open question 4 leaves out.
+//
+// The chips draw their own glass: in a toolbar the system's glass button styles have no background.
 
 /// The green "Live" chip while a ride runs; opens the active ride.
 struct LiveRideChip: View {
     var action: () -> Void
 
+    @Environment(\.appTheme) private var theme
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let fontScale = Typography.fontScale(dynamicTypeSize)
         Button(action: action) {
             HStack(spacing: layoutDirection == .rightToLeft ? Spacing[1] : Spacing[2]) {
                 Image(systemName: "train.side.front.car")
@@ -22,12 +27,18 @@ struct LiveRideChip: View {
                     .accessibilityHidden(true)
                 Text(Localized.string("ride.live"))
                     .font(.heebo(16, weight: .medium))
+                    .lineLimit(1)
                     .padding(.vertical, Spacing[1])
             }
             .foregroundStyle(.white)
             .dynamicTypeSize(...Typography.maxDynamicTypeSize)
+            // `GlassChipStyle`'s padding
+            .padding(.horizontal, Spacing[3] * min(fontScale, 1.5))
+            .padding(.vertical, fontScale > 1 ? fontScale : 0)
+            .contentShape(.capsule)
+            .glassEffect(.regular.tint(theme.colors.success.color).interactive(), in: .capsule)
         }
-        .buttonStyle(.glassChip(.success))
+        .buttonStyle(.plain)
         .accessibilityIdentifier("live-ride-chip")
     }
 }
@@ -52,13 +63,16 @@ struct UpcomingVoucherChip: View {
                 Text(departure)
                     .font(.heebo(16, weight: .semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
                     .dynamicTypeSize(...Typography.maxDynamicTypeSize)
             }
             .foregroundStyle(theme.colors.voucherText)
             .padding(.vertical, 4 * min(Typography.fontScale(dynamicTypeSize), 1.3))
             .padding(.horizontal, Spacing[3])
+            .contentShape(.capsule)
+            .glassEffect(.regular.tint(theme.colors.voucherBackground.color).interactive(), in: .capsule)
         }
-        .buttonStyle(.tintedGlass(theme.colors.voucherBackground.color, in: .capsule))
+        .buttonStyle(.plain)
         .accessibilityLabel(
             "\(Localized.string(VoucherHelpers.titleKey(fromStationId: voucher.fromStationId))), \(departure)")
         .accessibilityHint(Localized.string("voucher.show"))

@@ -1,10 +1,11 @@
 package com.betterrail.ui.status
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,25 +26,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.betterrail.R
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.UserDisruption
 import com.betterrail.data.status.stopsService
-import com.betterrail.data.status.trafficLight
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.rememberHaptics
@@ -50,33 +56,52 @@ import com.betterrail.ui.theme.BetterRailTheme
 import com.betterrail.ui.theme.ResolvedFont
 
 /**
- * The planner's way into the status screens (iOS PlannerStatusButton): orange for minor delays and red for anything
- * worse in the rider's way (`alertLevel`), and the bar's usual colour otherwise, so trouble elsewhere on the network
- * doesn't sound an alarm.
+ * The way into the service status, over the planner's title: how the network is running, in a word (iOS
+ * PlannerStatusChip). The page's name while that isn't known. It shortens its text beside a live ride and a voucher.
  */
 @Composable
-fun ServiceStatusButton(onOpen: () -> Unit, viewModel: ServiceStatusBannerViewModel = hiltViewModel()) {
+fun ServiceStatusChip(onOpen: () -> Unit, modifier: Modifier = Modifier, viewModel: ServiceStatusBannerViewModel = hiltViewModel()) {
     val rail by viewModel.rail.collectAsStateWithLifecycle()
-    val level by viewModel.alertLevel.collectAsStateWithLifecycle()
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val colors = BetterRailTheme.colors
-    val light = trafficLight(level)
+    val haptics = rememberHaptics()
     val texts = rememberStatusTexts(viewModel.stations, rail)
-    val label = listOfNotNull(stringResource(R.string.serviceStatus_title), level?.let(texts::levelLabel)).joinToString(", ")
-
-    val iconTint by animateColorAsState(
-        targetValue = light?.let { levelColor(it) } ?: colors.accentText.copy(alpha = 0.75f),
-        animationSpec = tween(250),
-        label = "statusButtonTint",
-    )
-
-    IconButton(
-        onClick = {
-            onOpen()
-            Analytics.track("service_status_icon_pressed")
-        },
-        modifier = Modifier.size(48.dp),
+    val network = snapshot?.let { networkSubtitle(it, texts) }
+    val title = stringResource(R.string.serviceStatus_title)
+    val label = listOfNotNull(title, network?.text).joinToString(", ")
+    val fontScale = minOf(LocalDensity.current.fontScale, 1.3f)
+    val pill = RoundedCornerShape(30.dp)
+    // A plain pill rather than a Surface, which would stretch it to the 48dp touch size
+    Row(
+        modifier
+            .clip(pill)
+            .background(colors.inputBackground)
+            .clickable(role = Role.Button) {
+                haptics.perform(HapticFeedbackType.ContextClick)
+                onOpen()
+                Analytics.track("service_status_icon_pressed")
+            }
+            .clearAndSetSemantics { contentDescription = label }
+            .padding(horizontal = 12.dp, vertical = (6 * fontScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TintedIcon(R.drawable.symbol_route, iconTint, 22.dp, contentDescription = label)
+        when (val level = network?.level) {
+            null, ServiceStatusLevel.Unknown -> TintedIcon(R.drawable.symbol_route, colors.text, 18.dp)
+            ServiceStatusLevel.GoodService -> TintedIcon(Icons.Filled.CheckCircle, levelColor(level), 18.dp)
+            ServiceStatusLevel.NoService -> TintedIcon(R.drawable.symbol_block, levelColor(level), 18.dp)
+            else -> TintedIcon(Icons.Filled.Warning, levelColor(level), 18.dp)
+        }
+        Text(
+            network?.text ?: title,
+            style = BetterRailTheme.skin.label(15f, FontWeight.Medium).copy(
+                lineHeight = 20.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

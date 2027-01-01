@@ -58,8 +58,8 @@ class UserLinesTest {
             assertTrue("2" in ids)
         }
         val lines = listOf(lineStatus("1", listOf(disruption("cut", ServiceStatusLevel.Suspended, listOf("3100", "3300")))))
-        assertEquals(ServiceStatusLevel.SevereDelays, rail.alertLevel(lines, rider, DayType.Night))
-        assertNull(rail.alertLevel(lines, rider, DayType.Weekday))
+        assertEquals(listOf("cut"), rail.userDisruptions(lines, rider, DayType.Night).map { it.disruption.id })
+        assertTrue(rail.userDisruptions(lines, rider, DayType.Weekday).isEmpty())
     }
 
     @Test
@@ -155,38 +155,23 @@ class UserLinesTest {
     }
 
     @Test
-    fun theIconAlertsOnlyToTroubleInTheRidersWay() {
+    fun onlyTroubleInTheRidersWayIsTheirsWorstFirst() {
         val rider = listOf(UserRoute("2100", "2800"))
-        // Line 2 suspended and line 1 disrupted far from the rider: nothing to alert
+        // Line 2 suspended and line 1 disrupted far from the rider: nothing in the way
         val elsewhere = listOf(
             lineStatus("1", listOf(disruption("far", ServiceStatusLevel.Suspended, listOf("300", "400")))),
             lineStatus("2", listOf(disruption("x", ServiceStatusLevel.Suspended, null))),
         )
-        assertNull(rail.alertLevel(elsewhere, rider))
-        // Minor delays on the rider's stretch are orange, a suspension on it red
-        val minor = listOf(lineStatus("1", listOf(disruption("minor", ServiceStatusLevel.MinorDelays, listOf("2200", "2300")))))
-        assertEquals(ServiceStatusLevel.MinorDelays, rail.alertLevel(minor, rider))
+        assertTrue(rail.userDisruptions(elsewhere, rider).isEmpty())
         val suspended = listOf(
             lineStatus(
                 "1",
                 listOf(disruption("minor", ServiceStatusLevel.MinorDelays, listOf("2200")), disruption("cut", ServiceStatusLevel.Suspended, listOf("2500"))),
             ),
         )
-        assertEquals(ServiceStatusLevel.SevereDelays, rail.alertLevel(suspended, rider))
-        assertNull(rail.alertLevel(suspended, emptyList()))
-        assertNull(rail.alertLevel(null, rider))
-    }
-
-    @Test
-    fun theTrafficLight() {
-        assertEquals(ServiceStatusLevel.GoodService, trafficLight(ServiceStatusLevel.GoodService))
-        assertEquals(ServiceStatusLevel.MinorDelays, trafficLight(ServiceStatusLevel.MinorDelays))
-        assertEquals(ServiceStatusLevel.SevereDelays, trafficLight(ServiceStatusLevel.SevereDelays))
-        assertEquals(ServiceStatusLevel.SevereDelays, trafficLight(ServiceStatusLevel.PartSuspended))
-        assertEquals(ServiceStatusLevel.SevereDelays, trafficLight(ServiceStatusLevel.Suspended))
-        assertNull(trafficLight(ServiceStatusLevel.NoService))
-        assertNull(trafficLight(ServiceStatusLevel.Unknown))
-        assertNull(trafficLight(null))
+        assertEquals(listOf("cut", "minor"), rail.userDisruptions(suspended, rider).map { it.disruption.id })
+        assertTrue(rail.userDisruptions(suspended, emptyList()).isEmpty())
+        assertTrue(rail.userDisruptions(null, rider).isEmpty())
     }
 
     @Test
