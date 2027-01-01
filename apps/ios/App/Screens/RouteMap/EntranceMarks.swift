@@ -91,15 +91,15 @@ struct EntranceDoor: View {
 
 /// What a door is called and until when it is open, beside it. It takes no room of its own: it is laid out from the door.
 struct EntranceLabel: View {
-    /// `highLeft` is over another that is above
+    /// `highLeft` is over another that is above, and `aboveAndRight` over the door with more of it to the right
     enum Side {
-        case aboveLeft, highLeft, above, aboveRight, belowLeft, belowRight
+        case aboveLeft, highLeft, above, aboveRight, aboveAndRight, belowLeft, belowRight
 
         fileprivate var alignment: Alignment {
             switch self {
             case .aboveLeft, .highLeft: .bottomTrailing
             case .above: .bottom
-            case .aboveRight: .bottomLeading
+            case .aboveRight, .aboveAndRight: .bottomLeading
             case .belowLeft: .topTrailing
             case .belowRight: .topLeading
             }
@@ -111,6 +111,7 @@ struct EntranceLabel: View {
             case .highLeft: CGSize(width: -8, height: -56)
             case .above: CGSize(width: 0, height: -15)
             case .aboveRight: CGSize(width: 8, height: -14)
+            case .aboveAndRight: CGSize(width: -32, height: -14)
             case .belowLeft: CGSize(width: 10, height: 15)
             case .belowRight: CGSize(width: -10, height: 15)
             }
@@ -124,7 +125,7 @@ struct EntranceLabel: View {
                 switch self {
                 case .aboveLeft, .highLeft, .belowLeft: (width - gap.width, gap.width)
                 case .above: (width / 2, width / 2)
-                case .aboveRight, .belowRight: (-gap.width, width + gap.width)
+                case .aboveRight, .aboveAndRight, .belowRight: (-gap.width, width + gap.width)
                 }
             let (above, below) = gap.height < 0 ? (50 - gap.height, 14) : (14, 50 + gap.height)
             return TiltedView.Mark(place, above: above, below: below, left: max(0, left - margin), right: max(0, right - margin))
