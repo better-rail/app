@@ -37,6 +37,26 @@ class StationHallsTest {
         assertEquals(north, north.forDisplay("4600") { error("Another entrance") })
     }
 
+    @Test
+    fun haMifratsMallEntranceSaysItsFloor() {
+        val entrance = StationEntrance(id = 769, name = "כניסת קניון לב המפרץ")
+        val named = entrance.forDisplay("1220") {
+            assertEquals(R.string.serviceStatus_station_levHaMifratzEntrance, it)
+            "קניון לב המפרץ, קומה 2"
+        }
+        assertEquals(entrance.copy(name = "קניון לב המפרץ, קומה 2"), named)
+        assertEquals(entrance, entrance.forDisplay("4600") { error("Another station") })
+    }
+
+    /** Each by its own entrance, and the platforms between them while any is open */
+    @Test
+    fun haMifratsIsOpenWhereItsEntrancesAre() {
+        val halls = StationModel.of("1220")!!.halls
+        val marks = listOf(mark(740), mark(769, OpenBadge.Closed), mark(772, OpenBadge.Closed))
+        assertEquals(setOf(769L, 772L), halls.filter { it.isClosed(marks) }.mapNotNull { it.door?.entrance }.toSet())
+        assertEquals(listOf(false, false), halls.filter { it.door == null }.map { it.isClosed(marks) })
+    }
+
     private fun mark(id: Long, badge: OpenBadge? = OpenBadge.Open) = EntranceMark(id, TrackCoordinate(32.0, 34.8), badge, "", null)
 
     @Test
@@ -120,7 +140,7 @@ class StationHallsTest {
                     LabelSide.Above -> x - width / 2 to x + width / 2
                     LabelSide.AboveRight -> x + 8 to x + 8 + width
                     LabelSide.AboveAndRight -> x - 32 to x - 32 + width
-                    LabelSide.BelowLeft -> x + 10 - width to x + 10
+                    LabelSide.BelowLeft, LabelSide.LowLeft -> x + 10 - width to x + 10
                     LabelSide.BelowRight -> x - 10 to x - 10 + width
                 }
                 assertTrue("${door.entrance}: $left to $right", left > -189 && right < 189)
