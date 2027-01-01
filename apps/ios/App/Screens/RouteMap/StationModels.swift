@@ -3,16 +3,14 @@ import BetterRailUI
 import MapKit
 import SwiftUI
 
-/// A well-known station's buildings, which are its mark once the map is close enough for them to be made out: its `halls`, or a
-/// picture of their 3D model (`stations/` in the train-models repo). They stand on their own footprint, as large as they are, by day
+/// A well-known station's buildings, which are its mark once the map is close enough for them to be made out: its `halls`, from
+/// pictures of their 3D models (`stations/` in the train-models repo). They stand on their own footprint, as large as they are, by day
 /// or, on a dark map, with their lights on.
 struct StationModel: Sendable {
     let stationId: String
-    /// Of all of it from above, with the ground as a north-up map has it
-    var image: String?
-    var halls: [StationHall] = []
+    let halls: [StationHall]
     /// Which way the halls are looked at from the side they were pictured from
-    var heading = 0.0
+    let heading: Double
     /// A way in that is away from the buildings
     var outlying: StationHall.Door?
     /// What they cover of the ground: around where, and how far from side to side and from north to south
@@ -35,8 +33,8 @@ struct StationModel: Sendable {
             stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
             meters: CGSize(width: 51, height: 115)),
         StationModel(
-            stationId: "680", image: "navon", center: CLLocationCoordinate2D(latitude: 31.788219, longitude: 35.202543),
-            meters: CGSize(width: 84.2, height: 53.2)),
+            stationId: "680", halls: StationHall.navon, heading: 250, center: CLLocationCoordinate2D(latitude: 31.788134, longitude: 35.202693),
+            meters: CGSize(width: 88, height: 47)),
     ]
 
     /// Unless its pictures aren't here yet
@@ -46,7 +44,7 @@ struct StationModel: Sendable {
     static let pictures = Set(all.flatMap(\.pictures))
 
     private var pictures: [String] {
-        ([image].compactMap(\.self) + halls.flatMap { [$0.image(isClosed: false), $0.image(isClosed: true)] })
+        halls.flatMap { [$0.image(isClosed: false), $0.image(isClosed: true)] }
             .flatMap { [GroundPicture.name($0, isDark: false), GroundPicture.name($0, isDark: true)] }
     }
 
@@ -68,11 +66,10 @@ struct StationModel: Sendable {
     static let leastPitch = 35.0
 
     /// Large enough to be the station's mark, and for the labels of its halls' entrances to have their places
-    fileprivate func stands(metersPerPoint: Double) -> Bool { length / metersPerPoint >= (halls.isEmpty ? 80 : 150) }
+    fileprivate func stands(metersPerPoint: Double) -> Bool { length / metersPerPoint >= 150 }
 
     /// The map is turned the way they were pictured
     fileprivate func isFaced(by camera: MapCamera) -> Bool {
-        guard !halls.isEmpty else { return true }
         let turn = abs((camera.heading - heading).remainder(dividingBy: 360))
         return turn < 5 && abs(camera.pitch - Self.hallsPitch) < 5
     }
@@ -83,13 +80,8 @@ struct StationModel: Sendable {
         return MKMapRect(origin: MKMapPoint(center), size: MKMapSize()).insetBy(dx: -reach, dy: -reach)
     }
 
-    /// The picture's corners: north-west, north-east, south-east, south-west
-    fileprivate var corners: [SIMD2<Double>] {
-        [(-1, 1), (1, 1), (1, -1), (-1, -1)].map { SIMD2($0 * meters.width / 2, $1 * meters.height / 2) }
-    }
-
-    /// Of what is drawn of it
-    fileprivate var outline: [SIMD2<Double>] { halls.isEmpty ? corners : halls.flatMap(\.corners).map(place) }
+    /// The corners of its halls' pictures
+    fileprivate var outline: [SIMD2<Double>] { halls.flatMap(\.corners).map(place) }
 
     /// Meters east and north of the middle
     fileprivate func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
@@ -233,6 +225,28 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.0540549, longitude: 34.7855061),
             ]),
     ]
+
+    /// Jerusalem Yitzhak Navon's: the hall, and the roofs over the eastern way down.
+    static let navon = [
+        StationHall(
+            image: "navon-hall",
+            door: Door(entrance: 669, coordinate: CLLocationCoordinate2D(latitude: 31.788333, longitude: 35.202439), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 31.7876953, longitude: 35.2021246),
+                CLLocationCoordinate2D(latitude: 31.7882966, longitude: 35.2018681),
+                CLLocationCoordinate2D(latitude: 31.7885887, longitude: 35.2028088),
+                CLLocationCoordinate2D(latitude: 31.7879874, longitude: 35.2030653),
+            ]),
+        StationHall(
+            image: "navon-east",
+            door: Door(entrance: 782, coordinate: CLLocationCoordinate2D(latitude: 31.787949, longitude: 35.203105), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 31.7878569, longitude: 35.2029401),
+                CLLocationCoordinate2D(latitude: 31.7881694, longitude: 35.2028068),
+                CLLocationCoordinate2D(latitude: 31.7882713, longitude: 35.203135),
+                CLLocationCoordinate2D(latitude: 31.7879588, longitude: 35.2032683),
+            ]),
+    ]
 }
 
 /// A map turned and tilted to a station's halls, close enough for them and its other entrances to fill a part of it
@@ -243,15 +257,18 @@ struct StationHallsView {
     /// - Parameters:
     ///   - room: what of the map nothing covers
     ///   - size: all of the map's
-    init?(of model: StationModel?, in room: CGRect, of size: CGSize) {
-        guard let model, !model.halls.isEmpty else { return nil }
+    ///   - language: the labels'
+    init?(of model: StationModel?, in room: CGRect, of size: CGSize, language: AppLanguage) {
+        guard let model else { return nil }
         let doors = model.halls.compactMap(\.door) + [model.outlying].compactMap(\.self)
-        let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
-            + doors.map { TiltedView.Mark(model.place($0.coordinate), above: $0.label.reach.above, below: $0.label.reach.below) }
         let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
-        guard room.width > 60, room.height > 60,
-            let view = TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
-        else { return nil }
+        func view(margin: CGFloat) -> TiltedView? {
+            let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
+                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, margin: margin) }
+            return TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
+        }
+        // Two labels may be too wide for a narrow map from any distance: then only their height counts
+        guard room.width > 60, room.height > 60, let view = view(margin: 16) ?? view(margin: .infinity) else { return nil }
         self.model = model
         self.view = view
     }
@@ -310,7 +327,7 @@ extension MapCamera {
     @ObservationIgnored fileprivate let anchors = MapAnchors<StationModel.Anchor.ID>()
     /// The stations whose buildings are large enough to be their mark
     private(set) var standing = Set<String>()
-    /// Of the station the map is on, when it has halls
+    /// Of the station the map is on, when it has a model
     var entrances: [EntranceMark] = []
 
     @ObservationIgnored private var current: MapCamera?
@@ -500,10 +517,7 @@ private struct StationModelView: View {
     private var buildings: some View {
         ZStack {
             if let ground = camera.ground(of: model) {
-                let entrances = model.halls.isEmpty ? [] : camera.entrances
-                if let image = model.image {
-                    GroundPicture(image: image, corners: model.corners.map(ground.point))
-                }
+                let entrances = camera.entrances
                 // The farther one first, which the nearer one stands before
                 ForEach(model.halls) { hall in
                     GroundPicture(

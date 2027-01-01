@@ -31,7 +31,7 @@ struct EntranceMark: Identifiable, Equatable {
 extension View {
     /// Keeps the entrances on a map as they are now, for the station it is on, when its halls are drawn there
     func readsEntrances(of stationId: String?, for camera: StationModelCamera) -> some View {
-        modifier(EntranceReader(stationId: stationId.flatMap { StationModel[$0]?.halls.isEmpty == false ? $0 : nil }, camera: camera))
+        modifier(EntranceReader(stationId: stationId.flatMap { StationModel[$0]?.stationId }, camera: camera))
     }
 }
 
@@ -116,8 +116,19 @@ struct EntranceLabel: View {
             }
         }
 
-        /// How far a label, of two lines, reaches over the door and under it
-        var reach: (above: CGFloat, below: CGFloat) { gap.height < 0 ? (50 - gap.height, 14) : (14, 50 + gap.height) }
+        /// What the map needs for the door at a place and for its label, of two lines and as wide as one that says when it opens
+        /// - Parameter margin: how far a label may reach out of the sides of the room for the map's places
+        func mark(at place: SIMD2<Double>, in language: AppLanguage, margin: CGFloat) -> TiltedView.Mark {
+            let width: CGFloat = language == .russian ? 205 : 160
+            let (left, right) =
+                switch self {
+                case .aboveLeft, .highLeft, .belowLeft: (width - gap.width, gap.width)
+                case .above: (width / 2, width / 2)
+                case .aboveRight, .belowRight: (-gap.width, width + gap.width)
+                }
+            let (above, below) = gap.height < 0 ? (50 - gap.height, 14) : (14, 50 + gap.height)
+            return TiltedView.Mark(place, above: above, below: below, left: max(0, left - margin), right: max(0, right - margin))
+        }
     }
 
     let mark: EntranceMark
