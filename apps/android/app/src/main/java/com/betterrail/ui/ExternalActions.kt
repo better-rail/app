@@ -27,16 +27,26 @@ object ExternalActions {
 
     /** The store app, else the store's web page; false when neither opens. */
     fun openStore(context: Context): Boolean = openExternal(context, STORE_URL) || openExternal(context, STORE_WEB_URL)
-    const val SUPPORT_BETTER_RAIL_URL = "https://pages.greeninvoice.co.il/payments/links/696f6413-1068-4002-a0f7-6b9b6676ead5"
+    private const val SUPPORT_BETTER_RAIL_URL = "https://buy.stripe.com/9B67sLc1oaw41mN2tQfw400"
     private const val WEBSITE_URL = "https://better-rail.co.il/"
 
     /** RN openLink: an in-app browser tab (Custom Tabs), or any app that opens the link. */
     fun openLink(context: Context, url: String) {
-        try {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
-        } catch (e: ActivityNotFoundException) {
-            if (!openExternal(context, url)) Toast.makeText(context, R.string.common_error, Toast.LENGTH_SHORT).show()
-        }
+        if (!openInTab(context, url)) Toast.makeText(context, R.string.common_error, Toast.LENGTH_SHORT).show()
+    }
+
+    /** RN openSupportBetterRail: Stripe's tip page in the app language; false when nothing opens it. */
+    fun openSupport(context: Context, source: String): Boolean {
+        // Stripe carries the utm tags over to the thank-you page
+        val language = AppLanguages.current(context).code
+        return openInTab(context, "$SUPPORT_BETTER_RAIL_URL?locale=$language&utm_source=android&utm_content=$source")
+    }
+
+    private fun openInTab(context: Context, url: String): Boolean = try {
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
+        true
+    } catch (e: ActivityNotFoundException) {
+        openExternal(context, url)
     }
 
     /** Hands the link to the app that owns it (the store, mail, X); false when none can. */

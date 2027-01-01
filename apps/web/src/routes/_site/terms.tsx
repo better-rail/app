@@ -15,25 +15,13 @@ export const Route = createFileRoute("/_site/terms")({
   component: () => (
     <ContentPage title="תקנון ותנאי שימוש">
       <p className="site-page-content-text">
-        אתר ואפליקציית Better Rail (להלן: "האפליקציה" או "השירות") מופעלים על ידי גיא טפר בע"מ (ח.פ 516730017) (להלן: "בית העסק"
-        או "אנחנו"). האפליקציה ניתנת לשימוש חופשי וללא תשלום. תקנון זה מסדיר את תנאי השימוש בשירות ואת תנאי התמיכה הכספית שמשתמשים
-        רשאים להעביר לבית העסק לצורך המשך הפיתוח והתחזוקה של האפליקציה.
+        אתר ואפליקציית Better Rail (להלן: "האפליקציה" או "השירות") מופעלים על ידי <bdi>Tepper Guy e.v.</bdi> (מספר רישום{" "}
+        <bdi>63189890</bdi>) (להלן: "בית העסק" או "אנחנו"). האפליקציה ניתנת לשימוש חופשי וללא תשלום. תקנון זה מסדיר את תנאי השימוש
+        בשירות ואת תנאי התמיכה הכספית שמשתמשים רשאים להעביר לצורך המשך הפיתוח והתחזוקה של האפליקציה.
       </p>
       <p className="site-page-content-text">
         השימוש בשירות ו/או העברת תמיכה כספית מהווים הסכמה מלאה לתנאי תקנון זה. התקנון מנוסח בלשון זכר מטעמי נוחות בלבד, ומתייחס
         לכל המגדרים כאחד.
-      </p>
-      <h2 className="site-page-content-subtitle">פרטי בית העסק ויצירת קשר</h2>
-      <p className="site-page-content-text business-details">
-        שם בית העסק: גיא טפר בע"מ
-        <br />
-        ח.פ: 516730017
-        <br />
-        כתובת: חולות גאולים 8, צורן
-        <br />
-        טלפון: <span dir="ltr">055-507-8020</span>
-        <br />
-        דוא"ל: <span dir="ltr">feedback@better-rail.co.il</span>
       </p>
       <h2 className="site-page-content-subtitle">מהות התמיכה</h2>
       <p className="site-page-content-text">
@@ -77,19 +65,29 @@ export const Route = createFileRoute("/_site/terms")({
       </p>
       <h2 className="site-page-content-subtitle">אספקת השירות</h2>
       <p className="site-page-content-text">
-        מדובר בשירות דיגיטלי ובתמיכה כספית בלבד, ואין אספקה או משלוח של מוצר פיזי. אישור על ביצוע התשלום וחשבונית יישלחו לכתובת
-        הדוא"ל שנמסרה, באופן מיידי ואוטומטי עם השלמת התשלום.
+        מדובר בשירות דיגיטלי ובתמיכה כספית בלבד, ואין אספקה או משלוח של מוצר פיזי. חשבונית תישלח לפי בקשה, בפנייה לכתובת הדוא"ל{" "}
+        <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>.
       </p>
       <h2 className="site-page-content-subtitle">מדיניות ביטול והחזר</h2>
       <p className="site-page-content-text">
         ניתן לבטל תמיכה כספית ולקבל החזר כספי מלא בתוך 14 ימים ממועד ביצוע התשלום. בקשת הביטול תיעשה בהודעה בכתב לכתובת הדוא"ל{" "}
-        <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>, תוך ציון שם המשתמש ומועד התשלום.
+        <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>, תוך ציון כתובת הדוא"ל שאיתה בוצע התשלום ומועד
+        התשלום.
       </p>
       <p className="site-page-content-text">
-        ההחזר יבוצע באמצעי התשלום שבו בוצע התשלום, בתוך זמן סביר ממועד קבלת הבקשה. ביטול עסקה יתבצע בהתאם להוראות חוק הגנת הצרכן,
+        ההחזר יבוצע באמצעי התשלום שבו בוצע התשלום, בתוך 14 ימים ממועד קבלת הבקשה. ביטול עסקה יתבצע בהתאם להוראות חוק הגנת הצרכן,
         התשמ"א-1981, והתקנות שמכוחו.
       </p>
-      <p className="site-page-content-last-updated">עודכן לאחרונה ב-27 בנובמבר 2026</p>
+      <h2 className="site-page-content-subtitle">פרטי העסק</h2>
+      <p className="site-page-content-text">
+        התמיכה הכספית נגבית על ידי <bdi>Tepper Guy e.v.</bdi>, <bdi>Nyári Pál utca 15, 2724 Újlengyel</bdi>, הונגריה. מספר רישום:{" "}
+        <bdi>63189890</bdi>. מספר מס: <bdi>92632219-1-51</bdi>. רשות רושמת: <bdi>NAV</bdi>. ליצירת קשר:{" "}
+        <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>.
+      </p>
+      <p className="site-page-content-text">
+        אחסון האתר: <bdi>Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA</bdi>, <bdi>support@cloudflare.com</bdi>.
+      </p>
+      <p className="site-page-content-last-updated">עודכן לאחרונה ב-1 בינואר 2027</p>
     </ContentPage>
   ),
 })

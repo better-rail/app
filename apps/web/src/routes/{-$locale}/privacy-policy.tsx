@@ -70,6 +70,28 @@ function PrivacyPage() {
           train. These requests contain no identifying information, except in the few minutes after you verify your phone number,
           when they include your Israel Railways sign-in details.
         </p>
+        <h2 className="site-page-content-subtitle">Financial support</h2>
+        <p className="site-page-content-text">
+          Payments through Stripe are received by Tepper Guy e.v., a business registered in Hungary, which is responsible for the
+          information related to the payment.
+        </p>
+        <p className="site-page-content-text">
+          Stripe gives us your name, email address, country, the amount, and partial details of the payment method. We never
+          receive your full card number.
+        </p>
+        <p className="site-page-content-text">
+          We use this information to receive your support, issue refunds and invoices, and meet our tax obligations. We keep it
+          for as long as the law requires and don't use it for advertising. Stripe also processes it under{" "}
+          <a href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer">
+            its own privacy policy
+          </a>
+          , possibly outside the European Union.
+        </p>
+        <p className="site-page-content-text">
+          To see, correct or delete this information, write to{" "}
+          <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>. You can also complain to a data protection
+          authority.
+        </p>
         <h2 className="site-page-content-subtitle">Where our data comes from</h2>
         <p className="site-page-content-text">
           Train schedules, routes and real-time information about delays, cancellations and platform changes come from Israel
@@ -84,7 +106,7 @@ function PrivacyPage() {
         <p className="site-page-content-text">
           We don't store your searches. On the website, your recent searches are kept only in your own browser.
         </p>
-        <p className="site-page-content-last-updated">Last updated on November 27th, 2026</p>
+        <p className="site-page-content-last-updated">Last updated on January 1st, 2027</p>
       </ContentPage>
     )
   }
@@ -126,19 +148,36 @@ function PrivacyPage() {
         בצפייה במסלול שעובר בתחנת יצחק נבון, האפליקציה בודקת מול רכבת ישראל אם נותרו שוברים לרכבת. בקשות אלה אינן כוללות מידע
         מזהה, למעט בדקות שלאחר אימות מספר הטלפון, שבהן הן כוללות את פרטי ההתחברות שלך לרכבת ישראל.
       </p>
+      <h2 className="site-page-content-subtitle">תמיכה כספית</h2>
+      <p className="site-page-content-text">
+        תשלום דרך Stripe מתקבל על ידי <bdi>Tepper Guy e.v.</bdi>, עסק הרשום בהונגריה, שאחראי על המידע הקשור לתשלום.
+      </p>
+      <p className="site-page-content-text">
+        אנחנו מקבלים מ-Stripe את השם, כתובת הדוא"ל, המדינה, הסכום ופרטים חלקיים על אמצעי התשלום. מספר הכרטיס המלא לא מגיע אלינו.
+      </p>
+      <p className="site-page-content-text">
+        המידע משמש לקבלת התמיכה, להחזרים, להפקת חשבוניות ולעמידה בחובות מס. הוא נשמר כל עוד החוק מחייב, ולא משמש לפרסום. Stripe
+        מעבדת את המידע גם לפי{" "}
+        <a href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer">
+          מדיניות הפרטיות שלה
+        </a>
+        , וייתכן שגם מחוץ לאיחוד האירופי.
+      </p>
+      <p className="site-page-content-text">
+        לעיון במידע, לתיקון או למחיקה: <a href="mailto:feedback@better-rail.co.il">feedback@better-rail.co.il</a>. אפשר גם לפנות
+        בתלונה לרשות להגנת הפרטיות.
+      </p>
       <h2 className="site-page-content-subtitle">מקורות המידע</h2>
       <p className="site-page-content-text">
         לוחות הזמנים, מסלולי הנסיעה והמידע בזמן אמת על עיכובים, ביטולים ושינויי רציף מתקבלים מרכבת ישראל.
       </p>
       <p className="site-page-content-text">
-        בחיפוש באפליקציה או באתר, השרתים שלנו מבקשים מרכבת ישראל את הרכבות במסלול, ושולחים לה את תחנות המוצא והיעד, התאריך
-        והשעה. הבקשה נשלחת מהשרתים שלנו ולא מהמכשיר שלך, ואינה כוללת מידע מזהה. במהלך נסיעה ב-Better Rail Live, השרתים שלנו
-        שולחים לרכבת ישראל את אותם פרטי מסלול כדי לעדכן את הנסיעה.
+        בחיפוש באפליקציה או באתר, השרתים שלנו מבקשים מרכבת ישראל את הרכבות במסלול, ושולחים לה את תחנות המוצא והיעד, התאריך והשעה.
+        הבקשה נשלחת מהשרתים שלנו ולא מהמכשיר שלך, ואינה כוללת מידע מזהה. במהלך נסיעה ב-Better Rail Live, השרתים שלנו שולחים לרכבת
+        ישראל את אותם פרטי מסלול כדי לעדכן את הנסיעה.
       </p>
-      <p className="site-page-content-text">
-        איננו שומרים את החיפושים שלך. באתר, החיפושים האחרונים נשמרים בדפדפן שלכם בלבד.
-      </p>
-      <p className="site-page-content-last-updated">עודכן לאחרונה ב-27 בנובמבר 2026</p>
+      <p className="site-page-content-text">איננו שומרים את החיפושים שלך. באתר, החיפושים האחרונים נשמרים בדפדפן שלכם בלבד.</p>
+      <p className="site-page-content-last-updated">עודכן לאחרונה ב-1 בינואר 2027</p>
     </ContentPage>
   )
 }

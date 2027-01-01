@@ -96,7 +96,7 @@ export function SettingsScreen() {
             externalLink
             onPress={() => {
               trackEvent("support_better_rail_press", { source: "settings" })
-              openSupportBetterRail()
+              openSupportBetterRail("settings")
             }}
           />
         )}
