@@ -16,6 +16,10 @@ struct StationModel: Sendable {
     /// What they cover of the ground: around where, and how far from side to side and from north to south
     let center: CLLocationCoordinate2D
     let meters: CGSize
+    /// How many times as much as they cover the map shows: a small station's would be nearer than the others'
+    var view = 1.0
+    /// How wide its entrances' labels may be, for two that are side by side to both be on a phone: the long ones in Russian take a line more
+    var widestLabel: CGFloat?
 
     static let all = [
         StationModel(
@@ -32,6 +36,9 @@ struct StationModel: Sendable {
         StationModel(
             stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
             meters: CGSize(width: 51, height: 115)),
+        StationModel(
+            stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
+            meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
         StationModel(
             stationId: "680", halls: StationHall.navon, heading: 250, center: CLLocationCoordinate2D(latitude: 31.788134, longitude: 35.202693),
             meters: CGSize(width: 88, height: 47)),
@@ -55,7 +62,7 @@ struct StationModel: Sendable {
 
     private var length: Double { max(meters.width, meters.height) }
 
-    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? {
+    func door(of mark: EntranceMark) -> StationHall.Door? {
         if let outlying, outlying.entrance == mark.id { return outlying }
         return halls.lazy.compactMap(\.door).first { $0.entrance == mark.id }
     }
@@ -84,7 +91,7 @@ struct StationModel: Sendable {
     fileprivate var outline: [SIMD2<Double>] { halls.flatMap(\.corners).map(place) }
 
     /// Meters east and north of the middle
-    fileprivate func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+    func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
         let (from, to) = (MKMapPoint(center), MKMapPoint(coordinate))
         return SIMD2(to.x - from.x, from.y - to.y) / MKMapPointsPerMeterAtLatitude(center.latitude)
     }
@@ -117,7 +124,7 @@ struct StationHall: Sendable, Identifiable {
 
     fileprivate func image(isClosed: Bool) -> String { isClosed ? image + "-closed" : image }
 
-    fileprivate func isClosed(_ entrances: [EntranceMark]) -> Bool {
+    func isClosed(_ entrances: [EntranceMark]) -> Bool {
         let ways = door.map { door in entrances.filter { $0.id == door.entrance } } ?? entrances
         return !ways.isEmpty && ways.allSatisfy { $0.badge == .closed }
     }
@@ -247,6 +254,37 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 31.7879588, longitude: 35.2032683),
             ]),
     ]
+
+    /// Bet Yehoshua's: the platforms, the village's hall, and the one by the car park. Israel Railways has each entrance on the other's
+    /// side of the tracks. Both are entered from the north, behind the halls as they are seen, so the marks are just outside the doors.
+    static let betYehoshua = [
+        StationHall(
+            image: "yehoshua-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.262671, longitude: 34.8595867),
+                CLLocationCoordinate2D(latitude: 32.2629822, longitude: 34.860373),
+                CLLocationCoordinate2D(latitude: 32.2622286, longitude: 34.860787),
+                CLLocationCoordinate2D(latitude: 32.2619174, longitude: 34.8600007),
+            ]),
+        StationHall(
+            image: "yehoshua-east",
+            door: Door(entrance: 602, coordinate: CLLocationCoordinate2D(latitude: 32.262489, longitude: 34.860370), label: .aboveAndRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.2625762, longitude: 34.8600192),
+                CLLocationCoordinate2D(latitude: 32.262714, longitude: 34.8603673),
+                CLLocationCoordinate2D(latitude: 32.2623054, longitude: 34.8605918),
+                CLLocationCoordinate2D(latitude: 32.2621676, longitude: 34.8602437),
+            ]),
+        StationHall(
+            image: "yehoshua-west",
+            door: Door(entrance: 603, coordinate: CLLocationCoordinate2D(latitude: 32.262613, longitude: 34.860056), label: .aboveLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.2626269, longitude: 34.8597781),
+                CLLocationCoordinate2D(latitude: 32.262772, longitude: 34.8601445),
+                CLLocationCoordinate2D(latitude: 32.2624129, longitude: 34.8603417),
+                CLLocationCoordinate2D(latitude: 32.2622679, longitude: 34.8599753),
+            ]),
+    ]
 }
 
 /// A map turned and tilted to a station's halls, close enough for them and its other entrances to fill a part of it
@@ -263,8 +301,8 @@ struct StationHallsView {
         let doors = model.halls.compactMap(\.door) + [model.outlying].compactMap(\.self)
         let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
         func view(margin: CGFloat) -> TiltedView? {
-            let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
-                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, margin: margin) }
+            let marks = model.outline.map { TiltedView.Mark($0 * model.view, above: 12, below: 24) }
+                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, widest: model.widestLabel, margin: margin) }
             return TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
         }
         // Two labels may be too wide for a narrow map from any distance: then only their height counts
@@ -528,7 +566,7 @@ private struct StationModelView: View {
                     EntranceDoor(badge: mark.badge).offset(offset(of: mark, on: ground))
                 }
                 ForEach(entrances) { mark in
-                    EntranceLabel(mark: mark, side: side(of: mark)).offset(offset(of: mark, on: ground))
+                    EntranceLabel(mark: mark, side: side(of: mark), widest: model.widestLabel).offset(offset(of: mark, on: ground))
                 }
                 if entrances.isEmpty {
                     stationName.offset(y: model.outline.map { ground.point($0).y }.max() ?? 0)

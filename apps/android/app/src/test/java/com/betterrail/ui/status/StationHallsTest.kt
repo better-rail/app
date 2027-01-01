@@ -48,6 +48,17 @@ class StationHallsTest {
         assertEquals(StationHall.navon.map { it.door }, listOf(669L, 782L).map { navon.door(mark(it)) })
     }
 
+    /** Israel Railways has the eastern one, 602, to the west of the western one */
+    @Test
+    fun betYehoshuasEntrancesAreOnTheirOwnSidesOfTheTracks() {
+        val betYehoshua = StationModel.of("3400")!!
+        val (east, west) = listOf(602L, 603L).map { requireNotNull(betYehoshua.door(mark(it))) }
+        assertTrue(east.at.longitude > west.at.longitude)
+        // On a Saturday night, when only the western one opens
+        val marks = listOf(mark(602, OpenBadge.Closed), mark(603))
+        assertEquals(listOf(false, true, false), StationHall.betYehoshua.map { it.isClosed(marks) })
+    }
+
     @Test
     fun noTwoHallsShareAnEntrance() {
         val entrances = StationModel.all.flatMap { it.halls }.mapNotNull { it.door?.entrance }
@@ -99,6 +110,7 @@ class StationHallsTest {
                     LabelSide.AboveLeft, LabelSide.HighLeft -> x - 8 - width to x - 8
                     LabelSide.Above -> x - width / 2 to x + width / 2
                     LabelSide.AboveRight -> x + 8 to x + 8 + width
+                    LabelSide.AboveAndRight -> x - 32 to x - 32 + width
                     LabelSide.BelowLeft -> x + 10 - width to x + 10
                     LabelSide.BelowRight -> x - 10 to x - 10 + width
                 }

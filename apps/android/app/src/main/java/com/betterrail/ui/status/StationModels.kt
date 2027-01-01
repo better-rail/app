@@ -23,6 +23,8 @@ internal class StationModel private constructor(
     val center: TrackCoordinate,
     private val width: Double,
     private val height: Double,
+    /** How many times as much as they cover the map shows: a small station's would be nearer than the others' */
+    private val view: Double = 1.0,
 ) {
     private val length = max(width, height)
 
@@ -36,8 +38,13 @@ internal class StationModel private constructor(
 
     /** The halls with what stands out over their corners, and the entrances with their labels */
     private val marks
-        get() = halls.flatMap { it.corners }.map { TiltedView.Mark(it, above = 12.0, below = 24.0) } +
+        get() = halls.flatMap { it.corners }.map { TiltedView.Mark(fromCenter(it, view), above = 12.0, below = 24.0) } +
             doors.map { it.label.mark(it.at) }
+
+    private fun fromCenter(at: TrackCoordinate, times: Double) = TrackCoordinate(
+        center.latitude + (at.latitude - center.latitude) * times,
+        center.longitude + (at.longitude - center.longitude) * times,
+    )
 
     fun door(mark: EntranceMark) = doors.firstOrNull { it.entrance == mark.id }
 
@@ -74,6 +81,10 @@ internal class StationModel private constructor(
             ),
             StationModel(
                 "4900", halls = StationHall.haHagana, bearing = -145.0, center = TrackCoordinate(32.053796, 34.784634), width = 51.0, height = 115.0,
+            ),
+            StationModel(
+                "3400", halls = StationHall.betYehoshua, bearing = -25.0, center = TrackCoordinate(32.26245, 34.860187), width = 113.0, height = 118.0,
+                view = 1.4,
             ),
             StationModel(
                 "680", halls = StationHall.navon, bearing = -110.0, center = TrackCoordinate(31.788134, 35.202693), width = 88.0, height = 47.0,

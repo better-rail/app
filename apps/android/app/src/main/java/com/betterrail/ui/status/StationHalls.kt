@@ -15,6 +15,8 @@ internal enum class LabelSide(val anchor: String, private val x: Int, private va
     HighLeft("bottom-right", -8, -54),
     Above("bottom", 0, -10),
     AboveRight("bottom-left", 8, -12),
+    /** Over the door, and more of it to the right */
+    AboveAndRight("bottom-left", -32, -12),
     BelowLeft("top-right", 10, 12),
     BelowRight("top-left", -10, 12);
 
@@ -25,7 +27,7 @@ internal enum class LabelSide(val anchor: String, private val x: Int, private va
         val (left, right) = when (this) {
             AboveLeft, HighLeft, BelowLeft -> WIDEST - x to x.toDouble()
             Above -> WIDEST / 2 to WIDEST / 2
-            AboveRight, BelowRight -> -x.toDouble() to WIDEST + x
+            AboveRight, AboveAndRight, BelowRight -> -x.toDouble() to WIDEST + x
         }
         val (above, below) = if (y < 0) 52.0 - y to 15.0 else 15.0 to 52.0 + y
         return TiltedView.Mark(at, above, below, left = max(0.0, left - MARGIN), right = max(0.0, right - MARGIN))
@@ -184,6 +186,37 @@ internal class StationHall private constructor(
                 listOf(
                     TrackCoordinate(31.7878569, 35.2029401), TrackCoordinate(31.7881694, 35.2028068),
                     TrackCoordinate(31.7882713, 35.203135), TrackCoordinate(31.7879588, 35.2032683),
+                ),
+            ),
+        )
+
+        /**
+         * Bet Yehoshua's: the platforms, the village's hall, and the one by the car park. Israel Railways has each entrance on the
+         * other's side of the tracks. Both are entered from the north, behind the halls as they are seen, so the marks are just outside the doors.
+         */
+        val betYehoshua = listOf(
+            StationHall(
+                "yehoshua-tracks",
+                null,
+                listOf(
+                    TrackCoordinate(32.262671, 34.8595867), TrackCoordinate(32.2629822, 34.860373),
+                    TrackCoordinate(32.2622286, 34.860787), TrackCoordinate(32.2619174, 34.8600007),
+                ),
+            ),
+            StationHall(
+                "yehoshua-east",
+                Door(602, TrackCoordinate(32.262489, 34.86037), LabelSide.AboveAndRight),
+                listOf(
+                    TrackCoordinate(32.2625762, 34.8600192), TrackCoordinate(32.262714, 34.8603673),
+                    TrackCoordinate(32.2623054, 34.8605918), TrackCoordinate(32.2621676, 34.8602437),
+                ),
+            ),
+            StationHall(
+                "yehoshua-west",
+                Door(603, TrackCoordinate(32.262613, 34.860056), LabelSide.AboveLeft),
+                listOf(
+                    TrackCoordinate(32.2626269, 34.8597781), TrackCoordinate(32.262772, 34.8601445),
+                    TrackCoordinate(32.2624129, 34.8603417), TrackCoordinate(32.2622679, 34.8599753),
                 ),
             ),
         )

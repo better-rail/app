@@ -91,15 +91,15 @@ struct EntranceDoor: View {
 
 /// What a door is called and until when it is open, beside it. It takes no room of its own: it is laid out from the door.
 struct EntranceLabel: View {
-    /// `highLeft` is over another that is above
+    /// `highLeft` is over another that is above, and `aboveAndRight` over the door with more of it to the right
     enum Side {
-        case aboveLeft, highLeft, above, aboveRight, belowLeft, belowRight
+        case aboveLeft, highLeft, above, aboveRight, aboveAndRight, belowLeft, belowRight
 
         fileprivate var alignment: Alignment {
             switch self {
             case .aboveLeft, .highLeft: .bottomTrailing
             case .above: .bottom
-            case .aboveRight: .bottomLeading
+            case .aboveRight, .aboveAndRight: .bottomLeading
             case .belowLeft: .topTrailing
             case .belowRight: .topLeading
             }
@@ -111,28 +111,35 @@ struct EntranceLabel: View {
             case .highLeft: CGSize(width: -8, height: -56)
             case .above: CGSize(width: 0, height: -15)
             case .aboveRight: CGSize(width: 8, height: -14)
+            case .aboveAndRight: CGSize(width: -32, height: -14)
             case .belowLeft: CGSize(width: 10, height: 15)
             case .belowRight: CGSize(width: -10, height: 15)
             }
         }
 
         /// What the map needs for the door at a place and for its label, of two lines and as wide as one that says when it opens
-        /// - Parameter margin: how far a label may reach out of the sides of the room for the map's places
-        func mark(at place: SIMD2<Double>, in language: AppLanguage, margin: CGFloat) -> TiltedView.Mark {
-            let width: CGFloat = language == .russian ? 205 : 160
+        /// - Parameters:
+        ///   - widest: what a label may take, if it goes on in a line more
+        ///   - margin: how far a label may reach out of the sides of the room for the map's places
+        func mark(at place: SIMD2<Double>, in language: AppLanguage, widest: CGFloat?, margin: CGFloat) -> TiltedView.Mark {
+            let whole: CGFloat = language == .russian ? 205 : 160
+            let width = min(whole, widest ?? whole)
+            let height: CGFloat = width < whole ? 68 : 50
             let (left, right) =
                 switch self {
                 case .aboveLeft, .highLeft, .belowLeft: (width - gap.width, gap.width)
                 case .above: (width / 2, width / 2)
-                case .aboveRight, .belowRight: (-gap.width, width + gap.width)
+                case .aboveRight, .aboveAndRight, .belowRight: (-gap.width, width + gap.width)
                 }
-            let (above, below) = gap.height < 0 ? (50 - gap.height, 14) : (14, 50 + gap.height)
+            let (above, below) = gap.height < 0 ? (height - gap.height, 14) : (14, height + gap.height)
             return TiltedView.Mark(place, above: above, below: below, left: max(0, left - margin), right: max(0, right - margin))
         }
     }
 
     let mark: EntranceMark
     let side: Side
+    /// Where a longer one goes on in another line; nil for one that never does
+    let widest: CGFloat?
     @Environment(\.appLanguage) private var language
     @Environment(\.colorScheme) private var colorScheme
 
@@ -141,14 +148,15 @@ struct EntranceLabel: View {
     }
 
     private var label: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(mark.name).font(.heebo(13, weight: .bold)).foregroundStyle(colorScheme == .dark ? .white : Color(white: 0.11))
-            if let state = mark.state {
-                Text(state).font(.heebo(12, weight: .medium)).foregroundStyle(mark.badge.level.ink)
+        AtMost(width: widest.map { $0 - 20 }) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(mark.name).font(.heebo(13, weight: .bold)).foregroundStyle(colorScheme == .dark ? .white : Color(white: 0.11))
+                if let state = mark.state {
+                    Text(state).font(.heebo(12, weight: .medium)).foregroundStyle(mark.badge.level.ink)
+                }
             }
         }
-        .lineLimit(1)
-        .fixedSize()
+        .lineLimit(widest == nil ? 1 : 2)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background {
@@ -157,6 +165,19 @@ struct EntranceLabel: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .environment(\.layoutDirection, language.layoutDirection)
+    }
+}
+
+/// As large as what is in it would be by itself, up to a width, whatever room it is given
+private struct AtMost: Layout {
+    let width: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 
