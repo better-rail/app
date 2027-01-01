@@ -38,7 +38,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var detent = PresentationDetent.statusHalf
-    /// Where the sheet was before it came down for the map to show a station
+    /// Where the sheet was before it came down for the map to show a station or an announced change
     @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     /// The open announced change as it last was: one that is over or taken down stays while its page does
     @State private var update: ServiceUpdate?
@@ -102,6 +102,8 @@ struct ServiceStatusOverMap<Stack: View>: View {
 
     private var place: StatusSheetHeights<Route, PresentationDetent>.Place { .init(path: path, hasStation: stationId != nil) }
 
+    private var isUpdateOpen: Bool { if case .serviceUpdate = path.last { true } else { false } }
+
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
@@ -154,7 +156,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             // high as the card it is opened from
             let height: PresentationDetent =
                 if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage || old.hasStation, detent == .statusStrip { .statusHalf } else { detent }
-            detent = heights.move(from: old, to: new, height: height, lowered: .statusHalf) ?? height
+            detent = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: height, lowered: .statusHalf) ?? height
         }
         .task {
             for await state in await environment.observeServiceStatus() {

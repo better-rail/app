@@ -77,7 +77,7 @@ private struct MapRoot<Content: View>: View {
     /// languages the card stays on the left (trailing) rather than covering it
     private var sheetEdge: HorizontalEdge { layoutDirection == .rightToLeft && !isUpright ? .trailing : .leading }
     @State private var detent = PresentationDetent.large
-    /// Where the card was before it came down for the map to show a station
+    /// Where the card was before it came down for the map to show a station or an announced change
     @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     @Environment(Router.self) private var router
 
@@ -91,6 +91,8 @@ private struct MapRoot<Content: View>: View {
     private var place: StatusSheetHeights<Route, PresentationDetent>.Place {
         .init(path: router.path, hasStation: router.statusStationId != nil)
     }
+
+    private var isUpdateOpen: Bool { if case .serviceUpdate = router.path.last { true } else { false } }
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
@@ -121,10 +123,10 @@ private struct MapRoot<Content: View>: View {
                 detent = isUpright ? Self.uprightHeight : .large
                 heights.forget()
             }
-            // Upright, a card over the whole screen hides the station the map goes to
+            // Upright, a card over the whole screen hides the station or the change the map goes to
             .onChange(of: place) { old, new in
                 guard isUpright else { return }
-                let next = heights.move(from: old, to: new, height: detent, lowered: Self.uprightHeight)
+                let next = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: detent, lowered: Self.uprightHeight)
                 if let next { detent = next }
             }
     }
