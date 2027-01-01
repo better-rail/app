@@ -11775,6 +11775,35 @@
         }
       }
     },
+    "serviceStatus.station.azrieliEntrance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مدخل عبر عزرائيلي"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrance via Azrieli"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "כניסה דרך עזריאלי"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход через Азриэли"
+          }
+        }
+      }
+    },
     "serviceStatus.station.bikeParking" : {
       "extractionState" : "manual",
       "localizations" : {

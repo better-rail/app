@@ -8,6 +8,9 @@
     "alternativeToTitle": "قطارات إلى %{station}"
   },
   "serviceStatus": {
+    "station": {
+      "azrieliEntrance": "مدخل عبر عزرائيلي"
+    },
     "allLinesNoService": "لا توجد خدمة على أي خط",
     "restRunningGood": "خدمة منتظمة على باقي الخطوط العاملة",
     "stationsOnLine": "محطات الخط",

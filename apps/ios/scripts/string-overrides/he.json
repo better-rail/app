@@ -8,6 +8,9 @@
     "alternativeToTitle": "רכבות ל%{station}"
   },
   "serviceStatus": {
+    "station": {
+      "azrieliEntrance": "כניסה דרך עזריאלי"
+    },
     "allLinesNoService": "אין שירות בכל הקווים",
     "restRunningGood": "שירות תקין בשאר הקווים הפעילים",
     "stationsOnLine": "תחנות הקו",

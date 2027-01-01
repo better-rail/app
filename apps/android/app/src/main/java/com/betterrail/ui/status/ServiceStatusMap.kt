@@ -146,7 +146,8 @@ private fun rememberEntranceMarks(stationId: String?, language: AppLanguage, vie
         .collectAsStateWithLifecycle(initialValue = null).value ?: return emptyList()
     val rail by viewModel.rail.collectAsStateWithLifecycle()
     val texts = rememberStatusTexts(viewModel.stations, rail)
-    return entrances.mapNotNull { entrance ->
+    return entrances.mapNotNull {
+        val entrance = it.forDisplay(id, texts::string)
         val at = entrance.location ?: return@mapNotNull null
         val state = stationOpenState(listOf(entrance), clock)
         val badge = openBadgeOf(state, clock)

@@ -14,7 +14,7 @@ struct StationModel: Sendable {
     /// Which way the halls are looked at from the side they were pictured from
     var heading = 0.0
     /// A way in that is away from the buildings
-    var outlying: CLLocationCoordinate2D?
+    var outlying: StationHall.Door?
     /// What they cover of the ground: around where, and how far from side to side and from north to south
     let center: CLLocationCoordinate2D
     let meters: CGSize
@@ -27,7 +27,9 @@ struct StationModel: Sendable {
             stationId: "3700", halls: StationHall.savidor, heading: 50, center: CLLocationCoordinate2D(latitude: 32.083765, longitude: 34.798488),
             meters: CGSize(width: 305, height: 205)),
         StationModel(
-            stationId: "4600", halls: StationHall.haShalom, heading: 298, outlying: CLLocationCoordinate2D(latitude: 32.073829, longitude: 34.791027),
+            stationId: "4600", halls: StationHall.haShalom, heading: 298,
+            outlying: StationHall.Door(
+                entrance: StationEntrance.azrieliGateId, coordinate: CLLocationCoordinate2D(latitude: 32.074036, longitude: 34.792538), label: .aboveLeft),
             center: CLLocationCoordinate2D(latitude: 32.07288, longitude: 34.79315), meters: CGSize(width: 34, height: 206)),
         StationModel(
             stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
@@ -55,7 +57,10 @@ struct StationModel: Sendable {
 
     private var length: Double { max(meters.width, meters.height) }
 
-    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? { halls.lazy.compactMap(\.door).first { $0.entrance == mark.id } }
+    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? {
+        if let outlying, outlying.entrance == mark.id { return outlying }
+        return halls.lazy.compactMap(\.door).first { $0.entrance == mark.id }
+    }
 
     /// How far from above the halls were pictured
     static let hallsPitch = 55.0
@@ -240,9 +245,9 @@ struct StationHallsView {
     ///   - size: all of the map's
     init?(of model: StationModel?, in room: CGRect, of size: CGSize) {
         guard let model, !model.halls.isEmpty else { return nil }
-        let doors = model.halls.compactMap(\.door).map { ($0.coordinate, $0.label) } + [model.outlying].compactMap(\.self).map { ($0, .above) }
+        let doors = model.halls.compactMap(\.door) + [model.outlying].compactMap(\.self)
         let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
-            + doors.map { TiltedView.Mark(model.place($0), above: $1.reach.above, below: $1.reach.below) }
+            + doors.map { TiltedView.Mark(model.place($0.coordinate), above: $0.label.reach.above, below: $0.label.reach.below) }
         let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
         guard room.width > 60, room.height > 60,
             let view = TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)

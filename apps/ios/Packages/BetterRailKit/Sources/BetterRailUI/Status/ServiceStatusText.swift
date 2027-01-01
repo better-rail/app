@@ -1,6 +1,18 @@
 import BetterRailKit
 import Foundation
 
+public extension StationEntrance {
+    /// HaShalom's entrance over the footbridge from Azrieli Mall.
+    static let azrieliGateId = 639
+
+    func forDisplay(at stationId: String, language: AppLanguage) -> Self {
+        guard stationId == "4600", id == Self.azrieliGateId else { return self }
+        var entrance = self
+        entrance.name = Localized.string("serviceStatus.station.azrieliEntrance", bundle: Localized.bundle(for: language))
+        return entrance
+    }
+}
+
 /// The service status screens' words, in the rider's language (`service-status-text.ts`, and the text helpers of
 /// `components/entrance-card.tsx`). A line goes by its name: its id is internal and never shown.
 public struct ServiceStatusText {

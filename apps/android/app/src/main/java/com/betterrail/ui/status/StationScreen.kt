@@ -344,7 +344,7 @@ private fun StationDetails(
 
     if (info != null && info.entrances.isNotEmpty()) {
         Section(stringResource(R.string.serviceStatus_station_entrances), track(StationSection.Entrances)) {
-            info.entrances.forEach { EntranceCard(it, ui.clock, texts) }
+            info.entrances.forEach { EntranceCard(it.forDisplay(stationId, texts::string), ui.clock, texts) }
         }
     }
 

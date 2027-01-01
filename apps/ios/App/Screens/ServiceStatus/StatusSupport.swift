@@ -51,7 +51,9 @@ extension AppEnvironment {
         return await queryClient.observe(
             StationPageKey(stationId: stationId, language: language), options: .stationPage
         ) {
-            try await api.getStationInfo(stationId: stationId, language: language)
+            guard var page = try await api.getStationInfo(stationId: stationId, language: language) else { return nil }
+            page.entrances = page.entrances.map { $0.forDisplay(at: stationId, language: language) }
+            return page
         }
     }
 }

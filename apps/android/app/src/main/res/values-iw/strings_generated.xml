@@ -674,6 +674,7 @@
     <string name="voucher_orderMayHaveGoneThrough" formatted="false">ייתכן שההזמנה התקבלה. יש לבדוק אם הגיע SMS מרכבת ישראל לפני הזמנה נוספת.</string>
     <string name="station_railwaysSite" formatted="false">אתר רכבת ישראל</string>
     <string name="station_directions" formatted="false">הוראות הגעה</string>
+    <string name="serviceStatus_station_azrieliEntrance" formatted="false">כניסה דרך עזריאלי</string>
     <string name="serviceStatus_allLinesNoService" formatted="false">אין שירות בכל הקווים</string>
     <string name="serviceStatus_restRunningGood" formatted="false">שירות תקין בשאר הקווים הפעילים</string>
     <string name="serviceStatus_stationsOnLine" formatted="false">תחנות הקו</string>
