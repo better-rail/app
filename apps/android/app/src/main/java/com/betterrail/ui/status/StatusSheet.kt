@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,16 +76,24 @@ private val STRIP_HEIGHT = StatusSheetHandleRoom + 60.dp + 56.dp
 /** Below the page, for where the sheet swings higher than it stays */
 private val SWING = 48.dp
 
-/** What the sheet covers of a window [height] pixels high while it is at a stop below the top */
-@Composable
-internal fun statusSheetCover(stop: SheetStop, height: Int): Int = LocalDensity.current.cover(stop, height, navigationButtons())
+/** What the switch between a route's stations takes of their card's foot, over the navigation bar */
+internal val StationSwitchRoom = 64.dp
 
-/** The height in pixels of a navigation bar with buttons. The line for gestures has room enough in the margin under a strip's pills. */
+/** What the sheet covers of a window [height] pixels high while it is at a stop below the top, with [foot] under what a strip shows */
 @Composable
-internal fun navigationButtons(): Int = WindowInsets.tappableElement.getBottom(LocalDensity.current)
+internal fun statusSheetCover(stop: SheetStop, height: Int, foot: Int): Int = LocalDensity.current.cover(stop, height, foot)
 
-private fun Density.cover(stop: SheetStop, height: Int, navigationButtons: Int) =
-    if (stop == SheetStop.Strip) STRIP_HEIGHT.roundToPx() + navigationButtons else (height * HALF_FRACTION).toInt()
+/**
+ * The height in pixels of what is at the foot of a strip: a navigation bar with buttons, or the switch between a route's
+ * stations over any. The line for gestures has room enough in the margin under a strip's pills.
+ */
+@Composable
+internal fun statusSheetFoot(hasSwitch: Boolean): Int = with(LocalDensity.current) {
+    if (hasSwitch) StationSwitchRoom.roundToPx() + WindowInsets.navigationBars.getBottom(this) else WindowInsets.tappableElement.getBottom(this)
+}
+
+private fun Density.cover(stop: SheetStop, height: Int, foot: Int) =
+    if (stop == SheetStop.Strip) STRIP_HEIGHT.roundToPx() + foot else (height * HALF_FRACTION).toInt()
 
 internal class StatusSheet(private val drag: AnchoredDraggableState<SheetStop>, private val motion: FiniteAnimationSpec<Float>, private val height: () -> Int) {
     /** Where it is, or is on its way to */
@@ -105,20 +114,20 @@ internal class StatusSheet(private val drag: AnchoredDraggableState<SheetStop>, 
 
 /**
  * A sheet that is drawn between three heights over the map, which gets the touches beside it (iOS ServiceStatusOverMap's detents;
- * Material's own has two). [handle]: whether it draws one, which some pages have over a photo.
+ * Material's own has two). [handle]: whether it draws one, which some pages have over a photo. [foot]: what the page has at
+ * the foot of a strip ([statusSheetFoot]).
  */
 @Composable
-internal fun StatusSheetOverMap(handle: Boolean, onSheet: @Composable (StatusSheet) -> Unit, page: @Composable () -> Unit) {
+internal fun StatusSheetOverMap(handle: Boolean, foot: Int, onSheet: @Composable (StatusSheet) -> Unit, page: @Composable () -> Unit) {
     val density = LocalDensity.current
     val statusBar = WindowInsets.statusBars.getTop(density)
-    val navigationButtons = navigationButtons()
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = constraints.maxHeight
-        val anchors = remember(height, statusBar, navigationButtons, density) {
+        val anchors = remember(height, statusBar, foot, density) {
             with(density) {
-                val (strip, half) = cover(SheetStop.Strip, height, navigationButtons) to cover(SheetStop.Half, height, navigationButtons)
+                val (strip, half) = cover(SheetStop.Strip, height, foot) to cover(SheetStop.Half, height, foot)
                 DraggableAnchors {
                     // On a low window there is as little of the map to see either way
                     if (half - strip > 72.dp.toPx()) SheetStop.Strip at (height - strip).toFloat()

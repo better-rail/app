@@ -124,6 +124,10 @@ data class LineTrainKey(val lineId: String, val trainNumber: Int) : NavKey
 @Serializable
 data class StationKey(val stationId: String) : NavKey
 
+/** The card of a route's stations, opened from the route list and route details: [stationId] is the one that shows, the origin at first. */
+@Serializable
+data class RouteStationsKey(val originId: String, val destinationId: String, val stationId: String = originId) : NavKey
+
 /** Station notifications hub: followed stations, suggestions, and sheets for picking or customizing alerts. */
 @Serializable
 data object NotificationsKey : NavKey

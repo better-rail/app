@@ -1,8 +1,18 @@
 package com.betterrail.ui.status
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.scene.SceneStrategyScope
 import com.betterrail.data.cache.QueryState
 import com.betterrail.data.status.ServiceStatusSnapshot
+import com.betterrail.ui.navigation.LineStatusKey
+import com.betterrail.ui.navigation.RouteListKey
+import com.betterrail.ui.navigation.RouteStationsKey
+import com.betterrail.ui.navigation.StationKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -32,6 +42,24 @@ class StatusMapTest {
         runCurrent()
         assertEquals(0, updates.subscriptionCount.value)
         assertEquals(listOf(null), mapSnapshots(false, { null }, updates).toList())
+    }
+
+    /** A station's card is on the map only over a page of the service status; that of a route's stations has it to itself */
+    @Test
+    fun theStationsOfARouteHaveTheMapWithNoPageBeneath() {
+        fun entry(key: NavKey, metadata: Map<String, Any> = emptyMap()) = NavEntry(key, metadata = metadata) {}
+        fun hasMap(vararg entries: NavEntry<NavKey>) = with(StatusOverMapStrategy(StatusSheetState()) { EnterTransition.None togetherWith ExitTransition.None }) {
+            SceneStrategyScope<NavKey>().calculateScene(entries.toList()) != null
+        }
+        val list = entry(RouteListKey("3700", "680", "2027-01-01T12:00", "departure"))
+        val stations = entry(RouteStationsKey("3700", "680"), routeStationsOverMap())
+        val line = entry(LineStatusKey("1"), statusOverMap())
+        val station = entry(StationKey("680"), stationOverMap("680"))
+        assertFalse(hasMap(list))
+        assertFalse(hasMap(list, station))
+        assertTrue(hasMap(list, stations))
+        assertTrue(hasMap(list, stations, line))
+        assertTrue(hasMap(list, stations, line, station))
     }
 
     /** The sheet as the rider goes from page to page, each on so many others. */

@@ -3,7 +3,7 @@ import BetterRailUI
 import SwiftUI
 
 /// `route-list-screen.tsx`: the routes between two stations from the requested time on, under the origin's photo and
-/// the station pills. The header's star saves the route as a favorite and its menu opens the fares and the filters.
+/// the station pills. The header's star saves the route as a favorite and its menu opens the fares, the stations' cards and the filters.
 /// Changing a station (a pill, the swap button) searches again at the same time, as RN's `setParams`.
 struct RouteListScreen: View {
     let params: RouteListParams
@@ -63,6 +63,11 @@ struct RouteListScreen: View {
                     Button(Localized.string("fares.title"), systemImage: "shekelsign") {
                         sheetOpens += 1
                         router.open(.fares(originId: originId, destinationId: destinationId))
+                    }
+                    Button(NativeStrings.string("station.info"), systemImage: "info.circle") {
+                        sheetOpens += 1
+                        environment.telemetry.track("route_stations_opened", ["source": "route_list"])
+                        router.open(.routeStations(originId: originId, destinationId: destinationId))
                     }
                     // A toggle draws the menu item's "on" state; choosing it only opens the sheet
                     Toggle(

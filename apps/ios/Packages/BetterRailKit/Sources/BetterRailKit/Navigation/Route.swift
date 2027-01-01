@@ -35,6 +35,9 @@ public enum Route: Hashable, Codable, Sendable {
     case serviceStation(stationId: String)
     /// `(main)/station`: the same card over whatever is open, with no list of lines beneath it
     case station(stationId: String)
+    /// The same card for a route's two stations, with a switch between them: the first page over the service status's map in
+    /// place of the list of lines. Native only.
+    case routeStations(originId: String, destinationId: String)
     /// `settings/notifications-station`: one followed station's alerts
     case stationAlertSettings(stationId: String)
 }
@@ -141,7 +144,7 @@ extension Route {
         case .selectStation: .fullScreenCover
         case .filter, .fares, .trainInfoPrompt, .recurringRide, .trainInfo: .formSheet
         case .settings, .activeRide, .voucher, .buses, .serviceStatus, .serviceLine, .serviceLineTrain, .serviceUpdate,
-            .stationAlertSettings:
+            .routeStations, .stationAlertSettings:
             .sheet
         case .widgetOnboarding: .fullScreenCover
         case .serviceStation, .station: .stationSheet
@@ -154,8 +157,16 @@ extension Route {
         case .settings: .settings
         case .voucher: .voucher
         case .widgetOnboarding: .widgetOnboarding
-        case .serviceStatus, .serviceLine, .serviceLineTrain, .serviceUpdate: .serviceStatus
+        case .serviceStatus, .serviceLine, .serviceLineTrain, .serviceUpdate, .routeStations: .serviceStatus
         default: nil
+        }
+    }
+
+    /// A page the service status's map opens with, which the others of its flow are pushed over
+    public var isStatusRoot: Bool {
+        switch self {
+        case .serviceStatus, .routeStations: true
+        default: false
         }
     }
 
@@ -206,6 +217,7 @@ extension Route {
         case .serviceUpdate: "service-status/update"
         case .serviceStation: "service-status/station"
         case .station: "station"
+        case .routeStations: "route-stations"
         case .stationAlertSettings: "settings/notifications-station"
         }
     }

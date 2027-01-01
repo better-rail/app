@@ -1,5 +1,6 @@
 package com.betterrail.ui.status
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,6 +48,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,6 +96,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.betterrail.R
+import com.betterrail.data.stations.StationsRepository
 import com.betterrail.data.status.Disruption
 import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.status.OpenState
@@ -112,6 +117,7 @@ import com.betterrail.data.status.stationUpdates
 import com.betterrail.ui.ExternalActions
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
+import com.betterrail.ui.navigation.RouteStationsKey
 import com.betterrail.ui.theme.BetterRailTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -136,6 +142,8 @@ fun StationScreen(
     onOpenLine: (String) -> Unit,
     onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
     onOpenUpdate: (String) -> Unit,
+    /** The switch to another station floats over the card's foot, which its content ends clear of */
+    hasSwitch: Boolean = false,
     notifications: NotificationsViewModel = hiltViewModel(),
 ) {
     val viewModel = hiltViewModel<StationCardViewModel, StationCardViewModel.Factory>(key = "station-$stationId", creationCallback = { it.create(stationId) })
@@ -198,12 +206,13 @@ fun StationScreen(
                 // The status pill goes to what is wrong at the station, when anything is; the open pill to its entrances
                 onShowStatus = { showSection(StationSection.Disruptions) },
                 onShowOpen = { showSection(StationSection.Entrances) },
+                hasSwitch = hasSwitch,
             )
             Column(
                 Modifier
                     .onGloballyPositioned { detailsTop = it.positionInParent().y.toInt() }
                     .padding(horizontal = 16.dp)
-                    .padding(top = 16.dp, bottom = 28.dp)
+                    .padding(top = 16.dp, bottom = 28.dp + if (hasSwitch) StationSwitchRoom else 0.dp)
                     .navigationBarsPadding()
                     .animateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -243,6 +252,80 @@ fun StationScreen(
             texts = texts,
             onDismiss = { showAlertSheet = false },
         )
+    }
+}
+
+/**
+ * The card of a route's stations (iOS RouteStationsScreen), opened from the route list and route details: the origin's
+ * first, with a switch to the destination's. The map behind it or beside it goes along.
+ */
+@Composable
+fun RouteStationsScreen(
+    key: RouteStationsKey,
+    stations: StationsRepository,
+    onSelect: (String) -> Unit,
+    onClose: () -> Unit,
+    onOpenLine: (String) -> Unit,
+    onOpenTrain: (lineId: String, trainNumber: Int) -> Unit,
+    onOpenUpdate: (String) -> Unit,
+) {
+    // The route list may be between a station and itself
+    val stationIds = listOf(key.originId, key.destinationId).distinct()
+    val hasSwitch = stationIds.size > 1
+    val sheet = LocalStatusSheet.current
+    Box(Modifier.fillMaxSize()) {
+        Crossfade(key.stationId, animationSpec = tween(250), label = "Route station") { stationId ->
+            StationScreen(stationId, onClose, onOpenLine, onOpenTrain, onOpenUpdate, hasSwitch)
+        }
+        if (hasSwitch) {
+            RouteStationSwitch(
+                stationIds, key.stationId, stations, onSelect,
+                // The page is as tall as the sheet gets, and the switch at the foot of what is in view of it
+                Modifier.align(Alignment.TopCenter).layout { measurable, constraints ->
+                    val switch = measurable.measure(constraints.copy(minHeight = 0))
+                    layout(switch.width, constraints.maxHeight) { switch.place(0, (sheet?.covered ?: constraints.maxHeight) - switch.height) }
+                }.navigationBarsPadding(),
+            )
+        }
+    }
+}
+
+/** The route's origin and destination, as the two halves of a segmented control that floats over the card's foot. */
+@Composable
+private fun RouteStationSwitch(stationIds: List<String>, selected: String, stations: StationsRepository, onSelect: (String) -> Unit, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val language = currentLanguage()
+    val haptics = rememberHaptics()
+    Surface(
+        shape = CircleShape,
+        color = scheme.surfaceContainerHigh,
+        shadowElevation = 6.dp,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 480.dp),
+    ) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            stationIds.forEachIndexed { index, stationId ->
+                SegmentedButton(
+                    selected = stationId == selected,
+                    onClick = {
+                        if (stationId == selected) return@SegmentedButton
+                        haptics.perform(HapticFeedbackType.ContextClick)
+                        onSelect(stationId)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, stationIds.size),
+                    colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Color.Transparent),
+                    // No tick on the chosen one: its fill says so, and the names have the room
+                    icon = {},
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        stations[stationId]?.let { it.shortName(language) ?: it.name(language) }.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge.withSkin(BetterRailTheme.skin.labelFont),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -833,13 +916,14 @@ private fun StationHeader(
     texts: StatusTexts,
     onShowStatus: () -> Unit,
     onShowOpen: () -> Unit,
+    hasSwitch: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val skin = BetterRailTheme.skin
     val overPhoto = imageUri != null
     val sheet = LocalStatusSheet.current
     val density = LocalDensity.current
-    val navigationButtons = navigationButtons()
+    val foot = statusSheetFoot(hasSwitch)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // The photos are about 3:2; the header keeps the photo's shape within reason
         val height = if (overPhoto) (maxWidth * (2f / 3f)).coerceIn(PHOTO_HEIGHT.start, PHOTO_HEIGHT.endInclusive) else HEADER_HEIGHT
@@ -880,9 +964,9 @@ private fun StationHeader(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    // Over the navigation bar's buttons, where the sheet ends at them
+                    // Over what the sheet has at its foot, where it ends at that
                     .layout { measurable, constraints ->
-                        val under = sheet?.let { shown() - minOf(whole, it.covered - navigationButtons) } ?: 0
+                        val under = sheet?.let { shown() - minOf(whole, it.covered - foot) } ?: 0
                         val texts = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
                         layout(texts.width, texts.height + under) { texts.place(0, 0) }
                     }

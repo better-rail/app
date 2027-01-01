@@ -54,7 +54,8 @@
   },
   "station": {
     "railwaysSite": "אתר רכבת ישראל",
-    "directions": "הוראות הגעה"
+    "directions": "הוראות הגעה",
+    "info": "מידע על התחנות"
   },
   "serviceStatus": {
     "station": {
