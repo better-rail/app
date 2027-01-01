@@ -672,6 +672,7 @@
     <string name="station_railwaysSite" formatted="false">Israel Railways site</string>
     <string name="station_directions" formatted="false">Directions</string>
     <string name="serviceStatus_station_azrieliEntrance" formatted="false">Entrance via Azrieli</string>
+    <string name="serviceStatus_station_levHaMifratzEntrance" formatted="false">Lev HaMifratz Mall, floor 2</string>
     <string name="serviceStatus_allLinesNoService" formatted="false">No service on any line</string>
     <string name="serviceStatus_restRunningGood" formatted="false">Good service on the other running lines</string>
     <string name="serviceStatus_stationsOnLine" formatted="false">Line stations</string>

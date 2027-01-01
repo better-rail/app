@@ -62,4 +62,19 @@ struct StationHallsTests {
     func herzliyasLabelFitsOnAPhone(language: AppLanguage) throws {
         #expect(fitsOnAPhone(try #require(herzliya), in: language))
     }
+
+    /// Each by its own entrance, and the platforms between them while any is open
+    @Test func haMifratsIsOpenWhereItsEntrancesAre() throws {
+        let model = try #require(StationModel.all.first { $0.stationId == "1220" })
+        // On a Saturday night, when only the main one opens
+        let marks = [try mark(740, saturdays: [StationHours(kind: .entrance, days: [7], opens: "20:20", closes: "01:40")]), try mark(769), try mark(772)]
+        #expect(marks.map { $0.badge == .closed } == [false, true, true])
+        #expect(Set(model.halls.filter { $0.isClosed(marks) }.compactMap(\.door?.entrance)) == [769, 772])
+        #expect(model.halls.filter { $0.door == nil }.map { $0.isClosed(marks) } == [false, false])
+    }
+
+    @Test(arguments: ["2300", "2200", "2100", "1220", "1300"], AppLanguage.allCases)
+    func haifasLabelsFitOnAPhone(stationId: String, language: AppLanguage) throws {
+        #expect(fitsOnAPhone(try #require(StationModel.all.first { $0.stationId == stationId }), in: language))
+    }
 }

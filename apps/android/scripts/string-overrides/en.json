@@ -58,7 +58,8 @@
   },
   "serviceStatus": {
     "station": {
-      "azrieliEntrance": "Entrance via Azrieli"
+      "azrieliEntrance": "Entrance via Azrieli",
+      "levHaMifratzEntrance": "Lev HaMifratz Mall, floor 2"
     },
     "allLinesNoService": "No service on any line",
     "restRunningGood": "Good service on the other running lines",

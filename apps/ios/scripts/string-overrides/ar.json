@@ -9,7 +9,8 @@
   },
   "serviceStatus": {
     "station": {
-      "azrieliEntrance": "مدخل عبر عزرائيلي"
+      "azrieliEntrance": "مدخل عبر عزرائيلي",
+      "levHaMifratzEntrance": "مول ليف همفراتس، الطابق 2"
     },
     "allLinesNoService": "لا توجد خدمة على أي خط",
     "restRunningGood": "خدمة منتظمة على باقي الخطوط العاملة",

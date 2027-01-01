@@ -69,6 +69,21 @@ internal class StationModel private constructor(
     companion object {
         val all = listOf(
             StationModel(
+                "2300", halls = StationHall.hofHaKarmel, bearing = 146.0, center = TrackCoordinate(32.793256, 34.957379), width = 159.0, height = 170.0,
+            ),
+            StationModel(
+                "2200", halls = StationHall.batGalim, bearing = -113.0, center = TrackCoordinate(32.830313, 34.981696), width = 198.0, height = 182.0,
+            ),
+            StationModel(
+                "2100", halls = StationHall.haShmona, bearing = 20.0, center = TrackCoordinate(32.822272, 34.997244), width = 181.0, height = 145.0,
+            ),
+            StationModel(
+                "1220", halls = StationHall.haMifrats, bearing = -35.0, center = TrackCoordinate(32.793667, 35.034907), width = 488.0, height = 314.0,
+            ),
+            StationModel(
+                "1300", halls = StationHall.hutzotHaMifrats, bearing = -60.0, center = TrackCoordinate(32.809484, 35.054354), width = 113.0, height = 123.0,
+            ),
+            StationModel(
                 "3600", halls = StationHall.university, bearing = -107.0, center = TrackCoordinate(32.103937, 34.804536), width = 144.0, height = 183.0,
             ),
             StationModel(

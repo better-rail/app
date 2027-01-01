@@ -20,6 +20,13 @@ struct ServiceStatusTextTests {
         #expect(north.forDisplay(at: "4600", language: .hebrew) == north)
     }
 
+    @Test func haMifratsMallEntranceSaysItsFloor() {
+        let entrance = StationEntrance(id: 769, name: "כניסת קניון לב המפרץ", hours: [])
+        #expect(entrance.forDisplay(at: "1220", language: .hebrew).name == "קניון לב המפרץ, קומה\u{A0}2")
+        #expect(entrance.forDisplay(at: "1220", language: .english).name == "Lev HaMifratz Mall, floor\u{A0}2")
+        #expect(entrance.forDisplay(at: "4600", language: .hebrew) == entrance)
+    }
+
     private func text(_ language: AppLanguage = .english) throws -> ServiceStatusText {
         ServiceStatusText(language: language, stations: try Stations.current.get())
     }

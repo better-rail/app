@@ -23,6 +23,21 @@ struct StationModel: Sendable {
 
     static let all = [
         StationModel(
+            stationId: "2300", halls: StationHall.hofHaKarmel, heading: 146, center: CLLocationCoordinate2D(latitude: 32.793256, longitude: 34.957379),
+            meters: CGSize(width: 159, height: 170)),
+        StationModel(
+            stationId: "2200", halls: StationHall.batGalim, heading: 247, center: CLLocationCoordinate2D(latitude: 32.830313, longitude: 34.981696),
+            meters: CGSize(width: 198, height: 182)),
+        StationModel(
+            stationId: "2100", halls: StationHall.haShmona, heading: 20, center: CLLocationCoordinate2D(latitude: 32.822272, longitude: 34.997244),
+            meters: CGSize(width: 181, height: 145)),
+        StationModel(
+            stationId: "1220", halls: StationHall.haMifrats, heading: 325, center: CLLocationCoordinate2D(latitude: 32.793667, longitude: 35.034907),
+            meters: CGSize(width: 488, height: 314)),
+        StationModel(
+            stationId: "1300", halls: StationHall.hutzotHaMifrats, heading: 300, center: CLLocationCoordinate2D(latitude: 32.809484, longitude: 35.054354),
+            meters: CGSize(width: 113, height: 123)),
+        StationModel(
             stationId: "3600", halls: StationHall.university, heading: 253, center: CLLocationCoordinate2D(latitude: 32.103937, longitude: 34.804536),
             meters: CGSize(width: 144, height: 183)),
         StationModel(
@@ -220,6 +235,122 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.0839191, longitude: 34.7981569),
                 CLLocationCoordinate2D(latitude: 32.0832255, longitude: 34.797185),
                 CLLocationCoordinate2D(latitude: 32.0836826, longitude: 34.7967341),
+            ]),
+    ]
+
+    /// Haifa Hof HaKarmel's: the platforms, the way in from the beach, and the hall over the tracks.
+    static let hofHaKarmel = [
+        StationHall(
+            image: "hofcarmel-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7930028, longitude: 34.9582236),
+                CLLocationCoordinate2D(latitude: 32.7924908, longitude: 34.957324),
+                CLLocationCoordinate2D(latitude: 32.7934832, longitude: 34.9565307),
+                CLLocationCoordinate2D(latitude: 32.7939952, longitude: 34.9574303),
+            ]),
+        StationHall(
+            image: "hofcarmel-sea",
+            door: Door(entrance: 662, coordinate: CLLocationCoordinate2D(latitude: 32.793039, longitude: 34.957176), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7927727, longitude: 34.9574615),
+                CLLocationCoordinate2D(latitude: 32.7926258, longitude: 34.9572035),
+                CLLocationCoordinate2D(latitude: 32.7930164, longitude: 34.9568913),
+                CLLocationCoordinate2D(latitude: 32.7931633, longitude: 34.9571493),
+            ]),
+        StationHall(
+            image: "hofcarmel-main",
+            door: Door(entrance: 661, coordinate: CLLocationCoordinate2D(latitude: 32.793738, longitude: 34.957656), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933116, longitude: 34.9582266),
+                CLLocationCoordinate2D(latitude: 32.7930076, longitude: 34.9576926),
+                CLLocationCoordinate2D(latitude: 32.7937183, longitude: 34.9571245),
+                CLLocationCoordinate2D(latitude: 32.7940222, longitude: 34.9576585),
+            ]),
+    ]
+
+    /// Haifa Bat Galim's only one.
+    static let batGalim = [
+        StationHall(
+            image: "batgalim-station",
+            door: Door(entrance: 660, coordinate: CLLocationCoordinate2D(latitude: 32.830627, longitude: 34.982057), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8294938, longitude: 34.981176),
+                CLLocationCoordinate2D(latitude: 32.8305668, longitude: 34.980636),
+                CLLocationCoordinate2D(latitude: 32.8311325, longitude: 34.9822161),
+                CLLocationCoordinate2D(latitude: 32.8300595, longitude: 34.982756),
+            ]),
+    ]
+
+    /// Haifa Center HaShmona's only one. Its hall is closed for works since February 2024: the door is the temporary one by the bridge to the port.
+    static let haShmona = [
+        StationHall(
+            image: "hashmona-station",
+            door: Door(entrance: 663, coordinate: CLLocationCoordinate2D(latitude: 32.821866, longitude: 34.99737), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8229239, longitude: 34.9966271),
+                CLLocationCoordinate2D(latitude: 32.8224366, longitude: 34.9982142),
+                CLLocationCoordinate2D(latitude: 32.8216193, longitude: 34.9978615),
+                CLLocationCoordinate2D(latitude: 32.8221065, longitude: 34.9962745),
+            ]),
+    ]
+
+    /// HaMifrats Central's: the coast's platforms and the Valley's, the ways in from the cable car and from the mall, and the hall over the buses.
+    static let haMifrats = [
+        StationHall(
+            image: "hamifrats-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7937065, longitude: 35.0342343),
+                CLLocationCoordinate2D(latitude: 32.7950848, longitude: 35.0365671),
+                CLLocationCoordinate2D(latitude: 32.7939455, longitude: 35.0375125),
+                CLLocationCoordinate2D(latitude: 32.7925672, longitude: 35.0351798),
+            ]),
+        StationHall(
+            image: "hamifrats-cable",
+            door: Door(entrance: 772, coordinate: CLLocationCoordinate2D(latitude: 32.793211, longitude: 35.033218), label: .aboveRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933497, longitude: 35.0326505),
+                CLLocationCoordinate2D(latitude: 32.7935892, longitude: 35.0330559),
+                CLLocationCoordinate2D(latitude: 32.7930662, longitude: 35.0334899),
+                CLLocationCoordinate2D(latitude: 32.7928266, longitude: 35.0330845),
+            ]),
+        StationHall(
+            image: "hamifrats-emek",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933028, longitude: 35.0323015),
+                CLLocationCoordinate2D(latitude: 32.7942139, longitude: 35.0338437),
+                CLLocationCoordinate2D(latitude: 32.7931613, longitude: 35.0347171),
+                CLLocationCoordinate2D(latitude: 32.7922501, longitude: 35.033175),
+            ]),
+        StationHall(
+            image: "hamifrats-main",
+            door: Door(entrance: 740, coordinate: CLLocationCoordinate2D(latitude: 32.793093, longitude: 35.035254), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933096, longitude: 35.034423),
+                CLLocationCoordinate2D(latitude: 32.7937196, longitude: 35.0351169),
+                CLLocationCoordinate2D(latitude: 32.793047, longitude: 35.0356751),
+                CLLocationCoordinate2D(latitude: 32.792637, longitude: 35.0349812),
+            ]),
+        StationHall(
+            image: "hamifrats-mall",
+            door: Door(entrance: 769, coordinate: CLLocationCoordinate2D(latitude: 32.793695, longitude: 35.037203), label: .lowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7938867, longitude: 35.0368421),
+                CLLocationCoordinate2D(latitude: 32.7940107, longitude: 35.037052),
+                CLLocationCoordinate2D(latitude: 32.7936424, longitude: 35.0373576),
+                CLLocationCoordinate2D(latitude: 32.7935184, longitude: 35.0371477),
+            ]),
+    ]
+
+    /// Hutzot HaMifrats' only one.
+    static let hutzotHaMifrats = [
+        StationHall(
+            image: "hutzot-station",
+            door: Door(entrance: 659, coordinate: CLLocationCoordinate2D(latitude: 32.80933, longitude: 35.054491), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8092576, longitude: 35.0537509),
+                CLLocationCoordinate2D(latitude: 32.8100383, longitude: 35.0542852),
+                CLLocationCoordinate2D(latitude: 32.8097111, longitude: 35.054957),
+                CLLocationCoordinate2D(latitude: 32.8089304, longitude: 35.0544227),
             ]),
     ]
 
