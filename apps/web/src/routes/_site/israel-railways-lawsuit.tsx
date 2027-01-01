@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ContentPage, NewTabHint } from "@/components/content-page"
-import { pageHead, cacheHeaders, jsonLd, SITE_URL, SUPPORT_URL, TWITTER_URL, GITHUB_URL } from "@/lib/seo"
+import { pageHead, cacheHeaders, jsonLd, SITE_URL, supportUrl, TWITTER_URL, GITHUB_URL } from "@/lib/seo"
 
 const TITLE = "רכבת ישראל מאיימת לתבוע אותנו"
 const DESCRIPTION = "רכבת ישראל טוענת שבטר רייל הפרה זכויות יוצרים, פרצה לשרתיה וגרמה נזק של מאות אלפי שקלים."
@@ -235,8 +235,8 @@ function LawsuitPage() {
         </li>
       </ul>
       <P>
-        ומעבר לזה, תמיד נשמח ל<ExternalLink href={SUPPORT_URL}>תמיכה כספית</ExternalLink> להמשך הפעילות שלנו. השינויים האחרונים
-        שנאלצנו לבצע כוללים הרמת שרתים ותמיכה במערכת של משרד התחבורה, עלויות חודשיות שאנו מממנים מכיסינו.
+        ומעבר לזה, תמיד נשמח ל<ExternalLink href={supportUrl("he", "lawsuit")}>תמיכה כספית</ExternalLink> להמשך הפעילות שלנו.
+        השינויים האחרונים שנאלצנו לבצע כוללים הרמת שרתים ותמיכה במערכת של משרד התחבורה, עלויות חודשיות שאנו מממנים מכיסינו.
       </P>
       <P>זה המקום להגיד המון תודה לעו״ד גיא זומר ולעמותת תחבורה בדרך שלנו שמלווים אותנו.</P>
       <p className="site-page-content-text signature">

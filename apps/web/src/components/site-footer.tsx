@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router"
 import { useLocale, useT, type Locale } from "@/i18n"
 import { trackEvent } from "@/lib/analytics"
-import { DISCORD_URL, GITHUB_URL, SUPPORT_URL, TWITTER_URL } from "@/lib/seo"
+import { DISCORD_URL, GITHUB_URL, supportUrl, TWITTER_URL } from "@/lib/seo"
 import { LocaleLink } from "./locale-link"
 
 /** Marketing pages exist in Hebrew only; the language switch on them goes to the other locale's home page. */
@@ -42,7 +42,7 @@ export function SiteFooter() {
     <footer className="mt-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="container-page flex flex-col items-center py-12 text-center">
         <a
-          href={SUPPORT_URL}
+          href={supportUrl(locale, "footer")}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => trackEvent("support_click")}

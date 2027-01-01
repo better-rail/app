@@ -175,7 +175,7 @@ fun SettingsScreen(
         SettingsGroup {
             SettingRow(stringResource(R.string.settings_supportBetterRail), icon = "💖", externalLink = true, onClick = {
                 Analytics.track("support_better_rail_press", mapOf("source" to "settings"))
-                if (!ExternalActions.openExternal(context, ExternalActions.SUPPORT_BETTER_RAIL_URL)) supportLinkFailed = true
+                if (!ExternalActions.openSupport(context, source = "settings")) supportLinkFailed = true
             })
         }
         SettingsGroup {

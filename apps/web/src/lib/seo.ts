@@ -9,9 +9,12 @@ export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com
 export const GITHUB_URL = "https://github.com/better-rail/app"
 export const DISCORD_URL = "https://discord.gg/uJ65ABeQsh"
 export const TWITTER_URL = "https://www.x.com/better_rail"
-export const SUPPORT_URL = "https://pages.greeninvoice.co.il/payments/links/696f6413-1068-4002-a0f7-6b9b6676ead5"
 export const FEEDBACK_EMAIL = "feedback@better-rail.co.il"
 export const APP_STORE_ID = "1562982976"
+
+/** Stripe's tip page. Stripe carries the utm tags over to the thank-you page. */
+export const supportUrl = (locale: Locale, source: "footer" | "lawsuit") =>
+  `https://buy.stripe.com/9B67sLc1oaw41mN2tQfw400?locale=${locale}&utm_source=website&utm_content=${source}`
 
 /** Canonical URL on `better-rail.co.il` — for anything crawlers read (canonicals, hreflang, structured data, sitemaps). */
 export const absoluteUrl = (path: string) => (path.startsWith("http") ? path : `${SITE_URL}${path}`)
