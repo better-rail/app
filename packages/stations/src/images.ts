@@ -60,6 +60,7 @@ export const stationImages: Record<string, number> = {
   "raanana-west": require("../images/raanana-west.jpeg"),
   "ramla": require("../images/ramla.jpg"),
   "rehovot": require("../images/rehovot.jpg"),
+  "rishon-harishonim": require("../images/rishon-harishonim.jpg"),
   "rishon-moshe-dayan": require("../images/rishon-moshe-dayan.jpg"),
   "rosh-haayin": require("../images/rosh-haayin.jpg"),
   "sderot": require("../images/sderot.jpg"),
