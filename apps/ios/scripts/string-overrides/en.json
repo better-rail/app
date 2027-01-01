@@ -8,6 +8,9 @@
     "alternativeToTitle": "Trains to %{station}"
   },
   "serviceStatus": {
+    "station": {
+      "azrieliEntrance": "Entrance via Azrieli"
+    },
     "allLinesNoService": "No service on any line",
     "restRunningGood": "Good service on the other running lines",
     "stationsOnLine": "Line stations",

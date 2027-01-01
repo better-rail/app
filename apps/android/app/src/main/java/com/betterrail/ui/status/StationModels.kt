@@ -19,7 +19,7 @@ internal class StationModel private constructor(
     /** Which way the halls are looked at from the side they were pictured from */
     private val bearing: Double = 0.0,
     /** A way in that is away from the buildings */
-    private val outlying: TrackCoordinate? = null,
+    private val outlying: StationHall.Door? = null,
     /** What they cover of the ground: around where, and how many meters from side to side and from north to south */
     val center: TrackCoordinate,
     private val width: Double,
@@ -35,12 +35,14 @@ internal class StationModel private constructor(
     /** Halls are seen from the side they were pictured from, and a picture of all from above */
     val viewpoint get() = if (halls.isEmpty()) null else Viewpoint(bearing, tilt = 55.0, marks)
 
+    private val doors = halls.mapNotNull { it.door } + listOfNotNull(outlying)
+
     /** The halls with what stands out over their corners, and the entrances with their labels */
     private val marks
         get() = halls.flatMap { it.corners }.map { TiltedView.Mark(it, above = 12.0, below = 24.0) } +
-            halls.mapNotNull { it.door }.map { it.label.mark(it.at) } + listOfNotNull(outlying).map { LabelSide.Above.mark(it) }
+            doors.map { it.label.mark(it.at) }
 
-    fun door(mark: EntranceMark) = halls.firstNotNullOfOrNull { hall -> hall.door?.takeIf { it.entrance == mark.id } }
+    fun door(mark: EntranceMark) = doors.firstOrNull { it.entrance == mark.id }
 
     /** Large enough to be the station's mark, and for the labels of its halls' entrances to have their places */
     fun stands(metersPerDp: Double) = length / metersPerDp >= if (halls.isEmpty()) 80 else 150
@@ -50,7 +52,7 @@ internal class StationModel private constructor(
 
     /** The buildings and what is around them */
     val surroundings: List<TrackCoordinate>
-        get() = halls.flatMap { it.corners }.ifEmpty { max(0.8 * length, 110.0).let { around(it, it) } } + listOfNotNull(outlying)
+        get() = halls.flatMap { it.corners }.ifEmpty { max(0.8 * length, 110.0).let { around(it, it) } } + listOfNotNull(outlying?.at)
 
     private fun around(east: Double, north: Double): List<TrackCoordinate> {
         val latitude = north / 111_320
@@ -69,7 +71,8 @@ internal class StationModel private constructor(
                 "3700", halls = StationHall.savidor, bearing = 50.0, center = TrackCoordinate(32.083765, 34.798488), width = 305.0, height = 205.0,
             ),
             StationModel(
-                "4600", halls = StationHall.haShalom, bearing = -62.0, outlying = TrackCoordinate(32.073829, 34.791027),
+                "4600", halls = StationHall.haShalom, bearing = -62.0,
+                outlying = StationHall.Door(AZRIELI_GATE_ID, TrackCoordinate(32.074036, 34.792538), LabelSide.AboveLeft),
                 center = TrackCoordinate(32.07288, 34.79315), width = 34.0, height = 206.0,
             ),
             StationModel(

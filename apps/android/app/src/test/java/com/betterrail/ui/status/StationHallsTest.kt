@@ -1,24 +1,47 @@
 package com.betterrail.ui.status
 
+import com.betterrail.R
+import com.betterrail.data.status.GeoPoint
 import com.betterrail.data.status.OpenBadge
+import com.betterrail.data.status.StationEntrance
+import com.betterrail.data.status.StationHours
 import com.betterrail.data.tracks.TrackCoordinate
 import kotlin.math.IEEErem
 import kotlin.math.atan2
 import kotlin.math.cos
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StationHallsTest {
+    @Test
+    fun haShalomsMallEntranceIsAtTheAzrieliBridge() {
+        val entrance = StationEntrance(
+            id = 639, name = "כניסת קניון", location = GeoPoint(32.073829, 34.791027),
+            hours = listOf(StationHours(days = listOf(1, 2, 3, 4, 5), opens = "05:00", closes = "01:00")),
+        )
+        val bridge = entrance.forDisplay("4600") {
+            assertEquals(R.string.serviceStatus_station_azrieliEntrance, it)
+            "כניסה דרך עזריאלי"
+        }
+        assertEquals(entrance.copy(name = "כניסה דרך עזריאלי"), bridge)
+        val haShalom = StationModel.of("4600")!!
+        val door = requireNotNull(haShalom.door(mark(bridge.id)))
+        assertEquals(TrackCoordinate(32.074036, 34.792538), door.at)
+        assertEquals(LabelSide.AboveLeft, door.label)
+        assertTrue(door.at in haShalom.surroundings)
+        assertTrue(door.label.mark(door.at) in haShalom.viewpoint!!.marks)
+        assertEquals(entrance, entrance.forDisplay("3700") { error("Another station") })
+        val north = StationEntrance(id = 638, name = "North")
+        assertEquals(north, north.forDisplay("4600") { error("Another entrance") })
+    }
+
     private fun mark(id: Long, badge: OpenBadge? = OpenBadge.Open) = EntranceMark(id, TrackCoordinate(32.0, 34.8), badge, "", null)
 
     @Test
     fun anEntranceIsMarkedAtTheDoorOfItsHall() {
         val haShalom = StationModel.of("4600")!!
         assertEquals(StationHall.haShalom.map { it.door }, listOf(638L, 707L).map { haShalom.door(mark(it)) })
-        // The mall's, which has no hall
-        assertNull(haShalom.door(mark(639)))
     }
 
     @Test

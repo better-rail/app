@@ -8,6 +8,9 @@
     "alternativeToTitle": "Поезда до станции %{station}"
   },
   "serviceStatus": {
+    "station": {
+      "azrieliEntrance": "Вход через Азриэли"
+    },
     "allLinesNoService": "Нет движения ни на одной линии",
     "restRunningGood": "Остальные действующие линии работают в штатном режиме",
     "stationsOnLine": "Станции линии",

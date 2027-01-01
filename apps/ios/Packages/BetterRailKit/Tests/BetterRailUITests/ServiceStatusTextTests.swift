@@ -7,6 +7,19 @@ import Testing
 
 /// `service-status-text.ts` and `service-status-theme.ts`, against the compiled String Catalog
 struct ServiceStatusTextTests {
+    @Test func haShalomsMallEntranceNamesAzrieli() {
+        let entrance = StationEntrance(
+            id: 639, name: "כניסת קניון", location: .init(lat: 32.073829, lon: 34.791027),
+            hours: [StationHours(kind: .entrance, days: [1, 2, 3, 4, 5], opens: "05:00", closes: "01:00")])
+        let bridge = entrance.forDisplay(at: "4600", language: .hebrew)
+        #expect(bridge.name == "כניסה דרך עזריאלי")
+        #expect(bridge.id == entrance.id && bridge.hours == entrance.hours)
+        #expect(entrance.forDisplay(at: "4600", language: .english).name == "Entrance via Azrieli")
+        #expect(entrance.forDisplay(at: "3700", language: .hebrew) == entrance)
+        let north = StationEntrance(id: 638, name: "North", hours: [])
+        #expect(north.forDisplay(at: "4600", language: .hebrew) == north)
+    }
+
     private func text(_ language: AppLanguage = .english) throws -> ServiceStatusText {
         ServiceStatusText(language: language, stations: try Stations.current.get())
     }

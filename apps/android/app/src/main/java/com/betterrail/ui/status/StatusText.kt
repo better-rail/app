@@ -28,6 +28,7 @@ import com.betterrail.data.status.ServiceDates
 import com.betterrail.data.status.ServiceMoment
 import com.betterrail.data.status.ServiceStatusLevel
 import com.betterrail.data.status.ServiceUpdate
+import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationStatusKind
 import com.betterrail.data.status.TrainKind
 import com.betterrail.data.status.TransportMode
@@ -43,6 +44,16 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+
+/** HaShalom's entrance over the footbridge from Azrieli Mall. */
+internal const val AZRIELI_GATE_ID = 639L
+
+internal fun StationEntrance.forDisplay(stationId: String, string: (Int) -> String): StationEntrance =
+    if (stationId == "4600" && id == AZRIELI_GATE_ID) {
+        copy(name = string(R.string.serviceStatus_station_azrieliEntrance))
+    } else {
+        this
+    }
 
 /** The status screens' words (RN screens/service-status/service-status-text.ts), in the app language. */
 class StatusTexts(private val context: Context, private val stations: StationsRepository, private val rail: RailLines, val language: AppLanguage) {
