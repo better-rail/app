@@ -18,6 +18,8 @@ struct StationModel: Sendable {
     let meters: CGSize
     /// How many times as much as they cover the map shows: a small station's would be nearer than the others'
     var view = 1.0
+    /// How wide its entrances' labels may be, for two that are side by side to both be on a phone: the long ones in Russian take a line more
+    var widestLabel: CGFloat?
 
     static let all = [
         StationModel(
@@ -36,7 +38,7 @@ struct StationModel: Sendable {
             meters: CGSize(width: 51, height: 115)),
         StationModel(
             stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
-            meters: CGSize(width: 113, height: 118), view: 1.4),
+            meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
         StationModel(
             stationId: "680", halls: StationHall.navon, heading: 250, center: CLLocationCoordinate2D(latitude: 31.788134, longitude: 35.202693),
             meters: CGSize(width: 88, height: 47)),
@@ -60,7 +62,7 @@ struct StationModel: Sendable {
 
     private var length: Double { max(meters.width, meters.height) }
 
-    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? {
+    func door(of mark: EntranceMark) -> StationHall.Door? {
         if let outlying, outlying.entrance == mark.id { return outlying }
         return halls.lazy.compactMap(\.door).first { $0.entrance == mark.id }
     }
@@ -89,7 +91,7 @@ struct StationModel: Sendable {
     fileprivate var outline: [SIMD2<Double>] { halls.flatMap(\.corners).map(place) }
 
     /// Meters east and north of the middle
-    fileprivate func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+    func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
         let (from, to) = (MKMapPoint(center), MKMapPoint(coordinate))
         return SIMD2(to.x - from.x, from.y - to.y) / MKMapPointsPerMeterAtLatitude(center.latitude)
     }
@@ -122,7 +124,7 @@ struct StationHall: Sendable, Identifiable {
 
     fileprivate func image(isClosed: Bool) -> String { isClosed ? image + "-closed" : image }
 
-    fileprivate func isClosed(_ entrances: [EntranceMark]) -> Bool {
+    func isClosed(_ entrances: [EntranceMark]) -> Bool {
         let ways = door.map { door in entrances.filter { $0.id == door.entrance } } ?? entrances
         return !ways.isEmpty && ways.allSatisfy { $0.badge == .closed }
     }
@@ -300,7 +302,7 @@ struct StationHallsView {
         let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
         func view(margin: CGFloat) -> TiltedView? {
             let marks = model.outline.map { TiltedView.Mark($0 * model.view, above: 12, below: 24) }
-                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, margin: margin) }
+                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, widest: model.widestLabel, margin: margin) }
             return TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
         }
         // Two labels may be too wide for a narrow map from any distance: then only their height counts
@@ -564,7 +566,7 @@ private struct StationModelView: View {
                     EntranceDoor(badge: mark.badge).offset(offset(of: mark, on: ground))
                 }
                 ForEach(entrances) { mark in
-                    EntranceLabel(mark: mark, side: side(of: mark)).offset(offset(of: mark, on: ground))
+                    EntranceLabel(mark: mark, side: side(of: mark), widest: model.widestLabel).offset(offset(of: mark, on: ground))
                 }
                 if entrances.isEmpty {
                     stationName.offset(y: model.outline.map { ground.point($0).y }.max() ?? 0)
