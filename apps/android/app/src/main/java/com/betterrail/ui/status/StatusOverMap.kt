@@ -58,12 +58,13 @@ import kotlinx.coroutines.delay
 private const val WARMUP_DELAY_MS = 450L
 
 /** Marks a page of the service status */
-internal fun statusOverMap(): Map<String, Any> = mapOf(PAGE to true)
+internal fun statusOverMap(isUpdate: Boolean = false): Map<String, Any> = if (isUpdate) mapOf(PAGE to true, UPDATE to true) else mapOf(PAGE to true)
 
 /** Marks a station's card, which is on the sheet too when it is opened from one of those pages */
 internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION to stationId)
 
 private const val PAGE = "betterrail.statusOverMap"
+private const val UPDATE = "betterrail.statusUpdate"
 private const val STATION = "betterrail.statusStation"
 
 internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntry<NavKey>>.(forward: Boolean) -> ContentTransform
@@ -92,7 +93,9 @@ private class StatusOverMapScene(
     override val key: Any = PAGE
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
-        StatusOverMap(sheet, entry.contentKey.toString(), isStation = STATION in entry.metadata, depth = previousEntries.size) {
+        StatusOverMap(
+            sheet, entry.contentKey.toString(), isStation = STATION in entry.metadata, isUpdate = UPDATE in entry.metadata, depth = previousEntries.size,
+        ) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
                 contentKey = { it.first.contentKey },
@@ -112,13 +115,13 @@ private class StatusOverMapScene(
 }
 
 /**
- * The sheet lowers for a station, which it would hide on the map, and returns to its old height on the page that was opened
- * from, however many were opened from it meanwhile, unless a map tap chose a line. Any other page leaves the sheet as the
- * rider has it (iOS StatusSheetHeights), but for the strip it may have been drawn down to, which is too little to read one in.
+ * The sheet lowers for a station or an announced change, which it would hide on the map, and returns to its old height on the
+ * page that was opened from, however many were opened from it meanwhile, unless a map tap chose a line. Any other page leaves
+ * the sheet as the rider has it (iOS StatusSheetHeights), but for the strip it may have been drawn down to, which is too little to read one in.
  */
 internal class StatusSheetState(private var before: List<Before> = emptyList()) {
-    /** How the sheet was when a station opened on [depth] others. */
-    internal data class Before(val depth: Int, val expanded: Boolean)
+    /** How the sheet was when a station or an announced change opened on [depth] others. */
+    internal data class Before(val depth: Int, val expanded: Boolean, val isStation: Boolean)
 
     /** Whether the sheet is out of the map's way, which then has the room */
     var isStrip by mutableStateOf(false)
@@ -127,28 +130,28 @@ internal class StatusSheetState(private var before: List<Before> = emptyList()) 
     private var page: String? = null
 
     /** Where the sheet, now at [stop], has to go as [page] shows, on [depth] others; null when it is to stay. */
-    fun show(page: String, depth: Int, isStation: Boolean, stop: SheetStop): SheetStop? {
+    fun show(page: String, depth: Int, isStation: Boolean, isUpdate: Boolean, stop: SheetStop): SheetStop? {
         val isOther = this.page != null && this.page != page
         this.page = page
-        return raised(depth, isStation, expanded = stop == SheetStop.Full)?.let { if (it) SheetStop.Full else SheetStop.Half }
+        return raised(depth, isStation, isUpdate, expanded = stop == SheetStop.Full)?.let { if (it) SheetStop.Full else SheetStop.Half }
             ?: SheetStop.Half.takeIf { isOther && stop == SheetStop.Strip }
     }
 
     /** Whether the sheet has to be all the way up (true) or half (false); null where neither is called for. */
-    private fun raised(depth: Int, isStation: Boolean, expanded: Boolean): Boolean? {
+    private fun raised(depth: Int, isStation: Boolean, isUpdate: Boolean, expanded: Boolean): Boolean? {
         val left = before.filter { it.depth > depth }
         before = before - left.toSet()
-        if (isStation) {
+        if (isStation || isUpdate) {
             // Not when it is come back to, takes another's place or the phone rotated: the sheet is then as the rider has it
             if (before.none { it.depth == depth }) {
-                before = before + Before(depth, expanded)
+                before = before + Before(depth, expanded, isStation)
                 return if (expanded) false else null
             }
         } else {
             before = before.filter { it.depth < depth }
         }
         // A station's card is drawn up to be read, and comes down again with it
-        return left.firstOrNull { it.depth == depth + 1 }?.expanded
+        return left.firstOrNull { it.depth == depth + 1 }?.let { if (it.expanded) true else if (it.isStation) false else null }
     }
 
     fun lineSelectedOnMap() {
@@ -156,24 +159,28 @@ internal class StatusSheetState(private var before: List<Before> = emptyList()) 
     }
 
     companion object {
-        // In words, so that a state saved by another version of the app, in numbers, is only ignored
+        // In words, so that a state saved by another version of the app, in numbers or with fewer of them, is only ignored
         val saver = Saver<StatusSheetState, Any>(
-            save = { state -> ArrayList(state.before.map { "${it.depth}:${it.expanded}" }) },
+            save = { state -> ArrayList(state.before.map { "${it.depth}:${it.expanded}:${it.isStation}" }) },
             restore = { saved ->
                 val entries = (saved as? List<*>).orEmpty().filterIsInstance<String>().map { it.split(":") }
-                StatusSheetState(entries.map { (depth, expanded) -> Before(depth.toInt(), expanded.toBoolean()) })
+                StatusSheetState(
+                    entries.filter { it.size == 3 }.map { (depth, expanded, station) -> Before(depth.toInt(), expanded.toBoolean(), station.toBoolean()) },
+                )
             },
         )
     }
 }
 
 @Composable
-private fun StatusOverMap(state: StatusSheetState, key: String, isStation: Boolean, depth: Int, page: @Composable () -> Unit) {
+private fun StatusOverMap(
+    state: StatusSheetState, key: String, isStation: Boolean, isUpdate: Boolean, depth: Int, page: @Composable () -> Unit,
+) {
     StatusSheetOverMap(
         // A station's photo and bar cover the sheet's own
         handle = !isStation,
         onSheet = { sheet ->
-            LaunchedEffect(key, depth) { state.show(key, depth, isStation, sheet.stop)?.let { sheet.go(it) } }
+            LaunchedEffect(key, depth) { state.show(key, depth, isStation, isUpdate, sheet.stop)?.let { sheet.go(it) } }
             LaunchedEffect(sheet) { snapshotFlow { sheet.stop == SheetStop.Strip }.collect { state.isStrip = it } }
         },
         page = page,

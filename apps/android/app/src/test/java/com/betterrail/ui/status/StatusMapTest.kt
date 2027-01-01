@@ -41,11 +41,12 @@ class StatusMapTest {
             get() = stop == SheetStop.Full
             set(value) { stop = if (value) SheetStop.Full else SheetStop.Half }
 
-        fun page(depth: Int, name: String = "page") = show("$name $depth", depth, isStation = false)
+        fun page(depth: Int, name: String = "page") = show("$name $depth", depth)
         fun station(depth: Int, name: String = "station") = show("$name $depth", depth, isStation = true)
+        fun update(depth: Int, name: String = "update") = show("$name $depth", depth, isUpdate = true)
 
-        private fun show(page: String, depth: Int, isStation: Boolean): Boolean {
-            state.show(page, depth, isStation, stop)?.let { stop = it }
+        private fun show(page: String, depth: Int, isStation: Boolean = false, isUpdate: Boolean = false): Boolean {
+            state.show(page, depth, isStation, isUpdate, stop)?.let { stop = it }
             return expanded
         }
     }
@@ -69,6 +70,57 @@ class StatusMapTest {
         assertFalse(sheet.page(3))
         assertFalse(sheet.page(2))
         assertFalse(sheet.page(1))
+    }
+
+    @Test
+    fun anUpdateLowersTheSheetUntilBack() {
+        val sheet = Sheet()
+        assertTrue(sheet.page(1))
+        assertFalse(sheet.update(2))
+        assertFalse(sheet.page(3))
+        assertFalse(sheet.update(2))
+        assertTrue(sheet.page(1))
+    }
+
+    @Test
+    fun anUpdateComeBackToLeavesTheSheetAsTheRiderHasIt() {
+        val sheet = Sheet()
+        sheet.page(1)
+        sheet.update(2)
+        sheet.page(3)
+        sheet.expanded = true
+        assertTrue(sheet.update(2))
+    }
+
+    @Test
+    fun aSheetHalfUpStaysAsTheRiderHasItAfterAnUpdate() {
+        val sheet = Sheet(expanded = false)
+        sheet.page(1)
+        assertFalse(sheet.update(2))
+        sheet.expanded = true
+        assertTrue(sheet.page(1))
+    }
+
+    @Test
+    fun anUpdateOpenedFromARaisedStationLowersTheSheetUntilBack() {
+        val sheet = Sheet(expanded = false)
+        sheet.page(1)
+        sheet.station(2)
+        sheet.expanded = true
+        assertFalse(sheet.update(3))
+        assertTrue(sheet.station(2))
+        assertFalse(sheet.page(1))
+    }
+
+    @Test
+    fun anUpdateIsNotOpenedOnTheStrip() {
+        val sheet = Sheet()
+        sheet.page(1)
+        sheet.stop = SheetStop.Strip
+        sheet.update(2)
+        assertEquals(SheetStop.Half, sheet.stop)
+        sheet.page(1)
+        assertEquals(SheetStop.Half, sheet.stop)
     }
 
     @Test
@@ -182,5 +234,8 @@ class StatusMapTest {
         // The numbers of an earlier version: a depth, whether the sheet was up and whether a station opened there
         val old = StatusSheetState.saver.restore(arrayListOf(1, 1, 0, 2, 1, 1))!!
         assertFalse(Sheet(expanded = false, state = old).page(1))
+        // And the words of a later one, which had no updates to tell stations from
+        val older = StatusSheetState.saver.restore(arrayListOf("2:true"))!!
+        assertFalse(Sheet(expanded = false, state = older).page(1))
     }
 }

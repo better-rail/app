@@ -408,7 +408,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onOpenUpdate = { push(ServiceUpdateKey(it)) },
                             )
                         }
-                        entry<ServiceUpdateKey>(metadata = statusOverMap()) { key ->
+                        entry<ServiceUpdateKey>(metadata = statusOverMap(isUpdate = true)) { key ->
                             ServiceUpdateScreen(key.updateId, onBack = { popFrom(key) }, onSelectLine = { push(LineStatusKey(it)) })
                         }
                         entry<LineStatusKey>(metadata = statusOverMap()) { key ->
