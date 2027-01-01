@@ -14,6 +14,7 @@ import { getWidgetFamilyFromURL } from "@/utils/widget-helpers"
 import { getStationById } from "@/data/stations"
 import { isWebsiteURL, parseWebsiteRouteURL } from "@/utils/helpers/web-links"
 import { getInitialWebsiteHandoffURL } from "@/utils/website-handoff"
+import { getShortcutRoute } from "@/utils/helpers/shortcut-helpers"
 import Shortcuts, { ShortcutItem } from "react-native-quick-actions-shortcuts"
 import * as Notifications from "expo-notifications"
 import { findRecurringRideReminder } from "@/utils/recurring-ride-notifications"
@@ -187,9 +188,11 @@ export function useDeepLinking(storeReady: boolean) {
   }
 
   function openHomeScreenShortcut(item: ShortcutItem | null) {
-    if (!item) return
-    const origin = getStationById(item.data.originId)
-    const destination = getStationById(item.data.destinationId)
+    const route = getShortcutRoute(item)
+    if (!route) return
+    const origin = getStationById(route.originId)
+    const destination = getStationById(route.destinationId)
+    if (!origin || !destination) return
 
     const routePlan = useRoutePlanStore.getState()
     routePlan.setOrigin(origin)
@@ -200,8 +203,8 @@ export function useDeepLinking(storeReady: boolean) {
     router.push({
       pathname: "/route-list",
       params: {
-        originId: origin?.id,
-        destinationId: destination?.id,
+        originId: origin.id,
+        destinationId: destination.id,
         time: String(new Date().getTime()),
         enableQuery: "true",
         deepLink: "true",
