@@ -220,5 +220,20 @@ internal class StationHall private constructor(
                 ),
             ),
         )
+
+        /**
+         * Herzliya's: the round hall across the motorway from its platforms, and what it is the only way in to. The stairs to the
+         * footbridge only lead out. Israel Railways has the entrance at the north of the hall, and it is at the south-east.
+         */
+        val herzliya = listOf(
+            StationHall(
+                "herzliya-station",
+                Door(656, TrackCoordinate(32.163669, 34.818517), LabelSide.BelowLeft),
+                listOf(
+                    TrackCoordinate(32.1650593, 34.8165401), TrackCoordinate(32.1655367, 34.8186368),
+                    TrackCoordinate(32.1635883, 34.8192512), TrackCoordinate(32.1631109, 34.8171545),
+                ),
+            ),
+        )
     }
 }

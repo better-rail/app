@@ -14,7 +14,7 @@ class StationModelsTest {
 
     @Test
     fun aFewStationsHaveOne() {
-        assertNull(StationModel.of("3500"))
+        assertNull(StationModel.of("3310"))
         assertNull(StationModel.of(null))
     }
 

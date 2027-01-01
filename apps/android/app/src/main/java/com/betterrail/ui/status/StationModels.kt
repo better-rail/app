@@ -87,6 +87,9 @@ internal class StationModel private constructor(
                 view = 1.4,
             ),
             StationModel(
+                "3500", halls = StationHall.herzliya, bearing = -15.0, center = TrackCoordinate(32.164171, 34.817938), width = 160.0, height = 208.0,
+            ),
+            StationModel(
                 "680", halls = StationHall.navon, bearing = -110.0, center = TrackCoordinate(31.788134, 35.202693), width = 88.0, height = 47.0,
             ),
         )
