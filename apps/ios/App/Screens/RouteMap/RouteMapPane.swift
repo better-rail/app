@@ -682,7 +682,7 @@ struct RouteMapPane: View {
 
     /// The line and number of the train whose page is open in the card
     private var openTrain: (line: RailLine, number: Int)? {
-        guard let list = router.path.firstIndex(of: .serviceStatus) else { return nil }
+        guard let list = router.path.lastIndex(where: \.isStatusRoot) else { return nil }
         for route in router.path[list...].reversed() {
             switch route {
             case .serviceLineTrain(let lineId, let number):
@@ -735,7 +735,7 @@ struct RouteMapPane: View {
     /// The lines of the service status page in the card: the open line's, a train's or an announced change's, or else the
     /// rider's own, empty when there are none. Nil while the card has something else.
     private var statusLines: [String]? {
-        guard let list = router.path.firstIndex(of: .serviceStatus) else { return nil }
+        guard let list = router.path.lastIndex(where: \.isStatusRoot) else { return nil }
         for route in router.path[list...].reversed() {
             switch route {
             case .serviceLine(let lineId), .serviceLineTrain(let lineId, _):
@@ -747,9 +747,11 @@ struct RouteMapPane: View {
         return environment.userLineIds
     }
 
-    /// The station whose card is open over that page, or that the open announced change is about
+    /// The station whose card is open over that page, or that the page is about
     private var statusStation: Int? {
-        statusLines == nil ? nil : (router.statusStationId ?? announced?.loneStationId).flatMap(Int.init)
+        statusLines == nil
+            ? nil
+            : (router.statusStationId ?? router.routeStationId(on: router.path.last) ?? announced?.loneStationId).flatMap(Int.init)
     }
 
     /// Its buildings, when it is one that has a model to turn the map to

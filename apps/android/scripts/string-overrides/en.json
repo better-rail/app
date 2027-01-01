@@ -54,7 +54,8 @@
   },
   "station": {
     "railwaysSite": "Israel Railways site",
-    "directions": "Directions"
+    "directions": "Directions",
+    "info": "Station info"
   },
   "serviceStatus": {
     "station": {

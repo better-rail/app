@@ -50,6 +50,7 @@ import com.betterrail.ui.map.LocalMapLayout
 import com.betterrail.ui.map.MapInsets
 import com.betterrail.ui.navigation.LineStatusKey
 import com.betterrail.ui.navigation.LineTrainKey
+import com.betterrail.ui.navigation.RouteStationsKey
 import com.betterrail.ui.navigation.ServiceUpdateKey
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
@@ -63,9 +64,13 @@ internal fun statusOverMap(isUpdate: Boolean = false): Map<String, Any> = if (is
 /** Marks a station's card, which is on the sheet too when it is opened from one of those pages */
 internal fun stationOverMap(stationId: String): Map<String, Any> = mapOf(STATION to stationId)
 
+/** Marks the card of a route's stations, which has the map to itself, with no page beneath it */
+internal fun routeStationsOverMap(): Map<String, Any> = mapOf(PAGE to true, STATION to true, SWITCH to true)
+
 private const val PAGE = "betterrail.statusOverMap"
 private const val UPDATE = "betterrail.statusUpdate"
 private const val STATION = "betterrail.statusStation"
+private const val SWITCH = "betterrail.statusStationSwitch"
 
 internal typealias StatusPageTransition = AnimatedContentTransitionScope<NavEntry<NavKey>>.(forward: Boolean) -> ContentTransform
 
@@ -78,7 +83,7 @@ internal class StatusOverMapStrategy(private val sheet: StatusSheetState, privat
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         val entry = entries.lastOrNull() ?: return null
         // Behind a station's card the map keeps the lines of the page it was opened from
-        val page = if (STATION in entry.metadata) entries.getOrNull(entries.size - 2) else entry
+        val page = if (STATION in entry.metadata && PAGE !in entry.metadata) entries.getOrNull(entries.size - 2) else entry
         if (page == null || PAGE !in page.metadata) return null
         return StatusOverMapScene(entry, entries.dropLast(1), sheet, transition)
     }
@@ -94,7 +99,8 @@ private class StatusOverMapScene(
     override val entries = listOf(entry)
     override val content: @Composable () -> Unit = {
         StatusOverMap(
-            sheet, entry.contentKey.toString(), isStation = STATION in entry.metadata, isUpdate = UPDATE in entry.metadata, depth = previousEntries.size,
+            sheet, entry.contentKey.toString(), isStation = STATION in entry.metadata, isUpdate = UPDATE in entry.metadata,
+            hasSwitch = SWITCH in entry.metadata, depth = previousEntries.size,
         ) {
             AnimatedContent(
                 targetState = entry to previousEntries.size,
@@ -174,11 +180,12 @@ internal class StatusSheetState(private var before: List<Before> = emptyList()) 
 
 @Composable
 private fun StatusOverMap(
-    state: StatusSheetState, key: String, isStation: Boolean, isUpdate: Boolean, depth: Int, page: @Composable () -> Unit,
+    state: StatusSheetState, key: String, isStation: Boolean, isUpdate: Boolean, hasSwitch: Boolean, depth: Int, page: @Composable () -> Unit,
 ) {
     StatusSheetOverMap(
         // A station's photo and bar cover the sheet's own
         handle = !isStation,
+        foot = statusSheetFoot(hasSwitch),
         onSheet = { sheet ->
             LaunchedEffect(key, depth) { state.show(key, depth, isStation, isUpdate, sheet.stop)?.let { sheet.go(it) } }
             LaunchedEffect(sheet) { snapshotFlow { sheet.stop == SheetStop.Strip }.collect { state.isStrip = it } }
@@ -240,7 +247,8 @@ internal fun PhoneStatusMap(
     val lifecycleOwner = rememberLifecycleOwner(maxLifecycle = if (running) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
     val density = LocalDensity.current
     val windowHeight = LocalWindowInfo.current.containerSize.height
-    val covered = statusSheetCover(if (sheet.isStrip) SheetStop.Strip else SheetStop.Half, windowHeight)
+    val foot = statusSheetFoot(hasSwitch = activeKey is RouteStationsKey)
+    val covered = statusSheetCover(if (sheet.isStrip) SheetStop.Strip else SheetStop.Half, windowHeight, foot)
     val insets = with(density) { MapInsets(top = WindowInsets.statusBars.getTop(density), bottom = covered + 20.dp.roundToPx()) }
     val lineId = (activeKey as? LineStatusKey)?.lineId ?: (activeKey as? LineTrainKey)?.lineId
     val trainNumber = (activeKey as? LineTrainKey)?.trainNumber

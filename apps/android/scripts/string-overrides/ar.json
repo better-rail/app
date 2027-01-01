@@ -64,7 +64,8 @@
   },
   "station": {
     "railwaysSite": "موقع قطارات إسرائيل",
-    "directions": "الاتجاهات"
+    "directions": "الاتجاهات",
+    "info": "معلومات المحطات"
   },
   "serviceStatus": {
     "station": {

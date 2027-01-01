@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -167,6 +168,7 @@ fun RouteListScreen(
     onOpenRoute: (RouteItem) -> Unit,
     onStationsChanged: (originId: String, destinationId: String) -> Unit,
     onOpenLine: (lineId: String) -> Unit,
+    onOpenStations: () -> Unit,
     viewModel: RouteListViewModel = hiltViewModel<RouteListViewModel, RouteListViewModel.Factory>(
         key = key.toString(),
         creationCallback = { it.create(key) },
@@ -266,6 +268,16 @@ fun RouteListScreen(
                             menuOpen = false
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
+                        },
+                    )
+                    FloatingMenuItem(
+                        label = stringResource(R.string.station_info),
+                        icon = Icons.Outlined.Info,
+                        onClick = {
+                            menuOpen = false
+                            haptics.perform(HapticFeedbackType.ContextClick)
+                            Analytics.track("route_stations_opened", mapOf("source" to "route_list"))
+                            onOpenStations()
                         },
                     )
                     FloatingMenuItem(

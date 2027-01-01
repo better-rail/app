@@ -16,6 +16,7 @@ struct StationPanelHeader: View {
 
     @Environment(\.appTheme) private var theme
     @Environment(\.stationSheet) private var sheet
+    @Environment(\.stationSheetFoot) private var foot
     @State private var width: CGFloat = 0
 
     /// The header's height without a photo, and the least and most it may be with one
@@ -27,7 +28,12 @@ struct StationPanelHeader: View {
         let overPhoto = photo != nil
         let whole = height(for: photo)
         // On a sheet drawn down to a strip it is all there is, and its foot the screen's
-        let cut = sheet.map { $0.isUp ? min(max(0, whole - $0.covered), whole / 2) : 0 } ?? 0
+        let covered = sheet.flatMap { $0.isUp ? $0.covered : nil } ?? .infinity
+        let cut = min(max(0, whole - covered), whole / 2)
+        // What floats there is over the photo then, and the name and the pills over that
+        let folded = min(max(0, whole + foot - covered), foot)
+        let shown = whole - cut + (folded > 0 ? max(0, covered - whole) * min(1, folded / 50) : 0)
+        let under = foot > 0 ? min(max(0, shown + foot - covered), foot) : min(cut, 20)
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: Spacing[3])
             Text(name)
@@ -53,10 +59,10 @@ struct StationPanelHeader: View {
         }
         // Room for the sheet's grabber and toolbar above the name
         .padding(.top, Spacing[5])
-        .padding(.bottom, Spacing[3] + min(cut, 20))
+        .padding(.bottom, Spacing[3] + under)
         .padding(.horizontal, Spacing[4])
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: whole - cut)
+        .frame(height: shown)
         .background {
             if let photo {
                 // The whole photo across the sheet, under the planner's wash
@@ -93,6 +99,8 @@ struct StationPanelHeader: View {
 extension EnvironmentValues {
     /// The sheet over the status map that a station's card is on
     @Entry var stationSheet: SheetTracker?
+    /// How far up from that sheet's foot something floats over the card
+    @Entry var stationSheetFoot: CGFloat = 0
 }
 
 /// How a pill of the station's header is drawn

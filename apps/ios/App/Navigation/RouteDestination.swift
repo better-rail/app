@@ -25,6 +25,8 @@ struct RouteDestination: View {
         case .serviceLineTrain(let lineId, let trainNumber): LineTrainScreen(lineId: lineId, trainNumber: trainNumber)
         case .serviceUpdate(let id): ServiceUpdateScreen(updateId: id)
         case .serviceStation(let stationId), .station(let stationId): StationScreen(stationId: stationId)
+        case .routeStations(let originId, let destinationId):
+            RouteStationsScreen(originId: originId, destinationId: destinationId)
         case .stationAlertSettings(let stationId): NotificationsSetupScreen(initialStationId: stationId)
         }
     }

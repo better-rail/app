@@ -92,7 +92,13 @@ private struct MapRoot<Content: View>: View {
         .init(path: router.path, hasStation: router.statusStationId != nil)
     }
 
-    private var isUpdateOpen: Bool { if case .serviceUpdate = router.path.last { true } else { false } }
+    /// The page on top is one the map goes to
+    private var isPageOnMap: Bool {
+        switch router.path.last {
+        case .serviceUpdate, .routeStations: true
+        default: false
+        }
+    }
 
     var body: some View {
         // A stack for the map's bar, whose items the Duo shows in the strip beside the status bar
@@ -126,7 +132,7 @@ private struct MapRoot<Content: View>: View {
             // Upright, a card over the whole screen hides the station or the change the map goes to
             .onChange(of: place) { old, new in
                 guard isUpright else { return }
-                let next = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: detent, lowered: Self.uprightHeight)
+                let next = heights.move(from: old, to: new, isOnMap: isPageOnMap, height: detent, lowered: Self.uprightHeight)
                 if let next { detent = next }
             }
     }
@@ -210,12 +216,13 @@ private struct ModalHost: View {
 
     var body: some View {
         // A presented controller takes its layout direction from UIKit, not the presenter's environment
-        if modal.root == .serviceStatus, modal.coversScreen {
+        if modal.root.isStatusRoot, modal.coversScreen {
+            // Both from the router: `modal` comes a pass later, and the sheet would go up as a station's card closes
+            // and down again for the page it opened
+            let path = router.modals.first { $0.id == modal.id }?.path ?? modal.path
             // What opens over the list is presented by the sheet that holds it
             ServiceStatusOverMap(
-                // Both from the router: `modal` comes a pass later, and the sheet would go up as a station's card closes
-                // and down again for the page it opened
-                path: router.modals.first { $0.id == modal.id }?.path ?? modal.path, stationId: router.statusStationId,
+                path: path, stationId: router.statusStationId, pageStationId: router.routeStationId(on: path.last ?? modal.root),
                 openLine: { router.showLine($0, in: modal.id) }
             ) {
                 stack.modifier(ModalPresenter(level: level + 1))

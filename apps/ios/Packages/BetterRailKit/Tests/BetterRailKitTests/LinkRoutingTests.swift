@@ -118,6 +118,13 @@ struct LinkRoutingTests {
         #expect(route("betterrail://station?stationId=1") == .station(stationId: "1"))
         #expect(route("betterrail://station?stationId=1")?.initialRoute == nil)
         #expect(AppLink.parse("betterrail://station") == nil)
+        // Nor does the page of a route's two stations, which has the service status's map and takes its pages
+        let routeStations = Route.routeStations(originId: "1", destinationId: "2")
+        #expect(routeStations.presentation == .sheet)
+        #expect(routeStations.initialRoute == nil)
+        #expect(routeStations.isStatusRoot && Route.serviceStatus.isStatusRoot)
+        #expect(Route.serviceLine(lineId: "1").pushesIn(routeStations.flow))
+        #expect(!Route.serviceLine(lineId: "1").isStatusRoot)
 
         // The pages for followed stations push inside the service status modal, with the list beneath a link to them
         #expect(route("betterrail://settings/notifications") == .settings(.notifications))

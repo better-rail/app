@@ -19,7 +19,7 @@ struct PresentedModal: Identifiable, Hashable {
     init(root: Route, path: [Route] = [], isSplit: Bool, isInPlace: Bool = false) {
         self.root = root
         self.path = path
-        coversScreen = isSplit ? root == .settings(nil) : root == .serviceStatus
+        coversScreen = isSplit ? root == .settings(nil) : root.isStatusRoot
         self.isInPlace = isInPlace
     }
 }
@@ -39,6 +39,8 @@ final class Router {
     /// The service status is on its announced changes rather than its lines. It goes along as the Duo is folded and
     /// unfolded.
     var isOnUpdates = false
+    /// The one that shows on the page of a route's stations, once it was switched. It goes along too.
+    private var switchedStationId: String?
     @ObservationIgnored private var moving: Task<Void, Never>?
 
     /// The screen on top
@@ -75,28 +77,34 @@ final class Router {
     /// both: the map shows its lines. Always the list first, then the page it leads to.
     private func openInCard(_ route: Route) {
         modals = []
-        if let list = path.firstIndex(of: .serviceStatus) {
-            if route == .serviceStatus { path.removeSubrange((list + 1)...) }
-        } else {
-            startOnLines()
+        if route.isStatusRoot {
+            if let open = path.firstIndex(of: route) { return path.removeSubrange((open + 1)...) }
+            startAnew(route)
+        } else if !isStatusInCard {
+            startAnew(.serviceStatus)
             path.append(.serviceStatus)
         }
         if path.last != route { path.append(route) }
     }
 
-    /// The service status opens anew
-    private func startOnLines() {
-        isOnUpdates = false
+    /// The service status opens on its lines, and a route's stations on the origin
+    private func startAnew(_ root: Route) {
+        if root == .serviceStatus { isOnUpdates = false } else { switchedStationId = nil }
     }
 
-    /// The service status is open in the card beside the map
-    var isStatusInCard: Bool { path.contains(.serviceStatus) }
+    /// The service status, or a page on its map, is open in the card beside the map
+    var isStatusInCard: Bool { path.contains(where: \.isStatusRoot) }
 
     /// A line tapped on the map beside the card, in place of the line or train that is open there
     func showLineInCard(_ lineId: String) {
-        guard let list = path.firstIndex(of: .serviceStatus) else { return open(.serviceLine(lineId: lineId)) }
+        guard isStatusInCard else { return open(.serviceLine(lineId: lineId)) }
         modals = []
-        path.replaceSubrange((list + 1)..., with: [.serviceLine(lineId: lineId)])
+        Self.showLine(lineId, in: &path)
+    }
+
+    private static func showLine(_ lineId: String, in path: inout [Route]) {
+        let root = path.lastIndex(where: \.isStatusRoot) ?? -1
+        path.replaceSubrange((root + 1)..., with: [.serviceLine(lineId: lineId)])
     }
 
     /// The station whose card is open over the service status, which its map goes to
@@ -104,12 +112,20 @@ final class Router {
         modals.lazy.compactMap { if case .serviceStation(let stationId) = $0.root { stationId } else { nil } }.first
     }
 
+    /// The station that `page` is on, when it is that of a route's stations: the map goes to it
+    func routeStationId(on page: Route?) -> String? {
+        guard case .routeStations(let originId, _) = page else { return nil }
+        return switchedStationId ?? originId
+    }
+
+    func showRouteStation(_ stationId: String) { switchedStationId = stationId }
+
     /// A line tapped on the map behind the service status sheet, in place of the page that is open there and of a
     /// station's card over it
     func showLine(_ lineId: String, in id: PresentedModal.ID) {
         guard let index = modals.firstIndex(where: { $0.id == id }) else { return }
         modals.removeSubrange((index + 1)...)
-        modals[index].path = [.serviceLine(lineId: lineId)]
+        Self.showLine(lineId, in: &modals[index].path)
     }
 
     /// A screen that keeps another beneath it however it was reached (`unstable_settings.initialRouteName`): a line's
@@ -118,7 +134,7 @@ final class Router {
     /// a page already on top is reused, not stacked.
     private func open(_ route: Route, over list: Route) {
         guard top != route else { return }
-        let listIndex = modals.lastIndex { $0.root == list }
+        let listIndex = modals.lastIndex { $0.root == list || list == .serviceStatus && $0.root.isStatusRoot }
         if route.flow == list.flow {
             // A page of the list's own stack: what covers the stack (a station's card) closes
             if let listIndex {
@@ -130,7 +146,7 @@ final class Router {
         } else {
             if isSplit, list == .serviceStatus {
                 if !isStatusInCard {
-                    startOnLines()
+                    startAnew(list)
                     path.append(list)
                 }
             } else if listIndex == nil {
@@ -145,8 +161,8 @@ final class Router {
     /// The service status over its map goes up in place, unanimated: the system holds its sheet back until the screen
     /// under it has arrived, so that screen is there at once and the map fades in as the sheet rises
     private func present(_ modal: PresentedModal) {
-        if modal.root == .serviceStatus { startOnLines() }
-        if modal.root == .serviceStatus, modal.coversScreen {
+        if modal.root.isStatusRoot { startAnew(modal.root) }
+        if modal.root.isStatusRoot, modal.coversScreen {
             unanimated { modals.append(modal) }
         } else {
             modals.append(modal)
@@ -171,9 +187,10 @@ final class Router {
     func setSplit(_ split: Bool) {
         moving?.cancel()
         moving = nil
-        if split, !isSplit, let index = modals.firstIndex(where: { $0.root == .serviceStatus }) {
+        if split, !isSplit, let index = modals.firstIndex(where: \.root.isStatusRoot) {
             unanimated {
-                path += [.serviceStatus] + modals.remove(at: index).path
+                let status = modals.remove(at: index)
+                path += [status.root] + status.path
                 setStationInPlace(true)
             }
             moving = Task {
@@ -186,9 +203,9 @@ final class Router {
         guard !split, isStatusInCard else { return }
         moving = Task {
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, let index = path.firstIndex(of: .serviceStatus) else { return }
+            guard !Task.isCancelled, let index = path.firstIndex(where: \.isStatusRoot) else { return }
             unanimated {
-                modals.insert(PresentedModal(root: .serviceStatus, path: Array(path[(index + 1)...]), isSplit: false), at: 0)
+                modals.insert(PresentedModal(root: path[index], path: Array(path[(index + 1)...]), isSplit: false), at: 0)
                 path.removeSubrange(index...)
                 setStationInPlace(false)
             }

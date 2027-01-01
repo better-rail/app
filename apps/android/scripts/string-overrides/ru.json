@@ -63,7 +63,8 @@
   },
   "station": {
     "railwaysSite": "Сайт Израильских железных дорог",
-    "directions": "Маршрут"
+    "directions": "Маршрут",
+    "info": "О станциях"
   },
   "serviceStatus": {
     "station": {

@@ -606,6 +606,13 @@ struct RouteDetailsScreen: View {
             haptics.impactMedium += 1
             router.open(.fares(originId: params.originId, destinationId: params.destinationId))
         }
+        let stations = BarAction(
+            id: "stations", title: NativeStrings.string("station.info"), systemImage: "info.circle"
+        ) {
+            haptics.impactMedium += 1
+            environment.telemetry.track("route_stations_opened", ["source": "route_details"])
+            router.open(.routeStations(originId: params.originId, destinationId: params.destinationId))
+        }
         let recurring = BarAction(
             id: "recurring",
             title: Localized.string(
@@ -620,8 +627,8 @@ struct RouteDetailsScreen: View {
                         viaStationId: route.viaStationId.flatMap { Int($0) }.map(String.init),
                         departureAt: IsraelTime.legacyMillis(of: route.departureTime).map { String(Int64($0)) })))
         }
-        if inStrip { return [calendar, fares, recurring] }
-        return [shareAction(route, params), calendar, fares, recurring]
+        if inStrip { return [calendar, fares, stations, recurring] }
+        return [shareAction(route, params), calendar, fares, stations, recurring]
     }
 
     private func shareAction(_ route: RouteItem, _ params: Params) -> BarAction {
