@@ -4,11 +4,18 @@ import Foundation
 public extension StationEntrance {
     /// HaShalom's entrance over the footbridge from Azrieli Mall.
     static let azrieliGateId = 639
+    /// HaMifrats Central's entrance from the second floor of Lev HaMifratz Mall.
+    static let levHaMifratzGateId = 769
 
     func forDisplay(at stationId: String, language: AppLanguage) -> Self {
-        guard stationId == "4600", id == Self.azrieliGateId else { return self }
+        let name: String
+        switch (stationId, id) {
+        case ("4600", Self.azrieliGateId): name = "azrieliEntrance"
+        case ("1220", Self.levHaMifratzGateId): name = "levHaMifratzEntrance"
+        default: return self
+        }
         var entrance = self
-        entrance.name = Localized.string("serviceStatus.station.azrieliEntrance", bundle: Localized.bundle(for: language))
+        entrance.name = Localized.string("serviceStatus.station.\(name)", bundle: Localized.bundle(for: language))
         return entrance
     }
 }

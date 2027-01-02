@@ -248,7 +248,7 @@ private fun UpdateReason(update: ServiceUpdate, texts: StatusTexts) {
 }
 
 /**
- * A change's page: what, when and why, what it means, its lines, which open, the specifics, and Israel Railways' own page. The
+ * A change's page: what, when and why, what it means, the specifics, its lines, which open, and Israel Railways' own page. The
  * map over or beside it shows where it is (iOS ServiceUpdatePanel).
  */
 @Composable
@@ -318,12 +318,12 @@ private fun UpdateContent(update: ServiceUpdate, rail: RailLines, texts: StatusT
             modifier = Modifier.padding(top = 10.dp),
         )
     }
+    if (update.details.isNotEmpty()) UpdateDetails(update, texts)
     if (lines.isNotEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             lines.forEachIndexed { index, line -> UpdateLineRow(line, texts, statusGroupedItemShape(index, lines.size)) { onSelectLine(line.id) } }
         }
     }
-    if (update.details.isNotEmpty()) UpdateDetails(update, texts)
     update.link?.let { AnnouncedLink(it) } ?: AnnouncedFootnote()
 }
 

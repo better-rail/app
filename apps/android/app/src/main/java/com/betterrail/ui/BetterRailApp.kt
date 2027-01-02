@@ -72,16 +72,19 @@ import com.betterrail.ui.navigation.NotificationsKey
 import com.betterrail.ui.navigation.ServiceStatusKey
 import com.betterrail.ui.navigation.ServiceUpdateKey
 import com.betterrail.ui.navigation.StationKey
+import com.betterrail.ui.navigation.RouteStationsKey
 import com.betterrail.ui.status.LineScreen
 import com.betterrail.ui.status.LineTrainScreen
 import com.betterrail.ui.status.NotificationsScreen
 import com.betterrail.ui.status.PhoneStatusMap
+import com.betterrail.ui.status.RouteStationsScreen
 import com.betterrail.ui.status.ServiceStatusScreen
 import com.betterrail.ui.status.ServiceUpdateScreen
 import com.betterrail.ui.status.StationScreen
 import com.betterrail.ui.status.StatusMapBesideCard
 import com.betterrail.ui.status.StatusOverMapStrategy
 import com.betterrail.ui.status.StatusSheetState
+import com.betterrail.ui.status.routeStationsOverMap
 import com.betterrail.ui.status.stationOverMap
 import com.betterrail.ui.status.statusOverMap
 import com.betterrail.ui.navigation.PendingNavigation
@@ -133,6 +136,7 @@ private fun NavKey.screenName(): String = when (this) {
     is LineTrainKey -> "service-status/train"
     is ServiceUpdateKey -> "service-status/update"
     is StationKey -> "station"
+    is RouteStationsKey -> "route-stations"
     is NotificationsKey -> "settings/notifications"
     else -> "other"
 }
@@ -144,7 +148,10 @@ private fun NavKey.isModalKey() = isVoucherKey() || this is SelectStationKey || 
 
 /** The Service Status screens and the notifications hub, a modal stack of their own in RN. */
 /** The pages on the sheet over the status map */
-private fun NavKey?.isStatusMapKey() = this is ServiceStatusKey || this is LineStatusKey || this is LineTrainKey || this is ServiceUpdateKey
+private fun NavKey?.isStatusMapKey() = isStatusRoot() || this is LineStatusKey || this is LineTrainKey || this is ServiceUpdateKey
+
+/** The ones it opens with, which the others are opened from */
+private fun NavKey?.isStatusRoot() = this is ServiceStatusKey || this is RouteStationsKey
 
 private fun NavKey.isStatusKey() = isStatusMapKey() || this is StationKey || this is NotificationsKey
 
@@ -226,9 +233,14 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     val placement = remember { RouteListPlacement() }
     val pinned = remember { PinnedHeaderState() }
     val goBack: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
-    // A station's card opened from a page of the service status is on the sheet over its map (StatusOverMapStrategy)
-    val stationOnSheet = backStack.lastOrNull() is StationKey && backStack.getOrNull(backStack.size - 2).isStatusMapKey()
-    SystemBarIcons(backStack.lastOrNull(), isMapWindow() || stationOnSheet, stations)
+    // A station's card opened from a page of the service status is on the sheet over its map (StatusOverMapStrategy), and
+    // that of a route's stations always is
+    val stationOnSheet = when (val top = backStack.lastOrNull()) {
+        is RouteStationsKey -> top.stationId
+        is StationKey -> top.stationId.takeIf { backStack.getOrNull(backStack.size - 2).isStatusMapKey() }
+        else -> null
+    }
+    SystemBarIcons(backStack.lastOrNull(), isMapWindow() || stationOnSheet != null, stations)
     // A wide window shows the app in a card over the map, which draws the topmost of these screens' route
     val mapLayout = remember { MapLayoutState() }
     // or the lines of the service status, when that is what the card has
@@ -238,7 +250,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     // A line tapped on the status map takes the place of the line, train or announced change that is open, and of a station's card
     val openLine: (String) -> Unit = { lineId ->
         statusSheet.lineSelectedOnMap()
-        while (backStack.last().let { it is StationKey || (it.isStatusMapKey() && it != ServiceStatusKey) }) backStack.removeAt(backStack.lastIndex)
+        while (backStack.last().let { it is StationKey || (it.isStatusMapKey() && !it.isStatusRoot()) }) backStack.removeAt(backStack.lastIndex)
         push(LineStatusKey(lineId))
     }
     val mapTop = backStack.lastOrNull { it is RouteDetailsKey || it is ActiveRideKey || it is RouteListKey }
@@ -292,7 +304,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
     MapLayout(
         mapLayout,
         mapTop,
-        statusMap = mapStatus?.let { key -> { insets -> StatusMapBesideCard(key, (backStack.lastOrNull() as? StationKey)?.stationId, insets, openLine) } },
+        statusMap = mapStatus?.let { key -> { insets -> StatusMapBesideCard(key, stationOnSheet ?: (backStack.lastOrNull() as? StationKey)?.stationId, insets, openLine) } },
     ) {
         CompositionLocalProvider(LocalSnackbarHostState provides snackbar, LocalPinnedHeaderState provides pinned) {
             Box(Modifier.fillMaxSize()) {
@@ -300,8 +312,8 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                     PhoneStatusMap(
                         sheet = statusSheet,
                         key = mapStatus,
-                        stationId = (backStack.lastOrNull() as? StationKey)?.takeIf { stationOnSheet }?.stationId,
-                        interactive = backStack.lastOrNull().isStatusMapKey() || stationOnSheet,
+                        stationId = stationOnSheet,
+                        interactive = backStack.lastOrNull().isStatusMapKey() || stationOnSheet != null,
                         warm = backStack.lastOrNull() == PlannerKey,
                         onOpenLine = openLine,
                         modifier = Modifier.zIndex(-2f),
@@ -366,6 +378,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onStationsChanged = { o, d -> backStack.moveRouteList(key, o, d) },
                                 // As on iOS, the line's page pushes alone; Back returns to the list
                                 onOpenLine = { push(LineStatusKey(it)) },
+                                onOpenStations = { push(RouteStationsKey(key.originId, key.destinationId)) },
                             )
                         }
                         entry<RouteDetailsKey> { key ->
@@ -408,7 +421,7 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                                 onOpenUpdate = { push(ServiceUpdateKey(it)) },
                             )
                         }
-                        entry<ServiceUpdateKey>(metadata = statusOverMap()) { key ->
+                        entry<ServiceUpdateKey>(metadata = statusOverMap(isUpdate = true)) { key ->
                             ServiceUpdateScreen(key.updateId, onBack = { popFrom(key) }, onSelectLine = { push(LineStatusKey(it)) })
                         }
                         entry<LineStatusKey>(metadata = statusOverMap()) { key ->
@@ -430,6 +443,21 @@ fun BetterRailApp(stations: StationsRepository, pendingNavigation: MutableState<
                         entry<StationKey>(metadata = { stationOverMap(it.stationId) }) { key ->
                             StationScreen(
                                 key.stationId,
+                                onClose = { popFrom(key) },
+                                onOpenLine = { push(LineStatusKey(it)) },
+                                onOpenTrain = { lineId, trainNumber -> push(LineTrainKey(lineId, trainNumber)) },
+                                onOpenUpdate = { push(ServiceUpdateKey(it)) },
+                            )
+                        }
+                        // The other station's card is the same entry, so it takes this one's place without a transition
+                        entry<RouteStationsKey>(
+                            clazzContentKey = { "route-stations-${it.originId}-${it.destinationId}" },
+                            metadata = slideUp + routeStationsOverMap(),
+                        ) { key ->
+                            RouteStationsScreen(
+                                key = key,
+                                stations = stations,
+                                onSelect = { backStack.replace(key, key.copy(stationId = it)) },
                                 onClose = { popFrom(key) },
                                 onOpenLine = { push(LineStatusKey(it)) },
                                 onOpenTrain = { lineId, trainNumber -> push(LineTrainKey(lineId, trainNumber)) },

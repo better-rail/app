@@ -25,30 +25,35 @@ public struct TiltedView: Sendable, Equatable {
         self.distance = distance
     }
 
-    /// What is to be on the map: a place, and the points it needs over and under it, as large from any distance
+    /// What is to be on the map: a place, and the points it needs over, under and beside it, as large from any distance
     public struct Mark: Sendable {
         public let place: SIMD2<Double>
         public let above: CGFloat
         public let below: CGFloat
+        public let left: CGFloat
+        public let right: CGFloat
 
-        public init(_ place: SIMD2<Double>, above: CGFloat = 0, below: CGFloat = 0) {
+        public init(_ place: SIMD2<Double>, above: CGFloat = 0, below: CGFloat = 0, left: CGFloat = 0, right: CGFloat = 0) {
             self.place = place
             self.above = above
             self.below = below
+            self.left = left
+            self.right = right
         }
     }
 
     /// As close as the marks fit in `room`, in the middle of it; nil where they don't from any distance
     public init?(fitting marks: [Mark], in room: CGRect, of size: CGSize, heading: Double, pitch: Double) {
         guard marks.count > 1, room.width > 0, room.height > 0, size.height > 0,
-            marks.allSatisfy({ $0.above + $0.below < room.height })
+            marks.allSatisfy({ $0.above + $0.below < room.height && $0.left + $0.right < room.width })
         else { return nil }
         self.init(
             size: size, heading: heading, pitch: pitch, center: marks.map(\.place).reduce(.zero, +) / Double(marks.count), distance: 1000)
         // The nearer ones grow more than the farther ones as the camera comes closer, so that it takes a few steps
         for _ in 0..<60 {
             let points = marks.compactMap { point($0.place) }
-            guard points.count == marks.count, let left = points.map(\.x).min(), let right = points.map(\.x).max(),
+            guard points.count == marks.count,
+                let left = zip(points, marks).map({ $0.x - $1.left }).min(), let right = zip(points, marks).map({ $0.x + $1.right }).max(),
                 let top = zip(points, marks).map({ $0.y - $1.above }).min(), let bottom = zip(points, marks).map({ $0.y + $1.below }).max()
             else {
                 distance *= 2
@@ -64,6 +69,7 @@ public struct TiltedView: Sendable, Equatable {
             center = next
             distance *= scale
         }
+        return nil
     }
 
     /// Of the lens, in points

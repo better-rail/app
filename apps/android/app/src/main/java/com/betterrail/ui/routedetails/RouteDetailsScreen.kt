@@ -86,6 +86,7 @@ import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.navigation.RouteDetailsKey
 import com.betterrail.ui.routelist.AlternativeBanner
+import com.betterrail.ui.navigation.RouteStationsKey
 import com.betterrail.ui.navigation.SelectStationKey
 import com.betterrail.ui.navigation.SelectionType
 import com.betterrail.data.history.TrainHistoryKey
@@ -259,6 +260,11 @@ fun RouteDetailsScreen(
         rideViewModel.refreshPermissions()
         onPauseOrDispose { }
     }
+    val openStations = {
+        haptics.perform(HapticFeedbackType.ContextClick)
+        Analytics.track("route_stations_opened", mapOf("source" to "route_details"))
+        onOpen(RouteStationsKey(key.originId, key.destinationId))
+    }
     val progress = remember(route, now, isRideOnThisRoute) { if (isRideOnThisRoute && route != null) rideProgressAt(route, now) else null }
 
     // In the map layout the map draws this route, and route details hand it their actions for the strip over it. The
@@ -327,6 +333,7 @@ fun RouteDetailsScreen(
             stringResource(R.string.routeDetails_addToCalendar),
             stringResource(R.string.fares_title),
             stringResource(if (hasRecurringRide) R.string.recurringRides_menuEdit else R.string.recurringRides_menuAction),
+            stringResource(R.string.station_info),
         )
         DisposableEffect(mapLayout, inStrip, route, titles, isRideOnThisRoute, ride.loading, blocked, permitted) {
             if (!inStrip) {
@@ -345,6 +352,7 @@ fun RouteDetailsScreen(
                             haptics.perform(HapticFeedbackType.ContextClick)
                             showFares = true
                         },
+                        BarAction("stations", titles[5], Icons.Outlined.Info, onClick = openStations),
                         BarAction("recurring", titles[4], iconRes = R.drawable.symbol_repeat, enabled = route != null) {
                             Analytics.track("recurring_ride_sheet_opened")
                             showRecurringRide = true
@@ -422,6 +430,14 @@ fun RouteDetailsScreen(
                                 menuOpen = false
                                 haptics.perform(HapticFeedbackType.ContextClick)
                                 showFares = true
+                            },
+                        )
+                        FloatingMenuItem(
+                            label = stringResource(R.string.station_info),
+                            icon = Icons.Outlined.Info,
+                            onClick = {
+                                menuOpen = false
+                                openStations()
                             },
                         )
                         FloatingMenuItem(

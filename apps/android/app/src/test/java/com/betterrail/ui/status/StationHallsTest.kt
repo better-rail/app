@@ -6,6 +6,7 @@ import com.betterrail.data.status.OpenBadge
 import com.betterrail.data.status.StationEntrance
 import com.betterrail.data.status.StationHours
 import com.betterrail.data.tracks.TrackCoordinate
+import com.betterrail.ui.map.TiltedView
 import kotlin.math.IEEErem
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -30,10 +31,30 @@ class StationHallsTest {
         assertEquals(TrackCoordinate(32.074036, 34.792538), door.at)
         assertEquals(LabelSide.AboveLeft, door.label)
         assertTrue(door.at in haShalom.surroundings)
-        assertTrue(door.label.mark(door.at) in haShalom.viewpoint!!.marks)
+        assertTrue(door.label.mark(door.at) in haShalom.viewpoint.marks)
         assertEquals(entrance, entrance.forDisplay("3700") { error("Another station") })
         val north = StationEntrance(id = 638, name = "North")
         assertEquals(north, north.forDisplay("4600") { error("Another entrance") })
+    }
+
+    @Test
+    fun haMifratsMallEntranceSaysItsFloor() {
+        val entrance = StationEntrance(id = 769, name = "כניסת קניון לב המפרץ")
+        val named = entrance.forDisplay("1220") {
+            assertEquals(R.string.serviceStatus_station_levHaMifratzEntrance, it)
+            "קניון לב המפרץ, קומה 2"
+        }
+        assertEquals(entrance.copy(name = "קניון לב המפרץ, קומה 2"), named)
+        assertEquals(entrance, entrance.forDisplay("4600") { error("Another station") })
+    }
+
+    /** Each by its own entrance, and the platforms between them while any is open */
+    @Test
+    fun haMifratsIsOpenWhereItsEntrancesAre() {
+        val halls = StationModel.of("1220")!!.halls
+        val marks = listOf(mark(740), mark(769, OpenBadge.Closed), mark(772, OpenBadge.Closed))
+        assertEquals(setOf(769L, 772L), halls.filter { it.isClosed(marks) }.mapNotNull { it.door?.entrance }.toSet())
+        assertEquals(listOf(false, false), halls.filter { it.door == null }.map { it.isClosed(marks) })
     }
 
     private fun mark(id: Long, badge: OpenBadge? = OpenBadge.Open) = EntranceMark(id, TrackCoordinate(32.0, 34.8), badge, "", null)
@@ -42,6 +63,44 @@ class StationHallsTest {
     fun anEntranceIsMarkedAtTheDoorOfItsHall() {
         val haShalom = StationModel.of("4600")!!
         assertEquals(StationHall.haShalom.map { it.door }, listOf(638L, 707L).map { haShalom.door(mark(it)) })
+        // Israel Railways has the second one's latitude and longitude the other way around
+        val navon = StationModel.of("680")!!
+        assertEquals(StationHall.navon.map { it.door }, listOf(669L, 782L).map { navon.door(mark(it)) })
+    }
+
+    /** Israel Railways has the eastern one, 602, to the west of the western one */
+    @Test
+    fun betYehoshuasEntrancesAreOnTheirOwnSidesOfTheTracks() {
+        val betYehoshua = StationModel.of("3400")!!
+        val (east, west) = listOf(602L, 603L).map { requireNotNull(betYehoshua.door(mark(it))) }
+        assertTrue(east.at.longitude > west.at.longitude)
+        // On a Saturday night, when only the western one opens
+        val marks = listOf(mark(602, OpenBadge.Closed), mark(603))
+        assertEquals(listOf(false, true, false), StationHall.betYehoshua.map { it.isClosed(marks) })
+    }
+
+    /** Israel Railways has it some 20 meters to the north, at the other end of the hall */
+    @Test
+    fun allOfHerzliyaIsOpenWithItsOnlyEntrance() {
+        val herzliya = StationModel.of("3500")!!
+        assertEquals(StationHall.Door(656, TrackCoordinate(32.163669, 34.818517), LabelSide.BelowLeft), herzliya.door(mark(656)))
+        assertEquals(listOf(false), herzliya.halls.map { it.isClosed(listOf(mark(656))) })
+        assertEquals(listOf(true), herzliya.halls.map { it.isClosed(listOf(mark(656, OpenBadge.Closed))) })
+    }
+
+    /** Israel Railways has one by the way out, and the other out on the platforms */
+    @Test
+    fun haderasStationsAreOpenWithTheirOnlyEntrances() {
+        val doors = mapOf(
+            "3100" to StationHall.Door(657, TrackCoordinate(32.438131, 34.899474), LabelSide.BelowRight),
+            "3900" to StationHall.Door(779, TrackCoordinate(32.444403, 34.95042), LabelSide.BelowLeft),
+        )
+        for ((station, door) in doors) {
+            val model = StationModel.of(station)!!
+            assertEquals(door, model.door(mark(door.entrance)))
+            assertEquals(listOf(false), model.halls.map { it.isClosed(listOf(mark(door.entrance))) })
+            assertEquals(listOf(true), model.halls.map { it.isClosed(listOf(mark(door.entrance, OpenBadge.Closed))) })
+        }
     }
 
     @Test
@@ -82,11 +141,33 @@ class StationHallsTest {
         return (east * x + north * y) / (x * x + y * y)
     }
 
+    /** On a phone 392 dp wide, with the map over its sheet: the label of a closed one says when it opens, and none of that is cut off */
+    @Test
+    fun theLabelsAreWholeOnAPhone() {
+        for (model in StationModel.all) {
+            val from = model.viewpoint
+            val view = TiltedView.fitting(from.marks, width = 344.0, height = 360.0, mapHeight = 850.0, from.bearing, from.tilt)!!
+            val width = 170
+            for (door in model.halls.mapNotNull { it.door }) {
+                val x = view.spot(door.at)!!.x
+                val (left, right) = when (door.label) {
+                    LabelSide.AboveLeft, LabelSide.HighLeft -> x - 8 - width to x - 8
+                    LabelSide.Above -> x - width / 2 to x + width / 2
+                    LabelSide.AboveRight -> x + 8 to x + 8 + width
+                    LabelSide.AboveAndRight -> x - 32 to x - 32 + width
+                    LabelSide.BelowLeft, LabelSide.LowLeft -> x + 10 - width to x + 10
+                    LabelSide.BelowRight -> x - 10 to x - 10 + width
+                }
+                assertTrue("${door.entrance}: $left to $right", left > -189 && right < 189)
+            }
+        }
+    }
+
     /** The far left, the far right, the near right and the near left of the view from where the map is turned to */
     @Test
     fun theirPicturesLieTheWayTheMapIsTurned() {
-        for (model in StationModel.all.filter { it.halls.isNotEmpty() }) {
-            val bearing = model.viewpoint!!.bearing
+        for (model in StationModel.all) {
+            val bearing = model.viewpoint.bearing
             for ((farLeft, farRight, nearRight, nearLeft) in model.halls.map { it.corners }) {
                 assertTurned(bearing + 90, bearing(farLeft, farRight))
                 assertTurned(bearing + 90, bearing(nearLeft, nearRight))

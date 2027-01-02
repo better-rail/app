@@ -112,90 +112,143 @@ struct ServiceUpdateScreen: View {
 struct StationScreen: View {
     let stationId: String
 
-    @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router
     @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appLanguage) private var language
     @Environment(\.isInCard) private var isInCard
+    /// Where the sheet over the status map is
+    @State private var detent = PresentationDetent.statusHalf
+
+    var body: some View {
+        NavigationStack {
+            StationPage(stationId: stationId) {
+                if isInCard { router.close(.serviceStation(stationId: stationId)) } else { dismiss() }
+            }
+            .background(theme.colors.background)
+        }
+        .environment(\.statusDetent, $detent)
+        .modifier(StationSheet(detent: $detent))
+    }
+}
+
+/// The stations of a route, opened from the route list and route details: the origin's card first, with a switch to the
+/// destination's. It is a page of the service status's sheet, whose map goes along (`Router.routeStationId`).
+struct RouteStationsScreen: View {
+    let originId: String
+    let destinationId: String
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let stationId = router.routeStationId(on: .routeStations(originId: originId, destinationId: destinationId)) ?? originId
+        StationPage(
+            stationId: stationId,
+            // The route list may be between a station and itself
+            stationSwitch: originId == destinationId
+                ? nil
+                : RouteStationSwitch(
+                    stationIds: [originId, destinationId],
+                    selection: Binding(get: { stationId }, set: { id in
+                        withAnimation(.smooth(duration: 0.25)) { router.showRouteStation(id) }
+                    }))
+        )
+        .statusPageBackground()
+        .haptic(.impactLight, trigger: stationId)
+    }
+}
+
+/// A station's card, with the bar over its photo
+private struct StationPage: View {
+    let stationId: String
+    /// Floats over the card's foot, for the stations of a route
+    var stationSwitch: RouteStationSwitch?
+    /// Of a card on a sheet of its own; a page has the stack's button
+    var close: (() -> Void)?
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+    @Environment(\.appLanguage) private var language
+    @Environment(\.statusDetent) private var detent
     /// The card is scrolled no further than its photo, which then lies under the bar
     @State private var isAtPhoto = true
     @State private var showsAlertSheet = false
     @State private var showsDenied = false
     @State private var showsLimit = false
     @State private var follows = 0
-    /// Where the sheet over the status map is
-    @State private var detent = PresentationDetent.statusHalf
+    /// From the sheet's foot to the top of the switch
+    @State private var switchReach: CGFloat = 0
 
     var body: some View {
         let isFollowed = environment.settings.settings.stationAlerts.isFollowing(stationId)
         let station = (try? Stations.current.get())?[stationId]
         // Over the photo the bar goes dark, with white buttons, and leaves the photo unblurred
         let photoUnderBar = isAtPhoto && StationPhotos.uiImage(for: stationId) != nil
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    StationPanel(
-                        stationId: stationId, density: .full,
-                        openTrain: { router.open(.serviceLineTrain(lineId: $0, trainNumber: $1)) },
-                        openLine: { router.open(.serviceLine(lineId: $0)) },
-                        openUpdate: { router.open(.serviceUpdate(id: $0)) }
-                    )
-                    .padding(.bottom, Spacing[5])
-                    .environment(\.showStationSection) { section in
-                        if detent == .statusStrip { detent = .statusHalf }
-                        withAnimation { proxy.scrollTo(section.scrollID, anchor: .top) }
-                    }
+        ScrollViewReader { proxy in
+            ScrollView {
+                StationPanel(
+                    stationId: stationId, density: .full,
+                    openTrain: { router.open(.serviceLineTrain(lineId: $0, trainNumber: $1)) },
+                    openLine: { router.open(.serviceLine(lineId: $0)) },
+                    openUpdate: { router.open(.serviceUpdate(id: $0)) }
+                )
+                .padding(.bottom, Spacing[5])
+                .environment(\.showStationSection) { section in
+                    if let detent, detent.wrappedValue.isStatusStrip { detent.wrappedValue = .statusHalf }
+                    withAnimation { proxy.scrollTo(section.scrollID, anchor: .top) }
                 }
-                .scrollIndicators(.hidden)
-                // The photo runs to the sheet's top edge, under its grabber and toolbar
-                .ignoresSafeArea(.container, edges: .top)
-                // The photo is at least 180pt tall; the bar covers its top 60 or so
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 120 } action: {
-                    isAtPhoto = $1
-                }
-                .scrollEdgeEffectHidden(photoUnderBar, for: .top)
-                .toolbar {
-                    if let station {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { openDirections(to: station) } label: {
-                                Image(systemName: "arrow.triangle.turn.up.right.diamond")
-                            }
-                            .tint(Color.primary)
-                            .accessibilityLabel(NativeStrings.string("station.directions"))
-                            .accessibilityIdentifier("station-directions")
-                        }
-                    }
+            }
+            // Another station's card starts at its photo
+            .id(stationId)
+            .transition(.opacity)
+            .scrollIndicators(.hidden)
+            // The photo runs to the sheet's top edge, under its grabber and toolbar
+            .ignoresSafeArea(.container, edges: .top)
+            // The photo is at least 180pt tall; the bar covers its top 60 or so
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 120 } action: {
+                isAtPhoto = $1
+            }
+            .scrollEdgeEffectHidden(photoUnderBar, for: .top)
+            .modifier(StationSwitchBar(stationSwitch: stationSwitch, reach: $switchReach))
+            .onChange(of: stationId) { isAtPhoto = true }
+            .toolbar {
+                if let station {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            handleBellTap(isFollowed: isFollowed)
-                        } label: {
-                            Image(systemName: isFollowed ? "bell.fill" : "bell")
+                        Button { openDirections(to: station) } label: {
+                            Image(systemName: "arrow.triangle.turn.up.right.diamond")
                         }
-                        // Label-coloured like the other sheets' close button, not the app's blue
                         .tint(Color.primary)
-                        .accessibilityLabel(
-                            isFollowed
-                                ? NativeStrings.string("stationAlerts.alertsOn")
-                                : Localized.string("stationAlerts.toggle")
-                        )
-                        .accessibilityAddTraits(isFollowed ? [.isSelected] : [])
-                        .accessibilityIdentifier(isFollowed ? "station-bell-on" : "station-bell-off")
+                        .accessibilityLabel(NativeStrings.string("station.directions"))
+                        .accessibilityIdentifier("station-directions")
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        handleBellTap(isFollowed: isFollowed)
+                    } label: {
+                        Image(systemName: isFollowed ? "bell.fill" : "bell")
+                    }
+                    // Label-coloured like the other sheets' close button, not the app's blue
+                    .tint(Color.primary)
+                    .accessibilityLabel(
+                        isFollowed
+                            ? NativeStrings.string("stationAlerts.alertsOn")
+                            : Localized.string("stationAlerts.toggle")
+                    )
+                    .accessibilityAddTraits(isFollowed ? [.isSelected] : [])
+                    .accessibilityIdentifier(isFollowed ? "station-bell-on" : "station-bell-off")
+                }
+                if let close {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(role: .close) {
-                            if isInCard { router.close(.serviceStation(stationId: stationId)) } else { dismiss() }
-                        }
-                        .tint(Color.primary)
-                        .accessibilityIdentifier("station-close")
+                        Button(role: .close, action: close)
+                            .tint(Color.primary)
+                            .accessibilityIdentifier("station-close")
                     }
                 }
-                .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-                .toolbarColorScheme(photoUnderBar ? .dark : nil, for: .navigationBar)
-                .navigationBarTitleDisplayMode(.inline)
             }
-            .background(theme.colors.background)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .toolbarColorScheme(photoUnderBar ? .dark : nil, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .haptic(.impactLight, trigger: follows)
         .notificationsDeniedAlert(isPresented: $showsDenied, title: Localized.string("stationAlerts.cardTitle"))
@@ -204,7 +257,7 @@ struct StationScreen: View {
             StationAlertSheet(stationId: stationId, source: "station_bell")
                 .appLanguage(language)
         }
-        .modifier(StationSheet(detent: $detent))
+        .environment(\.stationSheetFoot, switchReach)
     }
 
     /// Tapping the bell when off follows immediately (1 tap); when on, opens the alert customization sheet.
@@ -227,6 +280,54 @@ struct StationScreen: View {
         let item = MKMapItem(location: CLLocation(latitude: station.lat, longitude: station.lon), address: nil)
         item.name = station.name(in: language)
         item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
+    }
+}
+
+/// The route's origin and destination, as the two halves of a segmented control on glass
+struct RouteStationSwitch: View {
+    /// How much higher a sheet drawn down to its name is for it
+    static let room: CGFloat = 66
+
+    let stationIds: [String]
+    @Binding var selection: String
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.appLanguage) private var language
+    @Environment(\.appTheme) private var theme
+
+    var body: some View {
+        Picker(NativeStrings.string("station.info"), selection: $selection) {
+            ForEach(stationIds, id: \.self) { id in
+                Text(environment.stations[id]?.shortName(in: language) ?? "").tag(id)
+            }
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.large)
+        .padding(Spacing[1])
+        // Glass alone lets the card's words through, among the stations' names
+        .background(theme.colors.background.color.opacity(0.8), in: .capsule)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, Spacing[4])
+        .padding(.bottom, Spacing[2])
+        .accessibilityIdentifier("route-station-switch")
+    }
+}
+
+private struct StationSwitchBar: ViewModifier {
+    let stationSwitch: RouteStationSwitch?
+    @Binding var reach: CGFloat
+    @Environment(\.heightBelowSheet) private var heightBelowSheet
+
+    func body(content: Content) -> some View {
+        if let stationSwitch {
+            content.safeAreaBar(edge: .bottom) {
+                stationSwitch.onGeometryChange(for: CGFloat.self) { [heightBelowSheet] in
+                    $0.size.height + $0.safeAreaInsets.bottom - heightBelowSheet
+                } action: { reach = $0 }
+            }
+        } else {
+            content
+        }
     }
 }
 

@@ -48,12 +48,14 @@ import java.util.Locale
 /** HaShalom's entrance over the footbridge from Azrieli Mall. */
 internal const val AZRIELI_GATE_ID = 639L
 
-internal fun StationEntrance.forDisplay(stationId: String, string: (Int) -> String): StationEntrance =
-    if (stationId == "4600" && id == AZRIELI_GATE_ID) {
-        copy(name = string(R.string.serviceStatus_station_azrieliEntrance))
-    } else {
-        this
-    }
+/** HaMifrats Central's entrance from the second floor of Lev HaMifratz Mall. */
+internal const val LEV_HAMIFRATZ_GATE_ID = 769L
+
+internal fun StationEntrance.forDisplay(stationId: String, string: (Int) -> String): StationEntrance = when {
+    stationId == "4600" && id == AZRIELI_GATE_ID -> copy(name = string(R.string.serviceStatus_station_azrieliEntrance))
+    stationId == "1220" && id == LEV_HAMIFRATZ_GATE_ID -> copy(name = string(R.string.serviceStatus_station_levHaMifratzEntrance))
+    else -> this
+}
 
 /** The status screens' words (RN screens/service-status/service-status-text.ts), in the app language. */
 class StatusTexts(private val context: Context, private val stations: StationsRepository, private val rail: RailLines, val language: AppLanguage) {

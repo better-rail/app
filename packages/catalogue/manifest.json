@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parts": {
     "stations": {
-      "version": "ea342e7bb2d041bd"
+      "version": "6b2ba9db05c443e4"
     },
     "lines": {
       "version": "730bd1cbaca7e253"

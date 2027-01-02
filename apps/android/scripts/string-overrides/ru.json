@@ -63,11 +63,13 @@
   },
   "station": {
     "railwaysSite": "Сайт Израильских железных дорог",
-    "directions": "Маршрут"
+    "directions": "Маршрут",
+    "info": "О станциях"
   },
   "serviceStatus": {
     "station": {
-      "azrieliEntrance": "Вход через Азриэли"
+      "azrieliEntrance": "Вход через Азриэли",
+      "levHaMifratzEntrance": "ТЦ «Лев А-Мифрац», этаж 2"
     },
     "allLinesNoService": "Нет движения ни на одной линии",
     "restRunningGood": "Остальные действующие линии работают в штатном режиме",

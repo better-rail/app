@@ -3,23 +3,40 @@ import BetterRailUI
 import MapKit
 import SwiftUI
 
-/// A well-known station's buildings, which are its mark once the map is close enough for them to be made out: its `halls`, or a
-/// picture of their 3D model (`stations/` in the train-models repo). They stand on their own footprint, as large as they are, by day
+/// A well-known station's buildings, which are its mark once the map is close enough for them to be made out: its `halls`, from
+/// pictures of their 3D models (`stations/` in the train-models repo). They stand on their own footprint, as large as they are, by day
 /// or, on a dark map, with their lights on.
 struct StationModel: Sendable {
     let stationId: String
-    /// Of all of it from above, with the ground as a north-up map has it
-    var image: String?
-    var halls: [StationHall] = []
+    let halls: [StationHall]
     /// Which way the halls are looked at from the side they were pictured from
-    var heading = 0.0
+    let heading: Double
     /// A way in that is away from the buildings
     var outlying: StationHall.Door?
     /// What they cover of the ground: around where, and how far from side to side and from north to south
     let center: CLLocationCoordinate2D
     let meters: CGSize
+    /// How many times as much as they cover the map shows: a small station's would be nearer than the others'
+    var view = 1.0
+    /// How wide its entrances' labels may be, for two that are side by side to both be on a phone: the long ones in Russian take a line more
+    var widestLabel: CGFloat?
 
     static let all = [
+        StationModel(
+            stationId: "2300", halls: StationHall.hofHaKarmel, heading: 146, center: CLLocationCoordinate2D(latitude: 32.793256, longitude: 34.957379),
+            meters: CGSize(width: 159, height: 170)),
+        StationModel(
+            stationId: "2200", halls: StationHall.batGalim, heading: 247, center: CLLocationCoordinate2D(latitude: 32.830313, longitude: 34.981696),
+            meters: CGSize(width: 198, height: 182)),
+        StationModel(
+            stationId: "2100", halls: StationHall.haShmona, heading: 20, center: CLLocationCoordinate2D(latitude: 32.822272, longitude: 34.997244),
+            meters: CGSize(width: 181, height: 145)),
+        StationModel(
+            stationId: "1220", halls: StationHall.haMifrats, heading: 325, center: CLLocationCoordinate2D(latitude: 32.793667, longitude: 35.034907),
+            meters: CGSize(width: 488, height: 314)),
+        StationModel(
+            stationId: "1300", halls: StationHall.hutzotHaMifrats, heading: 300, center: CLLocationCoordinate2D(latitude: 32.809484, longitude: 35.054354),
+            meters: CGSize(width: 113, height: 123)),
         StationModel(
             stationId: "3600", halls: StationHall.university, heading: 253, center: CLLocationCoordinate2D(latitude: 32.103937, longitude: 34.804536),
             meters: CGSize(width: 144, height: 183)),
@@ -35,8 +52,20 @@ struct StationModel: Sendable {
             stationId: "4900", halls: StationHall.haHagana, heading: 215, center: CLLocationCoordinate2D(latitude: 32.053796, longitude: 34.784634),
             meters: CGSize(width: 51, height: 115)),
         StationModel(
-            stationId: "680", image: "navon", center: CLLocationCoordinate2D(latitude: 31.788219, longitude: 35.202543),
-            meters: CGSize(width: 84.2, height: 53.2)),
+            stationId: "3100", halls: StationHall.haderaWest, heading: 355, center: CLLocationCoordinate2D(latitude: 32.438326, longitude: 34.899241),
+            meters: CGSize(width: 135, height: 109)),
+        StationModel(
+            stationId: "3900", halls: StationHall.haderaEast, heading: 5, center: CLLocationCoordinate2D(latitude: 32.444722, longitude: 34.950613),
+            meters: CGSize(width: 116, height: 179)),
+        StationModel(
+            stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
+            meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
+        StationModel(
+            stationId: "3500", halls: StationHall.herzliya, heading: 345, center: CLLocationCoordinate2D(latitude: 32.164171, longitude: 34.817938),
+            meters: CGSize(width: 160, height: 208)),
+        StationModel(
+            stationId: "680", halls: StationHall.navon, heading: 250, center: CLLocationCoordinate2D(latitude: 31.788134, longitude: 35.202693),
+            meters: CGSize(width: 88, height: 47)),
     ]
 
     /// Unless its pictures aren't here yet
@@ -46,7 +75,7 @@ struct StationModel: Sendable {
     static let pictures = Set(all.flatMap(\.pictures))
 
     private var pictures: [String] {
-        ([image].compactMap(\.self) + halls.flatMap { [$0.image(isClosed: false), $0.image(isClosed: true)] })
+        halls.flatMap { [$0.image(isClosed: false), $0.image(isClosed: true)] }
             .flatMap { [GroundPicture.name($0, isDark: false), GroundPicture.name($0, isDark: true)] }
     }
 
@@ -57,7 +86,7 @@ struct StationModel: Sendable {
 
     private var length: Double { max(meters.width, meters.height) }
 
-    fileprivate func door(of mark: EntranceMark) -> StationHall.Door? {
+    func door(of mark: EntranceMark) -> StationHall.Door? {
         if let outlying, outlying.entrance == mark.id { return outlying }
         return halls.lazy.compactMap(\.door).first { $0.entrance == mark.id }
     }
@@ -68,11 +97,10 @@ struct StationModel: Sendable {
     static let leastPitch = 35.0
 
     /// Large enough to be the station's mark, and for the labels of its halls' entrances to have their places
-    fileprivate func stands(metersPerPoint: Double) -> Bool { length / metersPerPoint >= (halls.isEmpty ? 80 : 150) }
+    fileprivate func stands(metersPerPoint: Double) -> Bool { length / metersPerPoint >= 150 }
 
     /// The map is turned the way they were pictured
     fileprivate func isFaced(by camera: MapCamera) -> Bool {
-        guard !halls.isEmpty else { return true }
         let turn = abs((camera.heading - heading).remainder(dividingBy: 360))
         return turn < 5 && abs(camera.pitch - Self.hallsPitch) < 5
     }
@@ -83,16 +111,11 @@ struct StationModel: Sendable {
         return MKMapRect(origin: MKMapPoint(center), size: MKMapSize()).insetBy(dx: -reach, dy: -reach)
     }
 
-    /// The picture's corners: north-west, north-east, south-east, south-west
-    fileprivate var corners: [SIMD2<Double>] {
-        [(-1, 1), (1, 1), (1, -1), (-1, -1)].map { SIMD2($0 * meters.width / 2, $1 * meters.height / 2) }
-    }
-
-    /// Of what is drawn of it
-    fileprivate var outline: [SIMD2<Double>] { halls.isEmpty ? corners : halls.flatMap(\.corners).map(place) }
+    /// The corners of its halls' pictures
+    fileprivate var outline: [SIMD2<Double>] { halls.flatMap(\.corners).map(place) }
 
     /// Meters east and north of the middle
-    fileprivate func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
+    func place(_ coordinate: CLLocationCoordinate2D) -> SIMD2<Double> {
         let (from, to) = (MKMapPoint(center), MKMapPoint(coordinate))
         return SIMD2(to.x - from.x, from.y - to.y) / MKMapPointsPerMeterAtLatitude(center.latitude)
     }
@@ -125,7 +148,7 @@ struct StationHall: Sendable, Identifiable {
 
     fileprivate func image(isClosed: Bool) -> String { isClosed ? image + "-closed" : image }
 
-    fileprivate func isClosed(_ entrances: [EntranceMark]) -> Bool {
+    func isClosed(_ entrances: [EntranceMark]) -> Bool {
         let ways = door.map { door in entrances.filter { $0.id == door.entrance } } ?? entrances
         return !ways.isEmpty && ways.allSatisfy { $0.badge == .closed }
     }
@@ -221,6 +244,122 @@ struct StationHall: Sendable, Identifiable {
             ]),
     ]
 
+    /// Haifa Hof HaKarmel's: the platforms, the way in from the beach, and the hall over the tracks.
+    static let hofHaKarmel = [
+        StationHall(
+            image: "hofcarmel-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7930028, longitude: 34.9582236),
+                CLLocationCoordinate2D(latitude: 32.7924908, longitude: 34.957324),
+                CLLocationCoordinate2D(latitude: 32.7934832, longitude: 34.9565307),
+                CLLocationCoordinate2D(latitude: 32.7939952, longitude: 34.9574303),
+            ]),
+        StationHall(
+            image: "hofcarmel-sea",
+            door: Door(entrance: 662, coordinate: CLLocationCoordinate2D(latitude: 32.793039, longitude: 34.957176), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7927727, longitude: 34.9574615),
+                CLLocationCoordinate2D(latitude: 32.7926258, longitude: 34.9572035),
+                CLLocationCoordinate2D(latitude: 32.7930164, longitude: 34.9568913),
+                CLLocationCoordinate2D(latitude: 32.7931633, longitude: 34.9571493),
+            ]),
+        StationHall(
+            image: "hofcarmel-main",
+            door: Door(entrance: 661, coordinate: CLLocationCoordinate2D(latitude: 32.793738, longitude: 34.957656), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933116, longitude: 34.9582266),
+                CLLocationCoordinate2D(latitude: 32.7930076, longitude: 34.9576926),
+                CLLocationCoordinate2D(latitude: 32.7937183, longitude: 34.9571245),
+                CLLocationCoordinate2D(latitude: 32.7940222, longitude: 34.9576585),
+            ]),
+    ]
+
+    /// Haifa Bat Galim's only one.
+    static let batGalim = [
+        StationHall(
+            image: "batgalim-station",
+            door: Door(entrance: 660, coordinate: CLLocationCoordinate2D(latitude: 32.830627, longitude: 34.982057), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8294938, longitude: 34.981176),
+                CLLocationCoordinate2D(latitude: 32.8305668, longitude: 34.980636),
+                CLLocationCoordinate2D(latitude: 32.8311325, longitude: 34.9822161),
+                CLLocationCoordinate2D(latitude: 32.8300595, longitude: 34.982756),
+            ]),
+    ]
+
+    /// Haifa Center HaShmona's only one. Its hall is closed for works since February 2024: the door is the temporary one by the bridge to the port.
+    static let haShmona = [
+        StationHall(
+            image: "hashmona-station",
+            door: Door(entrance: 663, coordinate: CLLocationCoordinate2D(latitude: 32.821866, longitude: 34.99737), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8229239, longitude: 34.9966271),
+                CLLocationCoordinate2D(latitude: 32.8224366, longitude: 34.9982142),
+                CLLocationCoordinate2D(latitude: 32.8216193, longitude: 34.9978615),
+                CLLocationCoordinate2D(latitude: 32.8221065, longitude: 34.9962745),
+            ]),
+    ]
+
+    /// HaMifrats Central's: the coast's platforms and the Valley's, the ways in from the cable car and from the mall, and the hall over the buses.
+    static let haMifrats = [
+        StationHall(
+            image: "hamifrats-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7937065, longitude: 35.0342343),
+                CLLocationCoordinate2D(latitude: 32.7950848, longitude: 35.0365671),
+                CLLocationCoordinate2D(latitude: 32.7939455, longitude: 35.0375125),
+                CLLocationCoordinate2D(latitude: 32.7925672, longitude: 35.0351798),
+            ]),
+        StationHall(
+            image: "hamifrats-cable",
+            door: Door(entrance: 772, coordinate: CLLocationCoordinate2D(latitude: 32.793211, longitude: 35.033218), label: .aboveRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933497, longitude: 35.0326505),
+                CLLocationCoordinate2D(latitude: 32.7935892, longitude: 35.0330559),
+                CLLocationCoordinate2D(latitude: 32.7930662, longitude: 35.0334899),
+                CLLocationCoordinate2D(latitude: 32.7928266, longitude: 35.0330845),
+            ]),
+        StationHall(
+            image: "hamifrats-emek",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933028, longitude: 35.0323015),
+                CLLocationCoordinate2D(latitude: 32.7942139, longitude: 35.0338437),
+                CLLocationCoordinate2D(latitude: 32.7931613, longitude: 35.0347171),
+                CLLocationCoordinate2D(latitude: 32.7922501, longitude: 35.033175),
+            ]),
+        StationHall(
+            image: "hamifrats-main",
+            door: Door(entrance: 740, coordinate: CLLocationCoordinate2D(latitude: 32.793093, longitude: 35.035254), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7933096, longitude: 35.034423),
+                CLLocationCoordinate2D(latitude: 32.7937196, longitude: 35.0351169),
+                CLLocationCoordinate2D(latitude: 32.793047, longitude: 35.0356751),
+                CLLocationCoordinate2D(latitude: 32.792637, longitude: 35.0349812),
+            ]),
+        StationHall(
+            image: "hamifrats-mall",
+            door: Door(entrance: 769, coordinate: CLLocationCoordinate2D(latitude: 32.793695, longitude: 35.037203), label: .lowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.7938867, longitude: 35.0368421),
+                CLLocationCoordinate2D(latitude: 32.7940107, longitude: 35.037052),
+                CLLocationCoordinate2D(latitude: 32.7936424, longitude: 35.0373576),
+                CLLocationCoordinate2D(latitude: 32.7935184, longitude: 35.0371477),
+            ]),
+    ]
+
+    /// Hutzot HaMifrats' only one.
+    static let hutzotHaMifrats = [
+        StationHall(
+            image: "hutzot-station",
+            door: Door(entrance: 659, coordinate: CLLocationCoordinate2D(latitude: 32.80933, longitude: 35.054491), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.8092576, longitude: 35.0537509),
+                CLLocationCoordinate2D(latitude: 32.8100383, longitude: 35.0542852),
+                CLLocationCoordinate2D(latitude: 32.8097111, longitude: 35.054957),
+                CLLocationCoordinate2D(latitude: 32.8089304, longitude: 35.0544227),
+            ]),
+    ]
+
     /// Tel Aviv HaHagana's only one.
     static let haHagana = [
         StationHall(
@@ -233,6 +372,101 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.0540549, longitude: 34.7855061),
             ]),
     ]
+
+    /// Jerusalem Yitzhak Navon's: the hall, and the roofs over the eastern way down.
+    static let navon = [
+        StationHall(
+            image: "navon-hall",
+            door: Door(entrance: 669, coordinate: CLLocationCoordinate2D(latitude: 31.788333, longitude: 35.202439), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 31.7876953, longitude: 35.2021246),
+                CLLocationCoordinate2D(latitude: 31.7882966, longitude: 35.2018681),
+                CLLocationCoordinate2D(latitude: 31.7885887, longitude: 35.2028088),
+                CLLocationCoordinate2D(latitude: 31.7879874, longitude: 35.2030653),
+            ]),
+        StationHall(
+            image: "navon-east",
+            door: Door(entrance: 782, coordinate: CLLocationCoordinate2D(latitude: 31.787949, longitude: 35.203105), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 31.7878569, longitude: 35.2029401),
+                CLLocationCoordinate2D(latitude: 31.7881694, longitude: 35.2028068),
+                CLLocationCoordinate2D(latitude: 31.7882713, longitude: 35.203135),
+                CLLocationCoordinate2D(latitude: 31.7879588, longitude: 35.2032683),
+            ]),
+    ]
+
+    /// Bet Yehoshua's: the platforms, the village's hall, and the one by the car park. Israel Railways has each entrance on the other's
+    /// side of the tracks. Both are entered from the north, behind the halls as they are seen, so the marks are just outside the doors.
+    static let betYehoshua = [
+        StationHall(
+            image: "yehoshua-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.262671, longitude: 34.8595867),
+                CLLocationCoordinate2D(latitude: 32.2629822, longitude: 34.860373),
+                CLLocationCoordinate2D(latitude: 32.2622286, longitude: 34.860787),
+                CLLocationCoordinate2D(latitude: 32.2619174, longitude: 34.8600007),
+            ]),
+        StationHall(
+            image: "yehoshua-east",
+            door: Door(entrance: 602, coordinate: CLLocationCoordinate2D(latitude: 32.262489, longitude: 34.860370), label: .aboveAndRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.2625762, longitude: 34.8600192),
+                CLLocationCoordinate2D(latitude: 32.262714, longitude: 34.8603673),
+                CLLocationCoordinate2D(latitude: 32.2623054, longitude: 34.8605918),
+                CLLocationCoordinate2D(latitude: 32.2621676, longitude: 34.8602437),
+            ]),
+        StationHall(
+            image: "yehoshua-west",
+            door: Door(entrance: 603, coordinate: CLLocationCoordinate2D(latitude: 32.262613, longitude: 34.860056), label: .aboveLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.2626269, longitude: 34.8597781),
+                CLLocationCoordinate2D(latitude: 32.262772, longitude: 34.8601445),
+                CLLocationCoordinate2D(latitude: 32.2624129, longitude: 34.8603417),
+                CLLocationCoordinate2D(latitude: 32.2622679, longitude: 34.8599753),
+            ]),
+    ]
+
+    /// Hadera West's: the hall with the rolled roofs behind it, and the platforms it is the only way in to. Israel Railways has the entrance
+    /// some 25 meters to the south-west, past the way out.
+    static let haderaWest = [
+        StationHall(
+            image: "haderawest-station",
+            door: Door(entrance: 657, coordinate: CLLocationCoordinate2D(latitude: 32.438131, longitude: 34.899474), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.4387625, longitude: 34.898435),
+                CLLocationCoordinate2D(latitude: 32.4388754, longitude: 34.8999595),
+                CLLocationCoordinate2D(latitude: 32.4379101, longitude: 34.9000592),
+                CLLocationCoordinate2D(latitude: 32.4377972, longitude: 34.8985347),
+            ])
+    ]
+
+    /// Hadera East's: the hall and the platforms it is the only way in to, by a subway. Israel Railways has the entrance some 100 meters to
+    /// the south-east, on the platforms.
+    static let haderaEast = [
+        StationHall(
+            image: "haderaeast-station",
+            door: Door(entrance: 779, coordinate: CLLocationCoordinate2D(latitude: 32.444403, longitude: 34.95042), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.4456265, longitude: 34.9500727),
+                CLLocationCoordinate2D(latitude: 32.4455274, longitude: 34.95141),
+                CLLocationCoordinate2D(latitude: 32.4438843, longitude: 34.9512403),
+                CLLocationCoordinate2D(latitude: 32.4439834, longitude: 34.949903),
+            ])
+    ]
+
+    /// Herzliya's: the round hall across the motorway from its platforms, and what it is the only way in to. The stairs to the footbridge
+    /// only lead out. Israel Railways has the entrance at the north of the hall, and it is at the south-east.
+    static let herzliya = [
+        StationHall(
+            image: "herzliya-station",
+            door: Door(entrance: 656, coordinate: CLLocationCoordinate2D(latitude: 32.163669, longitude: 34.818517), label: .belowLeft),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.1650593, longitude: 34.8165401),
+                CLLocationCoordinate2D(latitude: 32.1655367, longitude: 34.8186368),
+                CLLocationCoordinate2D(latitude: 32.1635883, longitude: 34.8192512),
+                CLLocationCoordinate2D(latitude: 32.1631109, longitude: 34.8171545),
+            ])
+    ]
 }
 
 /// A map turned and tilted to a station's halls, close enough for them and its other entrances to fill a part of it
@@ -243,15 +477,18 @@ struct StationHallsView {
     /// - Parameters:
     ///   - room: what of the map nothing covers
     ///   - size: all of the map's
-    init?(of model: StationModel?, in room: CGRect, of size: CGSize) {
-        guard let model, !model.halls.isEmpty else { return nil }
+    ///   - language: the labels'
+    init?(of model: StationModel?, in room: CGRect, of size: CGSize, language: AppLanguage) {
+        guard let model else { return nil }
         let doors = model.halls.compactMap(\.door) + [model.outlying].compactMap(\.self)
-        let marks = model.outline.map { TiltedView.Mark($0, above: 12, below: 24) }
-            + doors.map { TiltedView.Mark(model.place($0.coordinate), above: $0.label.reach.above, below: $0.label.reach.below) }
         let room = CGRect(x: room.minX + 24, y: room.minY + 6, width: room.width - 48, height: room.height - 12)
-        guard room.width > 60, room.height > 60,
-            let view = TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
-        else { return nil }
+        func view(margin: CGFloat) -> TiltedView? {
+            let marks = model.outline.map { TiltedView.Mark($0 * model.view, above: 12, below: 24) }
+                + doors.map { $0.label.mark(at: model.place($0.coordinate), in: language, widest: model.widestLabel, margin: margin) }
+            return TiltedView(fitting: marks, in: room, of: size, heading: model.heading, pitch: StationModel.hallsPitch)
+        }
+        // Two labels may be too wide for a narrow map from any distance: then only their height counts
+        guard room.width > 60, room.height > 60, let view = view(margin: 16) ?? view(margin: .infinity) else { return nil }
         self.model = model
         self.view = view
     }
@@ -310,7 +547,7 @@ extension MapCamera {
     @ObservationIgnored fileprivate let anchors = MapAnchors<StationModel.Anchor.ID>()
     /// The stations whose buildings are large enough to be their mark
     private(set) var standing = Set<String>()
-    /// Of the station the map is on, when it has halls
+    /// Of the station the map is on, when it has a model
     var entrances: [EntranceMark] = []
 
     @ObservationIgnored private var current: MapCamera?
@@ -500,10 +737,7 @@ private struct StationModelView: View {
     private var buildings: some View {
         ZStack {
             if let ground = camera.ground(of: model) {
-                let entrances = model.halls.isEmpty ? [] : camera.entrances
-                if let image = model.image {
-                    GroundPicture(image: image, corners: model.corners.map(ground.point))
-                }
+                let entrances = camera.entrances
                 // The farther one first, which the nearer one stands before
                 ForEach(model.halls) { hall in
                     GroundPicture(
@@ -514,7 +748,7 @@ private struct StationModelView: View {
                     EntranceDoor(badge: mark.badge).offset(offset(of: mark, on: ground))
                 }
                 ForEach(entrances) { mark in
-                    EntranceLabel(mark: mark, side: side(of: mark)).offset(offset(of: mark, on: ground))
+                    EntranceLabel(mark: mark, side: side(of: mark), widest: model.widestLabel).offset(offset(of: mark, on: ground))
                 }
                 if entrances.isEmpty {
                     stationName.offset(y: model.outline.map { ground.point($0).y }.max() ?? 0)

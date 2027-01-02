@@ -111,7 +111,7 @@ internal fun ServiceStatusMap(
     }
     val station = remember(stationId) { stationId?.let(viewModel::stationOnMap) }
     val stationPictures = remember(stationId) { viewModel.stationPictures.current() }
-    val entrances = rememberEntranceMarks(stationId?.takeIf { StationModel.of(it, stationPictures)?.halls?.isNotEmpty() == true }, language, viewModel)
+    val entrances = rememberEntranceMarks(StationModel.of(stationId, stationPictures)?.stationId, language, viewModel)
     LaunchedEffect(entrances) { controller.setEntrances(entrances) }
     LaunchedEffect(picture, station, lineIds, update?.id) {
         // A line opened from the station: the map goes from the one right to the other, once that is laid out
@@ -332,11 +332,6 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
         for (group in GROUPS) {
             style.addLayer(line(RUNNING + group).withProperties(PropertyFactory.lineColor(Expression.toColor(Expression.get("color")))))
         }
-        for (model in StationModel.all) {
-            if (model.picture(isDark) == null) continue
-            style.addSource(ImageSource(MODELS + model.stationId, quad(model.corners), createBitmap(1, 1)))
-            style.addLayer(raster(MODELS + model.stationId))
-        }
         // The sides of buildings less in the dark than MapLibre has them, for the station's to stand out
         style.light?.setIntensity(0.25f)
         for ((index, hall) in StationModel.all.flatMap { it.halls }.withIndex()) {
@@ -477,7 +472,6 @@ private class ServiceStatusMapController(context: Context) : MapLibreController(
             picture?.let(stationPictures::get)?.let { BitmapFactory.decodeFile(it.path) }?.let { style.getSourceAs<ImageSource>(id)?.setImage(it) }
             style.getLayer(id)?.setProperties(PropertyFactory.rasterOpacity(if (picture != null) 1f else 0f))
         }
-        for (model in StationModel.all) show(MODELS + model.stationId, if (model == standing) model.picture(isDark) else null)
         val halls = standing?.halls.orEmpty()
         val marks = entrances.takeIf { halls.isNotEmpty() }.orEmpty()
         for ((index, hall) in StationModel.all.flatMap { it.halls }.withIndex()) {

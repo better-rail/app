@@ -206,7 +206,7 @@ private struct UpdateDates: View {
     }
 }
 
-/// A change's page: what, when and why, what it means, its lines, which open, the specifics, and Israel Railways' own
+/// A change's page: what, when and why, what it means, the specifics, its lines, which open, and Israel Railways' own
 /// page. The map over or beside it shows where it is. Plain vertical content: the caller scrolls it and gives
 /// it its margins.
 struct ServiceUpdatePanel: View {
@@ -280,8 +280,8 @@ struct ServiceUpdateContent: View {
         }
         .multilineTextAlignment(.leading)
         .padding(.horizontal, Spacing[1])
-        if !lines.isEmpty { linesCard(lines) }
         if !update.details.isEmpty { details }
+        if !lines.isEmpty { linesCard(lines) }
         if let link = update.link.flatMap(URL.init(string:)) { announcedLink(link) } else { AnnouncedFootnote() }
     }
 

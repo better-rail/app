@@ -14,16 +14,17 @@ class StationModelsTest {
 
     @Test
     fun aFewStationsHaveOne() {
-        assertNull(StationModel.of("3500"))
+        assertNull(StationModel.of("3310"))
         assertNull(StationModel.of(null))
     }
 
     @Test
     fun hasNoneUntilAllOfItsPicturesAreHere() {
         val here = navon.pictures.associateWith { File(it) }
-        assertEquals(setOf("navon", "navon-night"), here.keys)
+        val looks = listOf("", "-night", "-closed", "-closed-night")
+        assertEquals(listOf("navon-hall", "navon-east").flatMap { hall -> looks.map { hall + it } }.toSet(), here.keys)
         assertEquals(navon, StationModel.of("680", here))
-        assertNull(StationModel.of("680", here - "navon-night"))
+        assertNull(StationModel.of("680", here - "navon-east-closed-night"))
         assertNull(StationModel.of("4600", here))
         assertEquals(8, haShalom.pictures.size)
         // Each its own
@@ -35,13 +36,13 @@ class StationModelsTest {
         assertTrue(haShalom.stands(1.0))
         assertTrue(haShalom.stands(1.3))
         assertFalse(haShalom.stands(1.4))
-        assertTrue(navon.stands(1.0))
-        assertFalse(navon.stands(1.1))
+        assertTrue(navon.stands(0.5))
+        assertFalse(navon.stands(0.6))
     }
 
     @Test
     fun coversTheGroundItWasPicturedFrom() {
-        for ((model, width, height) in listOf(Triple(haShalom, 34.0, 206.0), Triple(navon, 84.2, 53.2))) {
+        for ((model, width, height) in listOf(Triple(haShalom, 34.0, 206.0), Triple(navon, 88.0, 47.0))) {
             val (northWest, northEast, southEast) = model.corners
             assertEquals(height, (northEast.latitude - southEast.latitude) * 111_320, 0.01)
             assertEquals(width, (northEast.longitude - northWest.longitude) * 111_320 * cos(Math.toRadians(model.center.latitude)), 0.01)

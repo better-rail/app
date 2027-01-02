@@ -11,23 +11,41 @@ extension EnvironmentValues {
     @Entry var isBesideStatusMap = false
     /// How much of the page is below the edge of the sheet over the map
     @Entry var heightBelowSheet: CGFloat = 0
+    /// Where the sheet over the map is, for what it holds to draw it up
+    @Entry var statusDetent: Binding<PresentationDetent>?
 }
 
 extension PresentationDetent {
     /// Half up over the status map: its sheet, and a station's card on it
     static var statusHalf: PresentationDetent { .fraction(0.5) }
     /// Out of the map's way, with no more than its name in view
-    static var statusStrip: PresentationDetent { .fraction(0.2) }
+    static var statusStrip: PresentationDetent { .fraction(StatusStrip.fraction) }
+    /// The same with room for the switch at the foot of a route's stations
+    static var statusStripWithSwitch: PresentationDetent { .custom(StatusStrip.WithSwitch.self) }
+
+    var isStatusStrip: Bool { self == .statusStrip || self == .statusStripWithSwitch }
+}
+
+private enum StatusStrip {
+    static let fraction = 0.2
+
+    struct WithSwitch: CustomPresentationDetent {
+        static func height(in context: Context) -> CGFloat? {
+            context.maxDetentValue * fraction + RouteStationSwitch.room
+        }
+    }
 }
 
 /// The service status over a map, as Apple Maps has its cards: the map fills the screen, and the list of lines, a line
 /// and a train are pages of one sheet over it that is drawn between three heights. The map is behind the whole stack, so
-/// it stays while pages come and go, and goes to the line or the announced change of the page that is open, or the station
-/// whose card is.
+/// it stays while pages come and go, and goes to the line, the announced change or the station of the page that is open, or the
+/// station whose card is.
 struct ServiceStatusOverMap<Stack: View>: View {
     let path: [Route]
     /// The station whose card is open over the sheet
     let stationId: String?
+    /// The station the open page is on, when that is of a route's two stations
+    let pageStationId: String?
     /// A line tapped on the map
     let openLine: (String) -> Void
     @ViewBuilder let stack: Stack
@@ -38,7 +56,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var status = QueryState<ServiceStatusSnapshot>(isFetching: true)
     @State private var detent = PresentationDetent.statusHalf
-    /// Where the sheet was before it came down for the map to show a station
+    /// Where the sheet was before it came down for the map to show a station or an announced change
     @State private var heights = StatusSheetHeights<Route, PresentationDetent>()
     /// The open announced change as it last was: one that is over or taken down stays while its page does
     @State private var update: ServiceUpdate?
@@ -102,6 +120,10 @@ struct ServiceStatusOverMap<Stack: View>: View {
 
     private var place: StatusSheetHeights<Route, PresentationDetent>.Place { .init(path: path, hasStation: stationId != nil) }
 
+    private var strip: PresentationDetent { pageStationId == nil ? .statusStrip : .statusStripWithSwitch }
+
+    private var isUpdateOpen: Bool { if case .serviceUpdate = path.last { true } else { false } }
+
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
@@ -111,7 +133,7 @@ struct ServiceStatusOverMap<Stack: View>: View {
             let update = open.flatMap { $0.lines.isEmpty ? nil : $0 }
             ServiceStatusMap(
                 lineIds: openLineId.map { [$0] } ?? update?.lines.map(\.id) ?? environment.userLineIds,
-                train: openTrain, update: update, stationId: stationId ?? open?.loneStationId, status: snapshot,
+                train: openTrain, update: update, stationId: stationId ?? pageStationId ?? open?.loneStationId, status: snapshot,
                 topInset: top, sideInsets: sideInsets(of: geometry), sheet: sheet, halfCovered: halfCovered ?? (height - top) / 2 + 10, onTap: select
             )
             .background(theme.colors.background)
@@ -129,11 +151,14 @@ struct ServiceStatusOverMap<Stack: View>: View {
                 .modifier(DrawnUpLayout(height: pageHeight))
                 .tracksSheet(sheet)
                 .environment(sheet)
+                .environment(\.stationSheet, sheet)
+                .environment(\.statusDetent, $detent)
                 .environment(\.isOverStatusMap, true)
                 // A presented controller takes its layout direction from UIKit, not the presenter's environment
                 .appLanguage(environment.language)
                 .preferredColorScheme(colorScheme)
-                .presentationDetents([.statusStrip, .statusHalf, .large], selection: $detent)
+                // With the one it is at, which the page that is opening may not have
+                .presentationDetents([strip, .statusHalf, .large, detent], selection: $detent)
                 .presentationDragIndicator(.visible)
                 // Plain glass lets the map's colours and lines through, under text to be read
                 .presentationBackground {
@@ -146,15 +171,15 @@ struct ServiceStatusOverMap<Stack: View>: View {
         // Behind a station's card it is pushed back a little
         .onChange(of: sheet.resting) { if detent == .statusHalf, stationId == nil { halfCovered = sheet.resting } }
         // Out from behind it, for the card to be drawn down off the map
-        .onChange(of: sheet.card?.isUp == true) { _, isUp in if isUp, stationId != nil { detent = .statusStrip } }
+        .onChange(of: sheet.card?.isUp == true) { _, isUp in if isUp, stationId != nil { detent = strip } }
         .onChange(of: liveTrain, initial: true) { if let liveTrain { train = liveTrain } }
         .onChange(of: place) { old, new in
             let opensPage = new.path != old.path
             // A page to read or set things on needs more than the strip, where the sheet also is behind a station's card, and is as
             // high as the card it is opened from
             let height: PresentationDetent =
-                if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage || old.hasStation, detent == .statusStrip { .statusHalf } else { detent }
-            detent = heights.move(from: old, to: new, height: height, lowered: .statusHalf) ?? height
+                if opensPage, old.hasStation, sheet.isCardUp { .large } else if opensPage || old.hasStation, detent.isStatusStrip { .statusHalf } else { detent }
+            detent = heights.move(from: old, to: new, isOnMap: isUpdateOpen, height: height, lowered: .statusHalf) ?? height
         }
         .task {
             for await state in await environment.observeServiceStatus() {
@@ -568,7 +593,7 @@ struct ServiceStatusMap: View {
     private func goal(of drawing: Drawing, in size: CGSize, covered: CGFloat) -> Goal? {
         let room = CGRect(
             x: sideInsets.left, y: topInset, width: size.width - sideInsets.left - sideInsets.right, height: size.height - covered - topInset)
-        if let halls = StationHallsView(of: drawing.model, in: room, of: size) { return .halls(halls) }
+        if let halls = StationHallsView(of: drawing.model, in: room, of: size, language: language) { return .halls(halls) }
         return StillMapFrame(
             fitting: drawing.bounds, in: CGSize(width: size.width, height: size.height - covered), topInset: topInset,
             minSpan: drawing.minSpan

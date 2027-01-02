@@ -54,11 +54,13 @@
   },
   "station": {
     "railwaysSite": "אתר רכבת ישראל",
-    "directions": "הוראות הגעה"
+    "directions": "הוראות הגעה",
+    "info": "מידע על התחנות"
   },
   "serviceStatus": {
     "station": {
-      "azrieliEntrance": "כניסה דרך עזריאלי"
+      "azrieliEntrance": "כניסה דרך עזריאלי",
+      "levHaMifratzEntrance": "קניון לב המפרץ, קומה 2"
     },
     "allLinesNoService": "אין שירות בכל הקווים",
     "restRunningGood": "שירות תקין בשאר הקווים הפעילים",
