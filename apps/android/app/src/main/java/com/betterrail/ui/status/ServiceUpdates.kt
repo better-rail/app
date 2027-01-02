@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -61,6 +60,7 @@ import com.betterrail.data.status.ServiceUpdateStatus
 import com.betterrail.data.status.lines
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.ui.ExternalActions
+import com.betterrail.ui.components.LoadingIndicator
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 

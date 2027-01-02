@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +63,7 @@ import com.betterrail.data.status.dayTypeForLine
 import com.betterrail.data.status.trainList
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.LoadingIndicator
 import com.betterrail.ui.rememberHaptics
 import com.betterrail.ui.theme.BetterRailTheme
 
