@@ -44,6 +44,11 @@ struct RouteListScreen: View {
                     originId: originId, destinationId: destinationId, time: params.time)
             )
             .id("\(originId)-\(destinationId)")
+            // The full-strength art, outside the station pair's identity so it survives a station change
+            .background {
+                ThemeBackground(isVisible: environment.settings.settings.showThemeBackground, fade: .none)
+                    .ignoresSafeArea(edges: [.horizontal, .bottom])
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.colors.background)

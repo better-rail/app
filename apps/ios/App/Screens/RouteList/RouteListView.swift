@@ -217,7 +217,8 @@ private struct RouteListScroller: View {
                     let isPinned = Self.isPinned(section.day, today: today, time: list.time)
                     Section {
                         if !isPinned {
-                            dateHeader(section.day).reportsTop(section.id == openingId, report).id(section.id)
+                            dateHeader(section.day, isPinned: false).reportsTop(section.id == openingId, report)
+                                .id(section.id)
                         }
                         ForEach(section.rows) { row in
                             switch row.item {
@@ -248,7 +249,7 @@ private struct RouteListScroller: View {
                             }
                         }
                     } header: {
-                        if isPinned { dateHeader(section.day) }
+                        if isPinned { dateHeader(section.day, isPinned: true) }
                     }
                 }
                 footer
@@ -387,7 +388,9 @@ private struct RouteListScroller: View {
 
     // MARK: Rows
 
-    private func dateHeader(_ day: Date) -> some View {
+    /// A pinned date covers the cards that scroll under it; one that scrolls with them lets the theme's background
+    /// art show through
+    private func dateHeader(_ day: Date, isPinned: Bool) -> some View {
         HStack(spacing: Spacing[2]) {
             Text(LocalizedDate.dayHeader(day, language: language))
                 .font(theme.headingFont(size: 16, weight: .regular))
@@ -400,7 +403,7 @@ private struct RouteListScroller: View {
         .dynamicTypeSize(...Typography.maxDynamicTypeSize)
         .frame(maxWidth: .infinity)
         .frame(height: metrics.dateHeader)
-        .background(theme.colors.background)
+        .background(isPinned ? theme.colors.background : theme.colors.transparent)
     }
 
     private func alternativeHeader(_ stations: AlternativeStations) -> some View {

@@ -422,10 +422,10 @@ internal fun RouteList(
             data.forEachIndexed { index, item ->
                 when (item) {
                     is RouteListItem.DateHeader -> {
-                        val content: @Composable () -> Unit = { DateHeader(DateFormatting.dayHeader(item.date, language)) }
+                        val text = DateFormatting.dayHeader(item.date, language)
                         // Later days pin their date over the list; today's and the evening before's scroll away
-                        if (item.date == today || item.date < searchedDay) item(key = "date-${item.date}", contentType = "date") { content() }
-                        else stickyHeader(key = "date-${item.date}", contentType = "date") { content() }
+                        if (item.date == today || item.date < searchedDay) item(key = "date-${item.date}", contentType = "date") { DateHeader(text, pinned = false) }
+                        else stickyHeader(key = "date-${item.date}", contentType = "date") { DateHeader(text, pinned = true) }
                     }
                     is RouteListItem.AlternativeHeader -> {
                         // A run always starts with its first train, which keys the header
@@ -586,10 +586,11 @@ private fun navigationBarsBottom() = with(LocalDensity.current) {
 }
 
 @Composable
-private fun DateHeader(text: String) {
+private fun DateHeader(text: String, pinned: Boolean) {
     val colors = BetterRailTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(DATE_HEADER_HEIGHT).background(colors.background),
+        // A pinned date covers the cards that scroll under it; one that scrolls with them lets the theme's background art show through
+        Modifier.fillMaxWidth().height(DATE_HEADER_HEIGHT).background(if (pinned) colors.background else Color.Transparent),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
