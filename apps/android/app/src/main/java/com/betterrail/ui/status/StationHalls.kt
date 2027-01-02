@@ -14,6 +14,8 @@ internal enum class LabelSide(val anchor: String, private val x: Int, private va
     /** Over another that is above */
     HighLeft("bottom-right", -8, -54),
     Above("bottom", 0, -10),
+    /** The same, over another that is above and beside it */
+    High("bottom", 0, -68),
     AboveRight("bottom-left", 8, -12),
     /** Over the door, and more of it to the right */
     AboveAndRight("bottom-left", -32, -12),
@@ -28,7 +30,7 @@ internal enum class LabelSide(val anchor: String, private val x: Int, private va
     fun mark(at: TrackCoordinate): TiltedView.Mark {
         val (left, right) = when (this) {
             AboveLeft, HighLeft, BelowLeft, LowLeft -> WIDEST - x to x.toDouble()
-            Above -> WIDEST / 2 to WIDEST / 2
+            Above, High -> WIDEST / 2 to WIDEST / 2
             AboveRight, AboveAndRight, BelowRight -> -x.toDouble() to WIDEST + x
         }
         val (above, below) = if (y < 0) 52.0 - y to 15.0 else 15.0 to 52.0 + y
@@ -327,6 +329,53 @@ internal class StationHall private constructor(
                 listOf(
                     TrackCoordinate(32.2626269, 34.8597781), TrackCoordinate(32.262772, 34.8601445),
                     TrackCoordinate(32.2624129, 34.8603417), TrackCoordinate(32.2622679, 34.8599753),
+                ),
+            ),
+        )
+
+        /**
+         * Netanya's: the platforms with the bridge between them, the hall by the bus stops, and the one across the tracks with the rest of
+         * the bridge, which is only its way in. Israel Railways has the entrances some 15 and 20 meters to the north. Both are behind their
+         * roofs as they are seen, so the marks are just outside the doors.
+         */
+        val netanya = listOf(
+            StationHall(
+                "netanya-tracks",
+                null,
+                listOf(
+                    TrackCoordinate(32.3203449, 34.8687865), TrackCoordinate(32.3205007, 34.869472),
+                    TrackCoordinate(32.3194542, 34.8698025), TrackCoordinate(32.3192984, 34.8691171),
+                ),
+            ),
+            StationHall(
+                "netanya-west",
+                Door(610, TrackCoordinate(32.31992, 34.868916), LabelSide.High),
+                listOf(
+                    TrackCoordinate(32.3202563, 34.868742), TrackCoordinate(32.3203537, 34.8691704),
+                    TrackCoordinate(32.3197323, 34.8693666), TrackCoordinate(32.3196349, 34.8689383),
+                ),
+            ),
+            StationHall(
+                "netanya-east",
+                Door(609, TrackCoordinate(32.319861, 34.869787), LabelSide.Above),
+                listOf(
+                    TrackCoordinate(32.3198906, 34.8691855), TrackCoordinate(32.3200316, 34.869806),
+                    TrackCoordinate(32.319453, 34.8699888), TrackCoordinate(32.319312, 34.8693683),
+                ),
+            ),
+        )
+
+        /**
+         * Netanya Sapir's: the hall on the street, and the bridge from it to the platforms it is the only way in to. Israel Railways has the
+         * entrance some 10 meters to the north, at the corner of its roof.
+         */
+        val netanyaSapir = listOf(
+            StationHall(
+                "netanyasapir-station",
+                Door(611, TrackCoordinate(32.279664, 34.864649), LabelSide.BelowRight),
+                listOf(
+                    TrackCoordinate(32.2803226, 34.865783), TrackCoordinate(32.2794292, 34.8662739),
+                    TrackCoordinate(32.2788541, 34.8648208), TrackCoordinate(32.2797476, 34.8643299),
                 ),
             ),
         )
