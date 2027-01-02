@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ import com.betterrail.data.fares.RouteFare
 import com.betterrail.data.prefs.UserDataRepository
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.data.vouchers.isConnectionError
+import com.betterrail.ui.components.LoadingIndicator
 import com.betterrail.ui.components.SettingsGroup
 import com.betterrail.ui.currentLanguage
 import com.betterrail.ui.rememberHaptics

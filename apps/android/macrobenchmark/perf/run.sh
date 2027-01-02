@@ -5,6 +5,7 @@
 #
 # BR_APP_APK=<apk> measures a prebuilt benchmark APK instead (e.g. an older build, for a same-night A/B).
 # BR_NO_APP_PROFILE=1 builds without the app's own Baseline/Startup Profile (library profiles only).
+# BR_ONLY=<test> runs one test of the suite (e.g. serviceStatus, cold).
 #
 # Raw output (benchmarkData.json, Perfetto traces, instrumentation log) lands in .context/perf/raw/<label>/<suite>/,
 # with summary.md / summary.json next to it. Needs a Python venv with `perfetto` at .context/perf/venv (created if missing).
@@ -46,6 +47,8 @@ run() {
   mkdir -p "$dir"
   adb shell "rm -rf $DEVICE_OUT/*" || true
   local args=(-e class "com.betterrail.macrobenchmark.$class" -e br.compilation "$COMPILATION")
+  # A regex, as the parameterized tests are named test[compilation]; quoted for the device's shell
+  [ -n "${BR_ONLY:-}" ] && args+=(-e tests_regex "'.*#$BR_ONLY\\b.*'")
   [ -n "$ITERATIONS" ] && args+=(-e br.iterations "$ITERATIONS")
   echo "== $class ($COMPILATION) → $dir"
   adb shell am instrument -w "${args[@]}" com.betterrail.macrobenchmark/androidx.test.runner.AndroidJUnitRunner | tee "$dir/instrumentation.txt" | grep -E "^(OK|FAILURES|Tests run|Error)" || true

@@ -104,7 +104,7 @@ class JourneyBenchmarks(private val compilation: CompilationMode) {
         },
     ) {
         device.findObjects(routeRow)[2].click()
-        device.findLabel(Labels.TRAIN_INFO, 5_000)
+        device.findLabel(Labels.START_RIDE, 5_000)
         Thread.sleep(1_500)
         device.pressBack()
         device.awaitRoutes()
@@ -145,6 +145,30 @@ class JourneyBenchmarks(private val compilation: CompilationMode) {
         Thread.sleep(1_500)
         device.findLabel(Labels.THEME_CLASSIC).click()
         Thread.sleep(1_500)
+    }
+
+    /** (f) Planner → Service Status (the lines over the map) → a line → one of its stations → back to the lines. */
+    @Test
+    fun serviceStatus() {
+        simulatedStatus(true)
+        try {
+            journey(
+                setup = {
+                    openPlanner()
+                    // The planner's status glance has loaded the snapshot the screen opens with
+                    Thread.sleep(2_000)
+                },
+            ) {
+                device.openStatusLineAndStation()
+                device.pressBack()
+                Thread.sleep(1_000)
+                device.pressBack()
+                device.findLabel(Labels.LINE)
+                Thread.sleep(1_000)
+            }
+        } finally {
+            simulatedStatus(false)
+        }
     }
 
     companion object {

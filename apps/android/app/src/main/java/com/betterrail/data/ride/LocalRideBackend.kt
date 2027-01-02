@@ -30,9 +30,14 @@ object DebugProps {
 
     /**
      * `setprop debug.betterrail.simulatestatus 1`: the status screens show a made-up snapshot with every kind of
-     * disruption (RN SIMULATE_SERVICE_STATUS), for working on them while no trains run
+     * disruption (RN SIMULATE_SERVICE_STATUS), for working on them while no trains run. The measurement builds have a
+     * property of their own, `debug.betterrail.perfstatus`, which :macrobenchmark sets around what it does on the
+     * status screens: the same lines at any hour, and the debug builds on the device are left as they were.
      */
-    val simulateServiceStatus: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.simulatestatus") == "1" }
+    val simulateServiceStatus: Boolean by lazy {
+        (BuildConfig.DEBUG && property("debug.betterrail.simulatestatus") == "1") ||
+            (BuildConfig.PERF_MARKERS && property("debug.betterrail.perfstatus") == "1")
+    }
 
     /** `setprop debug.betterrail.simulatehistory 1`: made-up days in the trains' history, for every state its sheet has */
     val simulateTrainHistory: Boolean by lazy { BuildConfig.DEBUG && property("debug.betterrail.simulatehistory") == "1" }

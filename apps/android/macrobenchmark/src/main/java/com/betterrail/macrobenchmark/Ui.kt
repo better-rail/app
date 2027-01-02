@@ -31,7 +31,17 @@ object Labels {
     const val SETTINGS = "הגדרות"
     const val APPEARANCE = "תצוגה"
     const val ORIGIN_STATION = "תל אביב - סבידור מרכז"
-    const val TRAIN_INFO = "פרטי רכבת"
+    const val START_RIDE = "התחלת נסיעה"
+    const val SERVICE_STATUS = "מצב השירות"
+    /** The first line of the simulated status, by its level: the line's name changes with the day's timetable */
+    const val LINE = "עיכובים משמעותיים"
+    /** A station of [LINE] that has service in the simulated status, so its row is its name alone */
+    const val LINE_STATION = "בנימינה"
+    const val DIRECTIONS = "הוראות הגעה"
+    const val STATUS_UPDATES = "עדכונים"
+    const val STATUS_LINES = "קווים"
+    /** The usual-arrival line under a train: "מגיעה בזמן בדרך כלל", "בדרך כלל מגיעה ב-…" */
+    const val USUALLY = "בדרך כלל"
     const val THEME_HAIFA = "חיפה"
     const val THEME_CLASSIC = "קלאסי"
     const val ROUTE_ACTIONS = "פעולות"
@@ -88,12 +98,24 @@ fun UiDevice.awaitRoutes(timeoutMs: Long = 15_000) {
  */
 fun prepareApp() {
     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    // A run that was stopped on the status screens may have left it on
+    simulatedStatus(false)
     device.executeShellCommand("cmd locale set-app-locales $TARGET --user 0 --locales he")
     device.executeShellCommand("am force-stop $TARGET")
     val context = InstrumentationRegistry.getInstrumentation().context
     context.startActivity(routeLink())
     device.awaitRoutes(20_000)
     device.executeShellCommand("am force-stop $TARGET")
+}
+
+/**
+ * The app's made-up service status, on or off for the processes started from now: with it the status screens are the
+ * same at any hour (no trains run at night or on Shabbat). Only the measurement builds read this property, and only
+ * what is on those screens turns it on, so the other journeys time the app as it is.
+ */
+fun simulatedStatus(on: Boolean) {
+    UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        .executeShellCommand("setprop debug.betterrail.perfstatus ${if (on) 1 else 0}")
 }
 
 /** A fresh process on the planner, the route's stations and time set by the link. */
@@ -108,4 +130,39 @@ fun MacrobenchmarkScope.openRouteList(time: LocalTime = LocalTime.of(6, 0)) {
     killProcess()
     startActivityAndWait(routeLink(time))
     device.awaitRoutes()
+}
+
+/** Taps a label that is only there for some data (a train with a history, a tab); false when it isn't shown. */
+fun UiDevice.tapIfShown(text: String, timeoutMs: Long = 1_500): Boolean =
+    runCatching { findLabel(text, timeoutMs).click() }.isSuccess
+
+/**
+ * Swipes the sheet's list up until [text] is on screen and at rest, clear of the gesture bar: a line's stations come
+ * after what is wrong on it.
+ */
+fun UiDevice.scrollTo(text: String, swipes: Int = 8): UiObject2 {
+    repeat(swipes) {
+        val found = findObject(By.text(text))
+        if (found != null && found.visibleCenter.y < displayHeight * 85 / 100) return found
+        // In the sheet, clear of the map above it
+        swipe(displayWidth / 2, displayHeight * 8 / 10, displayWidth / 2, displayHeight * 55 / 100, 40)
+        // The list's fling has ended, so the row is where the next look finds it
+        Thread.sleep(1_000)
+    }
+    return findLabel(text)
+}
+
+/**
+ * Service Status: the lines over the map, a line's page, then one of its stations. Ends on the station. Its callers
+ * turn on the app's simulated status first ([simulatedStatus]), so the lines are there at any hour.
+ */
+fun UiDevice.openStatusLineAndStation() {
+    findLabel(Labels.SERVICE_STATUS).click()
+    findLabel(Labels.LINE)
+    Thread.sleep(1_500)
+    findLabel(Labels.LINE).click()
+    Thread.sleep(1_500)
+    scrollTo(Labels.LINE_STATION).click()
+    findLabel(Labels.DIRECTIONS)
+    Thread.sleep(1_500)
 }

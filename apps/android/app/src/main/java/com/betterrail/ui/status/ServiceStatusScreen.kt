@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -93,6 +92,7 @@ import com.betterrail.data.status.overallLevel
 import com.betterrail.data.status.runningLines
 import com.betterrail.data.telemetry.Analytics
 import com.betterrail.notifications.Channels
+import com.betterrail.ui.components.LoadingIndicator
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.TintedIcon
 import com.betterrail.ui.rememberHaptics

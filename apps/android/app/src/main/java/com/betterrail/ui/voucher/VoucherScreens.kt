@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -98,6 +97,7 @@ import com.betterrail.data.vouchers.arrival
 import com.betterrail.data.vouchers.departure
 import com.betterrail.data.vouchers.VOUCHER_STATION_ID
 import com.betterrail.data.time.IsraelTime
+import com.betterrail.ui.components.LoadingIndicator
 import com.betterrail.ui.components.NavigateUpLabel
 import com.betterrail.ui.components.PrimaryButton
 import com.betterrail.ui.rememberHaptics

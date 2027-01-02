@@ -6,7 +6,8 @@ import java.time.format.DateTimeFormatter
 
 // A made-up status snapshot for working on the status screens while no trains run (the small hours, Shabbat), as RN
 // simulated-service-status.ts: every level and every kind of disruption, on the lines of the catalogue, with sections
-// the map can draw. Served only in debug builds with `setprop debug.betterrail.simulatestatus 1`.
+// the map can draw. Served only in debug builds with `setprop debug.betterrail.simulatestatus 1`, and in the measurement builds with
+// `debug.betterrail.perfstatus`.
 
 private fun localized(he: String, en: String, ru: String, ar: String) = LocalizedText(he = he, en = en, ru = ru, ar = ar)
 
