@@ -58,6 +58,12 @@ struct StationModel: Sendable {
             stationId: "3900", halls: StationHall.haderaEast, heading: 5, center: CLLocationCoordinate2D(latitude: 32.444722, longitude: 34.950613),
             meters: CGSize(width: 116, height: 179)),
         StationModel(
+            stationId: "3300", halls: StationHall.netanya, heading: 345, center: CLLocationCoordinate2D(latitude: 32.3199, longitude: 34.869365),
+            meters: CGSize(width: 117, height: 134), widestLabel: 170),
+        StationModel(
+            stationId: "3310", halls: StationHall.netanyaSapir, heading: 65, center: CLLocationCoordinate2D(latitude: 32.279588, longitude: 34.865302),
+            meters: CGSize(width: 183, height: 163)),
+        StationModel(
             stationId: "3400", halls: StationHall.betYehoshua, heading: 335, center: CLLocationCoordinate2D(latitude: 32.262450, longitude: 34.860187),
             meters: CGSize(width: 113, height: 118), view: 1.4, widestLabel: 170),
         StationModel(
@@ -424,6 +430,52 @@ struct StationHall: Sendable, Identifiable {
                 CLLocationCoordinate2D(latitude: 32.2624129, longitude: 34.8603417),
                 CLLocationCoordinate2D(latitude: 32.2622679, longitude: 34.8599753),
             ]),
+    ]
+
+    /// Netanya's: the platforms with the bridge between them, the hall by the bus stops, and the one across the tracks with the rest of the
+    /// bridge, which is only its way in. Israel Railways has the entrances some 15 and 20 meters to the north. Both are behind their roofs as
+    /// they are seen, so the marks are just outside the doors.
+    static let netanya = [
+        StationHall(
+            image: "netanya-tracks",
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.3203449, longitude: 34.8687865),
+                CLLocationCoordinate2D(latitude: 32.3205007, longitude: 34.869472),
+                CLLocationCoordinate2D(latitude: 32.3194542, longitude: 34.8698025),
+                CLLocationCoordinate2D(latitude: 32.3192984, longitude: 34.8691171),
+            ]),
+        StationHall(
+            image: "netanya-west",
+            door: Door(entrance: 610, coordinate: CLLocationCoordinate2D(latitude: 32.319920, longitude: 34.868916), label: .high),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.3202563, longitude: 34.868742),
+                CLLocationCoordinate2D(latitude: 32.3203537, longitude: 34.8691704),
+                CLLocationCoordinate2D(latitude: 32.3197323, longitude: 34.8693666),
+                CLLocationCoordinate2D(latitude: 32.3196349, longitude: 34.8689383),
+            ]),
+        StationHall(
+            image: "netanya-east",
+            door: Door(entrance: 609, coordinate: CLLocationCoordinate2D(latitude: 32.319861, longitude: 34.869787), label: .above),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.3198906, longitude: 34.8691855),
+                CLLocationCoordinate2D(latitude: 32.3200316, longitude: 34.869806),
+                CLLocationCoordinate2D(latitude: 32.319453, longitude: 34.8699888),
+                CLLocationCoordinate2D(latitude: 32.319312, longitude: 34.8693683),
+            ]),
+    ]
+
+    /// Netanya Sapir's: the hall on the street, and the bridge from it to the platforms it is the only way in to. Israel Railways has the
+    /// entrance some 10 meters to the north, at the corner of its roof.
+    static let netanyaSapir = [
+        StationHall(
+            image: "netanyasapir-station",
+            door: Door(entrance: 611, coordinate: CLLocationCoordinate2D(latitude: 32.279664, longitude: 34.864649), label: .belowRight),
+            corners: [
+                CLLocationCoordinate2D(latitude: 32.2803226, longitude: 34.865783),
+                CLLocationCoordinate2D(latitude: 32.2794292, longitude: 34.8662739),
+                CLLocationCoordinate2D(latitude: 32.2788541, longitude: 34.8648208),
+                CLLocationCoordinate2D(latitude: 32.2797476, longitude: 34.8643299),
+            ])
     ]
 
     /// Hadera West's: the hall with the rolled roofs behind it, and the platforms it is the only way in to. Israel Railways has the entrance

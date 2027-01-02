@@ -104,6 +104,12 @@ internal class StationModel private constructor(
                 "3900", halls = StationHall.haderaEast, bearing = 5.0, center = TrackCoordinate(32.444722, 34.950613), width = 116.0, height = 179.0,
             ),
             StationModel(
+                "3300", halls = StationHall.netanya, bearing = -15.0, center = TrackCoordinate(32.3199, 34.869365), width = 117.0, height = 134.0,
+            ),
+            StationModel(
+                "3310", halls = StationHall.netanyaSapir, bearing = 65.0, center = TrackCoordinate(32.279588, 34.865302), width = 183.0, height = 163.0,
+            ),
+            StationModel(
                 "3400", halls = StationHall.betYehoshua, bearing = -25.0, center = TrackCoordinate(32.26245, 34.860187), width = 113.0, height = 118.0,
                 view = 1.4,
             ),

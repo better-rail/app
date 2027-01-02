@@ -103,6 +103,32 @@ class StationHallsTest {
         }
     }
 
+    /** Each by its own, and the platforms between them with either */
+    @Test
+    fun netanyasHallsAreOpenWithTheirOwnEntrances() {
+        val netanya = StationModel.of("3300")!!
+        val (east, west) = listOf(609L, 610L).map { requireNotNull(netanya.door(mark(it))) }
+        assertTrue(east.at.longitude > west.at.longitude)
+        fun closed(vararg open: Long) =
+            netanya.halls.filter { hall -> hall.isClosed(listOf(609L, 610L).map { mark(it, if (it in open) OpenBadge.Open else OpenBadge.Closed) }) }
+                .map { it.picture(isOpen = true, dark = false) to it.door?.entrance }
+        val (tracks, westHall, eastHall) = listOf("netanya-tracks" to null, "netanya-west" to 610L, "netanya-east" to 609L)
+        assertEquals(emptyList<Any>(), closed(609, 610))
+        // On a Saturday night, when only the western one opens
+        assertEquals(listOf(eastHall), closed(610))
+        assertEquals(listOf(westHall), closed(609))
+        assertEquals(listOf(tracks, westHall, eastHall), closed())
+    }
+
+    /** Israel Railways has it some 10 meters to the north, at the corner of the roof */
+    @Test
+    fun allOfNetanyaSapirIsOpenWithItsOnlyEntrance() {
+        val sapir = StationModel.of("3310")!!
+        assertEquals(TrackCoordinate(32.279664, 34.864649), sapir.door(mark(611))?.at)
+        assertEquals(listOf(false), sapir.halls.map { it.isClosed(listOf(mark(611))) })
+        assertEquals(listOf(true), sapir.halls.map { it.isClosed(listOf(mark(611, OpenBadge.Closed))) })
+    }
+
     @Test
     fun noTwoHallsShareAnEntrance() {
         val entrances = StationModel.all.flatMap { it.halls }.mapNotNull { it.door?.entrance }
@@ -152,7 +178,7 @@ class StationHallsTest {
                 val x = view.spot(door.at)!!.x
                 val (left, right) = when (door.label) {
                     LabelSide.AboveLeft, LabelSide.HighLeft -> x - 8 - width to x - 8
-                    LabelSide.Above -> x - width / 2 to x + width / 2
+                    LabelSide.Above, LabelSide.High -> x - width / 2 to x + width / 2
                     LabelSide.AboveRight -> x + 8 to x + 8 + width
                     LabelSide.AboveAndRight -> x - 32 to x - 32 + width
                     LabelSide.BelowLeft, LabelSide.LowLeft -> x + 10 - width to x + 10
@@ -160,6 +186,22 @@ class StationHallsTest {
                 }
                 assertTrue("${door.entrance}: $left to $right", left > -189 && right < 189)
             }
+        }
+    }
+
+    /** From where the map goes to it until it is too far away for the station to stand */
+    @Test
+    fun netanyasLabelsAreApart() {
+        val from = StationModel.of("3300")!!.viewpoint
+        val view = TiltedView.fitting(from.marks, width = 344.0, height = 360.0, mapHeight = 850.0, from.bearing, from.tilt)!!
+        val (tracks, west, east) = StationHall.netanya
+        assertEquals(null, tracks.door)
+        assertEquals(listOf(LabelSide.High, LabelSide.Above), listOf(west, east).map { it.door!!.label })
+        val (left, right) = listOf(west, east).map { view.spot(it.door!!.at)!! }
+        for (farther in listOf(1.0, 1.25, 1.5, 2.0, 2.4)) {
+            val beside = (right.x - left.x) / farther >= 170
+            val over = left.y / farther - 68 <= right.y / farther - 10 - 52
+            assertTrue("$farther times as far", beside || over)
         }
     }
 

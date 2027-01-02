@@ -91,15 +91,15 @@ struct EntranceDoor: View {
 
 /// What a door is called and until when it is open, beside it. It takes no room of its own: it is laid out from the door.
 struct EntranceLabel: View {
-    /// `highLeft` is over another that is above, `aboveAndRight` over the door with more of it to the right, and `lowLeft` under another
-    /// that is below
+    /// `highLeft` and `high` are over another that is above, `aboveAndRight` over the door with more of it to the right, and `lowLeft`
+    /// under another that is below
     enum Side {
-        case aboveLeft, highLeft, above, aboveRight, aboveAndRight, belowLeft, lowLeft, belowRight
+        case aboveLeft, highLeft, above, high, aboveRight, aboveAndRight, belowLeft, lowLeft, belowRight
 
         fileprivate var alignment: Alignment {
             switch self {
             case .aboveLeft, .highLeft: .bottomTrailing
-            case .above: .bottom
+            case .above, .high: .bottom
             case .aboveRight, .aboveAndRight: .bottomLeading
             case .belowLeft, .lowLeft: .topTrailing
             case .belowRight: .topLeading
@@ -111,6 +111,7 @@ struct EntranceLabel: View {
             case .aboveLeft: CGSize(width: -8, height: -14)
             case .highLeft: CGSize(width: -8, height: -56)
             case .above: CGSize(width: 0, height: -15)
+            case .high: CGSize(width: 0, height: -73)
             case .aboveRight: CGSize(width: 8, height: -14)
             case .aboveAndRight: CGSize(width: -32, height: -14)
             case .belowLeft: CGSize(width: 10, height: 15)
@@ -130,7 +131,7 @@ struct EntranceLabel: View {
             let (left, right) =
                 switch self {
                 case .aboveLeft, .highLeft, .belowLeft, .lowLeft: (width - gap.width, gap.width)
-                case .above: (width / 2, width / 2)
+                case .above, .high: (width / 2, width / 2)
                 case .aboveRight, .aboveAndRight, .belowRight: (-gap.width, width + gap.width)
                 }
             let (above, below) = gap.height < 0 ? (height - gap.height, 14) : (14, height + gap.height)
